@@ -767,6 +767,11 @@ const MIGRATIONS = [
   `
   ALTER TABLE reminders ADD COLUMN repeat TEXT;
   `,
+  // 49: finds a server's ticket claims quickly, for the staff leaderboard on
+  // the Tickets page (TicketStore.staffStats). Nothing new is stored.
+  `
+  CREATE INDEX ticket_events_claims ON ticket_events (guild_id, ticket_id, actor_id, created_at) WHERE event = 'claimed';
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

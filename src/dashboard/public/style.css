@@ -4688,6 +4688,13 @@ a.member-row:focus-visible {
 
 /* --- Tickets ---------------------------------------------------------------------- */
 
+/* The staff leaderboard: the claims badge keeps to one line and its own width. */
+.leaderboard .staff-claims {
+  flex: none;
+  min-width: 0;
+  white-space: nowrap;
+}
+
 .ticket-filters {
   flex-wrap: wrap;
 }
