@@ -49,6 +49,10 @@ function scTrack(overrides = {}) {
   };
 }
 
+
+// Resolvers in tests never ask Deezer for ISRCs.
+const noIsrc = { isrcFor: async () => null };
+
 describe("music settings", () => {
   it("fills in the defaults and drops anything unusable", () => {
     expect(normalizeMusic(undefined)).toEqual(DEFAULT_MUSIC);
@@ -284,7 +288,7 @@ describe("Spotify, Apple Music and Deezer links", () => {
     });
     const album = await apple.resolve({ via: Via.APPLE, type: "album", id: "1", country: "us" });
     expect(album.name).toBe("Abbey Road");
-    expect(album.tracks[0].lookup).toEqual({ title: "Something", artist: "The Beatles", durationMs: 182_000 });
+    expect(album.tracks[0].lookup).toMatchObject({ title: "Something", artist: "The Beatles", durationMs: 182_000 });
     await expect(apple.resolve({ via: Via.APPLE, type: "playlist", id: "pl.1" })).rejects.toMatchObject({ reason: "unsupported" });
   });
 });
@@ -422,16 +426,16 @@ describe("what /play takes", () => {
 
   it("matches Spotify songs just before they play", async () => {
     const soundcloud = { search: vi.fn(async () => [scTrack({ id: 9, title: "Song", user: { username: "Band" }, full_duration: 180_000 })]) };
-    const resolver = createResolver({ soundcloud, audius: null });
+    const resolver = createResolver({ catalogs: noIsrc, soundcloud, audius: null });
     const track = { ...makeTrack({ title: "Song", artist: "Band", via: Via.SPOTIFY, lookup: { title: "Song", artist: "Band", durationMs: 181_000 } }), requestedBy: "1" };
     expect(await resolver.ready(track)).toMatchObject({ id: track.id, source: Source.SOUNDCLOUD, via: Via.SPOTIFY, stream: { id: 9 }, requestedBy: "1", url: "https://soundcloud.com/artist/song" });
-    await expect(createResolver({ soundcloud: { search: async () => [] }, audius: null }).ready(track)).rejects.toMatchObject({ reason: "no-match" });
+    await expect(createResolver({ catalogs: noIsrc, soundcloud: { search: async () => [] }, audius: null }).ready(track)).rejects.toMatchObject({ reason: "no-match" });
 
     // No copy on SoundCloud (or SoundCloud failing): Audius is tried.
     const audius = { search: vi.fn(async () => [makeTrack({ title: "Song", artist: "Band", durationMs: 180_000, source: Source.AUDIUS, stream: { id: "x" }, url: "https://audius.co/band/song" })]) };
     const failing = { search: async () => Promise.reject(new MusicError("not-found", "api-v2.soundcloud.com answered 404.")) };
-    expect(await createResolver({ soundcloud: failing, audius }).ready(track)).toMatchObject({ source: Source.AUDIUS, stream: { id: "x" }, via: Via.SPOTIFY });
-    await expect(createResolver({ soundcloud: failing, audius: { search: async () => [] } }).ready(track)).rejects.toMatchObject({ reason: "unreachable" });
+    expect(await createResolver({ catalogs: noIsrc, soundcloud: failing, audius }).ready(track)).toMatchObject({ source: Source.AUDIUS, stream: { id: "x" }, via: Via.SPOTIFY });
+    await expect(createResolver({ catalogs: noIsrc, soundcloud: failing, audius: { search: async () => [] } }).ready(track)).rejects.toMatchObject({ reason: "unreachable" });
   });
 });
 
@@ -1144,14 +1148,14 @@ describe("sound quality", () => {
     const audiusCopy = (durationMs) => ({ search: vi.fn(async () => [makeTrack({ title: "Song", artist: "Band", durationMs, source: Source.AUDIUS, stream: { id: "x" }, url: "https://audius.co/band/song" })]) });
 
     const audius = audiusCopy(181_000);
-    expect(await createResolver({ soundcloud, audius }).ready(track)).toMatchObject({ source: Source.AUDIUS, stream: { id: "x" } });
+    expect(await createResolver({ catalogs: noIsrc, soundcloud, audius }).ready(track)).toMatchObject({ source: Source.AUDIUS, stream: { id: "x" } });
     expect(soundcloud.search).toHaveBeenCalled();
     expect(audius.search).toHaveBeenCalled();
 
     // Audius's copy is 8 seconds off: SoundCloud's closer one plays.
-    expect(await createResolver({ soundcloud, audius: audiusCopy(188_000) }).ready(track)).toMatchObject({ source: Source.SOUNDCLOUD, stream: { id: 9 } });
+    expect(await createResolver({ catalogs: noIsrc, soundcloud, audius: audiusCopy(188_000) }).ready(track)).toMatchObject({ source: Source.SOUNDCLOUD, stream: { id: 9 } });
     // Audius failing doesn't matter.
-    expect(await createResolver({ soundcloud, audius: { search: async () => Promise.reject(new Error("down")) } }).ready(track)).toMatchObject({ source: Source.SOUNDCLOUD });
+    expect(await createResolver({ catalogs: noIsrc, soundcloud, audius: { search: async () => Promise.reject(new Error("down")) } }).ready(track)).toMatchObject({ source: Source.SOUNDCLOUD });
   });
 
   it("encodes at the voice channel's bitrate, between 96 and 128 kbps", async () => {

@@ -144,10 +144,11 @@ await check("/play", async () => {
   return `${trackLabel(track)} (${track.source}, ${quality})`;
 });
 
-const spotify = "https://open.spotify.com/track/0DiWol3AO6WpXZgp0goxAV";
-await check("spotify", async () => {
+// A Spotify, Apple Music or Deezer link as the query checks that link.
+const spotify = /^https?:\/\/(open\.spotify\.com|music\.apple\.com|(www\.)?deezer\.com|spotify\.link|link\.deezer\.com)\//i.test(query) ? query : "https://open.spotify.com/track/0DiWol3AO6WpXZgp0goxAV";
+await check("link match", async () => {
   const resolver = createResolver({ soundcloud, audius, bandcamp, jamendo });
   const { tracks } = await resolver.resolve(spotify, { limit: 1 });
   const ready = await resolver.ready(tracks[0]);
-  return `${trackLabel(tracks[0])} matched to ${ready.url} (${ready.source})`;
+  return `${trackLabel(tracks[0])} (isrc ${ready.lookup?.isrc ?? "unknown"}) matched to ${ready.url} (${ready.source})`;
 });

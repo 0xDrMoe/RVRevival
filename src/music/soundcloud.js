@@ -83,6 +83,7 @@ export function toTrack(track) {
     durationMs: track.full_duration ?? track.duration,
     source: Source.SOUNDCLOUD,
     stream: { id: track.id },
+    isrc: track.publisher_metadata?.isrc ?? null,
   });
 }
 

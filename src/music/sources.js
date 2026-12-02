@@ -4,7 +4,10 @@
 //   Bandcamp track or album link          plays from Bandcamp
 //   Audius track or playlist link         plays from Audius
 //   Spotify, Apple Music or Deezer link   read for names, matched to a free copy
-//                                         (SoundCloud, then Audius and Jamendo)
+//                                         of that exact recording (SoundCloud,
+//                                         Audius, then Jamendo): same ISRC, or
+//                                         same artist, title and length, never
+//                                         a cover or other version (match.js)
 //   any other link to audio or a stream   played as is (MP3, OGG, AAC, radio
 //                                         streams, .m3u and .pls playlists)
 //   an uploaded audio or video file       played as is
@@ -30,6 +33,8 @@ const PLAYLIST_TYPES = ["audio/x-mpegurl", "audio/mpegurl", "application/x-mpegu
 const AUDIO_TYPES = ["application/ogg", "application/octet-stream", "binary/octet-stream", "application/x-flac", ""];
 const MAX_PLAYLIST_BYTES = 64 * 1024;
 const MAX_NESTING = 2;
+// How long to wait for a song's ISRC before matching without it.
+const ISRC_WAIT_MS = 4_000;
 
 // A link the member typed, with or without https://, or null for words.
 export function asUrl(text) {
@@ -100,6 +105,23 @@ export function createResolver({
   expandLink = defaultExpandLink,
 } = {}) {
   const library = createLibrary({ soundcloud, audius, bandcamp, jamendo, logger });
+
+  // A song's lookup with its ISRC added when Deezer knows it (in time).
+  async function withIsrc(lookup) {
+    if (lookup.isrc || typeof catalogs?.isrcFor !== "function") {
+      return lookup;
+    }
+    let timer;
+    const isrc = await Promise.race([
+      Promise.resolve(catalogs.isrcFor(lookup)).catch(() => null),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(null), ISRC_WAIT_MS);
+        timer.unref?.();
+      }),
+    ]);
+    clearTimeout(timer);
+    return isrc ? { ...lookup, isrc } : lookup;
+  }
 
   // A link to audio: checks it really is audio (following .m3u and .pls
   // playlists), then lets it go until the song starts.
@@ -216,35 +238,37 @@ export function createResolver({
         return track;
       }
       let soundcloudError = null;
+      const lookup = await withIsrc(track.lookup);
       const [onSoundCloud, onAudius] = await Promise.all([
-        findScoredMatch(soundcloud, track.lookup).catch((error) => {
+        findScoredMatch(soundcloud, lookup).catch((error) => {
           soundcloudError = error;
           logger?.warn?.("SoundCloud couldn't be searched for a match", { error: error?.message });
           return null;
         }),
-        audius ? findOtherScoredMatch([audius], track.lookup).catch(() => null) : null,
+        audius ? findOtherScoredMatch([audius], lookup).catch(() => null) : null,
       ]);
       const options = [
         ...(onSoundCloud ? [{ copy: toTrack(onSoundCloud.candidate), score: onSoundCloud.score, quality: soundCloudQuality(onSoundCloud.candidate) }] : []),
         ...(onAudius ? [{ copy: onAudius.candidate, score: onAudius.score, quality: trackQuality(onAudius.candidate) }] : []),
       ];
       const copy =
-        options.length > 0 ? rankNearTies(options, { tie: MATCH_TIE })[0].copy : jamendo?.enabled ? await findOtherMatch([jamendo], track.lookup) : null;
+        options.length > 0 ? rankNearTies(options, { tie: MATCH_TIE })[0].copy : jamendo?.enabled ? await findOtherMatch([jamendo], lookup) : null;
       if (!copy) {
         // A SoundCloud 404 here means SoundCloud itself failed, not that the song is missing.
         if (soundcloudError instanceof MusicError && soundcloudError.reason === "not-found") {
           throw new MusicError("unreachable", soundcloudError.message);
         }
-        throw soundcloudError ?? new MusicError("no-match", `No free copy of ${track.title} found.`);
+        throw soundcloudError ?? new MusicError("no-match", `No free copy of that exact recording of ${track.title} found.`);
       }
-      return { ...track, source: copy.source, stream: copy.stream, url: copy.url, durationMs: copy.durationMs ?? track.durationMs, artworkUrl: track.artworkUrl ?? copy.artworkUrl };
+      logger?.info?.("Matched a song to a free copy", { title: track.title, artist: track.artist, via: track.via, isrc: lookup.isrc ?? null, to: copy.url });
+      return { ...track, lookup, source: copy.source, stream: copy.stream, url: copy.url, durationMs: copy.durationMs ?? track.durationMs, artworkUrl: track.artworkUrl ?? copy.artworkUrl };
     },
 
     // Another copy of a song whose audio wouldn't load, from the other
     // libraries (Audius, Jamendo, Bandcamp, then SoundCloud unless that's
     // the one that failed), or null. It keeps the song's own title.
     async alternative(track) {
-      const lookup = track.lookup ?? { title: track.title, artist: track.artist, durationMs: track.durationMs };
+      const lookup = track.lookup ?? { title: track.title, artist: track.artist, durationMs: track.durationMs, isrc: track.isrc ?? null };
       if (!lookup?.title) {
         return null;
       }

@@ -1703,7 +1703,7 @@
   "musicError_no-results": "Je n'ai trouvé ce morceau dans aucune bibliothèque gratuite (SoundCloud, Audius, Bandcamp). Essaie avec l'artiste et le titre, ou colle un lien.",
   "musicError_not-audio": "Ce lien n'est pas de l'audio. Mets le lien d'un fichier ou flux audio, ou d'une page de chanson.",
   "musicError_not-free": "Ce n'est pas écoutable gratuitement (SoundCloud Go+ ou un titre payant).",
-  "musicError_no-match": "Aucune version gratuite de cette chanson sur SoundCloud, Audius ou Bandcamp.",
+  "musicError_no-match": "Je n'ai trouvé aucune copie gratuite de cet enregistrement exact sur SoundCloud ou Audius, donc je n'ai pas joué de reprise ni d'autre version à la place.",
   "musicError_no-stream": "La chanson a été trouvée, mais son audio n'a pas pu être chargé et aucune autre version n'a pu être jouée.",
   "musicError_no-ffmpeg": "La musique ne peut pas être jouée pour l'instant : ffmpeg manque sur le serveur du bot. Prévenez le propriétaire du bot.",
   "musicError_unsupported": "Ce type de lien n'est pas pris en charge. Mets le lien d'une chanson, d'un album ou d'une playlist.",

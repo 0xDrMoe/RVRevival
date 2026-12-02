@@ -3,6 +3,7 @@
 // (from public pages and APIs). Each song is then matched to a free copy on
 // SoundCloud when it's about to play (music/match.js).
 
+import { bestOf, matchQuery } from "./match.js";
 import { makeTrack, Via } from "./track.js";
 import { fetchJson as defaultFetchJson, fetchText as defaultFetchText, MusicError } from "./net.js";
 
@@ -55,8 +56,22 @@ export function parseCatalogLink(url) {
   return null;
 }
 
-const lookupTrack = ({ title, artist, durationMs, artworkUrl = null, url = null, via }) =>
-  makeTrack({ title, artist, durationMs, artworkUrl, url, via, lookup: { title: String(title ?? ""), artist: String(artist ?? ""), durationMs: Number(durationMs) || null } });
+const lookupTrack = ({ title, artist, durationMs, artworkUrl = null, url = null, via, isrc = null, deezerId = null }) =>
+  makeTrack({
+    title,
+    artist,
+    durationMs,
+    artworkUrl,
+    url,
+    via,
+    isrc,
+    lookup: { title: String(title ?? ""), artist: String(artist ?? ""), durationMs: Number(durationMs) || null, isrc: isrc ?? null, deezerId: deezerId ?? null },
+  });
+
+// ISRCs found, by lookup, so a song looped or queued twice asks once.
+const ISRC_CACHE_SIZE = 500;
+// Deezer's copy must be this sure a match before its ISRC is used.
+const ISRC_MIN_SCORE = 0.95;
 
 // Spotify's embed page keeps what it shows in a __NEXT_DATA__ script.
 export function readSpotifyEmbed(html) {
@@ -119,7 +134,16 @@ export function createCatalogs({ fetchJson = defaultFetchJson, fetchText = defau
       return answer;
     };
     const toTrack = (item, artwork) =>
-      lookupTrack({ title: item.title, artist: item.artist?.name, durationMs: Number(item.duration) * 1000, artworkUrl: item.album?.cover_xl ?? item.album?.cover_big ?? artwork, url: item.link, via: Via.DEEZER });
+      lookupTrack({
+        title: item.title,
+        artist: item.artist?.name,
+        durationMs: Number(item.duration) * 1000,
+        artworkUrl: item.album?.cover_xl ?? item.album?.cover_big ?? artwork,
+        url: item.link,
+        via: Via.DEEZER,
+        isrc: typeof item.isrc === "string" ? item.isrc : null,
+        deezerId: /^\d{1,20}$/.test(String(item.id ?? "")) ? String(item.id) : null,
+      });
     if (type === "track") {
       return { name: null, tracks: [toTrack(check(await fetchJson(`https://api.deezer.com/track/${id}`)), null)] };
     }
@@ -164,7 +188,51 @@ export function createCatalogs({ fetchJson = defaultFetchJson, fetchText = defau
 
   const READERS = { [Via.SPOTIFY]: spotify, [Via.DEEZER]: deezer, [Via.APPLE]: apple };
 
+  const isrcs = new Map();
+
+  // A song's ISRC from Deezer: its own Deezer track when known, else the
+  // Deezer track that matches it exactly (same artist, title and length).
+  async function findIsrc(lookup) {
+    let id = lookup.deezerId;
+    if (!id) {
+      const query = `artist:"${String(lookup.artist ?? "").split(/,|&/)[0].trim().replace(/"/g, "")}" track:"${String(lookup.title ?? "").replace(/"/g, "")}"`;
+      const found = await fetchJson(`https://api.deezer.com/search?q=${encodeURIComponent(query)}&limit=10`).catch(() => null);
+      const candidates = (Array.isArray(found?.data) ? found.data : []).map((item) => ({ id: item.id, title: item.title, artist: item.artist?.name, durationMs: Number(item.duration) * 1000 || null }));
+      let best = bestOf(lookup, candidates);
+      if (!best) {
+        const loose = await fetchJson(`https://api.deezer.com/search?q=${encodeURIComponent(matchQuery(lookup))}&limit=10`).catch(() => null);
+        best = bestOf(lookup, (Array.isArray(loose?.data) ? loose.data : []).map((item) => ({ id: item.id, title: item.title, artist: item.artist?.name, durationMs: Number(item.duration) * 1000 || null })));
+      }
+      if (!best || best.score < ISRC_MIN_SCORE || Math.abs((best.candidate.durationMs ?? 0) - (lookup.durationMs ?? 0)) > 2_000) {
+        return null;
+      }
+      id = String(best.candidate.id);
+    }
+    const track = await fetchJson(`https://api.deezer.com/track/${encodeURIComponent(id)}`).catch(() => null);
+    return typeof track?.isrc === "string" && track.isrc ? track.isrc : null;
+  }
+
   return {
+    // The ISRC of a Spotify, Apple Music or Deezer song (its lookup), or
+    // null. Never throws: a song without one is still matched by artist,
+    // title and length.
+    async isrcFor(lookup) {
+      if (lookup?.isrc) {
+        return lookup.isrc;
+      }
+      if (!lookup?.title || (!lookup.deezerId && !lookup.durationMs)) {
+        return null;
+      }
+      const key = lookup.deezerId ? `d:${lookup.deezerId}` : `${lookup.artist}\n${lookup.title}\n${lookup.durationMs}`;
+      if (!isrcs.has(key)) {
+        if (isrcs.size >= ISRC_CACHE_SIZE) {
+          isrcs.delete(isrcs.keys().next().value);
+        }
+        isrcs.set(key, findIsrc(lookup).catch(() => null));
+      }
+      return isrcs.get(key);
+    },
+
     // A parsed link (parseCatalogLink) → { name, tracks }, each track waiting
     // to be matched. Throws MusicError.
     async resolve(link, { limit = 100 } = {}) {

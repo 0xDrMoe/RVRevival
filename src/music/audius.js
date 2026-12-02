@@ -30,6 +30,7 @@ export function audiusTrack(track) {
     durationMs: Number(track.duration) * 1000,
     source: Source.AUDIUS,
     stream: { id: track.id },
+    isrc: track.isrc ?? null,
   });
 }
 
