@@ -10510,3 +10510,623 @@ dialog.appearance::backdrop {
     margin-inline-start: 0;
   }
 }
+
+/* --- Butterflies: the page loader and the easter eggs (public/fun.js) -------------
+   Everything decorative is aria-hidden and pointer-events: none. Less motion
+   (the device setting or Appearance > Motion) stops every animation here
+   through the rules above, and fun.js skips the swarms. */
+
+.fly {
+  display: block;
+  width: 48px;
+  height: 38px;
+  overflow: visible;
+}
+
+.fly .wing {
+  transform-box: fill-box;
+  animation: fly-flap var(--flap, 0.28s) ease-in-out infinite alternate;
+}
+
+.fly .wing-left {
+  transform-origin: right center;
+}
+
+.fly .wing-right {
+  transform-origin: left center;
+}
+
+.fly .wing-outer {
+  fill: var(--fly-a, var(--accent));
+}
+
+.fly .wing-inner {
+  fill: var(--fly-b, var(--accent-2));
+  opacity: 0.85;
+}
+
+.fly .fly-body {
+  fill: color-mix(in srgb, var(--fly-a, var(--accent)) 30%, #1a1033);
+}
+
+.fly .fly-antennae {
+  fill: none;
+  stroke: color-mix(in srgb, var(--fly-a, var(--accent)) 30%, #1a1033);
+  stroke-width: 1.1;
+  stroke-linecap: round;
+}
+
+@keyframes fly-flap {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0.28);
+  }
+}
+
+@keyframes fly-bob {
+  50% {
+    transform: translateY(-9px) rotate(-4deg);
+  }
+}
+
+/* The loader. Fades in after a moment, so quick pages never flash it. */
+.flutter-loader {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 4px;
+  min-height: min(62vh, 460px);
+  padding: 32px 16px;
+  text-align: center;
+  animation: flutter-in 0.35s ease-out 0.18s both;
+}
+
+@keyframes flutter-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.flutter-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 140px;
+}
+
+.flutter-trail {
+  position: absolute;
+  inset: 14px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 30%, transparent), color-mix(in srgb, var(--accent-2) 12%, transparent) 45%, transparent 70%);
+  filter: blur(4px);
+  animation: flutter-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes flutter-glow {
+  50% {
+    transform: scale(1.14);
+    opacity: 0.65;
+  }
+}
+
+.flutter-main {
+  position: relative;
+  display: block;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  animation: fly-bob 1.6s ease-in-out infinite;
+}
+
+.flutter-main .fly {
+  width: 76px;
+  height: 61px;
+  filter: drop-shadow(0 8px 12px color-mix(in srgb, var(--accent) 35%, transparent));
+}
+
+.flutter-main.boop {
+  animation: flutter-boop 0.45s ease-out;
+}
+
+@keyframes flutter-boop {
+  40% {
+    transform: translateY(-18px) scale(1.14) rotate(10deg);
+  }
+}
+
+.flutter-orbit {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: flutter-orbit 6s linear infinite;
+}
+
+.flutter-friend {
+  position: absolute;
+  animation: flutter-orbit 6s linear infinite reverse;
+}
+
+.flutter-friend .fly {
+  --flap: 0.19s;
+  width: 24px;
+  height: 19px;
+}
+
+.flutter-friend-one {
+  top: 0;
+  left: calc(50% - 12px);
+}
+
+.flutter-friend-two {
+  bottom: 4px;
+  left: 6%;
+}
+
+.flutter-friend-two .fly {
+  width: 18px;
+  height: 14px;
+}
+
+@keyframes flutter-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.flutter-loader.zoomies .fly {
+  --flap: 0.08s;
+}
+
+.flutter-loader.zoomies :is(.flutter-orbit, .flutter-friend) {
+  animation-duration: 1.4s;
+}
+
+.flutter-status {
+  margin: 6px 0 0;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 800;
+  font-size: 1.05rem;
+}
+
+.flutter-tip {
+  min-height: 1.5em;
+  max-width: 46ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.flutter-tip.swap {
+  animation: flutter-tip 0.4s ease-out;
+}
+
+@keyframes flutter-tip {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+}
+
+.flutter-slow {
+  max-width: 48ch;
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* A swarm across the screen (Konami code, special days, the 404 game). */
+.fly-swarm {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fly-swarm-one {
+  position: absolute;
+  top: 0;
+  left: 0;
+  animation: fly-swarm var(--d) cubic-bezier(0.35, 0.05, 0.55, 1) var(--delay) both;
+}
+
+.fly-swarm-one .fly {
+  width: calc(42px * var(--s));
+  height: calc(34px * var(--s));
+  animation: fly-wobble 0.7s ease-in-out infinite alternate;
+}
+
+@keyframes fly-swarm {
+  from {
+    transform: translate(var(--x0), var(--y0));
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    transform: translate(var(--xm), var(--ym));
+  }
+  to {
+    transform: translate(var(--x1), var(--y1));
+  }
+}
+
+@keyframes fly-wobble {
+  from {
+    transform: rotate(-14deg) translateY(-4px);
+  }
+  to {
+    transform: rotate(16deg) translateY(4px);
+  }
+}
+
+/* One butterfly following the pointer (type "flutter"). */
+.fly-follower {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 70;
+  pointer-events: none;
+  transition: opacity 0.6s;
+  will-change: transform;
+}
+
+.fly-follower .fly {
+  width: 40px;
+  height: 32px;
+}
+
+.fly-follower.leaving {
+  opacity: 0;
+}
+
+/* One landing on a search box (search for "butterfly"). */
+.fly-landed {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  animation: fly-land 4.2s ease-in-out both;
+}
+
+.fly-landed .fly {
+  --flap: 0.6s;
+  width: 34px;
+  height: 28px;
+}
+
+@keyframes fly-land {
+  from {
+    transform: translate(70px, -70px) rotate(25deg);
+    opacity: 0;
+  }
+  22%,
+  82% {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translate(-50px, -90px) rotate(-20deg);
+    opacity: 0;
+  }
+}
+
+/* The logo: a hop per click, a loop on the fifth. */
+.brand,
+.landing-footer-brand {
+  position: relative;
+}
+
+.logo-hop {
+  animation: logo-hop 0.4s ease-out;
+}
+
+.logo-loop {
+  animation: logo-loop 0.9s cubic-bezier(0.5, -0.3, 0.4, 1.3);
+}
+
+@keyframes logo-hop {
+  40% {
+    transform: translateY(-5px) rotate(-10deg);
+  }
+}
+
+@keyframes logo-loop {
+  50% {
+    transform: translateY(-10px) rotate(200deg) scale(1.2);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* A special day's badge on the logo (fun.js seasonFor). */
+.season-badge {
+  position: absolute;
+  top: -7px;
+  left: 17px;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 30%));
+  animation: season-sway 2.8s ease-in-out infinite;
+}
+
+[dir="rtl"] .season-badge {
+  right: 17px;
+  left: auto;
+}
+
+@keyframes season-sway {
+  50% {
+    transform: rotate(14deg) translateY(-1px);
+  }
+}
+
+/* What a found secret says. */
+.fun-toast {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  z-index: 71;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(540px, calc(100vw - 32px));
+  padding: 10px 16px 10px 12px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, #6d4ff0, #c43a8e);
+  color: #fff;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: var(--shadow-lift);
+  transform: translateX(-50%);
+  animation: fun-toast-in 0.35s ease-out;
+}
+
+.fun-toast[hidden] {
+  display: none;
+}
+
+.fun-toast .fly {
+  --fly-a: #fff;
+  --fly-b: #ffd166;
+  flex: none;
+  width: 30px;
+  height: 24px;
+}
+
+@keyframes fun-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+}
+
+/* Appearance menu: secrets found, and a secret style's card. */
+.secrets-found {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+}
+
+.style-card.style-secret {
+  border-style: dashed;
+  border-color: #f59e0b;
+}
+
+.style-monarch .style-sample {
+  background: linear-gradient(135deg, #2a0f3d, #4c1d95);
+}
+
+.style-monarch .style-sample span {
+  background: #1b1028;
+  border-color: #f59e0b;
+}
+
+.style-monarch .style-sample span:first-child {
+  background: linear-gradient(90deg, #f59e0b, #ea580c 60%, #7c3aed);
+}
+
+/* --- Monarch: the secret style (click the logo 5 times). Warm amber wings on
+   deep violet. It brings its own accent unless a custom color is picked. */
+:root[data-style="monarch"]:not([data-accent="custom"]) {
+  --accent: #ea6c0a;
+  --accent-2: #7c3aed;
+  --accent-text: #ffffff;
+}
+
+:root[data-style="monarch"] {
+  --bg: #fff8f0;
+  --surface-2: #fff1e2;
+  --surface-3: #fde4c8;
+  --border: #f3d9bc;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="monarch"]:not([data-theme="light"]) {
+    --bg: #110a1a;
+    --surface: #1a1027;
+    --surface-2: #231636;
+    --surface-3: #2f1d47;
+    --border: #3d2659;
+  }
+}
+
+:root[data-style="monarch"][data-theme="dark"] {
+  --bg: #110a1a;
+  --surface: #1a1027;
+  --surface-2: #231636;
+  --surface-3: #2f1d47;
+  --border: #3d2659;
+}
+
+[data-style="monarch"] body {
+  background-image:
+    radial-gradient(ellipse at 8% -10%, rgb(245 158 11 / 16%), transparent 50%),
+    radial-gradient(ellipse at 100% 0%, rgb(124 58 237 / 18%), transparent 45%);
+  background-attachment: fixed;
+}
+
+[data-style="monarch"] :is(.card, .hero) {
+  box-shadow: inset 0 3px 0 color-mix(in srgb, var(--accent) 80%, transparent), var(--shadow);
+}
+
+[data-style="monarch"] :is(.hero h1, .card-title) {
+  background: linear-gradient(90deg, var(--text) 25%, color-mix(in srgb, var(--accent) 80%, var(--text)), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-style="monarch"] .card-title > * {
+  -webkit-text-fill-color: initial;
+}
+
+[data-style="monarch"] .primary {
+  background: linear-gradient(120deg, #f59e0b, #ea580c 55%, #c2410c);
+  color: #fff;
+}
+
+[data-style="monarch"] .topbar::after {
+  background: linear-gradient(90deg, #f59e0b, #ea580c, #7c3aed);
+}
+
+/* --- The 404 page (src/dashboard/notFound.html) ----------------------------------- */
+.not-found {
+  display: grid;
+  gap: 24px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 40px 16px 56px;
+}
+
+.not-found-card {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.not-found-code {
+  display: flex;
+  align-items: center;
+  gap: 0.08em;
+  margin: 0;
+  background: linear-gradient(120deg, #7c5cff, #d9469f);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-size: clamp(4.5rem, 16vw, 8rem);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.not-found-fly {
+  --fly-a: #7c5cff;
+  --fly-b: #ffd166;
+  width: 0.9em;
+  height: 0.72em;
+  animation: fly-bob 1.6s ease-in-out infinite;
+}
+
+.not-found h1 {
+  margin: 0;
+  font-size: 1.7rem;
+}
+
+.not-found-text {
+  max-width: 46ch;
+  margin: 0;
+  color: var(--muted);
+}
+
+.not-found-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.catch-game {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: center;
+}
+
+.catch-game h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.catch-score {
+  margin: 0;
+  color: var(--muted);
+}
+
+.catch-field {
+  position: relative;
+  width: 100%;
+  height: 260px;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background:
+    radial-gradient(circle at 20% 80%, color-mix(in srgb, #10b981 18%, transparent), transparent 40%),
+    radial-gradient(circle at 80% 30%, color-mix(in srgb, #d9469f 14%, transparent), transparent 40%),
+    var(--surface-2);
+}
+
+.catch-field .catch-fly {
+  position: absolute;
+  min-height: 0;
+  padding: 6px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+  translate: -50% -50%;
+  transition:
+    left 0.9s ease-in-out,
+    top 0.9s ease-in-out;
+}
+
+.catch-fly .fly {
+  width: 44px;
+  height: 36px;
+}
+
+.catch-fly:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.catch-fly.caught {
+  animation: catch-pop 0.26s ease-out forwards;
+}
+
+@keyframes catch-pop {
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}

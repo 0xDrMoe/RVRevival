@@ -4,6 +4,15 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Butterflies while you wait",
+    items: [
+      "Pages now load with a flapping butterfly instead of grey boxes. If a page takes more than a few seconds, playful lines and handy tips show under it, and a note says so when Discord is being slow.",
+      "Addresses that don't exist get a proper page, with a little game to play while you're there.",
+      "There may also be a few secrets hidden around the site. Rumour says there are eight.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Staff statistics page",
     items: [
       "New Staff statistics page under Moderation: what each staff member did, for 7 days, 2 weeks, 1 month, 3 months, 6 months, 1 year or all time.",
