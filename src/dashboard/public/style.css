@@ -4426,6 +4426,96 @@ a.member-row:focus-visible {
   background: var(--surface-2);
 }
 
+/* --- Country -----------------------------------------------------------------------
+   One grid for the whole page so every card lines up. Wide screens: "What members
+   pick" and the guide editor in the main column; the channel card, the post card
+   and the preview in a side column of the same width all the way down. Narrow
+   screens: one column, preview above the editor like the other message editors. */
+
+.country-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "where"
+    "places"
+    "preview"
+    "guide"
+    "post";
+  gap: var(--gap);
+  align-items: start;
+}
+
+.country-layout > .card {
+  margin: 0;
+}
+
+.country-where {
+  grid-area: where;
+}
+
+.country-places {
+  grid-area: places;
+}
+
+.country-post {
+  grid-area: post;
+}
+
+.country-guide {
+  grid-area: guide;
+}
+
+.country-preview {
+  grid-area: preview;
+}
+
+.country-layout .field {
+  max-width: none;
+}
+
+/* The last field, toolbar or tip in a card adds no space under itself, so the
+   cards' bottom padding matches their top. */
+.country-layout .card > :last-child {
+  margin-bottom: 0;
+}
+
+@media (min-width: 1200px) {
+  .country-layout {
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 34%, 440px);
+    grid-template-rows: auto 1fr auto;
+    grid-template-areas:
+      "places where"
+      "places post"
+      "guide preview";
+  }
+
+  /* Its bottom lines up with the post card beside it. */
+  .country-places {
+    align-self: stretch;
+  }
+
+  .country-preview {
+    position: sticky;
+    top: 72px;
+  }
+}
+
+/* When the card has room, continents sit two to a row; an open one takes the full row. */
+.country-places {
+  container-type: inline-size;
+}
+
+@container (min-width: 480px) {
+  .country-places .place-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .country-places .place-groups > .place-search,
+  .country-places .place-group[open] {
+    grid-column: 1 / -1;
+  }
+}
+
 /* --- Anti-nuke ---------------------------------------------------------------------
    The switch and what happens across the top, then the limits and the trusted
    people side by side on wide screens, stacked on narrow ones. */
