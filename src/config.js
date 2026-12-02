@@ -158,6 +158,22 @@ function sessionSecret(env) {
 export const DEFAULT_LEGAL_CONTACT = "support@cedartechsolutions.ca";
 
 // Settings for running the web dashboard (npm run dashboard).
+// DEVELOPER_IDS: Discord user IDs, separated by commas or spaces, who may use
+// the dashboard's Developer section besides the bot's owner and its Developer
+// Portal team (dashboard/developer.js). Empty is fine.
+export function developerIds(env = process.env) {
+  const value = env.DEVELOPER_IDS?.trim();
+  if (!value) {
+    return [];
+  }
+  const ids = value.split(/[\s,]+/).filter(Boolean);
+  const wrong = ids.find((id) => !/^\d{17,20}$/.test(id));
+  if (wrong !== undefined) {
+    throw new ConfigError("DEVELOPER_IDS should be Discord user IDs (17 to 20 digits), separated by commas.");
+  }
+  return [...new Set(ids)];
+}
+
 export function loadDashboardConfig(env = process.env) {
   return {
     token: botToken(env),
@@ -174,5 +190,7 @@ export function loadDashboardConfig(env = process.env) {
     live: liveCredentials(env),
     // Whether the AI assistant is on for this bot, and its limit, for the AI assistant page.
     ai: aiSettings(env),
+    // Who besides the bot's owner and team may open the Developer section.
+    developerIds: developerIds(env),
   };
 }

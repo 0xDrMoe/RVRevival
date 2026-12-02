@@ -32,6 +32,11 @@ export class CommandUsageStore {
         WHERE guild_id = ? AND day >= ? GROUP BY command ORDER BY uses DESC, command LIMIT ?`),
       total: db.prepare("SELECT COALESCE(SUM(uses), 0) AS uses FROM command_usage WHERE guild_id = ? AND day >= ?"),
       prune: db.prepare("DELETE FROM command_usage WHERE day < ?"),
+      topAll: db.prepare(`
+        SELECT command, SUM(uses) AS uses FROM command_usage
+        WHERE day >= ? GROUP BY command ORDER BY uses DESC, command LIMIT ?`),
+      perDayAll: db.prepare("SELECT day, SUM(uses) AS uses FROM command_usage WHERE day >= ? GROUP BY day"),
+      perGuild: db.prepare("SELECT guild_id, SUM(uses) AS uses FROM command_usage WHERE day >= ? GROUP BY guild_id"),
     };
   }
 
@@ -47,6 +52,27 @@ export class CommandUsageStore {
       total: Number(this.#statements.total.get(guildId, since).uses),
       top: this.#statements.top.all(guildId, since, limit).map((row) => ({ command: row.command, uses: Number(row.uses) })),
     };
+  }
+
+  // Across every server, for the dashboard's Developer section:
+  // { total, top: [{ command, uses }], perDay: [uses, ...] (oldest first) }.
+  overall({ days = 30, limit = 10, now = Date.now() } = {}) {
+    const today = dayOf(now);
+    const since = today - days + 1;
+    const byDay = new Map(this.#statements.perDayAll.all(since).map((row) => [row.day, Number(row.uses)]));
+    const perDay = Array.from({ length: days }, (_, index) => byDay.get(since + index) ?? 0);
+    return {
+      total: perDay.reduce((sum, uses) => sum + uses, 0),
+      top: this.#statements.topAll.all(since, limit).map((row) => ({ command: row.command, uses: Number(row.uses) })),
+      perDay,
+      firstDay: since * DAY_MS,
+    };
+  }
+
+  // Map of guild ID → commands run in the last `days` days.
+  perGuild({ days = 30, now = Date.now() } = {}) {
+    const since = dayOf(now) - days + 1;
+    return new Map(this.#statements.perGuild.all(since).map((row) => [row.guild_id, Number(row.uses)]));
   }
 
   prune(now = Date.now()) {

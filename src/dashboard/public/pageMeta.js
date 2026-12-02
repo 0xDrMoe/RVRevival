@@ -181,6 +181,14 @@ const APPEAL = {
   path: null,
   index: false,
 };
+// The Developer section, for the bot's own developers.
+const DEVELOPER = {
+  title: `Developer · ${SITE_NAME}`,
+  heading: `Developer · ${SITE_NAME}`,
+  description: "The Rabble developer pages, for the people who run the bot.",
+  path: null,
+  index: false,
+};
 const DASHBOARD_NAME = `${SITE_NAME} dashboard`;
 // Addresses from older versions of the dashboard, and the page each one is now.
 export const PAGE_ALIASES = new Map([
@@ -221,6 +229,9 @@ export function pageMeta(pathname, search = "", pageLabel) {
   }
   if (/^\/appeal\/\d+$/.test(path)) {
     return APPEAL;
+  }
+  if (/^\/dev(?:\/\w+)?$/.test(path)) {
+    return DEVELOPER;
   }
   const dashboard = path.match(/^\/g\/\d+(?:\/(\w+))?$/);
   if (dashboard) {

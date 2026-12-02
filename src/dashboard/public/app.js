@@ -958,6 +958,10 @@ class ApiError extends Error {
 }
 
 async function api(path, { method = "GET", body } = {}) {
+  // A developer's look at someone else's server never changes it (the server refuses too).
+  if (method !== "GET" && state.guild?.devView && path.startsWith(`/api/guilds/${state.guild.guild.id}/`)) {
+    throw new ApiError(403, { error: "dev-read-only", message: t("devReadOnly") });
+  }
   const response = await fetch(path, {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
@@ -1037,6 +1041,7 @@ function renderAccount() {
     { class: "menu", role: "menu", hidden: true },
     h("div", { class: "menu-user" }, avatar(), h("strong", {}, user.username)),
     h("a", { class: "menu-item", role: "menuitem", href: "/servers" }, icon("layers"), t("allServers")),
+    state.me.developer ? h("a", { class: "menu-item", role: "menuitem", href: "/dev" }, icon("key"), t("devMenu")) : null,
     h("a", { class: "menu-item", role: "menuitem", href: "/" }, icon("home"), t("topHome")),
     h(
       "button",
@@ -1766,6 +1771,473 @@ async function showServers({ refresh = false } = {}) {
   );
 }
 
+// --- Developer section -----------------------------------------------------------
+// For the bot's own developers (owner, Developer Portal team, DEVELOPER_IDS):
+// /dev the master dashboard, /dev/servers every server with invites, /dev/log
+// what developers did. The server checks every request (src/dashboard/developer.js);
+// the account menu only shows the link to people it says are developers.
+
+const DEV_TABS = [
+  { path: "/dev", key: "devTabOverview", iconName: "chart" },
+  { path: "/dev/servers", key: "devTabServers", iconName: "layers" },
+  { path: "/dev/log", key: "devTabLog", iconName: "list" },
+];
+// The master dashboard reloads its numbers this often while it's open.
+const DEV_REFRESH_MS = 60_000;
+// Servers shown at first, and added by each "Show more".
+const DEV_SERVERS_PAGE = 60;
+
+const formatBytes = (bytes) =>
+  new Intl.NumberFormat(state.language, { style: "unit", unit: "megabyte", unitDisplay: "short", maximumFractionDigits: 0 }).format(bytes / (1024 * 1024));
+const formatMs = (ms) => new Intl.NumberFormat(state.language, { style: "unit", unit: "millisecond", unitDisplay: "short" }).format(ms);
+const formatShortDate = (ms) => new Intl.DateTimeFormat(state.language, { dateStyle: "medium" }).format(new Date(ms));
+
+// The page's header and its tabs.
+function devHeader(activePath, intro) {
+  return [
+    hero(t("devTitle"), intro, "purple", { iconName: "key" }),
+    h(
+      "nav",
+      { class: "segmented dev-tabs", "aria-label": t("devTitle") },
+      DEV_TABS.map((tab) =>
+        h(
+          "a",
+          { class: "segment", href: tab.path, "aria-current": tab.path === activePath ? "page" : null },
+          icon(tab.iconName, "icon small"),
+          t(tab.key),
+        ),
+      ),
+    ),
+  ];
+}
+
+// Loads who is logged in first, so a developer link in the menu and a 401 both work.
+async function devPage(activePath, intro, load) {
+  if (!state.me) {
+    state.me = await api("/api/me");
+    renderChrome();
+  }
+  if (!state.me.developer) {
+    throw new ApiError(404, {});
+  }
+  const body = h("div", { class: "dev-body", "aria-busy": "true" }, skeleton());
+  const page = h("div", { class: "dev-page" }, ...devHeader(activePath, intro), body);
+  show(page);
+  await load(body, page);
+}
+
+async function showDevOverview() {
+  await devPage("/dev", t("devOverviewIntro"), async (body, page) => {
+    const refresh = async () => {
+      if (!page.isConnected) {
+        return;
+      }
+      try {
+        const data = await api("/api/dev/overview");
+        body.removeAttribute("aria-busy");
+        body.replaceChildren(...devOverviewContent(data));
+      } catch (error) {
+        failed(error);
+      }
+      setTimeout(refresh, DEV_REFRESH_MS);
+    };
+    await refresh();
+  });
+}
+
+function devOverviewContent(data) {
+  const { stats, bot, commands } = data;
+  const online = stats.online;
+  const problems = bot?.problems ?? null;
+  const shardsDown = (bot?.shards ?? []).filter((shard) => shard.status !== "Ready").length;
+  const tiles = h(
+    "div",
+    { class: "stats dev-stats" },
+    tile(
+      online ? "check" : "alert",
+      online ? "green" : "red",
+      t(online ? "devOnline" : "devOffline"),
+      t("devBotStatus"),
+      online && stats.upSince ? t("landingUpFor", { time: formatDuration(Date.now() - stats.upSince) }) : null,
+    ),
+    tile("layers", "purple", formatNumber(data.servers), t("devServers"), t("devJoinedRecently", { week: formatNumber(data.joined7d), month: formatNumber(data.joined30d) }), "/dev/servers"),
+    tile("users", "blue", formatNumber(data.members), t("devMembers"), bot ? t("devCachedUsers", { count: formatNumber(bot.cachedUsers) }) : null),
+    tile("activity", "cyan", stats.ping === null ? "–" : formatMs(stats.ping), t("devPing"), shardsDown > 0 ? t("devShardsDown", { count: shardsDown }) : null),
+    tile("clock", "green", stats.uptime?.percent === null || stats.uptime?.percent === undefined ? "–" : formatUptime(stats.uptime.percent), t("devUptime30")),
+    tile("zap", "amber", formatNumber(commands.total), t("devCommands30"), t("devCommandsAllTime", { count: formatCount(stats.commandsRun) })),
+    tile("alert", problems?.errors24h > 0 ? "red" : "green", problems ? formatNumber(problems.errors24h) : "–", t("devErrors24"), problems ? t("devWarnings24", { count: formatNumber(problems.warnings24h) }) : null),
+    tile("archive", "pink", bot ? formatBytes(bot.memory.rss) : "–", t("devMemory"), bot ? t("devHeap", { used: formatBytes(bot.memory.heapUsed), total: formatBytes(bot.memory.heapTotal) }) : null),
+  );
+
+  const staleNote =
+    bot && !bot.fresh
+      ? h("div", { class: "dev-note warn", role: "status" }, icon("alert", "icon small"), t("devReportStale", { time: formatDate(bot.reportedAt) }))
+      : !bot
+        ? h("div", { class: "dev-note", role: "status" }, icon("alert", "icon small"), t("devNoReport"))
+        : null;
+
+  const uptimeCard = card(t("devUptimeTitle"), "clock", "green", landingUptimeStrip(stats));
+
+  const commandsCard = card(
+    t("devCommandsTitle"),
+    "zap",
+    "amber",
+    devBars(commands.perDay, commands.firstDay, t("devCommandsPerDay")),
+    commands.top.length === 0 ? h("p", { class: "muted empty" }, t("commandsNone")) : devMeters(commands.top.map((entry) => ({ label: h("code", {}, entry.command), value: entry.uses }))),
+  );
+
+  const row = (label, value) => h("div", { class: "dev-kv" }, h("dt", {}, label), h("dd", {}, value));
+  const processCard = card(
+    t("devProcessTitle"),
+    "bot",
+    "blue",
+    bot
+      ? h(
+          "dl",
+          { class: "dev-kvs" },
+          row(t("devProcessUptime"), formatDuration(bot.processUptimeMs)),
+          row(t("devMemoryRss"), formatBytes(bot.memory.rss)),
+          row(t("devMemoryHeap"), `${formatBytes(bot.memory.heapUsed)} / ${formatBytes(bot.memory.heapTotal)}`),
+          row(t("devVersions"), h("code", { dir: "ltr" }, `Node ${bot.node} · discord.js ${bot.discordJs}`)),
+          row(t("devPlatform"), h("code", { dir: "ltr" }, `${bot.platform} · pid ${bot.pid}`)),
+          row(t("devReported"), formatDate(bot.reportedAt)),
+        )
+      : h("p", { class: "muted empty" }, t("devNoReport")),
+    h("h3", { class: "dev-subtitle" }, t("devShards")),
+    (bot?.shards ?? []).length === 0
+      ? h("p", { class: "muted" }, t("devNoShards"))
+      : h(
+          "div",
+          { class: "table-wrap" },
+          h(
+            "table",
+            { class: "table dev-shards" },
+            h("thead", {}, h("tr", {}, h("th", {}, t("devShard")), h("th", {}, t("devShardStatus")), h("th", {}, t("devPing")), h("th", {}, t("devServers")))),
+            h(
+              "tbody",
+              {},
+              bot.shards.map((shard) =>
+                h(
+                  "tr",
+                  {},
+                  h("td", {}, `#${shard.id}`),
+                  h("td", {}, h("span", { class: `badge ${shard.status === "Ready" ? "badge-green" : "badge-red"}` }, shard.status)),
+                  h("td", {}, shard.ping === null ? "–" : formatMs(shard.ping)),
+                  h("td", {}, formatNumber(shard.guilds)),
+                ),
+              ),
+            ),
+          ),
+        ),
+    h("h3", { class: "dev-subtitle" }, t("devDashboardProcess")),
+    h(
+      "dl",
+      { class: "dev-kvs" },
+      row(t("devProcessUptime"), formatDuration(data.dashboard.uptimeMs)),
+      row(t("devMemoryRss"), formatBytes(data.dashboard.memory.rss)),
+      row(t("devVersions"), h("code", { dir: "ltr" }, `Node ${data.dashboard.node} · pid ${data.dashboard.pid}`)),
+    ),
+  );
+
+  const errorsCard = card(
+    t("devErrorsTitle"),
+    "alert",
+    "red",
+    problems
+      ? [
+          devBars(
+            problems.perHour.map((entry) => entry.errors),
+            problems.perHour[0]?.hour,
+            t("devErrorsPerHour"),
+            { hourly: true, tone: "red" },
+          ),
+          h("p", { class: "help" }, t("devErrorsSinceStart", { errors: formatNumber(problems.errorsSinceStart), warnings: formatNumber(problems.warningsSinceStart) })),
+          problems.recent.length === 0
+            ? h("p", { class: "muted empty" }, t("devNoErrors"))
+            : h(
+                "ol",
+                { class: "dev-errors" },
+                problems.recent.map((entry) => h("li", {}, h("time", { class: "muted" }, formatDate(entry.at)), h("code", { dir: "ltr" }, entry.message))),
+              ),
+        ]
+      : h("p", { class: "muted empty" }, t("devNoReport")),
+  );
+
+  const featureCard = card(
+    t("devFeaturesTitle"),
+    "sparkles",
+    "purple",
+    data.featureUse.length === 0
+      ? h("p", { class: "muted empty" }, t("devNoFeatures"))
+      : devMeters(data.featureUse.map((entry) => ({ label: t(`page_${entry.id}`), value: entry.count })), data.servers),
+  );
+
+  const biggestCard = card(
+    t("devBiggestTitle"),
+    "trophy",
+    "amber",
+    h(
+      "ol",
+      { class: "dev-list" },
+      data.biggest.map((guild) =>
+        h(
+          "li",
+          {},
+          h("a", { class: "dev-guild-link", href: `/g/${guild.id}/overview` }, guildIcon(guild, "xs"), h("span", { class: "grow" }, guild.name)),
+          h("span", { class: "muted" }, guild.memberCount === null ? "–" : formatNumber(guild.memberCount)),
+        ),
+      ),
+    ),
+  );
+
+  const actionsCard = card(
+    t("devActionsTitle"),
+    "list",
+    "cyan",
+    data.actions.length === 0 ? h("p", { class: "muted empty" }, t("devNoActions")) : h("ol", { class: "dev-list" }, data.actions.map(devActionItem)),
+    h("a", { class: "button ghost small", href: "/dev/log" }, t("devSeeAll")),
+  );
+
+  return [
+    staleNote,
+    tiles,
+    h("div", { class: "grid-2" }, uptimeCard, commandsCard, processCard, errorsCard, featureCard, h("div", { class: "dev-stack" }, biggestCard, actionsCard)),
+  ].filter(Boolean);
+}
+
+// Label + bar + number rows. The bars are a share of `max` (the largest value by default).
+function devMeters(entries, max = Math.max(1, ...entries.map((entry) => entry.value))) {
+  return h(
+    "div",
+    { class: "meters aligned" },
+    entries.map((entry) =>
+      h(
+        "div",
+        { class: "meter-row" },
+        h("span", { class: "meter-label" }, entry.label),
+        h("span", { class: "meter" }, fillBar("meter-fill command-fill", entry.value / Math.max(1, max))),
+        h("span", { class: "meter-value" }, formatNumber(entry.value)),
+      ),
+    ),
+  );
+}
+
+// A row of small bars, one per day (or hour), oldest first, each with its value as a tooltip.
+function devBars(values, firstAt, label, { hourly = false, tone = "accent" } = {}) {
+  const max = Math.max(1, ...values);
+  const step = hourly ? 60 * 60 * 1000 : DAY_MS;
+  const when = (index) =>
+    hourly
+      ? new Intl.DateTimeFormat(state.language, { hour: "numeric" }).format(new Date(firstAt + index * step))
+      : formatDay(firstAt + index * step);
+  return h(
+    "div",
+    { class: `dev-bars tone-${tone}`, role: "img", "aria-label": label },
+    values.map((value, index) => {
+      const bar = h("span", { class: `dev-bar${value === 0 ? " zero" : ""}`, title: `${when(index)}: ${formatNumber(value)}` });
+      bar.style.setProperty("--fill", `${Math.max(value === 0 ? 0 : 4, Math.round((value / max) * 100))}%`);
+      return bar;
+    }),
+  );
+}
+
+function devActionItem(action) {
+  const who = action.userName ?? action.userId;
+  const where = action.guildName ?? action.guildId;
+  const text =
+    action.action === "invite"
+      ? t("devActionInvite", { who, server: where ?? "?" })
+      : action.action === "invite-refused"
+        ? t("devActionInviteRefused", { who, server: where ?? "?" })
+        : action.action === "view-server"
+          ? t("devActionView", { who, server: where ?? "?" })
+          : `${who}: ${action.action}`;
+  return h(
+    "li",
+    {},
+    action.guildId ? h("a", { class: "grow", href: `/g/${action.guildId}/overview` }, text) : h("span", { class: "grow" }, text),
+    h("time", { class: "muted" }, formatDate(action.createdAt)),
+  );
+}
+
+const DEV_SORTS = {
+  members: (a, b) => (b.memberCount ?? 0) - (a.memberCount ?? 0),
+  newest: (a, b) => (b.joinedAt ?? 0) - (a.joinedAt ?? 0),
+  oldest: (a, b) => (a.joinedAt ?? Infinity) - (b.joinedAt ?? Infinity),
+  commands: (a, b) => b.commands30d - a.commands30d,
+  name: (a, b) => a.name.localeCompare(b.name, state.language),
+};
+
+async function showDevServers() {
+  await devPage("/dev/servers", t("devServersIntro"), async (body) => {
+    const data = await api("/api/dev/guilds");
+    body.removeAttribute("aria-busy");
+    let sort = "members";
+    let shown = DEV_SERVERS_PAGE;
+    const list = h("div", { class: "dev-servers" });
+    const count = h("span", { class: "count-pill" });
+    const more = h("button", { class: "ghost", type: "button", onclick: () => ((shown += DEV_SERVERS_PAGE), draw()) }, t("devShowMore"));
+    const search = h("input", {
+      type: "search",
+      class: "grow",
+      placeholder: t("devSearchServers"),
+      "aria-label": t("devSearchServers"),
+      oninput: () => ((shown = DEV_SERVERS_PAGE), draw()),
+    });
+    const sortSelect = h(
+      "select",
+      { "aria-label": t("devSortBy"), onchange: (event) => ((sort = event.currentTarget.value), draw()) },
+      Object.keys(DEV_SORTS).map((key) => h("option", { value: key, selected: key === sort }, t(`devSort_${key}`))),
+    );
+    const draw = () => {
+      const words = searchWords(search.value);
+      const matching = data.guilds
+        .filter((guild) => words.length === 0 || matchesWords(searchable(`${guild.name} ${guild.id} ${guild.owner?.name ?? ""} ${guild.owner?.username ?? ""} ${guild.ownerId ?? ""}`), words))
+        .sort(DEV_SORTS[sort]);
+      count.textContent = t("devServerCount", { count: formatNumber(matching.length), total: formatNumber(data.guilds.length) });
+      list.replaceChildren(...(matching.length === 0 ? [h("p", { class: "muted empty" }, t("serversNoMatch"))] : matching.slice(0, shown).map(devServerRow)));
+      more.hidden = matching.length <= shown;
+    };
+    body.replaceChildren(
+      ...[
+        h("div", { class: "toolbar dev-toolbar" }, search, sortSelect, count),
+        data.savedAt ? null : h("div", { class: "dev-note", role: "status" }, icon("alert", "icon small"), t("devNoGuildList")),
+        list,
+        more,
+      ].filter(Boolean),
+    );
+    draw();
+  });
+}
+
+function devServerRow(guild) {
+  const inviteArea = h("div", { class: "dev-invite" });
+  const inviteButton = h(
+    "button",
+    {
+      class: "ghost small",
+      type: "button",
+      onclick: async () => {
+        setBusy(inviteButton, true);
+        try {
+          const invite = await api(`/api/dev/guilds/${guild.id}/invite`, { method: "POST", body: {} });
+          inviteButton.remove();
+          const link = h("input", { class: "dev-invite-link", readOnly: true, value: invite.url, "aria-label": t("devInviteLink"), dir: "ltr" });
+          inviteArea.replaceChildren(
+            link,
+            h(
+              "button",
+              {
+                class: "ghost small",
+                type: "button",
+                onclick: () => navigator.clipboard?.writeText(invite.url).then(() => toast(t("devInviteCopied")), () => link.select()),
+              },
+              icon("copy", "icon small"),
+              t("devCopy"),
+            ),
+            h("a", { class: "button ghost small", href: invite.url, target: "_blank", rel: "noopener noreferrer" }, icon("external", "icon small"), t("devJoin")),
+            h(
+              "span",
+              { class: "help" },
+              invite.vanity
+                ? t("devInviteVanity")
+                : invite.expiresAt
+                  ? t("devInviteExpires", { date: formatDate(invite.expiresAt), channel: invite.channelName ?? "?" })
+                  : t("devInviteNoExpiry", { channel: invite.channelName ?? "?" }),
+            ),
+          );
+        } catch (error) {
+          setBusy(inviteButton, false);
+          if (error instanceof ApiError && error.body?.error === "no-invite-permission") {
+            inviteArea.replaceChildren(h("span", { class: "dev-note warn" }, icon("lock", "icon small"), t(error.body.reason === "no-channel" ? "devInviteNoChannel" : "devInviteNoPermission")));
+          } else {
+            failed(error);
+          }
+        }
+      },
+    },
+    icon("userPlus", "icon small"),
+    t("devGetInvite"),
+  );
+  inviteArea.append(inviteButton);
+
+  const features = guild.features.map((id) => t(`page_${id}`));
+  const owner = guild.owner
+    ? h("span", {}, guild.owner.name ?? guild.owner.username ?? t("devUnknownUser"), " ", h("code", { class: "muted", dir: "ltr" }, guild.owner.id))
+    : h("span", { class: "muted" }, "–");
+  const fact = (label, value) => h("div", { class: "dev-fact" }, h("span", { class: "dev-fact-label" }, label), h("span", { class: "dev-fact-value" }, value));
+  return h(
+    "article",
+    { class: "card dev-server" },
+    h(
+      "div",
+      { class: "dev-server-head" },
+      guildIcon(guild, "md"),
+      h(
+        "div",
+        { class: "dev-server-name" },
+        h("strong", {}, guild.name),
+        h("code", { class: "muted", dir: "ltr" }, guild.id),
+        guild.partner ? h("span", { class: "badge badge-accent" }, t("devPartner")) : null,
+        guild.community ? h("span", { class: "badge" }, t("devCommunity")) : null,
+      ),
+      h("a", { class: "button small", href: `/g/${guild.id}/overview` }, icon("eye", "icon small"), t("devOpenDashboard")),
+    ),
+    h(
+      "div",
+      { class: "dev-facts" },
+      fact(t("devOwner"), owner),
+      fact(t("devMembers"), guild.memberCount === null ? "–" : formatNumber(guild.memberCount)),
+      fact(t("devJoined"), guild.joinedAt ? formatShortDate(guild.joinedAt) : "–"),
+      fact(t("devCommands30"), formatNumber(guild.commands30d)),
+      guild.shardId === null ? null : fact(t("devShard"), `#${guild.shardId}`),
+    ),
+    h(
+      "div",
+      { class: "dev-features" },
+      features.length === 0 ? h("span", { class: "muted" }, t("devNoFeaturesOn")) : features.map((name) => h("span", { class: "badge" }, name)),
+    ),
+    inviteArea,
+  );
+}
+
+async function showDevLog() {
+  await devPage("/dev/log", t("devLogIntro"), async (body) => {
+    const list = h("ol", { class: "dev-list dev-log" });
+    const more = h("button", { class: "ghost", type: "button", hidden: true });
+    let before;
+    const load = async () => {
+      setBusy(more, true);
+      try {
+        const page = await api(`/api/dev/actions${before ? `?before=${before}` : ""}`);
+        list.append(...page.actions.map(devActionItem));
+        before = page.actions.at(-1)?.id;
+        more.hidden = !page.more;
+        if (list.childElementCount === 0) {
+          list.replaceWith(h("p", { class: "muted empty" }, t("devNoActions")));
+        }
+      } finally {
+        setBusy(more, false);
+      }
+    };
+    more.append(t("devShowMore"));
+    more.addEventListener("click", () => load().catch(failed));
+    body.removeAttribute("aria-busy");
+    body.replaceChildren(h("section", { class: "card" }, h("p", { class: "help" }, t("devLogHelp")), list, more));
+    await load();
+  });
+}
+
+// Above every page of a server a developer opened without managing it.
+const devViewBanner = (data) =>
+  h(
+    "div",
+    { class: "dev-view-banner", role: "note" },
+    icon("eye", "icon small"),
+    h("span", { class: "grow" }, t("devViewBanner", { server: data.guild.name })),
+    h("a", { class: "button ghost small", href: "/dev/servers" }, t("devBackToServers")),
+  );
+
 // --- One server ----------------------------------------------------------------
 
 async function loadGuild(guildId, { fresh = false } = {}) {
@@ -1867,7 +2339,7 @@ function navLinks(data, pageId) {
 // The server's sidebar and the page next to it. The sidebar is kept while
 // moving between this server's pages; only the content is replaced.
 function guildLayout(data, pageId, ...content) {
-  const key = `${data.guild.id}:${data.access}:${state.language}`;
+  const key = `${data.guild.id}:${data.access}:${data.devView ? "dev" : ""}:${state.language}`;
   if (!state.shell || state.shell.key !== key || !state.shell.element.isConnected) {
     const nav = h("nav", { class: "nav", "aria-label": data.guild.name });
     const contentArea = h("div", { class: "content" });
@@ -1888,7 +2360,7 @@ function guildLayout(data, pageId, ...content) {
     state.shell = { key, element, nav, contentArea, guildId: data.guild.id };
   }
   state.shell.nav.replaceChildren(...navLinks(data, pageId).filter(Boolean));
-  state.shell.contentArea.replaceChildren(...content.flat().filter(Boolean));
+  state.shell.contentArea.replaceChildren(...(data.devView ? [devViewBanner(data)] : []), ...content.flat().filter(Boolean));
   document.body.classList.add("in-guild");
   document.body.classList.remove("nav-open");
   return state.shell.element;
@@ -8687,7 +9159,7 @@ async function showOverview(guildId) {
     stats.perDay.filter((entry) => entry.day >= firstDay).reduce((sum, entry) => sum + entry.total, 0);
   const tiles = h(
     "div",
-    { class: "stats" },
+    { class: "stats dev-stats" },
     tile(
       "users",
       "blue",
@@ -10120,7 +10592,7 @@ async function showMemberHistory(guildId, userId) {
   const totalCases = Object.values(history.caseCounts).reduce((sum, count) => sum + count, 0);
   const tiles = h(
     "div",
-    { class: "stats" },
+    { class: "stats dev-stats" },
     tile("cake", "blue", formatAgo(user.createdAt), t("memberAccountCreated"), formatDate(user.createdAt)),
     tile(
       "userPlus",
@@ -14179,6 +14651,12 @@ async function route() {
       await showStatus();
     } else if (path === "/changelog") {
       await showChangelog();
+    } else if (path === "/dev") {
+      await showDevOverview();
+    } else if (path === "/dev/servers") {
+      await showDevServers();
+    } else if (path === "/dev/log") {
+      await showDevLog();
     } else {
       if (path !== "/") {
         history.replaceState(null, "", `/${location.search}`);
@@ -14190,6 +14668,8 @@ async function route() {
     failed(error);
     if (!(error instanceof ApiError && error.status === 401) && match) {
       show(h("p", { class: "muted empty" }, t("errorGeneric")), h("a", { class: "button ghost", href: "/servers" }, t("backToServers")));
+    } else if (path.startsWith("/dev") && !(error instanceof ApiError && error.status === 401)) {
+      show(h("p", { class: "muted empty" }, t("errorNotFound")), h("a", { class: "button ghost", href: "/servers" }, t("backToServers")));
     }
   }
 }
@@ -14210,7 +14690,7 @@ function navigate(url, { replace = false } = {}) {
 
 // Pages the app draws itself. Every other address on the site (/auth/login,
 // /terms, files) is a normal link that loads from the server.
-const APP_PATH = /^\/(?:|servers|guide|status|changelog|appeal\/\d{17,20}|g\/\d{17,20}(?:\/\w+)?)\/?$/;
+const APP_PATH = /^\/(?:|servers|guide|status|changelog|dev(?:\/servers|\/log)?|appeal\/\d{17,20}|g\/\d{17,20}(?:\/\w+)?)\/?$/;
 
 // Same-site links to app pages open without reloading the page.
 function onLinkClick(event) {

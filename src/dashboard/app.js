@@ -147,6 +147,7 @@ import { normalizeStyle } from "../quotes/style.js";
 const QUOTE_DASHBOARD_PAGE = 20;
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { ActivityStore } from "./activityStore.js";
+import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
 import { errorReference } from "../utils/errorReference.js";
 import { serverCheckup } from "./checkup.js";
 import { CommandUsageStore } from "../stats/commandUsage.js";
@@ -187,7 +188,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/guide", "/status", "/changelog", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/guide", "/status", "/changelog", "/dev", "/dev/servers", "/dev/log", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css)\?v=[0-9a-f]{12}$/;
 const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
 
@@ -250,6 +251,8 @@ const STATS_DAYS = 30;
 const INVITER_RETRY_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DISCORD_ID = /^\d{17,20}$/;
+// Requests that only read, which a developer's read-only view of a server may make.
+const READ_METHODS = new Set(["GET", "HEAD"]);
 const CASE_ACTIONS = Object.values(CaseAction);
 const MAX_MEMBER_QUERY = 32;
 const HISTORY_CASES = 100;
@@ -390,6 +393,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   const quotes = new QuoteStore(db);
   const knowledge = new KnowledgeStore(db);
   const aiUsage = new AiUsageStore(db);
+  // The Developer section (developer.js): who may see it, and what they did there.
+  const developers = createDeveloperCheck({ discord, developerIds: config.developerIds ?? [], logger });
+  const devActions = new DevActionStore(db);
+  const noteDevView = createViewNotes(devActions);
   const inviteUrl = inviteLink(discord.clientId);
   const secureCookies = config.url.startsWith("https://");
   const cookieOptions = { path: "/", httpOnly: true, secure: secureCookies, sameSite: "lax" };
@@ -516,7 +523,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   });
 
   // Clear out expired logins every hour.
-  const cleanup = setInterval(() => sessions.deleteExpired(), 60 * 60 * 1000);
+  const cleanup = setInterval(() => {
+    sessions.deleteExpired();
+    devActions.prune();
+  }, 60 * 60 * 1000);
   cleanup.unref();
   app.addHook("onClose", async () => clearInterval(cleanup));
 
@@ -684,14 +694,18 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return undefined;
     }
     const guild = guilds.find((entry) => entry.id === guildId);
-    if (!guild) {
-      return refuse(403, "forbidden");
-    }
-    if (!(await discord.botGuildIds()).has(guildId)) {
+    const botPresent = (await discord.botGuildIds()).has(guildId);
+    if (guild && !botPresent) {
       return refuse(404, "bot-not-in-server");
     }
-    const access = await accessTo(session, guild);
-    if (!access || (manage && access !== Access.MANAGE)) {
+    const access = guild ? await accessTo(session, guild) : undefined;
+    // The bot's developers can look at any server the bot is in, but only
+    // look: anything that changes something needs the person's own access.
+    if (access !== Access.MANAGE && botPresent && READ_METHODS.has(request.method) && (await developers.isDeveloper(session.userId))) {
+      noteDevView(session, guildId);
+      return { session, guildId, access: Access.MANAGE, devView: true };
+    }
+    if (!guild || !access || (manage && access !== Access.MANAGE)) {
       return refuse(403, "forbidden");
     }
     return { session, guildId, access };
@@ -996,6 +1010,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
         user: { id: session.userId, username: session.username, avatar: session.avatar ?? null },
         guilds: listed.filter(Boolean),
         inviteUrl,
+        // Shows the Developer link in the account menu. The /api/dev routes check again.
+        developer: await developers.isDeveloper(session.userId),
       };
     });
   });
@@ -1018,6 +1034,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     return value;
   });
 
+  // The Developer section's routes (developer.js): bot developers only.
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, logger });
+
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);
     if (!access) {
@@ -1037,6 +1056,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
         community: Array.isArray(guild.features) && guild.features.includes("COMMUNITY"),
       },
       access: access.access,
+      // A developer looking at a server they don't manage: everything shows, nothing saves.
+      devView: access.devView === true,
       // Anti-nuke can only be changed by the owner.
       isOwner: guild.owner_id === access.session.userId,
       // Command rules and premade setups: the owner or whoever added the bot.
