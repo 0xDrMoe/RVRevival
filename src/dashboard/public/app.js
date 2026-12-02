@@ -143,8 +143,28 @@ const THEMES = ["auto", "light", "dark"];
 const ACCENTS = ["blurple", "violet", "pink", "orange", "gold", "green", "cyan", "red"];
 const DENSITIES = ["comfortable", "compact"];
 // "rumble" is the game-style look: chunky headings, bold outlines and comic shadows.
-const STYLES = ["clean", "rumble"];
-const DEFAULT_APPEARANCE = { theme: "auto", accent: "blurple", density: "comfortable", style: "clean" };
+const STYLES = ["clean", "rumble", "glass", "soft", "neon"];
+const FONTS = ["default", "system", "friendly", "serif", "mono"];
+const TEXT_SIZES = ["small", "normal", "large", "xlarge"];
+const CORNERS = ["default", "sharp", "round"];
+const BACKGROUNDS = ["default", "plain", "dots", "mesh"];
+const HEADERS = ["soft", "bold"];
+const MOTIONS = ["auto", "reduce"];
+const CUSTOM_ACCENT = "custom";
+const DEFAULT_CUSTOM_ACCENT = "#7c5cff";
+const DEFAULT_APPEARANCE = {
+  theme: "auto",
+  accent: "blurple",
+  customAccent: DEFAULT_CUSTOM_ACCENT,
+  density: "comfortable",
+  style: "clean",
+  font: "default",
+  textSize: "normal",
+  corners: "default",
+  background: "default",
+  headers: "soft",
+  motion: "auto",
+};
 
 // The pages of one server, in sidebar groups. `manage` pages need Manage
 // Server; the others are also open to dashboard roles. `on` says whether the
@@ -512,14 +532,175 @@ const iconChip = (name, tone, size = "") => h("span", { class: `chip-icon tone-$
 // The title of a page: its icon, name and what it's for. `extra` goes on the right (a status, buttons).
 // `lead` replaces the icon (the overview shows the server's own icon); `banner`
 // paints the header in one of the server gradients from bannerFor.
-function hero(title, intro, tone, { iconName, extra, lead, banner } = {}) {
+// `eyebrow` is a small line above the title (the page's sidebar group); `facts`
+// is a row of glance chips under the intro (see heroFacts).
+function hero(title, intro, tone, { iconName, extra, lead, banner, eyebrow, facts } = {}) {
   return h(
     "header",
     { class: `hero tone-${tone}${banner ? ` hero-banner ${banner}` : ""}` },
     lead ?? (iconName ? iconChip(iconName, tone, "lg") : null),
-    h("div", { class: "hero-text" }, h("h1", {}, title), intro ? h("p", {}, intro) : null),
+    h(
+      "div",
+      { class: "hero-text" },
+      eyebrow ? h("span", { class: "hero-eyebrow" }, eyebrow) : null,
+      h("h1", {}, title),
+      intro ? h("p", {}, intro) : null,
+      facts?.length ? h("ul", { class: "hero-facts", "aria-label": t("pageFactsLabel") }, facts) : null,
+    ),
     extra ? h("div", { class: "hero-extra" }, extra) : null,
   );
+}
+
+// --- Page facts: a glance at how a page is set up, in its header -------------------
+//
+// Each entry reads the saved settings and returns [{ icon, label, value, state }],
+// where state is "on", "off" or "unset" (shown muted). They're rebuilt after every
+// save, so they always match what's saved. Pages redesigned on their own (the
+// overview, members, protection pages and so on) keep their own headers.
+
+const factChannel = (data, id) => (id ? channelName(data, id) : null);
+const factRole = (data, id) => (id ? roleName(data, id) : null);
+const factOnOff = (on) => ({ value: t(on ? "featureOn" : "featureOff"), state: on ? "on" : "off" });
+const factCount = (count, max) => ({ value: max ? `${formatNumber(count)}/${formatNumber(max)}` : formatNumber(count), state: count > 0 ? "on" : "unset" });
+const factValue = (value, emptyKey = "notSet") => (value ? { value } : { value: t(emptyKey), state: "unset" });
+
+const PAGE_FACTS = {
+  welcome: (s, data) => [
+    { icon: "userPlus", label: t("factWelcomeChannel"), ...factValue(factChannel(data, s.welcomeChannelId), "featureOff") },
+    { icon: "send", label: t("factWelcomeDm"), ...factOnOff(Boolean(s.welcomeDm || s.welcomeDmEmbed)) },
+    { icon: "userX", label: t("factLeaveChannel"), ...factValue(factChannel(data, s.leaveChannelId), "featureOff") },
+  ],
+  roles: (s) => [
+    { icon: "userPlus", label: t("factAutoroles"), ...factCount((s.autoroleIds ?? []).length, MAX_AUTOROLES) },
+    { icon: "layers", label: t("factRolePanels"), ...factCount((s.rolePanels ?? []).length, MAX_ROLE_PANELS) },
+    { icon: "repeat", label: t("factRolePersist"), ...factOnOff(Boolean(s.rolePersist?.enabled)) },
+  ],
+  colors: (s, data) => [
+    { icon: "palette", label: t("factColorRoles"), ...factCount((s.colorRoles ?? []).length) },
+    { icon: "image", label: t("factColorPicture"), ...factOnOff(s.colorOptions?.image !== false) },
+    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.colorOptions?.channelId), "factAnyChannel") },
+  ],
+  starboard: (s, data) => [
+    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.starboard?.channelId), "featureOff") },
+    { icon: "star", label: t("factStarsNeeded"), value: formatNumber(s.starboard?.threshold ?? STARBOARD_DEFAULTS.threshold) },
+    { icon: "smile", label: t("factEmoji"), value: s.starboard?.emoji || STARBOARD_DEFAULTS.emoji },
+  ],
+  quotes: (s, data) => [
+    { icon: "message", label: t("factQuoteBook"), ...factOnOff(s.quotes?.enabled !== false) },
+    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.quotes?.channelId), "factQuoteHere") },
+  ],
+  birthdays: (s, data) => [
+    { icon: "hash", label: t("factChannel"), ...factValue(factChannel(data, s.birthdays?.channelId), "featureOff") },
+    { icon: "cake", label: t("factBirthdayRole"), ...factValue(factRole(data, s.birthdays?.roleId), "factNone") },
+    { icon: "clock", label: t("factTimeZone"), ...factValue(s.birthdays?.timezone ?? null, "factUtc") },
+  ],
+  levels: (s) => [
+    { icon: "trophy", label: t("factLeveling"), ...factOnOff(Boolean(s.leveling?.enabled)) },
+    { icon: "gift", label: t("factLevelRewards"), ...factCount((s.leveling?.rewards ?? []).length, MAX_LEVEL_REWARDS) },
+    { icon: "zap", label: t("factXpBoosts"), ...factCount((s.leveling?.roleMultipliers ?? []).length, MAX_ROLE_MULTIPLIERS) },
+  ],
+  counters: (s) => [{ icon: "chart", label: t("factCounters"), ...factCount((s.statsCounters ?? []).length) }],
+  tags: (s) => [{ icon: "tag", label: t("factSavedAnswers"), ...factCount((s.tags ?? []).length, MAX_TAGS) }],
+  responders: (s) => [{ icon: "repeat", label: t("factResponders"), ...factCount((s.autoResponders ?? []).length, MAX_RESPONDERS) }],
+  automation: (s) => [
+    { icon: "zap", label: t("factAutomationRules"), ...factCount(AUTOMATION_LISTS.reduce((total, key) => total + (s.channelAutomation?.[key] ?? []).length, 0)) },
+    { icon: "hash", label: t("factCounting"), ...factOnOff(Boolean(s.channelAutomation?.countingChannelId)) },
+    { icon: "bell", label: t("factBump"), ...factOnOff(Boolean(s.channelAutomation?.bump)) },
+  ],
+  moderation: (s, data) => [
+    { icon: "shield", label: t("factModRole"), ...factValue(factRole(data, s.modRoleId)) },
+    { icon: "alert", label: t("factWarnSteps"), ...factCount((s.warnThresholds ?? []).length, MAX_WARN_THRESHOLDS) },
+    { icon: "list", label: t("factModLog"), ...factValue(factChannel(data, s.modLogChannelId ?? s.logsChannelId)) },
+  ],
+  logging: (s, data) => [
+    { icon: "list", label: t("factLogsChannel"), ...factValue(factChannel(data, s.logsChannelId)) },
+    { icon: "activity", label: t("factServerLog"), ...factValue(factChannel(data, s.serverLogChannelId), "featureOff") },
+    { icon: "eyeOff", label: t("factEventsOff"), value: formatNumber((s.disabledLogEvents ?? []).length) },
+  ],
+  automod: (s) => [
+    { icon: "bot", label: t("factAutomod"), ...factOnOff(Boolean(s.automod?.enabled)) },
+    { icon: "check", label: t("factRulesOn"), ...factCount(AUTOMOD_RULES.filter((rule) => s.automod?.rules?.[rule]?.enabled).length, AUTOMOD_RULES.length) },
+  ],
+  access: (s) => [
+    { icon: "key", label: t("factDashboardRoles"), ...factCount((s.dashboardRoleIds ?? []).length) },
+    { icon: "sliders", label: t("factPreset"), ...factValue(s.permissionPreset ? presetName(s.permissionPreset) : null, "permPresetNone") },
+  ],
+  tickets: (s) => [
+    { icon: "layers", label: t("factTicketPanels"), value: formatNumber(1 + (s.ticketPanels ?? []).length) },
+    { icon: "ticket", label: t("factTicketTypes"), ...factCount((s.ticketCategories ?? []).length + (s.ticketPanels ?? []).reduce((total, panel) => total + (panel.categories ?? []).length, 0)) },
+    { icon: "clock", label: t("factAutoClose"), ...(s.ticketSupport?.autoCloseHours ? { value: t("factHours", { count: formatNumber(s.ticketSupport.autoCloseHours) }) } : factOnOff(false)) },
+  ],
+};
+
+// Pages redesigned on their own keep their layout: no extra side card there.
+const OWN_LAYOUT_PAGES = new Set(["overview", "members", "antinuke", "raid", "country", "appeals", "music", "ai"]);
+const GUIDE_CARD_COMMANDS = 4;
+const GUIDE_CARD_TIPS = 3;
+
+// "Good to know": the page's Guide topic in short (its Discord commands and a
+// few tips) at the end of a settings page, with a link to the whole topic.
+function guideSideCard(pageId, data) {
+  const topic = OWN_LAYOUT_PAGES.has(pageId) ? null : GUIDE_TOPICS.find((entry) => entry.page === pageId);
+  if (!topic || (!topic.commands?.length && !topic.tips?.length)) {
+    return null;
+  }
+  const page = PAGES.find((entry) => entry.id === pageId);
+  const commands = (topic.commands ?? []).slice(0, GUIDE_CARD_COMMANDS);
+  const tips = (topic.tips ?? []).slice(0, GUIDE_CARD_TIPS);
+  return h(
+    "section",
+    { class: `card toned guide-side tone-${page?.tone ?? "accent"}` },
+    h("h2", { class: "card-title" }, iconChip("book", page?.tone ?? "accent"), t("guideCardTitle")),
+    guideEnglishNote(),
+    commands.length > 0
+      ? h(
+          "div",
+          { class: "guide-side-block" },
+          h("h3", {}, icon("hash", "icon small"), t("guideCardCommands")),
+          guideEnglish(
+            "ul",
+            { class: "guide-side-commands" },
+            commands.map(([usage, what]) => h("li", {}, h("code", {}, usage), h("span", {}, guideText(what)))),
+          ),
+        )
+      : null,
+    tips.length > 0
+      ? h(
+          "div",
+          { class: "guide-side-block" },
+          h("h3", {}, icon("sparkles", "icon small"), t("guideCardTips")),
+          guideEnglish("ul", { class: "guide-side-tips" }, tips.map((tip) => h("li", {}, guideText(tip)))),
+        )
+      : null,
+    h("a", { class: "button ghost small", href: guideLink(data.guild.id, topic.id) }, icon("book", "icon small"), t("guideCardMore")),
+  );
+}
+
+// A page's cards with its "Good to know" card beside them on wide screens
+// (under them on narrow ones). Without a guide topic the cards keep the width.
+function withGuide(pageId, data, ...cards) {
+  const side = guideSideCard(pageId, data);
+  return side ? h("div", { class: "page-columns" }, h("div", { class: "page-main" }, cards), h("aside", { class: "page-side" }, side)) : cards;
+}
+
+function heroFacts(pageId, data) {
+  const build = PAGE_FACTS[pageId];
+  if (!build || !data?.settings || !canManageGuild(data)) {
+    return [];
+  }
+  try {
+    return build(data.settings, data).map((fact) =>
+      h(
+        "li",
+        { class: `hero-fact${fact.state ? ` is-${fact.state}` : ""}` },
+        h("span", { class: "hero-fact-icon", "aria-hidden": "true" }, icon(fact.icon, "icon small")),
+        h("span", { class: "hero-fact-text" }, h("span", { class: "hero-fact-label" }, fact.label), h("strong", { class: "hero-fact-value" }, fact.value)),
+      ),
+    );
+  } catch {
+    // A fact that can't be read never breaks the page.
+    return [];
+  }
 }
 
 // The header of a server page, from its entry in NAV.
@@ -529,11 +710,16 @@ function pageHero(pageId, intro, data, extra) {
   const status = on === undefined ? null : h("span", { class: `status ${on ? "on" : "off"}` }, t(on ? "featureOn" : "featureOff"));
   const topic = pageId === "guide" ? undefined : GUIDE_TOPICS.find((entry) => entry.page === pageId);
   const help = topic && data?.guild ? h("a", { class: "button ghost small", href: guideLink(data.guild.id, topic.id) }, icon("book", "icon small"), t("guideHowTo")) : null;
-  return hero(t(`page_${pageId}`), intro, page?.tone ?? "blue", { iconName: page?.icon, extra: [status, help, extra].filter(Boolean) });
+  return hero(t(`page_${pageId}`), intro, page?.tone ?? "blue", {
+    iconName: page?.icon,
+    extra: [status, help, extra].filter(Boolean),
+    eyebrow: page?.group ? t(`navGroup_${page.group}`) : null,
+    facts: heroFacts(pageId, data),
+  });
 }
 
 function card(title, iconName, tone, ...children) {
-  return h("section", { class: "card" }, h("h2", { class: "card-title" }, iconChip(iconName, tone), title), ...children);
+  return h("section", { class: `card toned tone-${tone}` }, h("h2", { class: "card-title" }, iconChip(iconName, tone), title), ...children);
 }
 
 // A number tile with a label, linking somewhere when `href` is given.
@@ -823,9 +1009,33 @@ function emojiInput(data, { id, value = "", placeholder = "", maxLength = 64 }) 
 
 // --- Look and feel ---------------------------------------------------------------
 
+// A custom accent's second color (used in gradients): the same color turned
+// 40° round the color wheel, so gradients stay in the family of the pick.
+function accentPair(hex) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => channel / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const light = (max + min) / 2;
+  const delta = max - min;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * light - 1));
+  let hue = 0;
+  if (delta !== 0) {
+    hue = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  }
+  const shifted = (hue * 60 + 40 + 360) % 360;
+  const second = `hsl(${Math.round(shifted)} ${Math.round(saturation * 100)}% ${Math.round(light * 100)}%)`;
+  // Text on the accent: dark on light colors, white on the rest (WCAG relative luminance).
+  const linear = (channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return { second, text: luminance > 0.45 ? "#111827" : "#ffffff" };
+}
+
+const HEX_ACCENT = /^#[0-9a-f]{6}$/i;
+
 function applyAppearance() {
   const root = document.documentElement;
-  const { theme, accent, density, style } = state.appearance;
+  const { theme, accent, customAccent, density, style, font, textSize, corners, background, headers, motion } = state.appearance;
   if (theme === "auto") {
     delete root.dataset.theme;
   } else {
@@ -834,15 +1044,41 @@ function applyAppearance() {
   root.dataset.accent = accent;
   root.dataset.density = density;
   root.dataset.style = style;
+  root.dataset.font = font;
+  root.dataset.text = textSize;
+  root.dataset.corners = corners;
+  root.dataset.bg = background;
+  root.dataset.headers = headers;
+  root.dataset.motion = motion;
+  // A picked color goes on <html> through the CSSOM (allowed by the page's CSP).
+  if (accent === CUSTOM_ACCENT && HEX_ACCENT.test(customAccent)) {
+    const { second, text } = accentPair(customAccent);
+    root.style.setProperty("--accent", customAccent);
+    root.style.setProperty("--accent-2", second);
+    root.style.setProperty("--accent-text", text);
+  } else {
+    ["--accent", "--accent-2", "--accent-text"].forEach((name) => root.style.removeProperty(name));
+  }
 }
+
+// Anything saved that isn't a known choice falls back to the default.
+const oneOf = (list, value, fallback) => (list.includes(value) ? value : fallback);
 
 function loadAppearance() {
   const saved = recall("appearance") ?? {};
+  const fallback = DEFAULT_APPEARANCE;
   state.appearance = {
-    theme: THEMES.includes(saved.theme) ? saved.theme : DEFAULT_APPEARANCE.theme,
-    accent: ACCENTS.includes(saved.accent) ? saved.accent : DEFAULT_APPEARANCE.accent,
-    density: DENSITIES.includes(saved.density) ? saved.density : DEFAULT_APPEARANCE.density,
-    style: STYLES.includes(saved.style) ? saved.style : DEFAULT_APPEARANCE.style,
+    theme: oneOf(THEMES, saved.theme, fallback.theme),
+    accent: oneOf([...ACCENTS, CUSTOM_ACCENT], saved.accent, fallback.accent),
+    customAccent: typeof saved.customAccent === "string" && HEX_ACCENT.test(saved.customAccent) ? saved.customAccent.toLowerCase() : fallback.customAccent,
+    density: oneOf(DENSITIES, saved.density, fallback.density),
+    style: oneOf(STYLES, saved.style, fallback.style),
+    font: oneOf(FONTS, saved.font, fallback.font),
+    textSize: oneOf(TEXT_SIZES, saved.textSize, fallback.textSize),
+    corners: oneOf(CORNERS, saved.corners, fallback.corners),
+    background: oneOf(BACKGROUNDS, saved.background, fallback.background),
+    headers: oneOf(HEADERS, saved.headers, fallback.headers),
+    motion: oneOf(MOTIONS, saved.motion, fallback.motion),
   };
   applyAppearance();
 }
@@ -877,7 +1113,38 @@ function segmented(label, options, current, onPick) {
   return h("div", { class: "segmented", role: "group", "aria-label": label }, buttons);
 }
 
+// One choice in the Appearance menu: a heading, the buttons, and an optional hint.
+function appearanceChoice(key, values, labelPrefix, helpKey = null) {
+  return h(
+    "div",
+    { class: "appearance-choice" },
+    h("h3", {}, t(`appearance_${key}`)),
+    segmented(
+      t(`appearance_${key}`),
+      values.map((value) => ({ value, text: t(`${labelPrefix}_${value}`) })),
+      state.appearance[key],
+      (value) => setAppearance({ [key]: value }),
+    ),
+    helpKey ? h("p", { class: "help" }, t(helpKey)) : null,
+  );
+}
+
 function openAppearance() {
+  const customInput = h("input", {
+    type: "color",
+    value: state.appearance.customAccent,
+    "aria-label": t("accent_custom"),
+  });
+  const customSwatch = h(
+    "label",
+    {
+      class: "swatch swatch-custom",
+      title: t("accent_custom"),
+      "aria-pressed": String(state.appearance.accent === CUSTOM_ACCENT),
+    },
+    icon("pipette", "icon small"),
+    customInput,
+  );
   const swatches = ACCENTS.map((accent) =>
     h("button", {
       type: "button",
@@ -886,11 +1153,40 @@ function openAppearance() {
       "aria-label": t(`accent_${accent}`),
       "aria-pressed": String(accent === state.appearance.accent),
       onclick: (event) => {
-        pickOne(swatches, event.currentTarget);
+        pickOne([...swatches, customSwatch], event.currentTarget);
         setAppearance({ accent });
       },
     }),
   );
+  const pickCustom = () => {
+    pickOne([...swatches, customSwatch], customSwatch);
+    customSwatch.style.setProperty("--swatch", customInput.value);
+    setAppearance({ accent: CUSTOM_ACCENT, customAccent: customInput.value.toLowerCase() });
+  };
+  customSwatch.style.setProperty("--swatch", state.appearance.customAccent);
+  customInput.addEventListener("input", pickCustom);
+  customInput.addEventListener("click", pickCustom);
+
+  const styleCards = STYLES.map((value) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: `style-card style-${value}`,
+        "aria-pressed": String(value === state.appearance.style),
+        onclick: (event) => {
+          pickOne(styleCards, event.currentTarget);
+          setAppearance({ style: value });
+        },
+      },
+      h("span", { class: "style-sample", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
+      h("strong", {}, t(`style_${value}`)),
+      h("span", { class: "style-about" }, t(`styleAbout_${value}`)),
+    ),
+  );
+
+  const section = (titleKey, ...children) => h("section", { class: "appearance-section" }, h("h3", { class: "appearance-heading" }, t(titleKey)), ...children);
+
   const dialog = h(
     "dialog",
     { class: "card appearance" },
@@ -899,29 +1195,25 @@ function openAppearance() {
       { method: "dialog" },
       h("h2", {}, t("appearanceTitle")),
       h("p", { class: "help" }, t("appearanceHelp")),
-      h("h3", {}, t("appearanceStyle")),
-      segmented(
-        t("appearanceStyle"),
-        STYLES.map((value) => ({ value, text: t(`style_${value}`) })),
-        state.appearance.style,
-        (style) => setAppearance({ style }),
-      ),
-      h("p", { class: "help" }, t("appearanceStyleHelp")),
-      h("h3", {}, t("appearanceTheme")),
-      segmented(
-        t("appearanceTheme"),
-        THEMES.map((value) => ({ value, text: t(`theme_${value}`) })),
-        state.appearance.theme,
-        (theme) => setAppearance({ theme }),
-      ),
-      h("h3", {}, t("appearanceAccent")),
-      h("div", { class: "swatches" }, swatches),
-      h("h3", {}, t("appearanceDensity")),
-      segmented(
-        t("appearanceDensity"),
-        DENSITIES.map((value) => ({ value, text: t(`density_${value}`) })),
-        state.appearance.density,
-        (density) => setAppearance({ density }),
+      section("appearanceStyle", h("div", { class: "style-cards", role: "group", "aria-label": t("appearanceStyle") }, styleCards)),
+      h(
+        "div",
+        { class: "appearance-grid" },
+        section(
+          "appearanceColors",
+          appearanceChoice("theme", THEMES, "theme"),
+          h("div", { class: "appearance-choice" }, h("h3", {}, t("appearanceAccent")), h("div", { class: "swatches" }, swatches, customSwatch)),
+          appearanceChoice("headers", HEADERS, "headers", "appearanceHeadersHelp"),
+          appearanceChoice("background", BACKGROUNDS, "background"),
+        ),
+        section(
+          "appearanceTextAndLayout",
+          appearanceChoice("font", FONTS, "font"),
+          appearanceChoice("textSize", TEXT_SIZES, "textSize"),
+          appearanceChoice("density", DENSITIES, "density"),
+          appearanceChoice("corners", CORNERS, "corners"),
+          appearanceChoice("motion", MOTIONS, "motion", "appearanceMotionHelp"),
+        ),
       ),
       h(
         "div",
@@ -2360,6 +2652,9 @@ function guildLayout(data, pageId, ...content) {
     state.shell = { key, element, nav, contentArea, guildId: data.guild.id };
   }
   state.shell.nav.replaceChildren(...navLinks(data, pageId).filter(Boolean));
+  // The page's own color tints the top of the content area (see .content in style.css).
+  state.shell.contentArea.className = `content tone-${PAGES.find((page) => page.id === pageId)?.tone ?? "accent"}`;
+  state.shell.contentArea.dataset.page = pageId;
   state.shell.contentArea.replaceChildren(...(data.devView ? [devViewBanner(data)] : []), ...content.flat().filter(Boolean));
   document.body.classList.add("in-guild");
   document.body.classList.remove("nav-open");
@@ -2732,7 +3027,7 @@ function settingsPage({ data, pageId, intro, cards, fields, after = null, heroEx
         }
       },
     },
-    h("div", { class: "settings-cards" }, cards),
+    h("div", { class: "settings-cards" }, cards, guideSideCard(pageId, data)),
     saveBar,
   );
   let header = pageHero(pageId, intro, data, heroExtra());
@@ -6975,7 +7270,7 @@ function readResponders(form) {
 function editableList({ items, max, makeRow, focus, emptyKey, addKey }) {
   const list = h("div", { class: "tag-list" });
   const count = h("span", { class: "count-pill" });
-  const empty = h("p", { class: "muted" }, t(emptyKey));
+  const empty = h("p", { class: "muted empty" }, t(emptyKey));
   const update = () => {
     const rows = list.children.length;
     count.textContent = t("tagsCount", { count: rows, max });
@@ -7306,8 +7601,12 @@ async function showScheduled(guildId) {
       data,
       "scheduled",
       pageHero("scheduled", t("scheduledIntro"), data),
-      card(t("scheduledNew"), "edit", "blue", form),
-      card(t("scheduledUpcoming"), "calendar", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("scheduledHelp")), count), empty, list),
+      withGuide(
+        "scheduled",
+        data,
+        card(t("scheduledNew"), "edit", "blue", form),
+        card(t("scheduledUpcoming"), "calendar", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("scheduledHelp")), count), empty, list),
+      ),
     ),
   );
   await load();
@@ -13230,8 +13529,12 @@ async function showFeeds(guildId) {
       data,
       "feeds",
       pageHero("feeds", t("feedsIntro"), data),
-      card(t("feedsNew"), "plus", "green", form),
-      card(t("page_feeds"), "rss", "amber", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("feedsListHelp")), countPill), empty, list),
+      withGuide(
+        "feeds",
+        data,
+        card(t("feedsNew"), "plus", "green", form),
+        card(t("page_feeds"), "rss", "amber", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("feedsListHelp")), countPill), empty, list),
+      ),
     ),
   );
   await load();
@@ -13526,8 +13829,12 @@ async function showStickies(guildId) {
       data,
       "sticky",
       pageHero("sticky", t("stickyIntro"), data),
-      card(t("stickyNew"), "pin", "pink", form),
-      card(t("page_sticky"), "list", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("stickyListHelp")), countPill), empty, list),
+      withGuide(
+        "sticky",
+        data,
+        card(t("stickyNew"), "pin", "pink", form),
+        card(t("page_sticky"), "list", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("stickyListHelp")), countPill), empty, list),
+      ),
     ),
   );
   await load();
@@ -13627,8 +13934,12 @@ async function showBackup(guildId) {
       data,
       "backup",
       pageHero("backup", t("backupIntro"), data),
-      card(t("backupDownloadTitle"), "download", "cyan", h("p", { class: "help" }, t("backupDownloadHelp")), h("div", { class: "toolbar" }, download)),
-      card(t("backupRestoreTitle"), "upload", "amber", field("backupFile", "backupFileHelp", file), review),
+      withGuide(
+        "backup",
+        data,
+        card(t("backupDownloadTitle"), "download", "cyan", h("p", { class: "help" }, t("backupDownloadHelp")), h("div", { class: "toolbar" }, download)),
+        card(t("backupRestoreTitle"), "upload", "amber", field("backupFile", "backupFileHelp", file), review),
+      ),
     ),
   );
 }
@@ -14054,8 +14365,12 @@ async function showCounters(guildId) {
       data,
       "counters",
       pageHero("counters", t("countersIntro"), data),
-      card(t("countersNew"), "plus", "green", form),
-      card(t("page_counters"), "chart", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("countersListHelp")), countPill), empty, list),
+      withGuide(
+        "counters",
+        data,
+        card(t("countersNew"), "plus", "green", form),
+        card(t("page_counters"), "chart", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("countersListHelp")), countPill), empty, list),
+      ),
     ),
   );
   await load();
