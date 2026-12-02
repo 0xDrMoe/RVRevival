@@ -33,15 +33,23 @@
 //   access         { roleIds, cooldownSeconds, messageLimit }: who of the
 //                  ticket staff can use Staff assist, how often, and how much
 //                  of a ticket the AI reads.
+//   memberReplies  { enabled, onOpen, followUps, maxReplies, onlyWhenKnown }:
+//                  the assistant answers members in their ticket itself, from
+//                  the knowledge base, until staff reply, the member asks for
+//                  a person, or it has answered maxReplies times. Off by
+//                  default, even with the assistant on.
 //   panels         per-panel changes: { [panelId]: { enabled, triage, helpers,
-//                  closeSummary, tone, length, language, instructions } }.
+//                  closeSummary, memberReplies, tone, length, language,
+//                  instructions } }.
 //                  A missing key follows the server's setting.
 //
 // Some things are never settings (ai/guardrails.js): the assistant always
 // says it's an AI when asked, never claims to be staff or a person, can't
 // act on Discord, never asks for passwords, codes or card numbers, never
 // helps break Discord's Terms or Community Guidelines, never pings, and the
-// "AI" label on replies can't be turned off. The server's instructions sit
+// "AI" label on replies can't be turned off. When it answers members itself,
+// every answer says it's from an AI and has a button to reach a person, and
+// it stops as soon as staff reply. The server's instructions sit
 // below those rules: where they disagree, the rules win.
 
 import { SUPPORTED_LANGUAGES } from "../i18n/i18n.js";
@@ -63,7 +71,7 @@ export const CLOSE_DETAILS = Object.freeze(["brief", "detailed"]);
 export const REPLY_LANGUAGES = Object.freeze(["member", "server", ...SUPPORTED_LANGUAGES]);
 export const LOG_LANGUAGES = Object.freeze(["en", "server"]);
 export const PRIORITY_LEVELS = Object.freeze(["low", "normal", "high", "urgent"]);
-export const PANEL_FEATURES = Object.freeze(["enabled", "triage", "helpers", "closeSummary"]);
+export const PANEL_FEATURES = Object.freeze(["enabled", "triage", "helpers", "closeSummary", "memberReplies"]);
 
 export const MAX_NAME = 32;
 export const MIN_NAME = 2;
@@ -84,6 +92,8 @@ export const MIN_MESSAGES = 20;
 export const MAX_MESSAGES = 300;
 export const MIN_POINTS = 3;
 export const MAX_POINTS = 8;
+export const MIN_MEMBER_REPLIES = 1;
+export const MAX_MEMBER_REPLIES = 10;
 // Placeholders a greeting and sign-off can use.
 export const REPLY_PLACEHOLDERS = Object.freeze(["member", "staff", "server", "assistant"]);
 
@@ -121,6 +131,7 @@ export const DEFAULT_TICKET_AI = freeze({
   avoidTopics: freeze([]),
   privacy: freeze({ redactEmails: true, redactPhones: true, redactIps: true, fileNames: true }),
   access: freeze({ roleIds: freeze([]), cooldownSeconds: 8, messageLimit: MAX_MESSAGES }),
+  memberReplies: freeze({ enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true }),
   panels: freeze({}),
 });
 
@@ -239,6 +250,18 @@ function normalizeAccess(value) {
   };
 }
 
+function normalizeMemberReplies(value) {
+  const saved = objectOr(value);
+  const defaults = DEFAULT_TICKET_AI.memberReplies;
+  return {
+    enabled: saved.enabled === true,
+    onOpen: flag(saved.onOpen, defaults.onOpen),
+    followUps: flag(saved.followUps, defaults.followUps),
+    maxReplies: clamp(saved.maxReplies, MIN_MEMBER_REPLIES, MAX_MEMBER_REPLIES, defaults.maxReplies),
+    onlyWhenKnown: flag(saved.onlyWhenKnown, defaults.onlyWhenKnown),
+  };
+}
+
 // One panel's changes: only the keys it sets.
 function normalizePanel(value) {
   const saved = objectOr(value);
@@ -292,6 +315,7 @@ export function normalizeTicketAi(saved) {
     avoidTopics: wordList(value.avoidTopics, MAX_TOPICS, MAX_TOPIC),
     privacy: normalizePrivacy(value.privacy),
     access: normalizeAccess(value.access),
+    memberReplies: normalizeMemberReplies(value.memberReplies),
     panels: normalizePanels(value.panels),
   };
 }
@@ -314,6 +338,7 @@ export function optionsForPanel(options, panelId) {
     triage: panel.triage ?? options.triage,
     helpers: panel.helpers ?? options.helpers,
     closeSummary: panel.closeSummary ?? options.closeSummary,
+    memberReplies: { ...options.memberReplies, enabled: panel.memberReplies ?? options.memberReplies.enabled },
     persona: { ...options.persona, tone: panel.tone ?? options.persona.tone },
     replies: { ...options.replies, length: panel.length ?? options.replies.length, language: panel.language ?? options.replies.language },
     panelInstructions: panel.instructions ?? "",
@@ -479,6 +504,17 @@ function checkAccess(value, isRole) {
   checkInteger(value.messageLimit, MIN_MESSAGES, MAX_MESSAGES, "Messages the AI reads");
 }
 
+function checkMemberReplies(value) {
+  if (value === undefined) {
+    return;
+  }
+  checkKeys(value, DEFAULT_TICKET_AI.memberReplies, "member replies");
+  for (const key of ["enabled", "onOpen", "followUps", "onlyWhenKnown"]) {
+    checkSwitch(value[key], key);
+  }
+  checkInteger(value.maxReplies, MIN_MEMBER_REPLIES, MAX_MEMBER_REPLIES, "Answers per ticket");
+}
+
 function checkPanels(value, isPanel) {
   if (value === undefined) {
     return;
@@ -486,7 +522,7 @@ function checkPanels(value, isPanel) {
   if (!isObject(value) || Object.keys(value).length > MAX_AI_PANELS) {
     fail(`Panel changes are for up to ${MAX_AI_PANELS} ticket panels.`);
   }
-  const allowed = { enabled: 0, triage: 0, helpers: 0, closeSummary: 0, tone: 0, length: 0, language: 0, instructions: 0 };
+  const allowed = { enabled: 0, triage: 0, helpers: 0, closeSummary: 0, memberReplies: 0, tone: 0, length: 0, language: 0, instructions: 0 };
   for (const [id, panel] of Object.entries(value)) {
     if (!PANEL_ID.test(id) || !isPanel(id)) {
       fail(`"${id}" isn't one of this server's ticket panels.`);
@@ -541,6 +577,7 @@ export function checkTicketAi(value, { isPanel = () => true, isRole = () => true
   checkWords(value.avoidTopics, MAX_TOPICS, MAX_TOPIC, "Topics to avoid");
   checkPrivacy(value.privacy);
   checkAccess(value.access, isRole);
+  checkMemberReplies(value.memberReplies);
   checkPanels(value.panels, isPanel);
   const clean = normalizeTicketAi(value);
   return isDefault(clean) ? null : clean;
@@ -556,6 +593,7 @@ export function describeTicketAi(value) {
     options.triage ? "triage" : null,
     options.helpers ? "staff helpers" : null,
     options.closeSummary ? "close summaries" : null,
+    options.memberReplies.enabled ? `answers members (up to ${options.memberReplies.maxReplies} a ticket)` : null,
     options.useTags ? "tags as knowledge" : null,
   ].filter(Boolean);
   const panels = options.panelIds.length > 0 ? `panels ${options.panelIds.join(", ")}` : "every panel";

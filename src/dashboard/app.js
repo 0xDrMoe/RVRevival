@@ -3200,7 +3200,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   const ai = aiClient ?? createAiClient({ apiKey: config.ai?.apiKey, model: config.ai?.model });
   const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, guildSettings, logger, botMonthlyLimit: botAiLimit });
   const aiTryLimit = { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } };
-  const TRY_KINDS = ["triage", "reply", "summary", "close"];
+  const TRY_KINDS = ["triage", "reply", "member", "summary", "close"];
   const MAX_SAMPLE = 2000;
 
   // Settings from the page (unsaved), checked like a save would; null for the
@@ -3276,6 +3276,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       }
       if (kind === "reply") {
         return { kind, text: await assistant.suggestReply({ ...base, conversation, staffName, memberName: "Member" }), status: assistant.status(access.guildId) };
+      }
+      if (kind === "member") {
+        // null: the knowledge base has nothing on it, so the AI would stay quiet.
+        const answer = await assistant.memberReply({ ...base, conversation, memberName: "Member", first: true });
+        return { kind, member: answer ? { text: answer.text, handoff: answer.handoff, urgent: answer.urgent, articles: answer.articles } : null, status: assistant.status(access.guildId) };
       }
       if (kind === "summary") {
         return { kind, text: await assistant.summarize({ ...base, conversation, language: serverLanguage }), status: assistant.status(access.guildId) };

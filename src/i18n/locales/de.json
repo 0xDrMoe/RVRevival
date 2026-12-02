@@ -2259,5 +2259,15 @@
   "ticketAiSendFailed": "Ich konnte die Antwort hier nicht posten. Prüfe, ob ich in diesem Ticket Nachrichten senden und Links einbetten darf.",
   "ticketAiSent": "Gesendet.",
   "ticketAiSentLog": "Eine KI-vorgeschlagene Antwort in Ticket #{number} gesendet",
-  "ticketAiDraftEmpty": "Die Antwort ist leer."
+  "ticketAiDraftEmpty": "Die Antwort ist leer.",
+  "ticketAiMemberAuthor": "{name} · KI-Assistent",
+  "ticketAiMemberFooter": "{name} ist eine KI, kein Mensch, und kann sich irren. Das Team kann dieses Ticket sehen.",
+  "ticketAiSolvedButton": "Das hat geholfen",
+  "ticketAiPersonButton": "Mit einem Menschen sprechen",
+  "ticketAiMemberOnly": "Nur wer dieses Ticket geöffnet hat oder sein Team kann diese Buttons nutzen.",
+  "ticketAiSolvedReply": "Schön, dass es geholfen hat! {name} antwortet hier nicht mehr. Du kannst das Ticket unten schließen oder weiterschreiben, das Team sieht es.",
+  "ticketAiPersonReply": "Okay, ein Teammitglied antwortet hier. {name} antwortet in diesem Ticket nicht mehr.",
+  "ticketAiMemberLimit": "{name} hat hier so viel beantwortet, wie es kann. Ein Teammitglied übernimmt ab hier.",
+  "ticketAiSolvedLog": "Das Mitglied sagte, die Antwort der KI hat Ticket #{number} gelöst",
+  "ticketAiPersonLog": "Das Mitglied von Ticket #{number} wollte mit einem Menschen sprechen"
 }

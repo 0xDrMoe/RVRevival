@@ -3,6 +3,16 @@
 
 export const CHANGELOG = [
   {
+    date: "2026-12-02",
+    title: "The AI assistant can answer members",
+    items: [
+      "New Answers to members card on the AI assistant page: the assistant answers members in their ticket from your knowledge base while they wait for staff. Off until you turn it on.",
+      "Every answer says it's from an AI and has ✅ This solved it and 🙋 Talk to a person buttons. It stops in that ticket as soon as staff reply.",
+      "It hands off to staff instead of guessing, stays quiet when no article matches (unless you allow general answers), and stops after the answers per ticket you set.",
+      "Turn it on or off per ticket panel, and try it before saving with Try it > Answer to the member.",
+    ],
+  },
+  {
     date: "2026-11-26",
     title: "Make the AI assistant your own",
     items: [

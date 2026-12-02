@@ -266,7 +266,9 @@ function categoryOf(panel, categoryId) {
 //   tickets      the TicketStore (only needed to run the command, not to register it)
 //   ticketLog    saves and posts what happens to tickets (tickets/ticketLog.js)
 //   ticketAssistant  the AI assistant (ai/ticketAssistant.js; tickets/ticketAi.js
-//                runs it in tickets): triage, Staff assist, close summaries
+//                runs it in tickets): triage, Staff assist, close summaries,
+//                answers to members
+//   memberReplyDelayMs  how long the AI waits after a member writes (tests use 0)
 //   guildSettings, logger, forcedLanguage, now, sleep
 export function createTicketsCommand({
   tickets,
@@ -277,8 +279,9 @@ export function createTicketsCommand({
   ticketAssistant = noTicketAssistant,
   now = Date.now,
   sleep = sleepFor,
+  memberReplyDelayMs,
 }) {
-  const ticketAi = createTicketAi({ tickets, assistant: ticketAssistant, ticketLog, guildSettings, logger, forcedLanguage, now });
+  const ticketAi = createTicketAi({ tickets, assistant: ticketAssistant, ticketLog, guildSettings, logger, forcedLanguage, now, memberReplyDelayMs });
   // "<thread id>:<user id>" -> when a change made by a command stops being expected.
   const expectedChanges = new Map();
 
@@ -610,7 +613,8 @@ export function createTicketsCommand({
   }
 
   // A message in a ticket keeps it from closing for inactivity and, from
-  // anyone but the member, counts as the first response.
+  // anyone but the member, counts as the first response. The AI may answer
+  // the member, or stop answering once someone else writes.
   function messageCreated(message) {
     if (message.author?.bot || !message.inGuild?.() || !(message.channel?.isThread?.() || isTicketChannel(message.channel))) {
       return;
@@ -618,6 +622,7 @@ export function createTicketsCommand({
     const ticket = tickets.byThread(message.channelId);
     if (ticket && ticket.closedAt === null && ticket.guildId === message.guildId) {
       tickets.noteActivity(ticket.id, message.author.id, message.createdTimestamp ?? now());
+      ticketAi.messageCreated(message, ticket);
     }
   }
 
@@ -1104,8 +1109,10 @@ export function createTicketsCommand({
       actorId: interaction.user.id,
       detail: ticket.categoryLabel,
     });
-    // After the member has their ticket: the AI reads the form, for staff only.
+    // After the member has their ticket: the AI reads the form, for staff, and
+    // may answer the member (when the server has member answers on).
     await ticketAi.triageOpened(guild, { ...ticket, threadId: thread.id }, { panel, answers });
+    await ticketAi.answerOpened(guild, { ...ticket, threadId: thread.id }, { thread, answers });
     return outcome;
   }
 

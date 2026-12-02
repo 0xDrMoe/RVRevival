@@ -665,6 +665,13 @@ const MIGRATIONS = [
   ALTER TABLE tickets ADD COLUMN ai_triage TEXT;
   ALTER TABLE tickets ADD COLUMN ai_summary TEXT;
   `,
+  // 42: the AI assistant answering members itself (tickets/ticketAi.js): how
+  // many answers it posted in a ticket, and why it stopped ("staff",
+  // "person", "solved", "handoff" or "limit"; null while it may answer).
+  `
+  ALTER TABLE tickets ADD COLUMN ai_replies INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE tickets ADD COLUMN ai_stopped TEXT;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

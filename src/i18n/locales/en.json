@@ -2259,5 +2259,15 @@
   "ticketAiSendFailed": "I couldn't post the reply here. Check that I can send messages and embed links in this ticket.",
   "ticketAiSent": "Sent.",
   "ticketAiSentLog": "Sent an AI-suggested reply in ticket #{number}",
-  "ticketAiDraftEmpty": "The reply is empty."
+  "ticketAiDraftEmpty": "The reply is empty.",
+  "ticketAiMemberAuthor": "{name} · AI assistant",
+  "ticketAiMemberFooter": "{name} is an AI, not a person, and can be wrong. Staff can see this ticket.",
+  "ticketAiSolvedButton": "This solved it",
+  "ticketAiPersonButton": "Talk to a person",
+  "ticketAiMemberOnly": "Only the member who opened this ticket, or its staff, can use these buttons.",
+  "ticketAiSolvedReply": "Glad that helped! {name} won't answer here any more. You can close the ticket below, or keep writing and staff will see it.",
+  "ticketAiPersonReply": "Okay, a staff member will reply here. {name} won't answer in this ticket any more.",
+  "ticketAiMemberLimit": "{name} has answered as much as it can here. A staff member will take it from here.",
+  "ticketAiSolvedLog": "The member said the AI's answer solved ticket #{number}",
+  "ticketAiPersonLog": "The member of ticket #{number} asked for a person"
 }
