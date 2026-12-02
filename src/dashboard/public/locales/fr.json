@@ -2914,5 +2914,10 @@
   "fun_secret_historian": "Tu as lu toutes les nouveautés, jusqu'à la première. Historien de Rabble !",
   "fun_secret_bookworm": "Dix pages du guide d'un coup. Rat de bibliothèque certifié.",
   "fun_secret_explorer": "Quinze pages du tableau de bord visitées. Tu as vu tout le jardin.",
-  "fun_secret_sleepy": "Oh ! Tu as réveillé le papillon qui faisait la sieste."
+  "fun_secret_sleepy": "Oh ! Tu as réveillé le papillon qui faisait la sieste.",
+
+  "welcomeCardOn": "Ajouter une carte de bienvenue",
+  "welcomeCardHelp": "Une image sous le message de bienvenue avec l'avatar, le nom et le numéro du nouveau membre, à la couleur de ton serveur (page Image de marque).",
+  "rankCardOn": "Afficher /rank en image",
+  "rankCardHelp": "Une carte de rang avec l'avatar, le niveau, le rang et une barre d'XP, à la couleur de ton serveur. Désactivé : un simple embed."
 }

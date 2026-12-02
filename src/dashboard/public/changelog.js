@@ -4,6 +4,14 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Rank cards and welcome cards",
+    items: [
+      "/rank now answers with a picture card: avatar, level, place and an XP bar, in your server's colour. /levels card or the Leveling page switches back to the plain embed.",
+      "Welcome messages can carry a picture card with the new member's avatar, name and member number. Switch it on with /welcome card or on the Welcome & leave page, and try it with /test welcome.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Butterflies while you wait",
     items: [
       "Pages now load with a flapping butterfly instead of grey boxes. If a page takes more than a few seconds, playful lines and handy tips show under it, and a note says so when Discord is being slow.",

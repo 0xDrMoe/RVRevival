@@ -116,6 +116,22 @@ describe("welcomer", () => {
     expect(member.roles.add).toHaveBeenCalledWith([MEMBER_ROLE_ID], "Autorole");
   });
 
+  it("adds a welcome card when it's on, and sends the text alone when it can't be drawn", async () => {
+    const guild = fakeGuild();
+    const guildSettings = await settingsWith({ [Setting.WELCOME_CHANNEL]: WELCOME_CHANNEL_ID, [Setting.WELCOME_MESSAGE]: "Welcome {user}!", [Setting.WELCOME_CARD]: true });
+    const renderCard = vi.fn(async () => Buffer.from("png"));
+    const welcomer = createWelcomer({ guildSettings, logger: fakeLogger(), renderCard });
+    await welcomer.memberJoined(fakeMember(guild));
+    const channel = guild.channels.cache.get(WELCOME_CHANNEL_ID);
+    expect(channel.send.mock.calls[0][0]).toMatchObject({ content: `Welcome <@${USER_ID}>!`, allowedMentions: { users: [USER_ID] } });
+    expect(channel.send.mock.calls[0][0].files[0].name).toBe("welcome.png");
+    expect(renderCard).toHaveBeenCalledWith(expect.objectContaining({ title: "WELCOME", name: "Big_Rumbler" }));
+
+    renderCard.mockRejectedValueOnce(new Error("no fonts"));
+    await welcomer.memberJoined(fakeMember(guild));
+    expect(channel.send.mock.calls[1][0].files).toBeUndefined();
+  });
+
   it("stops welcome DMs when too many people join at once, but still welcomes them", async () => {
     const guild = fakeGuild();
     const guildSettings = await settingsWith({ [Setting.WELCOME_CHANNEL]: WELCOME_CHANNEL_ID, [Setting.WELCOME_DM]: "Hi" });
@@ -297,6 +313,7 @@ describe("/welcome", () => {
       "autorole",
       "milestones",
       "persist",
+      "card",
       "off",
       "test",
       "show",

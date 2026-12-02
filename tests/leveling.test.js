@@ -1,4 +1,5 @@
 import { PermissionFlagsBits } from "discord.js";
+import { fakeLogger } from "./helpers/fakes.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildLevelsCommandData, createLevelCommands, progressBar } from "../src/commands/levels.js";
 import {
@@ -419,10 +420,10 @@ describe("XP boosts and voice XP", () => {
 });
 
 describe("level commands", () => {
-  function commandSetup({ enabled = true } = {}) {
+  function commandSetup({ enabled = true, renderCard = vi.fn(async () => Buffer.from("png")) } = {}) {
     const t = setup({ config: { enabled } });
     const commands = new Map(
-      createLevelCommands({ levels: t.store, leveling: t.leveling, guildSettings: t.guildSettings }).map((command) => [command.name, command]),
+      createLevelCommands({ levels: t.store, leveling: t.leveling, guildSettings: t.guildSettings, renderCard, logger: fakeLogger() }).map((command) => [command.name, command]),
     );
     const interaction = ({ name, subcommand, options = {}, manageGuild = true, userId = ADMIN_ID } = {}) => ({
       commandName: name,
@@ -448,12 +449,15 @@ describe("level commands", () => {
       },
       reply: vi.fn(async () => {}),
       editReply: vi.fn(async () => {}),
+      deferReply: vi.fn(async function deferReply() {
+        this.deferred = true;
+      }),
     });
     const run = async (options) => {
       const target = interaction(options);
       return { target, outcome: await commands.get(options.name).execute(target) };
     };
-    return { ...t, commands, run };
+    return { ...t, commands, run, renderCard };
   }
 
   it("switches voice XP and sets booster and role boosts", async () => {
@@ -477,16 +481,27 @@ describe("level commands", () => {
   it("keeps /levels under Discord's limits and for Manage Server", () => {
     const data = buildLevelsCommandData();
     expect(data.default_member_permissions).toBe(String(PermissionFlagsBits.ManageGuild));
-    expect(data.options).toHaveLength(13);
+    expect(data.options).toHaveLength(14);
   });
 
   it("shows a rank card and the leaderboard", async () => {
     const t = commandSetup();
     t.store.setXp(GUILD_ID, MEMBER_ID, 300, "champ");
     t.store.setXp(GUILD_ID, ADMIN_ID, 50, "admin");
-    const { target } = await t.run({ name: "rank", options: { member: { id: MEMBER_ID, username: "champ", displayAvatarURL: () => null } } });
+    const member = { id: MEMBER_ID, username: "champ", displayAvatarURL: () => null };
+    const card = await t.run({ name: "rank", options: { member } });
+    expect(t.renderCard).toHaveBeenCalledWith(expect.objectContaining({ name: "champ", level: 2, current: 45, needed: 220, place: 1 }));
+    expect(card.target.editReply.mock.calls[0][0].files[0].name).toBe("rank.png");
+
+    // With the picture off (or when it can't be drawn) it's an embed.
+    expect((await t.run({ name: "levels", subcommand: "card", options: { enabled: false } })).outcome.key).toBe("levelsCardOff");
+    const { target } = await t.run({ name: "rank", options: { member } });
     const embed = target.reply.mock.calls[0][0].embeds[0].toJSON();
     expect(embed.fields.map((field) => field.value)).toEqual(["2", "45 / 220", "#1 of 2"]);
+    expect((await t.run({ name: "levels", subcommand: "card", options: { enabled: true } })).outcome.key).toBe("levelsCardOn");
+    t.renderCard.mockRejectedValueOnce(new Error("no fonts"));
+    const fallback = await t.run({ name: "rank", options: { member } });
+    expect(fallback.target.editReply.mock.calls[0][0].embeds).toHaveLength(1);
 
     const board = await t.run({ name: "leaderboard" });
     const description = board.target.reply.mock.calls[0][0].embeds[0].toJSON().description;

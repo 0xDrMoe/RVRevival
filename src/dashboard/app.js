@@ -51,6 +51,7 @@
 // the member (re-read at most every 30 seconds).
 // Every change is posted in the server's logs channel, like bot commands are.
 
+import { WELCOME_CARD_NAME, welcomeCardBytes } from "../community/welcomeCard.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -1963,12 +1964,14 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const guild = await discord.guild(guildId);
     const feed = body.kind === TestKind.FEED && Number.isSafeInteger(body.feedId) ? feeds.get(body.feedId) : null;
     const scheduled = body.kind === TestKind.SCHEDULED && Number.isSafeInteger(body.scheduledId) ? scheduledMessages.get(guildId, body.scheduledId) : null;
+    const testGuild = { id: guildId, name: guild.name, memberCount: guild.approximate_member_count ?? null, preferredLocale: guild.preferred_locale };
+    const tester = await testerOf(guildId, session);
     let messages;
     try {
       messages = buildTestMessages(body.kind, {
         guildSettings,
-        guild: { id: guildId, name: guild.name, memberCount: guild.approximate_member_count ?? null, preferredLocale: guild.preferred_locale },
-        member: await testerOf(guildId, session),
+        guild: testGuild,
+        member: tester,
         language: pickLanguage(guild.preferred_locale, config.forcedLanguage),
         forcedLanguage: config.forcedLanguage,
         feed: feed?.guildId === guildId ? feed : null,
@@ -1996,7 +1999,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
         if (message.dm) {
           await discord.dm(session.userId, payload);
         } else {
-          await discord.postMessage(message.channelId, payload);
+          const card = message.welcomeCard ? await welcomeCardBytes(guildSettings, testGuild, tester, { forcedLanguage: config.forcedLanguage, logger }) : null;
+          await discord.postMessage(message.channelId, payload, card ? [{ name: WELCOME_CARD_NAME, data: card }] : undefined);
         }
         sent.push(where);
       } catch (error) {

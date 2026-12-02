@@ -2439,5 +2439,19 @@
   "purgeNeedsText": "اكتب نصًا للبحث عنه.",
   "purgeBadMessage": "هذا ليس معرّف رسالة ولا رابطًا لرسالة في هذه القناة.",
   "purgeNoReactions": "لا توجد تفاعلات على أي من هذه الرسائل.",
-  "purgeReactionsDone": "تمت إزالة التفاعلات من {count} رسالة."
+  "purgeReactionsDone": "تمت إزالة التفاعلات من {count} رسالة.",
+
+  "welcomeCardTitle": "أهلًا وسهلًا",
+  "welcomeCardSubtitle": "العضو رقم {count} في {server}",
+  "welcomeCardSubtitleNoCount": "في {server}",
+  "rankCardRank": "الترتيب",
+  "rankCardAlt": "بطاقة ترتيب {member}، المستوى {level}",
+  "welcomeCardDescription": "إضافة بطاقة بصورة العضو الجديد إلى رسالة الترحيب.",
+  "welcomeCardOptionDescription": "تشغيل أو إيقاف.",
+  "welcomeCardOnReply": "🖼️ رسائل الترحيب تأتي الآن مع بطاقة (الصورة والاسم ورقم العضو). جرّبها بـ `/test welcome`.",
+  "welcomeCardOffReply": "لم تعد رسائل الترحيب تحتوي على بطاقة.",
+  "levelsCardDescription": "عرض /rank كبطاقة مصورة أو كتضمين بسيط.",
+  "levelsCardEnabledOptionDescription": "تشغيل للبطاقة، إيقاف للتضمين.",
+  "levelsCardOn": "🖼️ يعرض `/rank` الآن بطاقة مصورة.",
+  "levelsCardOff": "يعرض `/rank` الآن تضمينًا بسيطًا."
 }

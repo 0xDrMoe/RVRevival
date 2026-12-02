@@ -2439,5 +2439,19 @@
   "purgeNeedsText": "Écris un texte à chercher.",
   "purgeBadMessage": "Ce n'est pas un ID de message ni un lien vers un message de ce salon.",
   "purgeNoReactions": "Aucun de ces messages n'a de réactions.",
-  "purgeReactionsDone": "Réactions retirées de {count} messages."
+  "purgeReactionsDone": "Réactions retirées de {count} messages.",
+
+  "welcomeCardTitle": "Bienvenue",
+  "welcomeCardSubtitle": "Membre n° {count} de {server}",
+  "welcomeCardSubtitleNoCount": "sur {server}",
+  "rankCardRank": "Rang",
+  "rankCardAlt": "Carte de rang de {member}, niveau {level}",
+  "welcomeCardDescription": "Ajouter une carte avec l'avatar du nouveau membre au message de bienvenue.",
+  "welcomeCardOptionDescription": "Activer ou désactiver.",
+  "welcomeCardOnReply": "🖼️ Les messages de bienvenue ont maintenant une carte (avatar, nom et numéro de membre). Essaie avec `/test welcome`.",
+  "welcomeCardOffReply": "Les messages de bienvenue n'ont plus de carte.",
+  "levelsCardDescription": "Afficher /rank en carte image ou en simple embed.",
+  "levelsCardEnabledOptionDescription": "Activé pour la carte, désactivé pour l'embed.",
+  "levelsCardOn": "🖼️ `/rank` affiche maintenant une carte image.",
+  "levelsCardOff": "`/rank` affiche maintenant un simple embed."
 }

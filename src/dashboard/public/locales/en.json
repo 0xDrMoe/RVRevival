@@ -2914,5 +2914,10 @@
   "fun_secret_historian": "You read every update, all the way back. Rabble's historian!",
   "fun_secret_bookworm": "Ten guide pages in one go. Certified bookworm.",
   "fun_secret_explorer": "Fifteen dashboard pages visited. You've seen the whole garden.",
-  "fun_secret_sleepy": "Oh! You woke the napping butterfly."
+  "fun_secret_sleepy": "Oh! You woke the napping butterfly.",
+
+  "welcomeCardOn": "Add a welcome card",
+  "welcomeCardHelp": "A picture under the welcome message with the new member's avatar, name and member number, in your server's colour (Branding page).",
+  "rankCardOn": "Show /rank as a picture",
+  "rankCardHelp": "A rank card with the member's avatar, level, place and an XP bar, in your server's colour. Off: a plain embed."
 }

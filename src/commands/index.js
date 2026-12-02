@@ -193,7 +193,7 @@ export function createCommands({
     createTimestampCommand({ forcedLanguage }),
     createMyDataCommand({ personalData, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined }),
     createBirthdayCommand({ guildSettings, store: birthdays, forcedLanguage }),
-    ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage }),
+    ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
     // Right-click apps: Report message, User info, Moderation history.
     ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger }),

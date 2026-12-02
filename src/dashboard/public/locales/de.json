@@ -2914,5 +2914,10 @@
   "fun_secret_historian": "Du hast jedes Update gelesen, bis ganz zurück. Rabbles Chronist!",
   "fun_secret_bookworm": "Zehn Anleitungsseiten am Stück. Zertifizierte Leseratte.",
   "fun_secret_explorer": "Fünfzehn Dashboard-Seiten besucht. Du kennst den ganzen Garten.",
-  "fun_secret_sleepy": "Oh! Du hast den schlafenden Schmetterling geweckt."
+  "fun_secret_sleepy": "Oh! Du hast den schlafenden Schmetterling geweckt.",
+
+  "welcomeCardOn": "Willkommenskarte hinzufügen",
+  "welcomeCardHelp": "Ein Bild unter der Willkommensnachricht mit Avatar, Name und Mitgliedsnummer, in der Farbe deines Servers (Seite Branding).",
+  "rankCardOn": "/rank als Bild zeigen",
+  "rankCardHelp": "Eine Rangkarte mit Avatar, Level, Platz und XP-Balken in der Farbe deines Servers. Aus: ein einfaches Embed."
 }

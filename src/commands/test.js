@@ -32,6 +32,7 @@ import {
   TestUnavailable,
 } from "../testing/testMessages.js";
 import { sendDm } from "../utils/dms.js";
+import { welcomeCardAttachment, welcomeCardBytes } from "../community/welcomeCard.js";
 import { canPost } from "../utils/rateLimits.js";
 import { withDescription } from "./moderation.js";
 
@@ -179,7 +180,8 @@ export function createTestCommand({ guildSettings, forcedLanguage, now = Date.no
         continue;
       }
       try {
-        await channel.send(message.payload);
+        const card = message.welcomeCard ? await welcomeCardBytes(guildSettings, guild, interaction.member, { forcedLanguage }) : null;
+        await channel.send(card ? { ...message.payload, files: [welcomeCardAttachment(card)] } : message.payload);
         sent.push(where);
       } catch {
         problems.push(text("testCannotPost", { channel: where }));

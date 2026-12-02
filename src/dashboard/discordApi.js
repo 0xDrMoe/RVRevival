@@ -314,9 +314,9 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
 
     memberList,
 
-    // Posts a message as the bot. Mentions never ping.
-    postMessage: (channelId, payload) =>
-      bot.post(Routes.channelMessages(channelId), { body: { ...payload, allowed_mentions: { parse: [] } } }),
+    // Posts a message as the bot, with optional files ([{ name, data }]). Mentions never ping.
+    postMessage: (channelId, payload, files) =>
+      bot.post(Routes.channelMessages(channelId), { body: { ...payload, allowed_mentions: { parse: [] } }, ...(files?.length ? { files } : {}) }),
     // Log entries are posted by the bot's webhook, and only that webhook can
     // edit them (Discord answers 50005 to the bot), so those go through it.
     async editMessage(channelId, messageId, payload) {

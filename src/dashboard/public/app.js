@@ -5882,6 +5882,12 @@ async function showWelcome(guildId) {
         field("welcomeChannel", "welcomeChannelHelp", offPicker(data, "welcomeChannelId", settings.welcomeChannelId)),
         field("welcomeMessage", "messagePlaceholdersHelp", welcomeBox),
         welcomeEmbed.element,
+        h(
+          "label",
+          { class: "switch-card" },
+          h("span", { class: "switch-text" }, h("strong", {}, t("welcomeCardOn")), h("span", { class: "help" }, t("welcomeCardHelp"))),
+          h("span", { class: "switch" }, h("input", { id: "welcomeCard", type: "checkbox", role: "switch", checked: settings.welcomeCard === true, "aria-label": t("welcomeCardOn") })),
+        ),
         testRow(guildId, data, "welcome", "testWelcomeHelp"),
       ),
       card(t("welcomeDm"), "message", "blue", field("welcomeDm", "welcomeDmHelp", dmBox), dmEmbed.element, testRow(guildId, data, "welcomeDm", "testWelcomeDmHelp")),
@@ -5931,6 +5937,7 @@ async function showWelcome(guildId) {
       leaveEmbed: leaveEmbed.read,
       memberMilestones: readMilestones,
       inviteTracking: (form) => form.querySelector("#inviteTracking").checked || null,
+      welcomeCard: (form) => form.querySelector("#welcomeCard").checked || null,
     },
   });
 }
@@ -8783,7 +8790,14 @@ async function showLevels(guildId) {
     pageId: "levels",
     intro: t("levelsIntro"),
     cards: [
-      card(t("levelsMaster"), "trophy", "green", toggle("levelsEnabled", config.enabled, "levelsMaster", "levelsMasterHelp"), h("p", { class: "help" }, t("levelsHowXp"))),
+      card(
+        t("levelsMaster"),
+        "trophy",
+        "green",
+        toggle("levelsEnabled", config.enabled, "levelsMaster", "levelsMasterHelp"),
+        h("p", { class: "help" }, t("levelsHowXp")),
+        toggle("rankCard", data.settings.rankCard !== false, "rankCardOn", "rankCardHelp"),
+      ),
       ratesCard,
       curveCard,
       card(
@@ -8861,6 +8875,7 @@ async function showLevels(guildId) {
     ],
     fields: {
       leveling: (form) => readLeveling(form, data.settings.leveling),
+      rankCard: (form) => (form.querySelector("#rankCard").checked ? null : false),
       weeklyBoardChannelId: selectValue("weeklyBoardChannelId"),
       weeklyBoardRoleId: selectValue("weeklyBoardRoleId"),
     },

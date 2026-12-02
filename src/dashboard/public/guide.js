@@ -810,6 +810,7 @@ const FEATURE_PARTS = [
         commands: [
           ["/welcome autorole role [bots]", "Gives every new member that role, or stops (up to 10). `bots:True` gives it to new bots instead."],
           ["/welcome persist enabled", "Gives members their roles back when they leave and rejoin."],
+          ["/welcome card enabled", "Adds a picture card with the new member's avatar, name and member number to the welcome message."],
           ["/rolepanel setup [panel]", "Opens a private editor: create a panel, add many roles at once, set emojis and button text, then save."],
           ["/rolepanel create channel title [description] [mode]", "Posts a new panel. `mode` is any number of roles, or only one."],
           ["/rolepanel add panel role [emoji] [label]", "Adds a role button to a panel."],
@@ -1013,6 +1014,7 @@ const FEATURE_PARTS = [
           ["/levels reward-remove level", "Stops giving the role for that level."],
           ["/levels reward-mode mode", "Keep every reward role, or only the highest."],
           ["/levels voice enabled", "Lets members earn XP in voice."],
+          ["/levels card enabled", "Shows `/rank` as a picture card (on by default) or a plain embed."],
           ["/levels boost multiplier [role]", "More XP for boosters, or for a role. `1` removes it."],
           ["/levels no-xp [channel] [role]", "Switches XP off (or back on) for a channel, category or role."],
           ["/levels set member level", "Moves someone to a level."],

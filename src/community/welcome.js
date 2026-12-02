@@ -21,6 +21,10 @@
 //
 // Each of the three can also carry an embed (community/welcomeEmbeds.js). With
 // an embed, only text the server wrote goes with it, not the default line.
+//
+// With Setting.WELCOME_CARD on, the welcome message also gets a picture card
+// (community/welcomeCard.js). Those go out one by one, so past
+// WELCOME_CARDS_PER_MINUTE joins a minute the rest get the text only.
 
 import { escapeMarkdown, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -30,6 +34,7 @@ import { fillVariables } from "../dashboard/public/variables.js";
 import { sendDm } from "../utils/dms.js";
 import { canPost, createBatchSender, createRateLimiter } from "../utils/rateLimits.js";
 import { defaultEmbedColor, renderWelcomeEmbed, savedEmbed, TEXT_SETTING } from "./welcomeEmbeds.js";
+import { welcomeCardAttachment, welcomeCardBytes, welcomeCardOn, WELCOME_CARDS_PER_MINUTE } from "./welcomeCard.js";
 
 export const MAX_MESSAGE_LENGTH = 1000;
 export const MAX_AUTOROLES = 10;
@@ -78,9 +83,10 @@ export function welcomePayload(guildSettings, guild, member, kind, forcedLanguag
 //   guildSettings, logger
 //   forcedLanguage   the default messages' language (BOT_LANGUAGE); otherwise the server's
 //   skipAutoroles    (member) => true for members who mustn't get autoroles (quarantined)
-export function createWelcomer({ guildSettings, logger, forcedLanguage, skipAutoroles = () => false, now = Date.now }) {
+export function createWelcomer({ guildSettings, logger, forcedLanguage, skipAutoroles = () => false, now = Date.now, renderCard }) {
   const sender = createBatchSender();
   const dmLimit = createRateLimiter({ limit: WELCOME_DMS_PER_MINUTE, windowMs: 60_000, now });
+  const cardLimit = createRateLimiter({ limit: WELCOME_CARDS_PER_MINUTE, windowMs: 60_000, now });
   // "<server>:<what>" already warned about, so a busy server can't flood the console.
   const warned = new Set();
   const warnOnce = (guild, what, message, error) => {
@@ -91,7 +97,8 @@ export function createWelcomer({ guildSettings, logger, forcedLanguage, skipAuto
     }
   };
 
-  async function post(guild, setting, payload, userId, what) {
+  // `card` (optional): the member to draw a welcome card for.
+  async function post(guild, setting, payload, userId, what, card) {
     const channelId = guildSettings.get(guild.id, setting);
     const channel = channelId && guild.channels.cache.get(channelId);
     if (!channel?.isTextBased?.()) {
@@ -103,7 +110,12 @@ export function createWelcomer({ guildSettings, logger, forcedLanguage, skipAuto
       return;
     }
     try {
-      await sender.send(channel, { ...payload, allowedMentions: { users: [userId] } });
+      const bytes = card && cardLimit.take(guild.id) ? await welcomeCardBytes(guildSettings, guild, card, { forcedLanguage, logger, render: renderCard }) : null;
+      if (bytes) {
+        await channel.send({ ...payload, files: [welcomeCardAttachment(bytes)], allowedMentions: { users: [userId] } });
+      } else {
+        await sender.send(channel, { ...payload, allowedMentions: { users: [userId] } });
+      }
       warned.delete(`${guild.id}:${what}`);
     } catch (error) {
       warnOnce(guild, what, `Couldn't post the ${what} message. Give the bot View Channel and Send Messages there.`, error);
@@ -188,7 +200,8 @@ export function createWelcomer({ guildSettings, logger, forcedLanguage, skipAuto
       }
       const guild = member.guild;
       if (guildSettings.get(guild.id, Setting.WELCOME_CHANNEL)) {
-        await post(guild, Setting.WELCOME_CHANNEL, welcomePayload(guildSettings, guild, member, "welcome", forcedLanguage), member.id, "welcome");
+        const card = welcomeCardOn(guildSettings, guild.id) ? member : null;
+        await post(guild, Setting.WELCOME_CHANNEL, welcomePayload(guildSettings, guild, member, "welcome", forcedLanguage), member.id, "welcome", card);
       }
       const dm = welcomePayload(guildSettings, guild, member, "dm", forcedLanguage);
       if (dm && dmLimit.take(guild.id)) {

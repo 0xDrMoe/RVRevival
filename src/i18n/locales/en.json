@@ -2439,5 +2439,19 @@
   "purgeNeedsText": "Type some text to look for.",
   "purgeBadMessage": "That isn't a message ID or a link to a message in this channel.",
   "purgeNoReactions": "None of those messages have reactions.",
-  "purgeReactionsDone": "Removed the reactions from {count} messages."
+  "purgeReactionsDone": "Removed the reactions from {count} messages.",
+
+  "welcomeCardTitle": "Welcome",
+  "welcomeCardSubtitle": "Member #{count} of {server}",
+  "welcomeCardSubtitleNoCount": "to {server}",
+  "rankCardRank": "Rank",
+  "rankCardAlt": "{member}'s rank card, level {level}",
+  "welcomeCardDescription": "Add a picture card with the new member's avatar to the welcome message.",
+  "welcomeCardOptionDescription": "On or off.",
+  "welcomeCardOnReply": "🖼️ Welcome messages now come with a picture card (avatar, name and member number). Try it with `/test welcome`.",
+  "welcomeCardOffReply": "Welcome messages no longer have a picture card.",
+  "levelsCardDescription": "Show /rank as a picture card or as a plain embed.",
+  "levelsCardEnabledOptionDescription": "On for the picture card, off for the embed.",
+  "levelsCardOn": "🖼️ `/rank` now shows a picture card.",
+  "levelsCardOff": "`/rank` now shows a plain embed."
 }
