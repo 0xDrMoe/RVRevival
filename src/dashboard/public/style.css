@@ -1729,6 +1729,23 @@ a.stat:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Every row shares one label column, as wide as the longest label up to 60% of
+   the card, so names like "/quarantine release" stay on one line and all the
+   bars start at the same place. */
+.meters.aligned {
+  grid-template-columns: fit-content(60%) minmax(48px, 1fr) auto;
+  column-gap: 12px;
+}
+
+.meters.aligned > .meter-row {
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
+.meters.aligned .meter-value {
+  text-align: end;
+}
+
 .leaders,
 .recent,
 .steps {
@@ -1811,6 +1828,207 @@ a.stat:hover {
 .recent-date {
   font-size: 0.8rem;
   white-space: nowrap;
+}
+
+/* Overview: each latest case is one link to that case. */
+.recent-links li {
+  display: block;
+  padding: 0;
+}
+
+.recent-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.recent-link:hover {
+  background: var(--surface-2);
+}
+
+.recent-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.recent-link .pill {
+  flex: none;
+  min-width: 5.5em;
+  text-align: center;
+}
+
+.recent-link .recent-date {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.recent-number {
+  font-weight: 650;
+}
+
+.recent-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease, color 0.15s ease;
+}
+
+.recent-link:hover .recent-chevron,
+.recent-link:focus-visible .recent-chevron {
+  color: var(--accent);
+  transform: translateX(2px);
+}
+
+:dir(rtl) .recent-chevron {
+  transform: scaleX(-1);
+}
+
+:dir(rtl) .recent-link:hover .recent-chevron,
+:dir(rtl) .recent-link:focus-visible .recent-chevron {
+  transform: scaleX(-1) translateX(2px);
+}
+
+/* Overview: the five list cards in fixed places, sized by the space the
+   content area has (not the window, since the sidebar takes some of it). Cards
+   in a row stretch to the same height. */
+.overview-lists-frame {
+  container-type: inline-size;
+}
+
+.overview-lists {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+}
+
+.overview-lists > .card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0;
+}
+
+.overview-lists > .card > .button {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+@container (min-width: 620px) {
+  .overview-lists {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overview-lists .ol-recent {
+    grid-column: 1 / -1;
+  }
+
+  .overview-lists:not(.has-commands) .ol-actions {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+}
+
+@container (min-width: 1100px) {
+  .overview-lists {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+
+  .overview-lists.has-commands .ol-recent { grid-column: span 7; }
+  .overview-lists.has-commands .ol-commands { grid-column: span 5; }
+  .overview-lists.has-commands :is(.ol-actions, .ol-mods, .ol-members) { grid-column: span 4; }
+
+  .overview-lists:not(.has-commands) .ol-recent { grid-column: span 8; }
+  .overview-lists:not(.has-commands) .ol-actions { grid-column: span 4; order: 0; }
+  .overview-lists:not(.has-commands) :is(.ol-mods, .ol-members) { grid-column: span 6; }
+}
+
+/* One case in a window (Cases page, ?case=12). */
+dialog.case-window {
+  width: min(580px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  border-top: 4px solid var(--act);
+}
+
+.case-window-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 16px 12px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.case-window-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.case-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px 20px;
+  margin: 0;
+  padding: 16px 20px;
+}
+
+.case-facts dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.case-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.case-facts .case-reason {
+  white-space: pre-wrap;
+}
+
+.case-person {
+  display: inline-grid;
+  margin-inline-end: 10px;
+}
+
+.case-person .name {
+  font-weight: 700;
+}
+
+.case-person .id {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.case-window-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.case-number-link {
+  font-weight: 650;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 3px;
+}
+
+.case-number-link:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
 }
 
 .setup .toolbar {
@@ -7127,10 +7345,33 @@ input.has-variable-problem {
 /* Short lists (latest cases, member history): on phones the badge and date share
    the first line and the text gets the full width under them. */
 @media (max-width: 520px) {
-  .recent li {
+  .recent li,
+  .recent-link {
     flex-wrap: wrap;
     align-items: center;
     row-gap: 4px;
+  }
+
+  .recent-links li {
+    display: block;
+  }
+
+  .recent-link .recent-date {
+    display: flex;
+    gap: 6px;
+  }
+
+  .recent-chevron {
+    order: 1;
+  }
+
+  .case-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .case-facts dd + dt {
+    margin-top: 10px;
   }
 
   .recent-text {
