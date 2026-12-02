@@ -106,7 +106,7 @@ Dyno-style moderation. Every action gets a numbered case (per server, never reus
 | `/untimeout member [reason]` | Ends a timeout early. | Timeout Members |
 | `/warn member reason` | A warning: DMed to the member and kept in their history. | Timeout Members |
 | `/note user note` | A private note in someone's history (they can have left). The member isn't told. | Timeout Members |
-| `/purge amount [member]` | Deletes up to 100 recent messages in the channel, optionally only one member's. Pinned messages and messages older than 14 days (a Discord limit) are kept. The mod log gets a transcript of what was deleted, as an `.html` page that looks like the chat. | Manage Messages |
+| `/purge any\|user\|bots\|humans\|links\|invites\|images\|files\|embeds\|mentions\|text\|match\|not\|startswith\|endswith\|after\|before\|between\|duplicates\|reactions` | Deletes up to 500 recent messages in the channel, Dyno style: the last few, one member's, one kind, by their text, after, before or between messages, or repeats; `reactions` clears reactions. Filtered purges search the last 1,000 messages. Pinned messages and messages older than 14 days (a Discord limit) are kept. The mod log gets a transcript of what was deleted, as an `.html` page that looks like the chat. | Manage Messages |
 | `/case view number` | Shows a case. | Timeout Members |
 | `/case reason number reason` | Changes a case's reason; its mod-log post is updated too. | Timeout Members |
 | `/case delete number` | Deletes a case. | Manage Server |

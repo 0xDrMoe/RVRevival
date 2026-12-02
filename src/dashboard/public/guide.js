@@ -235,13 +235,13 @@ const FEATURE_PARTS = [
           ["/softban member [reason] [delete-messages]", "Bans and unbans at once, to wipe their recent messages. Good for spam bots and hacked accounts. (Ban Members)"],
           ["/ban user [reason] [duration] [delete-messages]", "Bans anyone, by mention or ID. Add `duration` (up to `365d`) and the bot lifts it by itself. (Ban Members)"],
           ["/unban user [reason]", "Lifts a ban. Paste the user ID. (Ban Members)"],
-          ["/purge amount [member] [filter] [contains]", "Deletes 1 to 100 recent messages here: all, one member's, one kind (bots, links, invites, files…) or ones with some text. (Manage Messages)"],
+          ["/purge any amount", "Deletes up to 500 recent messages here. Other subcommands keep to one member (`user`), one kind (`bots`, `humans`, `links`, `invites`, `images`, `files`, `embeds`, `mentions`, `text`), their text (`match`, `not`, `startswith`, `endswith`), a range (`after`, `before`, `between`) or repeats (`duplicates`); `reactions` clears reactions. (Manage Messages)"],
         ],
         example: [
           "/warn member:@Player reason:Spamming emotes in #general after a verbal warning",
           "/timeout member:@Player duration:1h reason:Repeated insults",
           "/ban user:@Player duration:7d reason:Hate speech, 2nd offence delete-messages:Last 24 hours",
-          "/purge amount:50 member:@SpamBot",
+          "/purge user member:@SpamBot",
         ],
         steps: [
           "**Checks.** The bot refuses if you target yourself, the owner, the bot, or anyone whose highest role is at or above yours or the bot's. Admins can never be timed out.",
