@@ -2809,5 +2809,17 @@
   "linkPreviewsOn": "Links zu Nachrichten anzeigen",
   "linkPreviewsHelp": "Postet jemand einen Link zu einer Nachricht dieses Servers, antwortet Rabble mit Inhalt, Autor und einem Zur-Nachricht-Knopf. Nur Nachrichten aus Kanälen, die alle sehen (oder demselben Kanal), und wer postet, muss sie lesen können.",
   "landingPermExpressions_title": "Emojis",
-  "landingPermExpressions_text": "Fügt die Emojis und Sticker hinzu, die dein Team mit der App Emoji hinzufügen oder /emoji add wählt. Nie von selbst."
+  "landingPermExpressions_text": "Fügt die Emojis und Sticker hinzu, die dein Team mit der App Emoji hinzufügen oder /emoji add wählt. Nie von selbst.",
+
+  "pinPage": "Anheften",
+  "unpinPage": "Lösen",
+  "pagePinned": "Oben in der Seitenleiste angeheftet.",
+  "pageUnpinned": "Aus den angehefteten Seiten entfernt.",
+  "navGroup_pinned": "Angeheftet",
+  "searchRecent": "Zuletzt besucht",
+  "shortcutsTitle": "Tastenkürzel",
+  "shortcutSearch": "Seiten, Guide-Themen und Server suchen",
+  "shortcutSave": "Die aktuelle Einstellungsseite speichern",
+  "shortcutClose": "Menü, Fenster oder Suche schließen",
+  "shortcutHelp": "Diese Liste zeigen"
 }

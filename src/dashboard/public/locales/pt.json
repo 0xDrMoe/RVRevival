@@ -2809,5 +2809,17 @@
   "linkPreviewsOn": "Mostrar prévias de links para mensagens",
   "linkPreviewsHelp": "Quando alguém posta um link para uma mensagem deste servidor, o Rabble responde com o que ela diz, quem escreveu e um botão Ir para a mensagem. Só mensagens de canais que todos veem (ou do mesmo canal), e quem postou precisa conseguir lê-la.",
   "landingPermExpressions_title": "Emojis",
-  "landingPermExpressions_text": "Adiciona os emojis e figurinhas que sua equipe escolhe com o app Adicionar emoji ou /emoji add. Nunca sozinho."
+  "landingPermExpressions_text": "Adiciona os emojis e figurinhas que sua equipe escolhe com o app Adicionar emoji ou /emoji add. Nunca sozinho.",
+
+  "pinPage": "Fixar",
+  "unpinPage": "Desafixar",
+  "pagePinned": "Fixada no topo da barra lateral.",
+  "pageUnpinned": "Removida das páginas fixadas.",
+  "navGroup_pinned": "Fixadas",
+  "searchRecent": "Visitada há pouco",
+  "shortcutsTitle": "Atalhos de teclado",
+  "shortcutSearch": "Buscar páginas, tópicos do guia e servidores",
+  "shortcutSave": "Salvar a página de configurações aberta",
+  "shortcutClose": "Fechar um menu, janela ou a busca",
+  "shortcutHelp": "Mostrar esta lista"
 }

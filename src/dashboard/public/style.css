@@ -1414,6 +1414,50 @@ dialog.search {
   cursor: default;
 }
 
+/* Keyboard shortcuts ("?") */
+dialog.shortcuts {
+  width: min(420px, calc(100vw - 32px));
+  padding: 20px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lift);
+}
+
+dialog.shortcuts h2 {
+  margin: 0 0 12px;
+  font-size: 1.1rem;
+}
+
+.shortcut-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px 16px;
+  align-items: center;
+  margin: 0 0 16px;
+}
+
+.shortcut-list dt {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.shortcut-list dd {
+  margin: 0;
+}
+
+/* Pinned pages at the top of the sidebar */
+.nav-pinned {
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.pin-page[aria-pressed="true"] {
+  color: var(--accent);
+}
+
 /* --- Overview -------------------------------------------------------------------- */
 
 .stats {

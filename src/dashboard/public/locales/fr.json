@@ -2809,5 +2809,17 @@
   "linkPreviewsOn": "Prévisualiser les liens vers des messages",
   "linkPreviewsHelp": "Quand quelqu'un publie un lien vers un message de ce serveur, Rabble répond avec son contenu, son auteur et un bouton Aller au message. Seulement les messages de salons que tout le monde voit (ou du même salon), et l'auteur du lien doit pouvoir le lire.",
   "landingPermExpressions_title": "Emojis",
-  "landingPermExpressions_text": "Ajoute les emojis et stickers que ton équipe choisit avec l'app Ajouter l'emoji ou /emoji add. Jamais tout seul."
+  "landingPermExpressions_text": "Ajoute les emojis et stickers que ton équipe choisit avec l'app Ajouter l'emoji ou /emoji add. Jamais tout seul.",
+
+  "pinPage": "Épingler",
+  "unpinPage": "Désépingler",
+  "pagePinned": "Épinglée en haut de la barre latérale.",
+  "pageUnpinned": "Retirée des pages épinglées.",
+  "navGroup_pinned": "Épinglées",
+  "searchRecent": "Vue récemment",
+  "shortcutsTitle": "Raccourcis clavier",
+  "shortcutSearch": "Chercher des pages, sujets du guide et serveurs",
+  "shortcutSave": "Enregistrer la page de réglages ouverte",
+  "shortcutClose": "Fermer un menu, une fenêtre ou la recherche",
+  "shortcutHelp": "Afficher cette liste"
 }
