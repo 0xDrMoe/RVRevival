@@ -2579,6 +2579,11 @@ export const COMMAND_PARTS = [
             ],
           },
           {
+            usage: "/automate link-previews enabled",
+            what: "Previews links to messages in this server: what the message says, who wrote it and a **Go to message** button. Only for messages everyone could read there.",
+            options: [["enabled", "`True` or `False`."]],
+          },
+          {
             usage: "/automate show",
             what: "Shows every job that's on, and the counting score.",
             options: [],
@@ -2811,6 +2816,31 @@ export const COMMAND_PARTS = [
         ],
         example: ["/timestamp when:in 3 days", "/timestamp when:2026-12-24 18:00 timezone:America/New_York"],
         tips: ["Paste a code like `<t:1767225600:R>` in a message, event or embed and it shows as *in 2 months* for everyone."],
+      },
+      {
+        id: "cmdemoji",
+        command: "/emoji",
+        title: "/emoji",
+        icon: "smile",
+        tone: "amber",
+        related: "apps",
+        summary: "Adds custom emoji to this server from a paste, so nobody has to download and upload them by hand.",
+        who: "**Create Expressions** or **Manage Expressions**. The bot needs Create Expressions.",
+        usages: [
+          {
+            usage: "/emoji add emojis [name]",
+            what: "Adds every custom emoji you paste (up to 25) and lists what was added. With Nitro you can paste emoji from any server you're in.",
+            options: [
+              ["emojis", "One or more custom emoji, like `<:gg:123…>`. Built-in emoji are skipped."],
+              ["name", "A new name, 2 to 32 letters, numbers or `_`, when you add just one."],
+            ],
+          },
+        ],
+        example: ["/emoji add emojis::gg: :pog:", "/emoji add emojis::gg: name:goodgame"],
+        tips: [
+          "To add emoji or stickers someone posted, right-click the message and pick **Apps** > **Add emoji**.",
+          "When the server has no free slots, boost it or remove some first. Animated emoji have their own slots.",
+        ],
       },
       {
         id: "cmdmydata",

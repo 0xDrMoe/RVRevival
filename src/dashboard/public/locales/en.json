@@ -2803,5 +2803,11 @@
   "devNoFeaturesOn": "No features switched on",
   "devViewBanner": "Developer view of {server}: read only. Nothing you do here is saved.",
   "devBackToServers": "All servers",
-  "devReadOnly": "Developer view is read only. Ask the server's staff to make changes."
+  "devReadOnly": "Developer view is read only. Ask the server's staff to make changes.",
+
+  "linkPreviewsTitle": "Message link previews",
+  "linkPreviewsOn": "Preview links to messages",
+  "linkPreviewsHelp": "When someone posts a link to a message in this server, Rabble replies with what it says, who wrote it and a Go to message button. Only messages from channels everyone can see (or the same channel), and the poster must be able to read it.",
+  "landingPermExpressions_title": "Emoji",
+  "landingPermExpressions_text": "Adds the emoji and stickers your staff pick with the Add emoji app or /emoji add. Never on its own."
 }

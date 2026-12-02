@@ -71,6 +71,8 @@ import { QuoteStore } from "./quotes/quoteStore.js";
 import { createColorService } from "./colors/colorService.js";
 import { createMilestones } from "./community/milestones.js";
 import { createDehoist } from "./moderation/dehoist.js";
+import { createLinkPreviews } from "./community/linkPreviews.js";
+import { createMentionHelp } from "./community/mentionHelp.js";
 import { SentMessageStore } from "./messages/sentMessageStore.js";
 import { MemberEvent, MemberEventStore } from "./members/memberEventStore.js";
 import { CaseStore } from "./moderation/caseStore.js";
@@ -352,6 +354,9 @@ async function start() {
   const milestones = createMilestones({ guildSettings, store: growth, logger, forcedLanguage });
   // Auto-dehoist (/dehoist): names starting with symbols lose them.
   const dehoist = createDehoist({ guildSettings, logger });
+  // Previews of links to messages (/automate link-previews), and a hello when someone mentions the bot.
+  const linkPreviews = createLinkPreviews({ guildSettings, logger, forcedLanguage });
+  const mentionHelp = createMentionHelp({ guildSettings, dashboardUrl: config.dashboardUrl, forcedLanguage, logger });
 
   // The starboard (/starboard): messages with enough stars are reposted.
   const starboard = createStarboard({ guildSettings, store: new StarboardStore(db), logger, forcedLanguage, botDeletions });
@@ -596,6 +601,8 @@ async function start() {
     client.on(Events.MessageCreate, safely("sticky messages", (message) => stickies.messageCreated(message)));
     client.on(Events.MessageCreate, safely("channel automation", (message) => automation.messageCreated(message)));
     client.on(Events.MessageCreate, safely("highlights", (message) => highlights.messageCreated(message)));
+    client.on(Events.MessageCreate, safely("message link previews", (message) => linkPreviews.messageCreated(message)));
+    client.on(Events.MessageCreate, safely("mention help", (message) => mentionHelp.messageCreated(message)));
     client.on(Events.MessageCreate, safely("ticket activity", (message) => commands.get("tickets").messageCreated(message)));
 
     // The server log (/settings server-log-channel).

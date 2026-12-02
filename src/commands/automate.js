@@ -9,6 +9,7 @@
 //   /automate reactions channel [emojis]         react to every post (no emojis = off)
 //   /automate counting [channel]                 the counting game channel (no channel = off)
 //   /automate bump enabled [channel] [role] [message]  DISBOARD bump reminders
+//   /automate link-previews enabled              preview links to messages in this server
 //   /automate show                               everything that's on
 //
 // Needs Manage Channels.
@@ -67,6 +68,7 @@ export function buildAutomateCommandData() {
         .addRoleOption((option) => withDescription(option.setName("role"), "automateRoleOptionDescription"))
         .addStringOption((option) => withDescription(option.setName("message"), "automateMessageOptionDescription").setMaxLength(AUTOMATION_LIMITS.bumpMessage)),
     )
+    .addSubcommand((sub) => withDescription(sub.setName("link-previews"), "automateLinkPreviewsDescription").addBooleanOption(enabled))
     .addSubcommand((sub) => withDescription(sub.setName("show"), "automateShowDescription"))
     .toJSON();
 }
@@ -130,8 +132,21 @@ export function createAutomateCommand({ guildSettings, forcedLanguage, automatio
     const picked = interaction.options.getChannel("channel");
     const channel = picked ? `<#${picked.id}>` : "";
 
+    if (subcommand === "link-previews") {
+      const enabled = interaction.options.getBoolean("enabled", true);
+      if (enabled) {
+        await guildSettings.set(guild.id, Setting.LINK_PREVIEWS, true);
+      } else {
+        await guildSettings.clear(guild.id, Setting.LINK_PREVIEWS);
+      }
+      return answer(Status.SUCCESS, enabled ? "automateOn_linkPreviews" : "automateOff_linkPreviews");
+    }
+
     if (subcommand === "show") {
       const lines = describeAutomationLines(config, text, automation?.countingState);
+      if (guildSettings.get(guild.id, Setting.LINK_PREVIEWS) === true) {
+        lines.push(text("automateShowLinkPreviews"));
+      }
       return lines.length > 0 ? answer(Status.SUCCESS, "automateShowTitle", {}, lines) : answer(Status.SUCCESS, "automateShowNone");
     }
 

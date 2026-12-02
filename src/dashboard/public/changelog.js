@@ -4,6 +4,16 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Message link previews, Add emoji and a hello",
+    items: [
+      "Message link previews: when someone posts a link to a message in your server, Rabble shows what it says, who wrote it and a Go to message button. Switch it on with /automate link-previews or on the Channel automation page. Private and age-restricted messages stay private.",
+      "Add emoji: right-click a message, Apps > Add emoji, to add its custom emoji and stickers to your server. /emoji add does the same for emoji you paste.",
+      "Mention @Rabble on its own and it tells you where to start, with buttons to the Guide and your server's dashboard.",
+      "Rabble now asks for Create Expressions when invited (for Add emoji). Already in your server? Give its role that permission to use Add emoji.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Sharper moderation tools",
     items: [
       "/purge can keep to one kind of message (from bots, from people, links, server invites, files, embeds or mentions) or to messages with some text, and searches up to 500 messages when it does.",

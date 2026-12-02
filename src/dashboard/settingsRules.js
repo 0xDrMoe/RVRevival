@@ -102,6 +102,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.MILESTONES]: { kind: "milestones", types: POSTING_CHANNELS, label: "Member milestones" },
   [Setting.INVITE_TRACKING]: { kind: "flag", label: "Invite tracking" },
   [Setting.DEHOIST]: { kind: "flag", label: "Dehoist names" },
+  [Setting.LINK_PREVIEWS]: { kind: "flag", label: "Message link previews" },
   [Setting.ROLE_CONFIRM]: { kind: "onByDefault", label: "Role pick confirmations" },
   [Setting.ROLE_PERSIST]: { kind: "rolePersist", label: "Roles on rejoin" },
   [Setting.APPEALS]: { kind: "appeals", types: POSTING_CHANNELS, label: "Ban appeals" },

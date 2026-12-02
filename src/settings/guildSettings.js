@@ -53,6 +53,7 @@ export const Setting = Object.freeze({
   AUTOROLES_ON_JOIN: "autorolesOnJoin", // true: give autoroles on join, even before the member accepts the rules (membership screening)
   MILESTONES: "memberMilestones", // member-count milestone posts, { channelId, every, message } (see community/milestones.js)
   INVITE_TRACKING: "inviteTracking", // true: remember who invited each new member for /invites (see members/inviteStats.js)
+  LINK_PREVIEWS: "linkPreviews", // true: preview links to messages in this server (see community/linkPreviews.js)
   DEHOIST: "dehoist", // true: rename members whose names start with symbols to sort above others (see moderation/dehoist.js)
   ROLE_PANELS: "rolePanels", // button role panels, a list of objects (see community/rolePanels.js)
   ROLE_CONFIRM: "roleConfirmations", // false: role panels and the country picker don't ask members to confirm by default (see roles/roleConfirmations.js)
