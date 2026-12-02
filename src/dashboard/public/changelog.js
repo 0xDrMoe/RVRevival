@@ -4,6 +4,15 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Sharper moderation tools",
+    items: [
+      "/purge can keep to one kind of message (from bots, from people, links, server invites, files, embeds or mentions) or to messages with some text, and searches up to 500 messages when it does.",
+      "/lock takes a duration: the channel unlocks by itself, even after a restart. /slowmode takes for: the old slowmode comes back after that long.",
+      "New /modstats: how many actions each moderator took over 7, 30 or 90 days or all time, or one moderator's full breakdown.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "The AI assistant can answer members",
     items: [
       "New Answers to members card on the AI assistant page: the assistant answers members in their ticket from your knowledge base while they wait for staff. Off until you turn it on.",

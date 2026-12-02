@@ -44,6 +44,8 @@ import { createMediaOnly } from "./community/mediaOnly.js";
 import { createChannelAutomation } from "./channels/automation.js";
 import { AutomationStore } from "./channels/automationStore.js";
 import { createTempRoleScheduler } from "./tempRoles/tempRoleScheduler.js";
+import { ChannelTimerStore, createChannelTimerScheduler } from "./moderation/channelTimers.js";
+import { unlockChannel } from "./commands/channelTools.js";
 import { createLockdowns, createRaidGuard } from "./raid/raid.js";
 import { RaidStore } from "./raid/raidStore.js";
 import { createTempVoice } from "./voice/tempVoice.js";
@@ -290,6 +292,8 @@ async function start() {
   const quarantine = createQuarantine({ guildSettings, store: savedRoles, modLog, logger });
   // Roles that end by themselves (/temprole).
   const tempRoles = new TempRoleStore(db);
+  // Timed /lock and /slowmode.
+  const channelTimers = new ChannelTimerStore(db);
   // YouTube, Twitch and Kick channels, Bluesky and Mastodon accounts,
   // subreddits, GitHub releases and RSS feeds followed with /feed. Twitch and
   // Kick need keys in .env.
@@ -380,6 +384,7 @@ async function start() {
     birthdays: birthdayStore,
     quarantine,
     tempRoles,
+    channelTimers,
     feeds,
     live,
     statsUpdater,
@@ -462,6 +467,7 @@ async function start() {
   let birthdays;
   let weeklyBoard;
   let tempRoleScheduler;
+  let channelTimerScheduler;
   let feedPoller;
   // Checks tickets for inactivity (tickets/support.js) every 5 minutes.
   let ticketSweep;
@@ -506,6 +512,9 @@ async function start() {
       tempRoleScheduler?.stop();
       tempRoleScheduler = createTempRoleScheduler({ client: readyClient, store: tempRoles, modLog, logger });
       tempRoleScheduler.start();
+      channelTimerScheduler?.stop();
+      channelTimerScheduler = createChannelTimerScheduler({ client: readyClient, store: channelTimers, unlock: unlockChannel, modLog, logger, forcedLanguage });
+      channelTimerScheduler.start();
       feedPoller?.stop();
       feedPoller = createFeedPoller({ client: readyClient, store: feeds, logger, forcedLanguage });
       feedPoller.start();
@@ -731,6 +740,7 @@ async function start() {
           .catch((error) => logger.error("Couldn't close a ticket after its channel was deleted", { error }));
       }
       tempVoice.channelDeleted(channel);
+      channelTimers.clearChannel(channel.id);
       stickies.channelDeleted(channel);
       mediaOnly.channelDeleted(channel).catch((error) => logger.error("Couldn't forget a deleted media-only channel", { error }));
       statsUpdater.channelDeleted(channel).catch((error) => logger.error("Couldn't forget a deleted stats channel", { error }));
@@ -820,6 +830,7 @@ async function start() {
       birthdays?.stop();
       weeklyBoard?.stop();
       tempRoleScheduler?.stop();
+      channelTimerScheduler?.stop();
       feedPoller?.stop();
       livePoller?.stop();
       clearInterval(ticketSweep);

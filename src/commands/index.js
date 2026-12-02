@@ -2,7 +2,7 @@
 // country.js and add it to the list below.
 
 import { CountryRoleService } from "../roles/countryRoles.js";
-import { createCaseCommand, createClearWarnsCommand, createModlogsCommand } from "./cases.js";
+import { createCaseCommand, createClearWarnsCommand, createModlogsCommand, createModstatsCommand } from "./cases.js";
 import { createChannelToolCommands } from "./channelTools.js";
 import { createCountryCommand } from "./country.js";
 import { createCountryHelpCommand } from "./countryHelp.js";
@@ -111,6 +111,7 @@ export function createCommands({
   birthdays,
   quarantine,
   tempRoles,
+  channelTimers,
   feeds,
   live,
   statsUpdater,
@@ -153,8 +154,9 @@ export function createCommands({
     createPurgeCommand({ guildSettings, forcedLanguage, modLog, botDeletions }),
     createCaseCommand(moderationOptions),
     createModlogsCommand(moderationOptions),
+    createModstatsCommand(moderationOptions),
     createClearWarnsCommand({ moderation, modLog, forcedLanguage }),
-    ...createChannelToolCommands({ guildSettings, modLog, forcedLanguage }),
+    ...createChannelToolCommands({ guildSettings, modLog, forcedLanguage, channelTimers }),
     ...createMemberToolCommands({ guildSettings, modLog, forcedLanguage }),
     createMassRoleCommand({ guildSettings, modLog, forcedLanguage, memberLoader }),
     createWelcomeCommand({ guildSettings, forcedLanguage }),

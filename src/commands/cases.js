@@ -5,6 +5,7 @@
 //   /case delete number:12               delete it (Manage Server only)
 //   /modlogs user:@someone               a member's case history, newest first
 //   /clearwarns user:@someone            delete all their warnings (Manage Server only)
+//   /modstats [period] [moderator]       how many actions each moderator took
 //
 // Usable by members with Moderate Members or the mod role from /settings.
 
@@ -18,7 +19,7 @@ import {
   time,
   TimestampStyles,
 } from "discord.js";
-import { pickLanguage, translate } from "../i18n/i18n.js";
+import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { isModerator } from "../moderation/checks.js";
 import { CaseAction } from "../moderation/caseStore.js";
@@ -224,4 +225,106 @@ export function createClearWarnsCommand({ moderation, modLog = noModLog, forcedL
   }
 
   return { name: "clearwarns", data: buildClearWarnsCommandData(), execute };
+}
+
+// /modstats periods, in days ("all" for every case).
+export const MODSTATS_PERIODS = Object.freeze(["7", "30", "90", "all"]);
+// Moderators listed without `moderator`; an embed holds 4096 characters.
+const MODSTATS_LIMIT = 15;
+// The order actions are listed in.
+const ACTION_ORDER = [
+  CaseAction.WARN,
+  CaseAction.TIMEOUT,
+  CaseAction.KICK,
+  CaseAction.SOFTBAN,
+  CaseAction.BAN,
+  CaseAction.UNBAN,
+  CaseAction.UNTIMEOUT,
+  CaseAction.NOTE,
+];
+
+export function buildModstatsCommandData() {
+  const command = new SlashCommandBuilder()
+    .setName("modstats")
+    .setContexts(InteractionContextType.Guild)
+    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers);
+  return withDescription(command, "modstatsCommandDescription")
+    .addStringOption((option) =>
+      withDescription(option.setName("period"), "modstatsPeriodOptionDescription").addChoices(
+        ...MODSTATS_PERIODS.map((value) => ({
+          name: translate("en", `modstatsPeriod_${value}`),
+          name_localizations: discordLocalizations(`modstatsPeriod_${value}`),
+          value,
+        })),
+      ),
+    )
+    .addUserOption((option) => withDescription(option.setName("moderator"), "modstatsModeratorOptionDescription"))
+    .toJSON();
+}
+
+// "3 warnings · 1 ban" in `language`.
+function actionSummary(actions, language) {
+  return ACTION_ORDER.filter((action) => actions[action])
+    .map((action) => `${actions[action]} × ${actionName(language, { action })}`)
+    .join(" · ");
+}
+
+export function buildModstatsEmbed(stats, { language, period, moderator }) {
+  const text = (key, values) => translate(language, key, values);
+  const periodName = text(`modstatsPeriod_${period}`);
+  const embed = new EmbedBuilder().setColor(0x5865f2);
+  if (moderator) {
+    const person = stats[0];
+    embed
+      .setTitle(text("modstatsTitleOne", { moderator: moderator.tag ?? moderator.username ?? moderator.id }))
+      .setDescription(
+        person
+          ? [text("modstatsTotal", { count: person.total }), "", ...ACTION_ORDER.filter((action) => person.actions[action]).map(
+              (action) => `**${actionName(language, { action })}:** ${person.actions[action]}`,
+            )].join("\n")
+          : text("modstatsNoneOne"),
+      );
+  } else {
+    const shown = stats.slice(0, MODSTATS_LIMIT);
+    const total = stats.reduce((sum, person) => sum + person.total, 0);
+    embed
+      .setTitle(text("modstatsTitle"))
+      .setDescription(
+        [
+          text("modstatsTotal", { count: total }),
+          "",
+          ...shown.map((person, index) => `**${index + 1}.** <@${person.id}> · **${person.total}**\n-# ${actionSummary(person.actions, language)}`),
+        ].join("\n"),
+      );
+    if (stats.length > shown.length) {
+      embed.setFooter({ text: text("modstatsMore", { shown: shown.length, total: stats.length }) + ` · ${periodName}` });
+      return embed;
+    }
+  }
+  return embed.setFooter({ text: periodName });
+}
+
+// /modstats: how many actions each moderator (or one) took, for staff reviews.
+export function createModstatsCommand({ guildSettings, moderation, forcedLanguage, now = Date.now }) {
+  async function execute(interaction) {
+    const { language, answer, refusal } = begin(interaction, { guildSettings, forcedLanguage });
+    if (refusal) {
+      return refusal();
+    }
+    const period = interaction.options.getString("period") ?? "30";
+    const moderator = interaction.options.getUser("moderator") ?? null;
+    const since = period === "all" ? 0 : now() - Number(period) * 24 * 60 * 60 * 1000;
+    const stats = moderation.store.moderatorStats(interaction.guildId, { since, moderatorId: moderator?.id ?? null });
+    if (!moderator && stats.length === 0) {
+      return answer(Status.SUCCESS, "modstatsNone", { period: translate(language, `modstatsPeriod_${period}`) });
+    }
+    await interaction.reply({
+      embeds: [buildModstatsEmbed(stats, { language, period, moderator })],
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    });
+    return result(Status.SUCCESS);
+  }
+
+  return { name: "modstats", data: buildModstatsCommandData(), execute };
 }

@@ -241,20 +241,23 @@ export const COMMAND_PARTS = [
         tone: "red",
         page: "cases",
         related: "moderation",
-        summary: "Deletes recent messages in the channel you're in, optionally only one member's.",
+        summary: "Deletes recent messages in the channel you're in: all of them, one member's, one kind (bots, links, files…) or ones with some text.",
         who: "The mod role, or **Manage Messages**. The bot needs Manage Messages and Read Message History in the channel.",
         usages: [
           {
-            usage: "/purge amount [member]",
-            what: "Deletes the messages and posts a `.txt` transcript of them in the mod log.",
+            usage: "/purge amount [member] [filter] [contains]",
+            what: "Deletes the messages and posts a transcript of them in the mod log. With a member, filter or text, up to the last 500 messages are searched.",
             options: [
               ["amount", "How many messages to delete, 1 to 100."],
-              ["member", "Only delete this member's messages, from among the last 100 in the channel."],
+              ["member", "Only delete this member's messages."],
+              ["filter", "Only one kind: **From bots**, **From people**, **With links**, **With server invites**, **With files, images or stickers**, **With embeds** or **That mention someone**."],
+              ["contains", "Only messages with this text in them, in any case, up to 100 characters."],
             ],
           },
         ],
-        example: ["/purge amount:50", "/purge amount:20 member:@SpamBot"],
+        example: ["/purge amount:50", "/purge amount:20 member:@SpamBot", "/purge amount:30 filter:With server invites", "/purge amount:10 contains:free nitro"],
         tips: [
+          "Options add up: `member` with `filter:With links` deletes only that member's links.",
           "Pinned messages are always kept.",
           "Discord can't bulk-delete messages older than 14 days, so those are skipped and you may get fewer than asked.",
           "During a raid, `/softban` each account to clean up across every channel at once.",
@@ -279,6 +282,32 @@ export const COMMAND_PARTS = [
         ],
         example: ["/modlogs user:@Player"],
         tips: ["Run it before every action. The member's page on the dashboard has the full history, including notes, tickets, temporary roles and joins."],
+      },
+      {
+        id: "cmdmodstats",
+        command: "/modstats",
+        title: "/modstats",
+        icon: "trophy",
+        tone: "pink",
+        page: "cases",
+        related: "cases",
+        summary: "Counts how many actions each moderator took, for staff reviews and spotting who carries the team.",
+        who: "The mod role, or **Timeout Members**.",
+        usages: [
+          {
+            usage: "/modstats [period] [moderator]",
+            what: "Lists the 15 busiest moderators with their total and a line per action (warnings, timeouts, kicks, bans…). Only you see it.",
+            options: [
+              ["period", "**Last 7 days**, **Last 30 days** (the default), **Last 90 days** or **All time**."],
+              ["moderator", "Only this moderator, with a count for each kind of action."],
+            ],
+          },
+        ],
+        example: ["/modstats", "/modstats period:Last 7 days", "/modstats moderator:@Alex period:All time"],
+        tips: [
+          "Automod's actions count under the bot. Actions done in Discord's own menus count under whoever did them, once the audit log shows it.",
+          "The dashboard's **Overview** shows the top 5 moderators for the last 30 days too.",
+        ],
       },
       {
         id: "cmdcase",
@@ -347,16 +376,18 @@ export const COMMAND_PARTS = [
         who: "The mod role, or **Manage Channels**. The bot needs Manage Channels and Manage Roles in the channel.",
         usages: [
           {
-            usage: "/lock [channel] [reason]",
+            usage: "/lock [channel] [reason] [duration]",
             what: "Denies `@everyone` Send Messages and thread permissions in the channel, posts a 🔒 notice with the reason, and logs it in the mod log.",
             options: [
               ["channel", CHANNEL_HERE],
               ["reason", "Why, up to 512 characters. Shown in the notice and the mod log."],
+              ["duration", "Unlock by itself after this long, like `30m`, `2h` or `1d` (1 minute to 30 days). Locking a locked channel with a duration just changes when it unlocks."],
             ],
           },
         ],
-        example: ["/lock reason:Cooling off for 10 minutes", "/lock channel:#general reason:Raid in progress"],
+        example: ["/lock reason:Cooling off duration:10m", "/lock channel:#general reason:Raid in progress"],
         tips: [
+          "Timed locks survive restarts. `/unlock` ends one early, and the mod log says when the bot unlocked it.",
           "Only `@everyone` is changed, so admins and roles the channel itself lets post can still post.",
           "To lock every public channel at once, use `/raid lockdown`.",
         ],
@@ -394,16 +425,20 @@ export const COMMAND_PARTS = [
         who: "The mod role, or **Manage Channels**.",
         usages: [
           {
-            usage: "/slowmode duration [channel]",
+            usage: "/slowmode duration [channel] [for]",
             what: "Members can post once per `duration`. Staff with Manage Messages or Manage Channels aren't slowed.",
             options: [
               ["duration", "The wait between messages, like `10s`, `5m` or `1h`, at most `6h`. `off` (or `0`) turns slowmode off."],
               ["channel", CHANNEL_HERE],
+              ["for", "Go back to the slowmode from before after this long, like `30m` or `2h` (1 minute to 30 days)."],
             ],
           },
         ],
-        example: ["/slowmode duration:30s channel:#lfg", "/slowmode duration:off"],
-        tips: ["A few seconds is usually enough to calm a busy chat."],
+        example: ["/slowmode duration:30s channel:#lfg", "/slowmode duration:10s for:1h", "/slowmode duration:off"],
+        tips: [
+          "A few seconds is usually enough to calm a busy chat.",
+          "With `for`, the old slowmode comes back by itself, even after a restart. Setting slowmode again without `for` cancels that.",
+        ],
       },
       {
         id: "cmdrole",
