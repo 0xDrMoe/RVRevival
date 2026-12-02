@@ -665,6 +665,11 @@ const MIGRATIONS = [
   ALTER TABLE tickets ADD COLUMN ai_triage TEXT;
   ALTER TABLE tickets ADD COLUMN ai_summary TEXT;
   `,
+  // 42: the dashboard Overview counts cases by day, moderator and member over
+  // the last 30 days. Without this every case the server ever had is read.
+  `
+  CREATE INDEX cases_by_time ON cases (guild_id, created_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -487,6 +487,34 @@ describe("dashboard", () => {
     expect((await write(cookies, "DELETE", `/api/guilds/${GUILD_ID}/cases/2`)).statusCode).toBe(404);
   });
 
+  it("opens one case by number for the case window", async () => {
+    const cookies = await login();
+    store.createCase({ guildId: GUILD_ID, action: CaseAction.TIMEOUT, userId: USER_ID, userTag: "moe", moderatorId: "2", reason: "spam", durationMs: 3600000, dmSent: false });
+    store.createCase({ guildId: OTHER_GUILD_ID, action: CaseAction.BAN, userId: USER_ID, moderatorId: "2" });
+
+    const found = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/cases/1`, cookies });
+    expect(found.statusCode).toBe(200);
+    expect(found.json().case).toMatchObject({ number: 1, action: "timeout", userTag: "moe", reason: "spam", durationMs: 3600000, dmSent: false });
+
+    for (const number of ["2", "0", "abc", "1.5"]) {
+      const missing = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/cases/${number}`, cookies });
+      expect(missing.statusCode, number).toBe(404);
+    }
+    // Another server's case is out of reach without access to that server.
+    const other = await app.inject({ method: "GET", url: `/api/guilds/${OTHER_GUILD_ID}/cases/1`, cookies });
+    expect(other.statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/cases/1` })).statusCode).toBe(401);
+  });
+
+  it("reads the Overview's 30 days of cases through the time index", () => {
+    const plan = db
+      .prepare("EXPLAIN QUERY PLAN SELECT COUNT(*) FROM cases WHERE guild_id = ? AND created_at >= ?")
+      .all(GUILD_ID, 0)
+      .map((row) => row.detail)
+      .join("\n");
+    expect(plan).toContain("cases_by_time");
+  });
+
   it("lets members with a dashboard role see the cases but not the settings", async () => {
     const cookies = await login();
     await guildSettings.set(OTHER_GUILD_ID, Setting.DASHBOARD_ROLES, [ROLE_ID]);

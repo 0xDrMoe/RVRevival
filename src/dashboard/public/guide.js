@@ -164,6 +164,7 @@ const FEATURE_PARTS = [
           "Logins last 7 days. Log out on shared computers.",
           "The Overview's **Server checkup** lists what stops features working: permissions Rabble's role is missing, roles it's set to give that sit above its own role, and channels in the settings that were deleted. Each one links to the page that fixes it.",
           "Automod, Leveling and Anti-nuke (owner only) have a switch right on their Overview tile.",
+          "Click any of the Overview's **Latest cases** to open that case: who, why, when, the DM result, and Edit reason or Delete. The case number on the **Cases** page and in a member's history opens the same window, and **Copy link** gives a link straight to it.",
           "**Undo** on the Activity page puts back what a settings change replaced. A setting someone changed again since is left as it is. Filter the list by person or search it.",
         ],
       },
