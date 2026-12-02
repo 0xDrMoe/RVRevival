@@ -2803,5 +2803,11 @@
   "devNoFeaturesOn": "Keine Funktion eingeschaltet",
   "devViewBanner": "Entwickleransicht von {server}: nur lesen. Nichts, was du hier tust, wird gespeichert.",
   "devBackToServers": "Alle Server",
-  "devReadOnly": "Die Entwickleransicht ist nur zum Lesen. Bitte das Server-Team, Änderungen vorzunehmen."
+  "devReadOnly": "Die Entwickleransicht ist nur zum Lesen. Bitte das Server-Team, Änderungen vorzunehmen.",
+
+  "linkPreviewsTitle": "Vorschauen für Nachrichtenlinks",
+  "linkPreviewsOn": "Links zu Nachrichten anzeigen",
+  "linkPreviewsHelp": "Postet jemand einen Link zu einer Nachricht dieses Servers, antwortet Rabble mit Inhalt, Autor und einem Zur-Nachricht-Knopf. Nur Nachrichten aus Kanälen, die alle sehen (oder demselben Kanal), und wer postet, muss sie lesen können.",
+  "landingPermExpressions_title": "Emojis",
+  "landingPermExpressions_text": "Fügt die Emojis und Sticker hinzu, die dein Team mit der App Emoji hinzufügen oder /emoji add wählt. Nie von selbst."
 }

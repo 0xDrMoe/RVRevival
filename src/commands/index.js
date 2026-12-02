@@ -46,6 +46,7 @@ import { createEmbedCommand } from "./embed.js";
 import { createMassRoleCommand } from "./massRole.js";
 import { createMemberLoader } from "../guilds/memberCache.js";
 import { createContextMenus } from "./contextMenus.js";
+import { createEmojiCommands } from "./emoji.js";
 import { createInvitesCommand } from "./invites.js";
 import { createDehoistCommand } from "./dehoist.js";
 import { createTimestampCommand } from "./timestamp.js";
@@ -199,6 +200,7 @@ export function createCommands({
     createRemindMeMenu({ reminders, forcedLanguage }),
     // /quote and the Make it a quote app.
     ...createQuoteCommands({ quotes }),
+    ...createEmojiCommands({ forcedLanguage, logger }),
   ];
   // Ban appeal buttons (appeals/appealButtons.js) aren't a command of their own:
   // they're handled with /unban, whose work they do.

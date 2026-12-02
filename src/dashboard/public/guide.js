@@ -303,18 +303,21 @@ const FEATURE_PARTS = [
         tone: "amber",
         page: "cases",
         summary: "Right-click (or long-press) a message or member, then **Apps**, for quick tools without typing a command.",
-        who: "Report message, User info, Remind me and Make it a quote: everyone. Moderation history: the mod role or Timeout Members.",
+        who: "Report message, User info, Remind me and Make it a quote: everyone. Moderation history: the mod role or Timeout Members. Add emoji: Create Expressions or Manage Expressions.",
         steps: [
           "**Report message** (on a message): asks the member why, then posts the message to the mod-log channel (else the logs channel) with a jump link, who reported it and how often that author was reported in the last 30 days. Staff get **Delete message**, **Time out 10 min** and **Dismiss** buttons; the report then shows who handled it.",
           "**User info** (on a member): the same card as `/userinfo`, shown only to you.",
           "**Moderation history** (on a member): the same list as `/modlogs`, shown only to you.",
           "**Remind me** (on a message): asks when (like `2h` or `1d`), then DMs you a link back to the message. It counts toward your 25 reminders.",
           "**Make it a quote** (on a message): posts the message as a quote card and saves it in the server's quote book. See **Quotes**.",
+          "**Add emoji** (on a message): adds the message's custom emoji and server stickers to this server. One is added at once; with more, you pick which from a list. `/emoji add` does the same for emoji you paste (with Nitro, from any server you're in).",
         ],
         tips: [
           "A message can only have one open report at a time, and each member can send 5 reports every 10 minutes. Members can't report their own messages or bots.",
           "Reports need a mod-log or logs channel. Without one, members are told to contact a moderator directly.",
           "You can switch an app off or limit it to roles on the dashboard's **Permissions** page, like any command.",
+          "Discord's own emoji and stickers, and animated Lottie stickers, can't be added. When the server's slots are full, the bot says so.",
+          "Mention the bot on its own (just `@Rabble`) and it answers with where to start: `/guide`, `/dashboard` and buttons to the Guide and this server's page. Once a minute per channel at most.",
         ],
       },
       {
@@ -1478,6 +1481,7 @@ const FEATURE_PARTS = [
             ["Auto-reactions", "Reacts to every new post with up to 5 emoji, like 👍 👎 for feedback or ⭐ for art."],
             ["Counting", "Members count up from 1, one person at a time. A wrong number or counting twice in a row starts again from 1, and the best run is kept."],
             ["Bump reminders", "After someone uses DISBOARD's `/bump`, the bot reacts ⏰ and reminds the server 2 hours later, pinging a role if you want."],
+            ["Message link previews", "When someone posts a link to a message in this server, the bot replies with what it says, who wrote it, its first picture and a **Go to message** button. Server-wide, off by default. Only for messages in channels everyone can see (or the same channel), never from age-restricted channels into normal ones, and only when the poster can read the message. Up to 2 per message."],
           ],
         },
         commands: [
@@ -1489,6 +1493,7 @@ const FEATURE_PARTS = [
           ["/automate reactions channel [emojis]", "React to every post. No emojis switches it off."],
           ["/automate counting [channel]", "The counting channel. No channel switches it off."],
           ["/automate bump enabled [channel] [role] [message]", "DISBOARD bump reminders."],
+          ["/automate link-previews enabled", "Previews of links to messages, server-wide."],
           ["/automate show", "Everything that's on, with the counting score."],
         ],
         example: ["/automate threads channel:#suggestions enabled:True", "/automate auto-delete channel:#lfg minutes:1440", "/automate bump enabled:True role:@Bumpers"],

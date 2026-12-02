@@ -2803,5 +2803,11 @@
   "devNoFeaturesOn": "Nessuna funzione attiva",
   "devViewBanner": "Vista sviluppatore di {server}: sola lettura. Niente di ciò che fai qui viene salvato.",
   "devBackToServers": "Tutti i server",
-  "devReadOnly": "La vista sviluppatore è in sola lettura. Chiedi allo staff del server di fare le modifiche."
+  "devReadOnly": "La vista sviluppatore è in sola lettura. Chiedi allo staff del server di fare le modifiche.",
+
+  "linkPreviewsTitle": "Anteprime dei link ai messaggi",
+  "linkPreviewsOn": "Mostra l'anteprima dei link ai messaggi",
+  "linkPreviewsHelp": "Quando qualcuno pubblica un link a un messaggio di questo server, Rabble risponde con cosa dice, chi l'ha scritto e un pulsante Vai al messaggio. Solo messaggi di canali che tutti vedono (o dello stesso canale), e chi pubblica deve poterlo leggere.",
+  "landingPermExpressions_title": "Emoji",
+  "landingPermExpressions_text": "Aggiunge le emoji e gli sticker che il tuo staff sceglie con l'app Aggiungi emoji o /emoji add. Mai da solo."
 }

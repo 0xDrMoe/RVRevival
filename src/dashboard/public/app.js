@@ -1478,6 +1478,7 @@ const LANDING_PERMISSIONS = [
   ["message", "accent", "landingPermMessages", ["ViewChannel", "SendMessages", "EmbedLinks", "AttachFiles", "ReadMessageHistory", "AddReactions"]],
   ["ticket", "cyan", "landingPermThreads", ["ManageThreads", "CreatePublicThreads", "CreatePrivateThreads", "SendMessagesInThreads"]],
   ["volume", "green", "landingPermVoice", ["Connect", "MoveMembers", "Speak"]],
+  ["smile", "amber", "landingPermExpressions", ["CreateGuildExpressions"]],
 ];
 
 // Big numbers shortened (12.4K), small ones in full.
@@ -14166,8 +14167,19 @@ async function showAutomation(guildId) {
         ),
         testRow(guildId, data, "bump", "testBumpHelp"),
       ),
+      card(
+        t("linkPreviewsTitle"),
+        "link",
+        "blue",
+        h(
+          "label",
+          { class: "switch-card" },
+          h("span", { class: "switch-text" }, h("strong", {}, t("linkPreviewsOn")), h("span", { class: "help" }, t("linkPreviewsHelp"))),
+          h("span", { class: "switch" }, h("input", { id: "linkPreviews", type: "checkbox", role: "switch", checked: data.settings.linkPreviews === true, "aria-label": t("linkPreviewsOn") })),
+        ),
+      ),
     ],
-    fields: { channelAutomation: readAutomation },
+    fields: { channelAutomation: readAutomation, linkPreviews: (form) => form.querySelector("#linkPreviews").checked || null },
   });
 }
 

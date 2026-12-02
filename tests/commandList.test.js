@@ -87,6 +87,8 @@ describe("command list", () => {
       "Remind me",
       "quote",
       "Make it a quote",
+      "emoji",
+      "Add emoji",
     ]);
     for (const command of commands.values()) {
       expect(command.data.name).toBe(command.name);
