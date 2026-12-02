@@ -354,6 +354,62 @@ export const COMMAND_PARTS = [
         ],
       },
       {
+        id: "cmdmassban",
+        command: "/massban",
+        title: "/massban",
+        icon: "shield",
+        tone: "red",
+        page: "cases",
+        related: "moderation",
+        summary: "Bans a whole list of accounts at once, the clean-up after a raid. You paste IDs or mentions, check the count, then confirm.",
+        who: "The mod role, or **Ban Members**. The bot needs Ban Members.",
+        usages: [
+          {
+            usage: "/massban users [reason] [delete-messages]",
+            what: "Shows how many accounts it found with Confirm and Cancel buttons (valid for 5 minutes). Confirm bans them all in one go.",
+            options: [
+              ["users", "User IDs or mentions, separated by spaces, commas or new lines. Up to 200. People who already left work too."],
+              ["reason", REASON],
+              ["delete-messages", "Also delete their recent messages: none, the last hour, 24 hours or 7 days."],
+            ],
+          },
+        ],
+        example: ["/massban users:111111111111111111 222222222222222222 reason:Raid accounts delete-messages:Last 24 hours"],
+        tips: [
+          "Each person gets a numbered case, but the mod log gets one summary so it isn't flooded.",
+          "You, the owner, the bot and anyone with a role at or above yours are left out and listed.",
+          "Copy IDs from the **Raid Protection** page's join history, or the server log's join entries.",
+        ],
+      },
+      {
+        id: "cmdnuke",
+        command: "/nuke",
+        title: "/nuke",
+        icon: "alert",
+        tone: "red",
+        page: "cases",
+        related: "moderation",
+        summary: "Resets a channel: the bot makes a fresh copy with the same name, topic, permissions and place, then deletes the old one with all its messages.",
+        who: "The mod role, or **Manage Channels**. The bot needs Manage Channels.",
+        usages: [
+          {
+            usage: "/nuke [channel] [reason]",
+            what: "Asks you to confirm first (valid for 5 minutes), then swaps the channel for a clean copy.",
+            options: [
+              ["channel", "The channel to reset. Leave it empty for the one you're in."],
+              ["reason", REASON],
+            ],
+          },
+        ],
+        example: ["/nuke channel:#memes reason:Raid spam"],
+        tips: [
+          "The bot's own settings follow the copy: log channels, welcome, feeds, schedules, reminders, sticky messages, counting and more.",
+          "**Other bots and webhooks don't.** Anything they point at the old channel needs setting again.",
+          "Pins and threads are gone with the old channel. For fewer messages, use `/purge` instead.",
+          "Rules, community updates and safety alert channels can't be reset.",
+        ],
+      },
+      {
         id: "cmdmodlogs",
         command: "/modlogs",
         title: "/modlogs",
@@ -365,12 +421,12 @@ export const COMMAND_PARTS = [
         who: "The mod role, or **Timeout Members**.",
         usages: [
           {
-            usage: "/modlogs user",
+            usage: "/modlogs user [type]",
             what: "Lists their cases with number, action, moderator, date and reason. Only you see it.",
-            options: [["user", USER_OR_ID]],
+            options: [["user", USER_OR_ID], ["type", "Only one kind of case: warnings, timeouts, bans, notes and so on. Leave it empty for all."]],
           },
         ],
-        example: ["/modlogs user:@Player"],
+        example: ["/modlogs user:@Player", "/modlogs user:@Player type:Warn"],
         tips: ["Run it before every action. The member's page on the dashboard has the full history, including notes, tickets, temporary roles and joins."],
       },
       {

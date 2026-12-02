@@ -14,6 +14,7 @@ import { createLevelCommands } from "./levels.js";
 import { createMemberToolCommands } from "./memberTools.js";
 import { createModerationCommands } from "./moderation.js";
 import { createPurgeCommand } from "./purge.js";
+import { createCleanupCommands } from "./cleanupTools.js";
 import { createRemindCommand, createRemindMeMenu } from "./remind.js";
 import { createRolePanelCommand } from "./rolePanel.js";
 import { createColorCommand } from "./color.js";
@@ -133,6 +134,7 @@ export function createCommands({
   dehoist,
   personalData,
   timeZones = noTimeZones,
+  remapChannel,
   colors,
   quotes,
   appeals,
@@ -156,6 +158,7 @@ export function createCommands({
     createDashboardCommand({ forcedLanguage, dashboardUrl }),
     ...createModerationCommands(moderationOptions),
     createPurgeCommand({ guildSettings, forcedLanguage, modLog, botDeletions }),
+    ...createCleanupCommands({ guildSettings, moderation, modLog, remapChannel, forcedLanguage }),
     createCaseCommand(moderationOptions),
     createModlogsCommand(moderationOptions),
     createModstatsCommand(moderationOptions),
@@ -200,7 +203,7 @@ export function createCommands({
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
     // Right-click apps: Report message, User info, Moderation history.
-    ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger }),
+    ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones }),
     createRemindMeMenu({ reminders, forcedLanguage }),
     // /quote and the Make it a quote app.
     ...createQuoteCommands({ quotes }),

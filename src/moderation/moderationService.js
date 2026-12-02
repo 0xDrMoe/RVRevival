@@ -134,6 +134,38 @@ export function createModerationService({ store, modLog = noModLog, logger, forc
       });
     },
 
+    // Bans many accounts at once (/massban) with Discord's bulk ban: no DMs,
+    // and one case each without a mod-log post each (the command posts one
+    // summary). Returns { banned: [ids], failed: [ids] }; failed are accounts
+    // Discord wouldn't ban (already banned, unknown accounts).
+    async massBan({ guild, userIds, moderator, reason, deleteMessageSeconds = 0 }) {
+      for (const id of userIds) {
+        markOwnAction(guild, id, CaseAction.BAN);
+        markLoggedMemberChange(guild.id, id);
+      }
+      const { bannedUsers = [], failedUsers = [] } = await guild.bans.bulkCreate(userIds, { reason: auditReason(moderator, reason), deleteMessageSeconds });
+      const cases = [];
+      for (const id of bannedUsers) {
+        counted(guild, moderator, "ban");
+        store.clearPendingUnbans(guild.id, id);
+        const user = guild.client?.users?.cache?.get(id);
+        cases.push(
+          store.createCase({
+            guildId: guild.id,
+            action: CaseAction.BAN,
+            userId: id,
+            userTag: user?.tag ?? user?.username ?? id,
+            moderatorId: moderator.id,
+            moderatorTag: moderator.tag ?? moderator.username,
+            reason: reason || undefined,
+            createdAt: now(),
+          }),
+        );
+      }
+      logger?.info("Mass ban", { guildId: guild.id, moderatorId: moderator.id, banned: bannedUsers.length, failed: failedUsers.length });
+      return { banned: bannedUsers, failed: failedUsers, cases };
+    },
+
     async unban({ guild, user, moderator, reason }) {
       markOwnAction(guild, user.id, CaseAction.UNBAN);
       await guild.members.unban(user.id, auditReason(moderator, reason));

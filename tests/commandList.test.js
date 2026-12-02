@@ -22,6 +22,8 @@ describe("command list", () => {
       "note",
       "warn",
       "purge",
+      "massban",
+      "nuke",
       "case",
       "modlogs",
       "modstats",

@@ -67,6 +67,7 @@ import { GrowthStore } from "./members/growthStore.js";
 import { createInviteStats, inviteTrackingOn } from "./members/inviteStats.js";
 import { createPersonalData } from "./members/personalData.js";
 import { TimeZoneStore } from "./members/timeZones.js";
+import { createChannelRemap } from "./moderation/channelReset.js";
 import { createQuotes } from "./quotes/quotes.js";
 import { QuoteStore } from "./quotes/quoteStore.js";
 import { createColorService } from "./colors/colorService.js";
@@ -420,6 +421,7 @@ async function start() {
       onDeleted: ({ highlightGuildIds }) => highlightGuildIds.forEach((guildId) => highlights.changed(guildId)),
     }),
     timeZones: new TimeZoneStore(db),
+    remapChannel: createChannelRemap({ database: db, guildSettings }),
     colors,
     quotes,
     // Ban appeals sent on the dashboard: staff decide them with buttons too.
