@@ -52,6 +52,7 @@ export const TestKind = Object.freeze({
   SCHEDULED: "scheduled",
   BUMP: "bump",
   MILESTONE: "milestone",
+  RAID: "raid",
 });
 export const TEST_KINDS = Object.values(TestKind);
 
@@ -340,6 +341,29 @@ function logsTest({ guildSettings, guild, member, now }) {
   });
 }
 
+// --- Raid alerts ------------------------------------------------------------------
+
+// Where raid alerts go: their own channel, else the mod-log channels, as modLog.js does.
+export function raidAlertChannelId(guildSettings, guildId) {
+  return routedChannelId(guildSettings, guildId, LogRoute.RAID_ALERT) ?? MOD_LOG_SETTINGS.map((setting) => guildSettings.get(guildId, setting)).find(Boolean) ?? null;
+}
+
+// A sample join-spike alert, in the raid alerts channel.
+function raidTest({ guildSettings, guild, member, now }) {
+  const channelId = raidAlertChannelId(guildSettings, guild.id);
+  if (!channelId) {
+    throw new TestUnavailable(TestReason.NO_CHANNEL);
+  }
+  const embed = {
+    color: 0xed4245,
+    title: "🚨 Possible raid: 12 members joined in 60 seconds.",
+    description: "This is what a raid alert looks like. When a real one comes, use `/raid lockdown` (or the dashboard's Raid protection page) to stop everyone posting, and `/raid end` when it's over.",
+    footer: { text: `Sent by ${member.displayName} · User ID ${member.id}` },
+    timestamp: new Date(now()).toISOString(),
+  };
+  return [{ channelId, payload: { embeds: [embed] } }];
+}
+
 // --- All together -----------------------------------------------------------------
 
 const BUILDERS = {
@@ -354,6 +378,7 @@ const BUILDERS = {
   [TestKind.SCHEDULED]: scheduledTest,
   [TestKind.BUMP]: bumpTest,
   [TestKind.MILESTONE]: milestoneTest,
+  [TestKind.RAID]: raidTest,
 };
 
 // The messages one test sends, each with the test line on top, as

@@ -868,13 +868,16 @@ export const COMMAND_PARTS = [
         tone: "red",
         page: "raid",
         related: "raid",
-        summary: "For when the server is flooded: lock every public channel at once, keep brand-new accounts out, and get alerts on mass joins.",
-        who: "`lockdown`, `end` and `status`: the mod role, or **Manage Channels**. `gate`, `gate-off` and `alert`: admins (**Manage Server**).",
+        summary: "For when the server is flooded: lock every public channel at once, keep brand-new accounts out, spot join spikes and answer them automatically, and pause invites.",
+        who: "`lockdown`, `end`, `status` and `history`: the mod role, or **Manage Channels**. `gate`, `gate-off`, `alert` and `invites`: admins (**Manage Server**).",
         usages: [
           {
-            usage: "/raid lockdown [reason]",
+            usage: "/raid lockdown [reason] [minutes]",
             what: "Stops members posting in every public channel at once. Staff roles keep posting. Each channel's permissions are saved first.",
-            options: [["reason", "Why, up to 512 characters. Shown in the mod log."]],
+            options: [
+              ["reason", "Why, up to 512 characters. Shown in the mod log."],
+              ["minutes", "End the lockdown on its own after this many minutes, 5 to 1440. Leave it out to end it by hand."],
+            ],
           },
           {
             usage: "/raid end [reason]",
@@ -883,33 +886,52 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/raid status",
-            what: "Shows whether a lockdown is on, the new-account gate and join alerts.",
+            what: "Shows whether a lockdown is on (and when it ends), the new-account checks, spike detection and whether invites are paused.",
             options: [],
           },
           {
-            usage: "/raid gate min-age [action]",
-            what: "Checks every new member's account age when they join. **Admins.**",
+            usage: "/raid history",
+            what: "Lists the last 10 things raid protection saw and did: join spikes, caught accounts, lockdowns and invite pauses.",
+            options: [],
+          },
+          {
+            usage: "/raid gate min-age [action] [no-avatar]",
+            what: "Checks every new member when they join. **Admins.**",
             options: [
-              ["min-age", "The minimum account age in days, 1 to 365."],
-              ["action", "Kick younger accounts (the default; they're DMed why and a case is recorded), or only post an alert in the mod log."],
+              ["min-age", "The minimum account age in days, 1 to 365, or `0` for any age (only the profile picture check)."],
+              ["action", "Kick (the default) or ban caught accounts (they're DMed why and a case is recorded), or only post an alert in the mod log."],
+              ["no-avatar", "Also catch accounts with no profile picture."],
             ],
           },
           {
             usage: "/raid gate-off",
-            what: "Turns the new-account gate off. **Admins.**",
+            what: "Turns the new-account checks off. **Admins.**",
             options: [],
           },
           {
-            usage: "/raid alert joins",
-            what: "Posts an alert in the mod log when that many people join within a minute. **Admins.**",
-            options: [["joins", "Joins within one minute, up to 100. `0` turns alerts off."]],
+            usage: "/raid alert joins [seconds] [lockdown] [lockdown-minutes] [pause-invites] [kick-joiners]",
+            what: "Posts an alert in the mod log when a join spike hits, and optionally answers it on its own. Options you leave out stay as they were. **Admins.**",
+            options: [
+              ["joins", "Joins that count as a spike, 3 to 100. `0` turns spike detection off."],
+              ["seconds", "How long the joins are counted over, 10 to 300 (default 60)."],
+              ["lockdown", "Lock the server down automatically on a spike."],
+              ["lockdown-minutes", "End an automatic lockdown after this many minutes (default 30). `0` = end it by hand."],
+              ["pause-invites", "Pause invites on a spike with Discord's Security Actions. The bot needs Manage Server."],
+              ["kick-joiners", "Kick everyone who joined in the spike and in the 5 minutes after (up to 100)."],
+            ],
+          },
+          {
+            usage: "/raid invites hours",
+            what: "Pauses invites to the server with Discord's Security Actions, so nobody new can join with an invite link. The bot needs Manage Server. **Admins.**",
+            options: [["hours", "1 to 24 hours, or `0` to open invites again."]],
           },
         ],
-        example: ["/raid lockdown reason:Bot raid", "/raid gate min-age:3", "/raid alert joins:10", "/raid end reason:Raid cleaned up"],
+        example: ["/raid lockdown reason:Bot raid minutes:60", "/raid gate min-age:3 no-avatar:true action:alert", "/raid alert joins:10 seconds:30 lockdown:true", "/raid invites hours:2", "/raid end reason:Raid cleaned up"],
         tips: [
           "**Always end a lockdown with `/raid end`** or the button on the Raid protection page, never by editing channels by hand.",
           "During a raid: lockdown, then `/softban` or `/ban` the accounts, then `/raid end`. Channels it couldn't put back are listed in the mod log.",
           "A gate of 3 to 7 days stops most raid accounts without bothering real newcomers. Use `alert` first to see who it would catch.",
+          "The dashboard's Raid protection page has the same buttons, plus joins per hour, the newest members and Discord's own safety settings.",
         ],
       },
       {
@@ -1067,6 +1089,7 @@ export const COMMAND_PARTS = [
           { usage: "/test logs", what: "Posts one entry in every log channel, listing which kinds of log go there, and lists the ones that go nowhere yet.", options: [] },
           { usage: "/test bump", what: "Posts the DISBOARD bump reminder in its channel (or here, if it goes where /bump was used), without pinging.", options: [] },
           { usage: "/test milestone", what: "Posts the next member milestone in its channel, with you as the member who reached it, without pinging.", options: [] },
+          { usage: "/test raid", what: "Posts a sample raid alert where raid alerts go, to check the channel.", options: [] },
           {
             usage: "/test automod text",
             what: "Says which automod rules the text would break and what automod would do. Nothing is posted or deleted.",

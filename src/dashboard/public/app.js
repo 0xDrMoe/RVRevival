@@ -193,7 +193,7 @@ const NAV = [
     pages: [
       { id: "automod", icon: "bot", tone: "blue", manage: true, on: (s) => Boolean(s.automod?.enabled) },
       { id: "antinuke", icon: "shieldCheck", tone: "purple", manage: true, on: (s) => Boolean(s.antiNuke?.enabled) },
-      { id: "raid", icon: "shield", tone: "red", manage: true, on: (s) => Boolean(s.joinGate?.minAgeDays || s.joinGate?.alertJoins) },
+      { id: "raid", icon: "shield", tone: "red", manage: true, on: (s) => Boolean(s.joinGate?.minAgeDays || s.joinGate?.noAvatar || s.joinGate?.alertJoins) },
     ],
   },
   {
@@ -304,6 +304,7 @@ const ICONS = {
   volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
   music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
   smile: '<circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
   send: '<path d="m22 2-7 20-4-9-9-4z"/><path d="M22 2 11 13"/>',
 };
 
@@ -3102,18 +3103,28 @@ const checkedList = (name) => (form) => {
   return ids.length > 0 ? ids : null;
 };
 
-// The raid settings on the Moderation page, or null when both are off.
+// The Raid protection page's settings, or null when everything is off
+// (no account age, no profile picture check, no spike detection).
 function readJoinGate(form) {
   const number = (id) => {
     const text = form.querySelector(`#${id}`).value.trim();
     return text === "" ? null : Number(text);
   };
-  const minAgeDays = number("gateMinAge");
-  const alertJoins = number("gateAlertJoins");
-  if (minAgeDays === null && alertJoins === null) {
-    return null;
-  }
-  return { minAgeDays, action: form.querySelector("#gateAction").value, alertJoins };
+  const checked = (id) => form.querySelector(`#${id}`).checked;
+  const minutes = form.querySelector("#raidLockdownMinutes").value;
+  const gate = {
+    minAgeDays: number("gateMinAge"),
+    noAvatar: checked("gateNoAvatar"),
+    action: form.querySelector("#gateAction").value,
+    alertJoins: number("gateAlertJoins"),
+    windowSeconds: Number(form.querySelector("#raidWindow").value),
+    autoLockdown: checked("raidAutoLockdown"),
+    lockdownMinutes: minutes === "" ? null : Number(minutes),
+    pauseInvites: checked("raidPauseInvites"),
+    pauseHours: Number(form.querySelector("#raidPauseHours").value),
+    kickRaiders: checked("raidKickRaiders"),
+  };
+  return gate.minAgeDays === null && !gate.noAvatar && gate.alertJoins === null ? null : gate;
 }
 
 // Warning steps, "Automatic punishments for warnings" (moderation/warnThresholds.js):
@@ -3345,26 +3356,382 @@ async function showModeration(guildId) {
   });
 }
 
+// --- Raid protection -------------------------------------------------------------
+
+// Defaults the page shows when raid protection was never set up (raid/raid.js).
+const RAID_DEFAULTS = {
+  minAgeDays: null,
+  noAvatar: false,
+  action: "kick",
+  alertJoins: null,
+  windowSeconds: 60,
+  autoLockdown: false,
+  lockdownMinutes: 30,
+  pauseInvites: false,
+  pauseHours: 2,
+  kickRaiders: false,
+};
+const RAID_WINDOWS = [10, 20, 30, 60, 120, 300];
+const RAID_LOCKDOWN_MINUTES = [15, 30, 60, 120, 360, 720, 1440];
+const RAID_PAUSE_HOURS = [1, 2, 4, 6, 12, 24];
+// Discord's verification levels, 0-4, and the lowest one the page calls good.
+const VERIFICATION_LEVELS = ["none", "low", "medium", "high", "highest"];
+const GOOD_VERIFICATION = 2;
+// How long the page waits for the bot to pick up a lockdown request.
+const RAID_POLL_MS = 2000;
+const RAID_EVENT_ICONS = { spike: ["zap", "red"], flagged: ["userX", "amber"], raidKick: ["userX", "red"], lockdown: ["lock", "red"], end: ["lock", "green"], invites: ["link", "blue"] };
+
+const minutesLabel = (minutes) => formatDuration(minutes * 60 * 1000);
+const raidName = (raid, userId) => (userId ? (raid.names?.[userId] ?? t("raidUnknownUser", { id: userId })) : null);
+
+// "Stand-alone" (not part of the save form) buttons and pickers in the status card.
+function raidStatusCard(guildId, data, raid, refresh) {
+  const { lockdown, pending, native } = raid;
+  const busy = Boolean(pending);
+  const invitesPaused = native.invitesPausedUntil;
+  const state = lockdown ? "locked" : busy ? "pending" : "calm";
+  const headline = {
+    locked: lockdown?.auto ? t("raidStateLockedAuto") : t("raidStateLocked"),
+    pending: t(pending?.action === "end" ? "raidStateEnding" : "raidStateLocking"),
+    calm: t("raidStateCalm"),
+  }[state];
+  const details = [];
+  if (lockdown) {
+    details.push(
+      t(lockdown.auto ? "raidLockedSinceAuto" : "raidLockedSince", { date: formatDate(lockdown.startedAt), count: lockdown.count, user: raidName(raid, lockdown.by) ?? "" }),
+    );
+    details.push(lockdown.endsAt ? t("raidLockedEnds", { date: formatDate(lockdown.endsAt) }) : t("raidLockedNoEnd"));
+    if (lockdown.reason) {
+      details.push(t("raidLockedReason", { reason: lockdown.reason }));
+    }
+  } else if (!busy) {
+    details.push(raid.on ? t("raidCalmOn") : t("raidCalmOff"));
+  } else {
+    details.push(t("raidWaitingForBot"));
+  }
+  if (invitesPaused) {
+    details.push(t("raidInvitesPausedUntil", { date: formatDate(invitesPaused) }));
+  }
+
+  // Lock down: a reason and how long, then the button.
+  const reason = h("input", { type: "text", maxlength: 300, placeholder: t("raidReasonPlaceholder"), "aria-label": t("raidReason") });
+  const duration = h(
+    "select",
+    { "aria-label": t("raidLockFor") },
+    h("option", { value: "" }, t("raidUntilEnded")),
+    RAID_LOCKDOWN_MINUTES.map((minutes) => h("option", { value: minutes, selected: minutes === 60 }, t("raidFor", { time: minutesLabel(minutes) }))),
+  );
+  const ask = async (button, path, body) => {
+    setBusy(button, true);
+    try {
+      const { request } = await api(`/api/guilds/${guildId}/raid/${path}`, { method: "POST", body });
+      toast(t("raidRequestSent"));
+      await refresh(request.id);
+    } catch (error) {
+      const code = error instanceof ApiError ? error.body?.error : null;
+      if (code === "lockdown-running" || code === "not-locked" || code === "request-pending") {
+        toast(t(`raidError_${code}`), "error");
+        await refresh();
+      } else {
+        failed(error);
+      }
+    } finally {
+      setBusy(button, false);
+    }
+  };
+  const lockButton = h("button", { type: "button", class: "danger", disabled: busy }, icon("lock", "icon small"), t("raidLockNow"));
+  lockButton.addEventListener("click", () => {
+    if (!confirm(t("raidLockConfirm"))) {
+      return;
+    }
+    ask(lockButton, "lockdown", { reason: reason.value.trim() || null, minutes: duration.value === "" ? null : Number(duration.value) });
+  });
+  const endButton = h("button", { type: "button", class: "primary", disabled: busy }, icon("check", "icon small"), t("raidEndNow"));
+  endButton.addEventListener("click", () => ask(endButton, "end", {}));
+
+  // Invites: Discord's own Security Actions, through the bot.
+  const hours = h(
+    "select",
+    { "aria-label": t("raidPauseFor") },
+    RAID_PAUSE_HOURS.map((value) => h("option", { value, selected: value === 2 }, t("raidFor", { time: formatDuration(value * 3600 * 1000) }))),
+  );
+  const setInvites = async (button, value) => {
+    setBusy(button, true);
+    try {
+      await api(`/api/guilds/${guildId}/raid/invites`, { method: "POST", body: { hours: value } });
+      toast(t(value > 0 ? "raidInvitesPausedToast" : "raidInvitesOpenToast"));
+      await refresh();
+    } catch (error) {
+      if (error instanceof ApiError && error.body?.error === "bot-needs-manage-guild") {
+        toast(t("raidInvitesNeedsManageGuild"), "error");
+      } else {
+        failed(error);
+      }
+    } finally {
+      setBusy(button, false);
+    }
+  };
+  const pauseButton = h("button", { type: "button", class: "ghost" }, icon("link", "icon small"), t("raidPauseInvites"));
+  pauseButton.addEventListener("click", () => setInvites(pauseButton, Number(hours.value)));
+  const openButton = h("button", { type: "button", class: "ghost" }, icon("link", "icon small"), t("raidOpenInvites"));
+  openButton.addEventListener("click", () => setInvites(openButton, 0));
+  const canPause = raid.bot?.manageGuild !== false;
+
+  return h(
+    "section",
+    { class: `card span-all raid-status raid-${state}` },
+    h(
+      "div",
+      { class: "raid-state" },
+      iconChip(state === "calm" ? "shieldCheck" : "lock", state === "calm" ? "green" : state === "pending" ? "amber" : "red"),
+      h("div", { class: "grow" }, h("h2", { class: "raid-headline" }, headline), details.map((line) => h("p", { class: "help" }, line))),
+    ),
+    h(
+      "div",
+      { class: "raid-actions" },
+      lockdown
+        ? h("div", { class: "raid-action" }, h("strong", {}, t("raidEndTitle")), h("p", { class: "help" }, t("raidEndHelp")), h("div", { class: "toolbar" }, endButton))
+        : h(
+            "div",
+            { class: "raid-action" },
+            h("strong", {}, t("raidLockTitle")),
+            h("p", { class: "help" }, t("raidLockHelp")),
+            h("div", { class: "toolbar raid-lock-row" }, reason, duration, lockButton),
+          ),
+      h(
+        "div",
+        { class: "raid-action" },
+        h("strong", {}, t("raidInvitesTitle")),
+        h("p", { class: "help" }, canPause ? t("raidInvitesHelp") : t("raidInvitesNoPermission")),
+        invitesPaused || canPause ? h("div", { class: "toolbar" }, invitesPaused ? openButton : [hours, pauseButton]) : null,
+      ),
+    ),
+    h(
+      "div",
+      { class: "stats raid-tiles" },
+      tile("userPlus", "blue", formatNumber(raid.joins.lastHour), t("raidStatJoinsHour")),
+      tile("users", "cyan", formatNumber(raid.joins.lastDay), t("raidStatJoinsDay")),
+      tile("userX", "amber", formatNumber(raid.counts.flagged7d), t("raidStatCaught")),
+      tile("zap", "red", formatNumber(raid.counts.spikes30d), t("raidStatSpikes")),
+    ),
+    pending || lockdown ? null : testRow(guildId, data, "raid", "raidTestHelp"),
+  );
+}
+
+// Joins per hour for the last 24 hours, hours with a spike in red.
+function raidJoinsChart(raid) {
+  const counts = raid.joins.perHour;
+  const max = Math.max(1, ...counts);
+  const width = 10;
+  const height = 100;
+  const now = Date.now();
+  const hourStart = (index) => now - (counts.length - index) * 3600 * 1000;
+  const spikeHours = new Set(
+    raid.events.filter((event) => event.kind === "spike" && now - event.at < counts.length * 3600 * 1000).map((event) => counts.length - 1 - Math.floor((now - event.at) / 3600_000)),
+  );
+  const threshold = raid.gate.alertJoins;
+  const bars = counts.map((count, index) => {
+    const size = (count / max) * (height - 4);
+    return svg(
+      "g",
+      { class: "bar" },
+      svg("title", {}, `${formatDate(hourStart(index))} · ${t("raidJoinsCount", { count: formatNumber(count) })}`),
+      svg("rect", { x: index * width, y: 0, width, height, class: "bar-hit" }),
+      count > 0 ? svg("rect", { x: index * width + 1.5, y: (height - size).toFixed(2), width: width - 3, height: size.toFixed(2), rx: 1.5, class: `seg ${spikeHours.has(index) ? "raid-spike" : "raid-join"}` }) : null,
+    );
+  });
+  const grid = [0.25, 0.5, 0.75].map((fraction) => svg("line", { x1: 0, x2: counts.length * width, y1: height * fraction, y2: height * fraction, class: "grid" }));
+  return card(
+    t("raidJoinsTitle"),
+    "chart",
+    "blue",
+    h("p", { class: "help" }, threshold ? t("raidJoinsHelpOn", { count: threshold, seconds: raid.gate.windowSeconds }) : t("raidJoinsHelpOff")),
+    h(
+      "div",
+      { class: "chart raid-chart" },
+      h("span", { class: "chart-max" }, formatNumber(max)),
+      svg("svg", { viewBox: `0 0 ${counts.length * width} ${height}`, preserveAspectRatio: "none", role: "img", "aria-label": t("raidJoinsTitle") }, grid, bars),
+      h("div", { class: "chart-axis" }, h("span", {}, t("raidHoursAgo", { count: 24 })), h("span", {}, t("raidHoursAgo", { count: 12 })), h("span", {}, t("raidNow"))),
+    ),
+  );
+}
+
+// The newest joins: who, when, how old the account is, and whether the gate would catch them.
+function raidRecentJoins(guildId, raid) {
+  const rows = raid.recentJoins.map((join) => {
+    const name = raidName(raid, join.userId);
+    const badges = [
+      join.caught === "age" ? h("span", { class: "badge badge-amber" }, t("raidBadgeNew")) : null,
+      join.noAvatar ? h("span", { class: "badge" }, t("raidBadgeNoAvatar")) : null,
+      join.present === false ? h("span", { class: "badge" }, t("raidBadgeLeft")) : null,
+    ].filter(Boolean);
+    return h(
+      "a",
+      { class: "raid-join", href: memberLink(guildId, join.userId) },
+      iconChip(join.caught ? "userX" : "user", join.caught ? "amber" : "blue", "sm"),
+      h(
+        "span",
+        { class: "raid-join-who grow" },
+        h("strong", {}, name ?? join.userId),
+        h("span", { class: "help" }, t("raidJoinLine", { joined: formatAgo(join.at), age: formatAgo(join.createdAt) })),
+      ),
+      badges.length > 0 ? h("span", { class: "badges" }, badges) : null,
+    );
+  });
+  return card(
+    t("raidRecentTitle"),
+    "userPlus",
+    "cyan",
+    h("p", { class: "help" }, t("raidRecentHelp")),
+    rows.length > 0 ? h("div", { class: "raid-joins" }, rows) : h("p", { class: "muted empty" }, t("raidRecentEmpty")),
+  );
+}
+
+// Discord's own protection, read from the server: what's set, and what we'd suggest.
+function raidNativeCard(guildId, data, raid) {
+  const { native } = raid;
+  const level = native.verificationLevel;
+  const alertsChannel = native.safetyAlertsChannelId ? data.channels.find((channel) => channel.id === native.safetyAlertsChannelId) : null;
+  const row = (ok, title, value, help) =>
+    h(
+      "li",
+      { class: `raid-check ${ok === null ? "info" : ok ? "ok" : "warn"}` },
+      h("span", { class: "raid-check-icon", "aria-hidden": "true" }, icon(ok === null ? "shield" : ok ? "check" : "alert", "icon small")),
+      h("span", { class: "grow" }, h("strong", {}, title), h("span", { class: "help" }, help)),
+      h("span", { class: "raid-check-value" }, value),
+    );
+  return card(
+    t("raidNativeTitle"),
+    "shieldCheck",
+    "purple",
+    h("p", { class: "help" }, t("raidNativeHelp")),
+    h(
+      "ul",
+      { class: "raid-checks" },
+      level === null
+        ? null
+        : row(level >= GOOD_VERIFICATION, t("raidNativeVerification"), t(`verificationLevel_${VERIFICATION_LEVELS[level] ?? "none"}`), t("raidNativeVerificationHelp")),
+      native.community
+        ? row(Boolean(alertsChannel || native.safetyAlertsChannelId), t("raidNativeAlerts"), alertsChannel ? `#${alertsChannel.name}` : native.safetyAlertsChannelId ? t("raidNativeSet") : t("raidNativeNotSet"), t("raidNativeAlertsHelp"))
+        : row(null, t("raidNativeAlerts"), t("raidNativeNeedsCommunity"), t("raidNativeAlertsHelp")),
+      native.mfaLevel === null ? null : row(native.mfaLevel === 1, t("raidNative2fa"), t(native.mfaLevel === 1 ? "featureOn" : "featureOff"), t("raidNative2faHelp")),
+      row(null, t("raidNativeInvites"), native.invitesPausedUntil ? t("raidNativePausedUntil", { date: formatDate(native.invitesPausedUntil) }) : t("raidNativeOpen"), t("raidNativeInvitesHelp")),
+      native.raidDetectedAt && Date.now() - native.raidDetectedAt < 7 * DAY_MS
+        ? row(false, t("raidNativeDetected"), formatAgo(native.raidDetectedAt), t("raidNativeDetectedHelp"))
+        : null,
+      native.community ? row(null, t("raidNativeOnboarding"), t("raidNativeOnboardingValue"), t("raidNativeOnboardingHelp")) : null,
+    ),
+  );
+}
+
+// What raid protection saw and did, newest first.
+function raidHistoryCard(guildId, raid) {
+  const describe = (event) => {
+    const d = event.detail ?? {};
+    const who = raidName(raid, event.userId ?? d.by) ?? t("raidAuto");
+    switch (event.kind) {
+      case "spike":
+        return t("raidEvent_spike", { count: d.joins ?? 0, seconds: d.seconds ?? 60 }) + (d.actions?.length ? ` · ${d.actions.map((action) => t(`raidEventAction_${action}`)).join(", ")}` : "");
+      case "flagged":
+        return t(`raidEvent_flagged_${d.action ?? "alerted"}`, { user: who, why: d.reason === "avatar" ? t("raidWhyAvatar") : t("raidWhyAge", { days: d.ageDays ?? 0 }) });
+      case "raidKick":
+        return t("raidEvent_raidKick", { count: d.count ?? 1 });
+      case "lockdown":
+        return t(d.auto ? "raidEvent_lockdownAuto" : "raidEvent_lockdown", { user: who, count: d.count ?? 0 });
+      case "end":
+        return t(d.auto ? "raidEvent_endAuto" : "raidEvent_end", { user: who, count: d.restored ?? 0 });
+      case "invites":
+        return d.until ? t(d.auto ? "raidEvent_invitesAuto" : "raidEvent_invites", { user: who, date: formatDate(d.until) }) : t("raidEvent_invitesOpen", { user: who });
+      default:
+        return event.kind;
+    }
+  };
+  const rows = raid.events.map((event) => {
+    const [iconName, tone] = RAID_EVENT_ICONS[event.kind] ?? ["shield", "gray"];
+    const userId = event.kind === "flagged" ? event.userId : null;
+    return h(
+      "li",
+      { class: "raid-event" },
+      iconChip(iconName, tone, "sm"),
+      h("span", { class: "grow" }, userId ? h("a", { href: memberLink(guildId, userId) }, describe(event)) : describe(event)),
+      h("time", { class: "help", datetime: new Date(event.at).toISOString(), title: formatDate(event.at) }, formatAgo(event.at)),
+    );
+  });
+  const history = card(
+    t("raidHistoryTitle"),
+    "clock",
+    "gray",
+    h("p", { class: "help" }, t("raidHistoryHelp")),
+    rows.length > 0 ? h("ol", { class: "raid-events" }, rows) : h("p", { class: "muted empty" }, t("raidHistoryEmpty")),
+  );
+  history.classList.add("span-all");
+  return history;
+}
+
 async function showRaid(guildId) {
-  const data = await loadManagedGuild(guildId);
+  const [data, raid] = await Promise.all([loadManagedGuild(guildId), api(`/api/guilds/${guildId}/raid`)]);
   if (!data) {
     return;
   }
-  const gate = data.settings.joinGate ?? {};
-  const lockdown = data.settings.lockdown;
+  const gate = { ...RAID_DEFAULTS, ...(data.settings.joinGate ?? {}) };
+  const alertChannel = raid.alertChannelId ? data.channels.find((channel) => channel.id === raid.alertChannelId) : null;
+  const switchCard = (id, iconName, titleKey, helpKey, checked, extra = null) =>
+    h(
+      "div",
+      { class: "raid-switch" },
+      h(
+        "label",
+        { class: "switch-card" },
+        iconChip(iconName, "red", "sm"),
+        h("span", { class: "switch-text grow" }, h("strong", {}, t(titleKey)), h("span", { class: "help" }, t(helpKey))),
+        h("span", { class: "switch" }, h("input", { id, type: "checkbox", role: "switch", checked, "aria-label": t(titleKey) })),
+      ),
+      extra,
+    );
+
+  // The status card is redrawn in place when the bot answers, so unsaved settings stay.
+  let statusCard;
+  let polling = 0;
+  const refresh = async (requestId) => {
+    const run = ++polling;
+    const deadline = Date.now() + (raid.requestTtlMs ?? 120_000);
+    for (;;) {
+      const fresh = await api(`/api/guilds/${guildId}/raid`);
+      if (run !== polling || !statusCard.isConnected) {
+        return;
+      }
+      Object.assign(raid, fresh);
+      const replacement = raidStatusCard(guildId, data, raid, refresh);
+      statusCard.replaceWith(replacement);
+      statusCard = replacement;
+      const waiting = requestId && fresh.lastRequest?.id === requestId && !fresh.lastRequest.doneAt;
+      if (requestId && fresh.lastRequest?.id === requestId && fresh.lastRequest.doneAt) {
+        const status = fresh.lastRequest.result?.status ?? "failed";
+        toast(t(`raidResult_${status}`, { count: fresh.lastRequest.result?.count ?? fresh.lastRequest.result?.restored ?? 0 }), status === "done" ? "ok" : "error");
+      }
+      if (!waiting || Date.now() > deadline) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, RAID_POLL_MS));
+    }
+  };
+  statusCard = raidStatusCard(guildId, data, raid, refresh);
+
+  const missing = raid.bot
+    ? [
+        !raid.bot.kick && (gate.action === "kick" || gate.kickRaiders) ? t("permKick") : null,
+        !raid.bot.ban && gate.action === "ban" ? t("permBan") : null,
+        !(raid.bot.manageChannels && raid.bot.manageRoles) ? `${t("permManageChannels")} + ${t("permManageRoles")}` : null,
+      ].filter(Boolean)
+    : [];
+
   settingsPage({
     data,
     pageId: "raid",
     intro: t("raidIntro"),
     cards: [
-      lockdown
-        ? h(
-            "p",
-            { class: "tip danger" },
-            icon("alert"),
-            h("span", {}, t("raidLockdownActive", { date: formatDate(lockdown.startedAt), count: lockdown.channels?.length ?? 0 })),
-          )
-        : null,
+      statusCard,
+      missing.length > 0 ? h("p", { class: "tip danger span-all" }, icon("alert"), h("span", {}, t("raidBotMissing", { permissions: missing.join(", ") }))) : null,
       card(
         t("raidGateTitle"),
         "userX",
@@ -3376,25 +3743,104 @@ async function showRaid(guildId) {
           field("gateMinAge", "gateMinAgeHelp", h("input", { id: "gateMinAge", type: "number", min: 1, max: 365, step: 1, placeholder: t("off"), value: gate.minAgeDays ?? "" })),
           field(
             "gateAction",
-            null,
+            "gateActionHelp",
             h(
               "select",
               { id: "gateAction" },
-              ["kick", "alert"].map((action) => h("option", { value: action, selected: (gate.action ?? "kick") === action }, t(`gateAction_${action}`))),
+              ["kick", "ban", "alert"].map((action) => h("option", { value: action, selected: gate.action === action }, t(`gateAction_${action}`))),
             ),
           ),
         ),
+        switchCard("gateNoAvatar", "image", "gateNoAvatar", "gateNoAvatarHelp", gate.noAvatar),
+        h("p", { class: "help" }, t("raidGateNote")),
       ),
       card(
         t("raidAlertTitle"),
-        "bell",
+        "zap",
         "amber",
-        field("gateAlertJoins", "gateAlertJoinsHelp", h("input", { id: "gateAlertJoins", type: "number", min: 3, max: 100, step: 1, placeholder: t("off"), value: gate.alertJoins ?? "" })),
+        h("p", { class: "help" }, t("raidAlertHelp")),
+        h(
+          "div",
+          { class: "rule-body" },
+          field("gateAlertJoins", "gateAlertJoinsHelp", h("input", { id: "gateAlertJoins", type: "number", min: 3, max: 100, step: 1, placeholder: t("off"), value: gate.alertJoins ?? "" })),
+          field(
+            "raidWindow",
+            "raidWindowHelp",
+            h("select", { id: "raidWindow" }, RAID_WINDOWS.map((seconds) => h("option", { value: seconds, selected: gate.windowSeconds === seconds }, t("raidWithin", { time: formatDuration(seconds * 1000) })))),
+          ),
+        ),
+        h("p", { class: "field-label raid-then" }, t("raidWhenSpike")),
+        h(
+          "div",
+          { class: "raid-switches" },
+          switchCard(
+            "raidAutoLockdown",
+            "lock",
+            "raidAutoLockdown",
+            "raidAutoLockdownHelp",
+            gate.autoLockdown,
+            field(
+              "raidLockdownMinutes",
+              null,
+              h(
+                "select",
+                { id: "raidLockdownMinutes" },
+                h("option", { value: "", selected: gate.lockdownMinutes === null }, t("raidUntilEnded")),
+                RAID_LOCKDOWN_MINUTES.map((minutes) => h("option", { value: minutes, selected: gate.lockdownMinutes === minutes }, t("raidFor", { time: minutesLabel(minutes) }))),
+              ),
+            ),
+          ),
+          switchCard(
+            "raidPauseInvites",
+            "link",
+            "raidAutoInvites",
+            raid.bot?.manageGuild === false ? "raidAutoInvitesNoPermission" : "raidAutoInvitesHelp",
+            gate.pauseInvites,
+            field(
+              "raidPauseHours",
+              null,
+              h("select", { id: "raidPauseHours" }, RAID_PAUSE_HOURS.map((value) => h("option", { value, selected: gate.pauseHours === value }, t("raidFor", { time: formatDuration(value * 3600 * 1000) })))),
+            ),
+          ),
+          switchCard("raidKickRaiders", "userX", "raidAutoKick", "raidAutoKickHelp", gate.kickRaiders),
+        ),
+        h(
+          "p",
+          { class: "help raid-alert-where" },
+          icon("bell", "icon small"),
+          alertChannel ? t("raidAlertsGoTo", { channel: `#${alertChannel.name}` }) : t("raidAlertsNowhere"),
+          " ",
+          h("a", { href: `/g/${guildId}/logging` }, t("raidAlertsChange")),
+        ),
       ),
-      card(t("raidLockdownTitle"), "lock", "gray", h("p", { class: "help" }, t("raidLockdownHelp"))),
+      raidJoinsChart(raid),
+      raidRecentJoins(guildId, raid),
+      raidNativeCard(guildId, data, raid),
+      card(
+        t("raidLockdownTitle"),
+        "lock",
+        "gray",
+        h("p", { class: "help" }, t("raidLockdownHelp")),
+        h("ul", { class: "raid-facts" }, ["raidFactWhat", "raidFactStaff", "raidFactRestore", "raidFactNotice", "raidFactCommands"].map((key) => h("li", {}, t(key)))),
+      ),
+      raidHistoryCard(guildId, raid),
     ],
     fields: { joinGate: readJoinGate },
   });
+  // Spike responses only matter with spike detection on.
+  const form = document.querySelector(".content form.settings");
+  const joins = form?.querySelector("#gateAlertJoins");
+  const sync = () => {
+    const off = joins.value.trim() === "";
+    form.querySelectorAll(".raid-switches input, .raid-switches select, #raidWindow").forEach((control) => {
+      control.disabled = off;
+    });
+    form.querySelector(".raid-switches")?.classList.toggle("is-off", off);
+  };
+  if (joins) {
+    joins.addEventListener("input", sync);
+    sync();
+  }
 }
 
 // --- Anti-nuke ------------------------------------------------------------------

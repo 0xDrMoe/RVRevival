@@ -28,6 +28,10 @@
 //   DELETE /api/guilds/:id/ticket-panels/:panel  delete a ticket panel's message (and the panel, unless it's the main one)
 //   POST   /api/guilds/:id/test                  send a labelled test of a message (welcome, logs, level-up...)
 //   POST   /api/guilds/:id/automod/test          which automod rules a message would break
+//   GET    /api/guilds/:id/raid                  raid protection: status, Discord's own safety settings, joins, history
+//   POST   /api/guilds/:id/raid/lockdown         ask the bot to lock the server down ({ reason, minutes })
+//   POST   /api/guilds/:id/raid/end              ask the bot to end the lockdown
+//   POST   /api/guilds/:id/raid/invites          pause invites for { hours } with Discord's Security Actions (0 = open)
 //   GET    /api/guilds/:id/ai                    the AI ticket assistant: on for this bot?, this month's use, the knowledge base
 //   POST   /api/guilds/:id/ai/articles           add a knowledge base article
 //   PUT    /api/guilds/:id/ai/articles/:article  change one
@@ -56,9 +60,12 @@ import fastifyCookie from "@fastify/cookie";
 import fastifyRateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
+import { PermissionFlagsBits } from "discord.js";
 import { normalizeAutomod } from "../automod/config.js";
 import { countryList, normalizeName } from "../countries/countries.js";
 import { normalizeAntiNuke } from "../raid/antiNuke.js";
+import { MAX_LOCKDOWN_MINUTES, MAX_PAUSE_HOURS, MIN_LOCKDOWN_MINUTES, normalizeJoinGate } from "../raid/raid.js";
+import { RaidStore, REQUEST_TTL_MS, RequestAction } from "../raid/raidStore.js";
 import { levelProgress, normalizeLeveling } from "../leveling/config.js";
 import { LevelStore, Period, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -173,6 +180,7 @@ import {
   createTestLimiter,
   MAX_AUTOMOD_TEST_LENGTH,
   MAX_LOG_TEST_CHANNELS,
+  raidAlertChannelId,
   memberLike,
   planLogTest,
   routeName,
@@ -747,6 +755,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     [Setting.MEDIA_ONLY]: normalizeMediaOnly(guildSettings.get(guildId, Setting.MEDIA_ONLY)),
     [Setting.MUSIC]: normalizeMusic(guildSettings.get(guildId, Setting.MUSIC)),
     [Setting.COLOR_OPTIONS]: normalizeColorOptions(guildSettings.get(guildId, Setting.COLOR_OPTIONS)),
+    // Raid protection with every option filled in, or null when it's off.
+    [Setting.JOIN_GATE]: guildSettings.get(guildId, Setting.JOIN_GATE) ? normalizeJoinGate(guildSettings.get(guildId, Setting.JOIN_GATE)) : null,
     [Setting.QUOTES]: normalizeQuoteOptions(guildSettings.get(guildId, Setting.QUOTES)),
     [Setting.TICKET_AI]: normalizeTicketAi(guildSettings.get(guildId, Setting.TICKET_AI)),
     [Setting.COLORS]: normalizeColors(guildSettings.get(guildId, Setting.COLORS)),
@@ -1954,6 +1964,193 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       extra.skipped = Math.max(0, plan.channels.length - MAX_LOG_TEST_CHANNELS);
     }
     return { sent, failures, ...extra };
+  });
+
+  // --- Raid protection ------------------------------------------------------------
+  //
+  //   GET  /api/guilds/:id/raid           status, Discord's own safety settings, joins, history
+  //   POST /api/guilds/:id/raid/lockdown  ask the bot to lock down ({ reason, minutes })
+  //   POST /api/guilds/:id/raid/end       ask the bot to end the lockdown
+  //   POST /api/guilds/:id/raid/invites   pause invites for { hours } (0 = open them again)
+  //
+  // The dashboard can't lock channels itself (it would need the bot's view of
+  // every channel's permissions), so a lockdown is a request the bot picks up
+  // within seconds (raid/raidStore.js); the page polls until it's done.
+  const raidStore = new RaidStore(db);
+  const RAID_EVENTS_SHOWN = 30;
+  const RECENT_JOINS_SHOWN = 10;
+  const RAID_NAMES_MAX = 25;
+  const HOUR_MS = 60 * 60 * 1000;
+  const raidLimit = { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } };
+  const isoMs = (text) => {
+    const ms = text ? Date.parse(text) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  };
+
+  // What the bot may do in the server, from its roles (null when unknown).
+  async function botPermissions(guildId, guild) {
+    const me = await discord.botMember(guildId).catch(() => null);
+    if (!me) {
+      return null;
+    }
+    const roles = new Map((guild.roles ?? []).map((role) => [role.id, role]));
+    const bits = [guildId, ...(me.roles ?? [])].map((id) => roles.get(id)).reduce((all, role) => all | BigInt(role?.permissions ?? 0), 0n);
+    const has = (flag) => (bits & PermissionFlagsBits.Administrator) === PermissionFlagsBits.Administrator || (bits & flag) === flag;
+    return {
+      manageGuild: has(PermissionFlagsBits.ManageGuild),
+      manageChannels: has(PermissionFlagsBits.ManageChannels),
+      manageRoles: has(PermissionFlagsBits.ManageRoles),
+      kick: has(PermissionFlagsBits.KickMembers),
+      ban: has(PermissionFlagsBits.BanMembers),
+    };
+  }
+
+  const requestJson = (request) =>
+    request && { id: request.id, action: request.action, at: request.at, doneAt: request.doneAt, result: request.result, userId: request.userId };
+
+  app.get("/api/guilds/:id/raid", async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId } = access;
+    guildSettings.reloadIfChanged();
+    const now = Date.now();
+    const guild = await discord.guild(guildId);
+    const saved = guildSettings.get(guildId, Setting.JOIN_GATE);
+    const gate = normalizeJoinGate(saved);
+    const lockdown = guildSettings.get(guildId, Setting.LOCKDOWN);
+    const perHour = memberEvents.joinsPerHour(guildId, { hours: 24, now });
+    const events = raidStore.list(guildId, RAID_EVENTS_SHOWN);
+    const latest = memberEvents.latestJoins(guildId, RECENT_JOINS_SHOWN);
+    const counts7 = raidStore.countsSince(guildId, now - 7 * DAY_MS);
+    const counts30 = raidStore.countsSince(guildId, now - 30 * DAY_MS);
+
+    // Names for the people on the page, newest first, a few at most.
+    const people = [...latest.map((join) => join.userId), lockdown?.by, ...events.flatMap((event) => [event.userId, event.detail?.by])].filter(Boolean);
+    const nameIds = [...new Set(people)].slice(0, RAID_NAMES_MAX);
+    const [names, members, permissions] = await Promise.all([
+      peopleNames(guildId, nameIds),
+      Promise.all(latest.map((join) => discord.member(guildId, join.userId).catch(() => null))),
+      botPermissions(guildId, guild),
+    ]);
+    const incidents = guild.incidents_data ?? {};
+    return {
+      gate,
+      on: Boolean(saved),
+      lockdown: lockdown
+        ? {
+            startedAt: lockdown.startedAt,
+            by: lockdown.by ?? null,
+            auto: lockdown.auto === true || !lockdown.by,
+            reason: lockdown.reason ?? null,
+            endsAt: lockdown.endsAt ?? null,
+            count: lockdown.channels?.length ?? 0,
+          }
+        : null,
+      pending: requestJson(raidStore.pendingFor(guildId, now)),
+      lastRequest: requestJson(raidStore.lastFor(guildId)),
+      native: {
+        verificationLevel: guild.verification_level ?? null,
+        mfaLevel: guild.mfa_level ?? null,
+        explicitContentFilter: guild.explicit_content_filter ?? null,
+        safetyAlertsChannelId: guild.safety_alerts_channel_id ?? null,
+        community: Array.isArray(guild.features) && guild.features.includes("COMMUNITY"),
+        invitesPausedUntil: [isoMs(incidents.invites_disabled_until)].find((ms) => ms && ms > now) ?? null,
+        dmsPausedUntil: [isoMs(incidents.dms_disabled_until)].find((ms) => ms && ms > now) ?? null,
+        raidDetectedAt: isoMs(incidents.raid_detected_at),
+      },
+      bot: permissions,
+      alertChannelId: raidAlertChannelId(guildSettings, guildId),
+      joins: {
+        perHour,
+        lastHour: perHour.at(-1) ?? 0,
+        lastDay: perHour.reduce((sum, count) => sum + count, 0),
+      },
+      recentJoins: latest.map((join, index) => {
+        const member = members[index];
+        const createdAt = idCreatedAt(join.userId);
+        const ageDays = Math.floor((now - createdAt) / DAY_MS);
+        const noAvatar = member ? !member.user?.avatar : null;
+        return {
+          userId: join.userId,
+          at: join.at,
+          createdAt,
+          // Whether they're still in the server (null when unknown).
+          present: member !== null,
+          noAvatar,
+          caught: gate.minAgeDays && ageDays < gate.minAgeDays ? "age" : gate.noAvatar && noAvatar ? "avatar" : null,
+        };
+      }),
+      events: events.map((event) => ({ kind: event.kind, userId: event.userId, detail: event.detail, at: event.at })),
+      names,
+      counts: {
+        flagged7d: (counts7.flagged ?? 0) + (counts7.raidKick ?? 0),
+        spikes30d: counts30.spike ?? 0,
+        lockdowns30d: counts30.lockdown ?? 0,
+      },
+      requestTtlMs: REQUEST_TTL_MS,
+    };
+  });
+
+  async function raidRequest(request, reply, action) {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    guildSettings.reloadIfChanged();
+    const body = request.body ?? {};
+    const running = Boolean(guildSettings.get(guildId, Setting.LOCKDOWN));
+    if (action === RequestAction.LOCKDOWN && running) {
+      return reply.code(409).send({ error: "lockdown-running" });
+    }
+    if (action === RequestAction.END && !running) {
+      return reply.code(409).send({ error: "not-locked" });
+    }
+    const reason = typeof body.reason === "string" ? body.reason.trim().slice(0, 300) || null : null;
+    const minutes = body.minutes ?? null;
+    if (minutes !== null && !(Number.isInteger(minutes) && minutes >= MIN_LOCKDOWN_MINUTES && minutes <= MAX_LOCKDOWN_MINUTES)) {
+      return reply.code(400).send({ error: "bad-minutes" });
+    }
+    const saved = raidStore.request(guildId, action, { userId: session.userId, reason, minutes: action === RequestAction.LOCKDOWN ? minutes : null });
+    if (!saved) {
+      return reply.code(409).send({ error: "request-pending" });
+    }
+    return { request: requestJson(saved) };
+  }
+
+  app.post("/api/guilds/:id/raid/lockdown", raidLimit, (request, reply) => raidRequest(request, reply, RequestAction.LOCKDOWN));
+  app.post("/api/guilds/:id/raid/end", raidLimit, (request, reply) => raidRequest(request, reply, RequestAction.END));
+
+  app.post("/api/guilds/:id/raid/invites", raidLimit, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const hours = request.body?.hours;
+    if (!Number.isInteger(hours) || hours < 0 || hours > MAX_PAUSE_HOURS) {
+      return reply.code(400).send({ error: "bad-hours" });
+    }
+    const now = Date.now();
+    const guild = await discord.guild(guildId);
+    const dms = isoMs(guild.incidents_data?.dms_disabled_until);
+    const until = hours > 0 ? now + hours * HOUR_MS : null;
+    try {
+      await discord.setIncidentActions(guildId, {
+        invitesDisabledUntil: until ? new Date(until).toISOString() : null,
+        dmsDisabledUntil: dms && dms > now ? new Date(dms).toISOString() : null,
+      });
+    } catch (error) {
+      if (error.status === 403) {
+        return reply.code(403).send({ error: "bot-needs-manage-guild" });
+      }
+      logger.warn("Couldn't change the invite pause", { guildId, error });
+      return reply.code(502).send({ error: "discord-failed" });
+    }
+    raidStore.record(guildId, "invites", { userId: session.userId, detail: { by: session.userId, until }, at: now });
+    return { invitesPausedUntil: until };
   });
 
   // Which automod rules a message would break. Nothing is posted. `config` is

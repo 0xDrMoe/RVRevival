@@ -90,6 +90,8 @@ import { createAppealButtons } from "../appeals/appealButtons.js";
 // `quotes` (quotes/quotes.js) runs /quote and the Make it a quote app.
 // `appeals` (appeals/appealStore.js) runs the Accept and Deny buttons under
 // ban appeals; they ride along with /unban.
+// `raidStore` (raid/raidStore.js) keeps /raid's history, and `lockdowns`
+// (raid/raid.js createLockdowns) is shared with the join guard and the dashboard.
 export function createCommands({
   logger,
   guildSettings,
@@ -129,6 +131,8 @@ export function createCommands({
   colors,
   quotes,
   appeals,
+  raidStore,
+  lockdowns,
   roleConfirmations = createRoleConfirmations({ guildSettings, store: new RoleConfirmStore(), forcedLanguage }),
   dashboardUrl,
   memberLoader = createMemberLoader(),
@@ -163,7 +167,7 @@ export function createCommands({
     createGiveawayCommand({ giveaways, guildSettings, logger, forcedLanguage }),
     createStarboardCommand({ guildSettings, forcedLanguage }),
     createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant }),
-    createRaidCommand({ guildSettings, modLog, forcedLanguage }),
+    createRaidCommand({ guildSettings, modLog, raidStore, lockdowns, logger, forcedLanguage }),
     createAntiNukeCommand({ guildSettings, forcedLanguage }),
     createQuarantineCommand({ guildSettings, quarantine, forcedLanguage }),
     createTempRoleCommand({ guildSettings, store: tempRoles, modLog, forcedLanguage }),
