@@ -1,6 +1,7 @@
 // The /remind command: members ask the bot to remind them of something later.
 //
 //   /remind set in:2h about:Tournament check-in [private:true]   remind me here (or by DM) in 2 hours
+//   /remind set in:1d about:Daily quest repeat:daily              and again every day, week or month
 //   /remind list                                                 my reminders in this server
 //   /remind cancel reminder:<…>                                  cancel one
 //
@@ -19,7 +20,8 @@ import {
   TextInputBuilder,
   TextInputStyle,
 } from "discord.js";
-import { parseSnoozeId, SNOOZE_PREFIX } from "../reminders/reminderScheduler.js";
+import { parseSnoozeId, SNOOZE_PREFIX, STOP_PREFIX } from "../reminders/reminderScheduler.js";
+import { REMINDER_REPEATS } from "../reminders/reminderStore.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { parseDuration } from "../utils/duration.js";
@@ -47,7 +49,12 @@ export function buildRemindCommandData() {
             .setRequired(true)
             .setMaxLength(MAX_REMINDER_LENGTH),
         )
-        .addBooleanOption((option) => withDescription(option.setName("private"), "remindPrivateOptionDescription")),
+        .addBooleanOption((option) => withDescription(option.setName("private"), "remindPrivateOptionDescription"))
+        .addStringOption((option) =>
+          withDescription(option.setName("repeat"), "remindRepeatOptionDescription").addChoices(
+            ...REMINDER_REPEATS.map((value) => ({ name: translate("en", `remindRepeat_${value}`), name_localizations: discordLocalizations(`remindRepeat_${value}`), value })),
+          ),
+        ),
     )
     .addSubcommand((sub) => withDescription(sub.setName("list"), "remindListDescription"))
     .addSubcommand((sub) =>
@@ -98,6 +105,7 @@ export function createRemindCommand({ reminders, forcedLanguage, now = Date.now 
         const me = interaction.guild.members.me;
         const canPost = Boolean(me && interaction.channel?.permissionsFor?.(me)?.has(POST_PERMISSIONS));
         const wantsPrivate = interaction.options.getBoolean("private") ?? false;
+        const repeat = interaction.options.getString("repeat") ?? null;
         const createdAt = now();
         const reminder = reminders.add({
           guildId,
@@ -107,12 +115,19 @@ export function createRemindCommand({ reminders, forcedLanguage, now = Date.now 
           private: wantsPrivate || !canPost,
           createdAt,
           dueAt: createdAt + delay,
+          repeat,
         });
         const values = { id: reminder.id, when: timestamp(reminder.dueAt, "R"), date: timestamp(reminder.dueAt, "f") };
-        if (wantsPrivate) {
-          return answer(Status.SUCCESS, "remindSetPrivate", values);
+        const key = wantsPrivate ? "remindSetPrivate" : canPost ? "remindSetHere" : "remindSetDmFallback";
+        if (reminder.repeat) {
+          await interaction.reply({
+            content: `${text(key, values)}\n${text("remindRepeats", { every: text(`remindRepeat_${reminder.repeat}`) })}`,
+            flags: MessageFlags.Ephemeral,
+            allowedMentions: { parse: [] },
+          });
+          return result(Status.SUCCESS, key, values);
         }
-        return answer(Status.SUCCESS, canPost ? "remindSetHere" : "remindSetDmFallback", values);
+        return answer(Status.SUCCESS, key, values);
       }
       case "list": {
         const mine = reminders.listForUser(guildId, userId);
@@ -125,7 +140,7 @@ export function createRemindCommand({ reminders, forcedLanguage, now = Date.now 
             when: timestamp(reminder.dueAt, "R"),
             where: reminder.private ? text("remindWhereDm") : `<#${reminder.channelId}>`,
             text: preview(reminder.text),
-          }),
+          }) + (reminder.repeat ? ` · 🔁 ${text(`remindRepeat_${reminder.repeat}`)}` : ""),
         );
         await interaction.reply({
           content: [text("remindListTitle", { count: mine.length, max: MAX_REMINDERS_PER_MEMBER }), ...lines].join("\n").slice(0, 2000),
@@ -174,12 +189,25 @@ export function createRemindCommand({ reminders, forcedLanguage, now = Date.now 
     return reply("remindSnoozed", { when: timestamp(dueAt, "R"), date: timestamp(dueAt, "f") });
   }
 
+  // The Stop button under a repeating reminder: deletes it, for its owner only.
+  async function stop(interaction) {
+    const language = pickLanguage(interaction.locale, forcedLanguage);
+    const id = Number(/^rstop:(\d+)$/.exec(interaction.customId ?? "")?.[1]);
+    const stopped = Number.isSafeInteger(id) && reminders.stopRepeating(id, interaction.user.id);
+    const key = stopped ? "remindStopped" : "remindStopGone";
+    await interaction.reply({ content: translate(language, key, { id }), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    return result(stopped ? Status.SUCCESS : Status.REFUSED, key, { id });
+  }
+
   return {
     name: "remind",
     data: buildRemindCommandData(),
     execute,
     autocomplete,
-    componentPrefixes: { [SNOOZE_PREFIX]: { label: "Reminder snooze button", handle: snooze } },
+    componentPrefixes: {
+      [SNOOZE_PREFIX]: { label: "Reminder snooze button", handle: snooze },
+      [STOP_PREFIX]: { label: "Reminder stop button", handle: stop },
+    },
   };
 }
 

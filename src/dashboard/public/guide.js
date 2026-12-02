@@ -416,6 +416,8 @@ const FEATURE_PARTS = [
           ["/tickets remove member", "Takes someone out (never the person who opened it)."],
           ["/tickets list", "Shows the open tickets."],
           ["/tickets claim", "Claims the ticket you're in, so members and staff see who is handling it. Run it again to let go. The 🙋 **Claim** button in the thread does the same."],
+          ["/tickets rename name", "Renames the ticket you're in, like `refund-alex`. Shows in the ticket log with who did it."],
+          ["/tickets close-request [reason]", "Asks the member whether the ticket can be closed, with ✅ **Close ticket** and 💬 **Keep it open** buttons for them."],
           ["/tickets auto-close hours", "Warns, then closes, tickets that go quiet for this many hours. `0` switches it off. **Admins.**"],
           ["/tickets ratings enabled", "Asks members by DM to rate the help, 1 to 5 stars, when their ticket closes. **Admins.**"],
           ["/tickets log [channel]", "Sends the ticket log to its own channel. Leave the channel out to use the mod log again. **Admins.**"],
@@ -1166,7 +1168,7 @@ const FEATURE_PARTS = [
         summary: "Anyone can ask the bot to remind them about something later.",
         who: "Everyone.",
         commands: [
-          ["/remind set in about [private]", "Sets a reminder. `private:True` sends it by DM."],
+          ["/remind set in about [private] [repeat]", "Sets a reminder. `private:True` sends it by DM; `repeat` brings it back every day, week or month."],
           ["/remind list", "Shows your reminders."],
           ["/remind cancel reminder", "Cancels one."],
           ["/timestamp when [timezone]", "Turns a date or time into codes like `<t:1767225600:F>` that everyone sees in their own time zone."],
@@ -1175,6 +1177,7 @@ const FEATURE_PARTS = [
         tips: [
           "Posted in the same channel and pings only you; if the bot can't post there, it DMs. 1 minute to 365 days ahead, up to 25 each.",
           "Each reminder comes with **Snooze 10 min**, **Snooze 1 hour** and **Tomorrow** buttons. Only you can press them, for up to a day after it arrives.",
+          "A repeating reminder comes back at the same time every day, week or month (monthly keeps the day, or the month's last day) with a 🛑 **Stop** button instead of snoozes. `/remind cancel` stops it too.",
           "Right-click (or long-press) any message, then **Apps** > **Remind me**, to get a DM about that message later with a link back to it.",
           "`/timestamp` reads `2h`, `in 3 days`, `18:30`, `6pm`, `2026-12-24 18:00` or a Unix time. Dates and times are read in `timezone` (UTC if you leave it out). Paste a code into any message, event or embed.",
         ],

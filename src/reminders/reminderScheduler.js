@@ -8,7 +8,7 @@
 
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
-import { SNOOZE_WINDOW_MS } from "./reminderStore.js";
+import { nextRepeat, SNOOZE_WINDOW_MS } from "./reminderStore.js";
 import { sendDm as sendUserDm } from "../utils/dms.js";
 
 // Snooze buttons under a sent reminder: rsz:<reminder id>:<minutes>.
@@ -24,6 +24,19 @@ export function snoozeRow(reminderId, language) {
         .setEmoji("⏰")
         .setLabel(translate(language, `reminderSnooze_${minutes}`)),
     ),
+  );
+}
+
+// The Stop button under a repeating reminder: rstop:<reminder id>.
+export const STOP_PREFIX = "rstop:";
+
+export function stopRow(reminderId, language) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder()
+      .setCustomId(`${STOP_PREFIX}${reminderId}`)
+      .setStyle(ButtonStyle.Secondary)
+      .setEmoji("🛑")
+      .setLabel(translate(language, "reminderStop")),
   );
 }
 
@@ -44,12 +57,17 @@ export function createReminderScheduler({ client, store, logger, forcedLanguage,
     await sendUserDm(user, { content, components, allowedMentions: { parse: [] } });
   }
 
-  async function deliver(reminder) {
+  async function deliver(reminder, nextDueAt) {
     const guild = client.guilds.cache.get(reminder.guildId);
     const language = pickLanguage(guild?.preferredLocale, forcedLanguage);
     const values = { user: `<@${reminder.userId}>`, when: `<t:${Math.floor(reminder.createdAt / 1000)}:R>`, text: reminder.text };
-    const content = translate(language, "reminderDue", values).slice(0, 2000);
-    const components = [snoozeRow(reminder.id, language)];
+    let content = translate(language, "reminderDue", values);
+    if (nextDueAt) {
+      content += `\n-# ${translate(language, "reminderNext", { when: `<t:${Math.floor(nextDueAt / 1000)}:R>` })}`;
+    }
+    content = content.slice(0, 2000);
+    // Repeating reminders get a Stop button; one-off ones can be snoozed.
+    const components = [nextDueAt ? stopRow(reminder.id, language) : snoozeRow(reminder.id, language)];
 
     if (!reminder.private && guild) {
       const channel = guild.channels.cache.get(reminder.channelId);
@@ -76,10 +94,16 @@ export function createReminderScheduler({ client, store, logger, forcedLanguage,
     running = true;
     try {
       for (const reminder of store.due(now())) {
-        // Marked sent first, so a crash can't send it twice; a reminder that
-        // can't be delivered anywhere is dropped rather than retried forever.
-        store.markDelivered(reminder.id, now());
-        await deliver(reminder).catch((error) =>
+        // Marked sent (or moved to its next time) first, so a crash can't
+        // send it twice; a reminder that can't be delivered anywhere is
+        // dropped rather than retried forever.
+        const nextDueAt = reminder.repeat ? nextRepeat(reminder.dueAt, reminder.repeat, now()) : null;
+        if (nextDueAt) {
+          store.reschedule(reminder.id, nextDueAt);
+        } else {
+          store.markDelivered(reminder.id, now());
+        }
+        await deliver(reminder, nextDueAt).catch((error) =>
           logger.error("Sending a reminder crashed", { guildId: reminder.guildId, error }),
         );
       }

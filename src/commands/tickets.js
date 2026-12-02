@@ -9,6 +9,9 @@
 //   /tickets add member:@x                bring someone into this ticket
 //   /tickets remove member:@x             take them out again
 //   /tickets list                         the open tickets
+//   /tickets rename name:…                rename the ticket you're in (staff)
+//   /tickets close-request [reason:…]     ask the member whether the ticket can be closed, with
+//                                         Close and Keep open buttons for them (staff)
 //   /tickets log [channel:#…]             where the ticket log goes (empty: the mod log)
 //   /tickets log-event event:<…> enabled:<…>  switch one kind of ticket log entry off or on
 //
@@ -32,7 +35,10 @@
 // (tickets/ticketLog.js).
 
 import {
+  ActionRowBuilder,
   AuditLogEvent,
+  ButtonBuilder,
+  ButtonStyle,
   ChannelType,
   InteractionContextType,
   LabelBuilder,
@@ -185,6 +191,16 @@ export function buildTicketsCommandData() {
     .addSubcommand((sub) => withDescription(sub.setName("list"), "ticketsListDescription"))
     .addSubcommand((sub) => withDescription(sub.setName("claim"), "ticketsClaimDescription"))
     .addSubcommand((sub) =>
+      withDescription(sub.setName("rename"), "ticketsRenameDescription").addStringOption((option) =>
+        withDescription(option.setName("name"), "ticketsRenameNameOptionDescription").setRequired(true).setMinLength(1).setMaxLength(MAX_TICKET_NAME_LENGTH),
+      ),
+    )
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("close-request"), "ticketsCloseRequestDescription").addStringOption((option) =>
+        withDescription(option.setName("reason"), "ticketsReasonOptionDescription").setMaxLength(MAX_REASON_LENGTH),
+      ),
+    )
+    .addSubcommand((sub) =>
       withDescription(sub.setName("auto-close"), "ticketsAutoCloseDescription").addIntegerOption((option) =>
         withDescription(option.setName("hours"), "ticketsAutoCloseHoursOptionDescription")
           .setRequired(true)
@@ -218,6 +234,10 @@ export function buildTicketsCommandData() {
 }
 
 const timestamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
+// Thread and channel names: Discord allows 100 characters.
+const MAX_TICKET_NAME_LENGTH = 100;
+// Close request buttons: tcr:<close|keep>:<ticket id>.
+export const CLOSE_REQUEST_PREFIX = "tcr:";
 
 // The form a ticket opens with: the category's questions, or "What do you
 // need help with?".
@@ -562,6 +582,74 @@ export function createTicketsCommand({
     return result(Status.SUCCESS, releasing ? "ticketUnclaimedLog" : "ticketClaimedLog", { number: ticket.number });
   }
 
+  // /tickets rename: Discord limits renames to 2 every 10 minutes per channel,
+  // so the reply is deferred while discord.js waits its turn.
+  async function renameTicket(interaction, ticket) {
+    const { answer } = answerer(interaction);
+    const place = interaction.channel;
+    const name = interaction.options.getString("name", true).replace(/\s+/g, " ").trim().slice(0, MAX_TICKET_NAME_LENGTH);
+    if (!name || typeof place?.setName !== "function") {
+      return answer(Status.REFUSED, "ticketRenameInvalid");
+    }
+    const before = place.name;
+    if (before === name) {
+      return answer(Status.REFUSED, "ticketRenameSame");
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    expectChange(place.id, "rename");
+    try {
+      await place.setName(name, `Ticket #${ticket.number} renamed by ${interaction.user.id}`);
+    } catch (error) {
+      logger.debug("Couldn't rename a ticket", { guildId: ticket.guildId, ticket: ticket.number, error });
+      return answer(Status.FAILED, "ticketRenameFailed");
+    }
+    const after = place.name ?? name;
+    await ticketLog.record(interaction.guild, ticket, { event: TicketEvent.RENAMED, actorId: interaction.user.id, detail: `${before} → ${after}` });
+    return answer(Status.SUCCESS, "ticketRenamed", { name: after, number: ticket.number });
+  }
+
+  // /tickets close-request: asks the member, in the ticket, whether it can be
+  // closed. They (or staff) press Close or Keep open.
+  async function requestClose(interaction, ticket) {
+    const language = serverLanguage(interaction.guild, forcedLanguage);
+    const reason = interaction.options.getString("reason")?.trim() || null;
+    const values = { member: `<@${ticket.userId}>`, staff: `<@${interaction.user.id}>`, reason };
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId(`${CLOSE_REQUEST_PREFIX}close:${ticket.id}`).setStyle(ButtonStyle.Success).setEmoji("✅").setLabel(translate(language, "ticketCloseRequestClose")),
+      new ButtonBuilder().setCustomId(`${CLOSE_REQUEST_PREFIX}keep:${ticket.id}`).setStyle(ButtonStyle.Secondary).setEmoji("💬").setLabel(translate(language, "ticketCloseRequestKeep")),
+    );
+    await interaction.reply({
+      content: translate(language, reason ? "ticketCloseRequestReason" : "ticketCloseRequestMessage", values),
+      components: [row],
+      allowedMentions: { users: [ticket.userId] },
+    });
+    return result(Status.SUCCESS, "ticketCloseRequestLog", { number: ticket.number });
+  }
+
+  // Close or Keep open under a close request: the member or staff.
+  async function handleCloseRequest(interaction) {
+    const { answer } = answerer(interaction);
+    const [, choice, id] = interaction.customId.split(":");
+    const ticket = tickets.byThread(interaction.channelId);
+    if (!interaction.inCachedGuild() || !ticket || ticket.guildId !== interaction.guildId || String(ticket.id) !== id) {
+      return answer(Status.REFUSED, "ticketNotATicket");
+    }
+    if (ticket.userId !== interaction.user.id && !isTicketStaff(interaction, guildSettings, ticket)) {
+      return answer(Status.REFUSED, "ticketCloseRequestNotYours");
+    }
+    if (ticket.closedAt !== null) {
+      return answer(Status.REFUSED, "ticketAlreadyClosed");
+    }
+    const language = serverLanguage(interaction.guild, forcedLanguage);
+    if (choice === "keep") {
+      await interaction.update({ content: translate(language, "ticketCloseRequestKept", { user: `<@${interaction.user.id}>` }), components: [], allowedMentions: { parse: [] } });
+      return result(Status.SUCCESS, "ticketCloseRequestKeptLog", { number: ticket.number });
+    }
+    // The buttons go first, so nobody presses Close twice.
+    await interaction.message?.edit({ components: [] }).catch(() => {});
+    return closeTicket(interaction, ticket, translate("en", "ticketCloseRequestReasonLog"));
+  }
+
   // "Claim" in a ticket's first message.
   async function handleClaimButton(interaction) {
     const { answer } = answerer(interaction);
@@ -781,6 +869,12 @@ export function createTicketsCommand({
     }
     if (subcommand === "claim") {
       return claimTicket(interaction, ticket);
+    }
+    if (subcommand === "rename") {
+      return renameTicket(interaction, ticket);
+    }
+    if (subcommand === "close-request") {
+      return requestClose(interaction, ticket);
     }
     const user = interaction.options.getUser("member", true);
     const values = { member: `<@${user.id}>`, number: ticket.number };
@@ -1167,7 +1261,8 @@ export function createTicketsCommand({
     if (!ticket || !oldThread || !guild || ticket.guildId !== guild.id) {
       return;
     }
-    if (oldThread.name && newThread.name && oldThread.name !== newThread.name) {
+    // Renames made with /tickets rename were logged already, with who did it.
+    if (oldThread.name && newThread.name && oldThread.name !== newThread.name && !wasExpected(newThread.id, "rename")) {
       const actorId = await auditActor(guild, isTicketChannel(newThread) ? AuditLogEvent.ChannelUpdate : AuditLogEvent.ThreadUpdate, newThread.id, changed("name"));
       await ticketLog.record(guild, ticket, { event: TicketEvent.RENAMED, actorId, detail: `${oldThread.name} → ${newThread.name}` });
     }
@@ -1242,6 +1337,7 @@ export function createTicketsCommand({
       // Every panel but the main one: "tk:p:<panel>:open|menu|form[:<category>]".
       [PANEL_PREFIX]: { label: "Ticket panel button, dropdown or form", handle: handlePanelComponent },
       [RATE_PREFIX]: { label: "Ticket rating", handle: handleRating },
+      [CLOSE_REQUEST_PREFIX]: { label: "Ticket close request button", handle: handleCloseRequest },
       ...ticketAi.componentPrefixes,
     },
   };

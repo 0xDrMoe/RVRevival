@@ -761,6 +761,12 @@ const MIGRATIONS = [
   ) WITHOUT ROWID;
   CREATE INDEX channel_timers_due ON channel_timers (due_at);
   `,
+  // 48: repeating reminders (/remind set repeat): "daily", "weekly" or
+  // "monthly"; null for one-off reminders. A repeating reminder is moved to its
+  // next time when sent instead of being marked delivered.
+  `
+  ALTER TABLE reminders ADD COLUMN repeat TEXT;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

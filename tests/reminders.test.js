@@ -2,8 +2,8 @@ import { MessageFlags } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { createRemindCommand, createRemindMeMenu, MAX_REMINDERS_PER_MEMBER } from "../src/commands/remind.js";
 import { Status } from "../src/logs/actionLog.js";
-import { createReminderScheduler, parseSnoozeId, SNOOZE_PREFIX } from "../src/reminders/reminderScheduler.js";
-import { ReminderStore, SNOOZE_WINDOW_MS } from "../src/reminders/reminderStore.js";
+import { createReminderScheduler, parseSnoozeId, SNOOZE_PREFIX, STOP_PREFIX } from "../src/reminders/reminderScheduler.js";
+import { nextRepeat, ReminderStore, SNOOZE_WINDOW_MS } from "../src/reminders/reminderStore.js";
 
 const GUILD_ID = "900000000000000001";
 const CHANNEL_ID = "800000000000000001";
@@ -287,5 +287,46 @@ describe("Remind me app", () => {
       reminders.add(reminderValues({ dueAt: 2_000_000 }));
     }
     expect(await submit("1h")).toMatchObject({ key: "remindFull" });
+  });
+});
+
+describe("repeating reminders", () => {
+  const DAY = 24 * 60 * MINUTE;
+
+  it("works out the next time, skipping times missed while offline", () => {
+    expect(nextRepeat(0, "daily", 0)).toBe(DAY);
+    expect(nextRepeat(0, "daily", 3 * DAY + 5)).toBe(4 * DAY);
+    expect(nextRepeat(0, "weekly", 0)).toBe(7 * DAY);
+    const jan31 = Date.UTC(2027, 0, 31, 9, 30);
+    expect(new Date(nextRepeat(jan31, "monthly", jan31)).toISOString()).toBe("2027-02-28T09:30:00.000Z");
+    expect(new Date(nextRepeat(jan31, "monthly", Date.UTC(2027, 2, 1))).toISOString()).toBe("2027-03-31T09:30:00.000Z");
+    expect(nextRepeat(0, "never", 0)).toBeNull();
+  });
+
+  it("comes back with a Stop button that only its owner can press", async () => {
+    const store = new ReminderStore();
+    const channel = fakeChannel();
+    let time = 10 * MINUTE;
+    const { client } = fakeClient({ channel });
+    const scheduler = createReminderScheduler({ client, store, logger, now: () => time });
+    const reminder = store.add(reminderValues({ repeat: "daily" }));
+    expect(reminder.repeat).toBe("daily");
+
+    await scheduler.sweep();
+    const sent = channel.send.mock.calls[0][0];
+    expect(sent.content).toContain("Next one");
+    expect(sent.components[0].toJSON().components.map((button) => button.custom_id)).toEqual([`rstop:${reminder.id}`]);
+    expect(store.listForUser(GUILD_ID, USER_ID)).toEqual([expect.objectContaining({ id: reminder.id, dueAt: reminder.dueAt + DAY })]);
+
+    time = reminder.dueAt + DAY;
+    await scheduler.sweep();
+    expect(channel.send).toHaveBeenCalledTimes(2);
+
+    const command = createRemindCommand({ reminders: store, now: () => time });
+    const handle = command.componentPrefixes[STOP_PREFIX].handle;
+    const press = (userId) => ({ locale: "en-US", customId: `rstop:${reminder.id}`, user: { id: userId }, reply: vi.fn(async () => {}) });
+    expect(await handle(press(OTHER_ID))).toMatchObject({ key: "remindStopGone", status: Status.REFUSED });
+    expect(await handle(press(USER_ID))).toMatchObject({ key: "remindStopped", status: Status.SUCCESS });
+    expect(store.countAllForUser(USER_ID)).toBe(0);
   });
 });
