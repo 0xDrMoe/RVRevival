@@ -55,6 +55,17 @@ describe("AI assistant customization options", () => {
     expect(() => checkTicketAi({ access: { roleIds: ["700000000000000001"] } }, { isRole: () => false })).toThrow(/roles from this server/);
   });
 
+  it("keeps member answers off until a server turns them on, within their limits", () => {
+    expect(normalizeTicketAi({ enabled: true }).memberReplies).toEqual({ enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true });
+    expect(normalizeTicketAi({ memberReplies: { enabled: "yes", maxReplies: 50, onOpen: false } }).memberReplies).toMatchObject({ enabled: false, maxReplies: 10, onOpen: false });
+    expect(() => checkTicketAi({ memberReplies: { maxReplies: 0 } })).toThrow(/Answers per ticket/);
+    expect(() => checkTicketAi({ memberReplies: { disclose: false } })).toThrow(/Unknown member replies option "disclose"/);
+    expect(checkTicketAi({ memberReplies: { enabled: true } }).memberReplies.enabled).toBe(true);
+    const options = normalizeTicketAi({ memberReplies: { enabled: true }, panels: { apps: { memberReplies: false } } });
+    expect(optionsForPanel(options, "apps").memberReplies.enabled).toBe(false);
+    expect(optionsForPanel(options, null).memberReplies.enabled).toBe(true);
+  });
+
   it("works out each panel's options", () => {
     const options = normalizeTicketAi({ enabled: true, triage: false, persona: { tone: "casual" }, panels: { abc: { triage: true, tone: "formal", length: "short", language: "fr", instructions: "Apps." }, off: { enabled: false } } });
     expect(optionsForPanel(options, "abc")).toMatchObject({ triage: true, persona: { tone: "formal" }, replies: { length: "short", language: "fr" }, panelInstructions: "Apps." });
@@ -197,7 +208,7 @@ describe("the assistant with a server's settings", () => {
     const shown = t.assistant.preview({ guildId: GUILD_ID, guildName: "G", override: { persona: { name: "Pip" } }, sample: "refund" });
     expect(shown.name).toBe("Pip");
     expect(shown.suggestReply).toContain("Refunds take five days.");
-    expect(Object.keys(shown)).toEqual(["name", "system", "triage", "summarize", "suggestReply", "closeSummary"]);
+    expect(Object.keys(shown)).toEqual(["name", "system", "triage", "summarize", "suggestReply", "closeSummary", "memberReply", "memberSystem"]);
     expect(t.ask).not.toHaveBeenCalled();
   });
 });

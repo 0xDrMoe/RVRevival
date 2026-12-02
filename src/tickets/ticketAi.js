@@ -7,11 +7,16 @@
 //     that triage, privately, with Summarize ticket and Suggest reply;
 //   - Suggest reply shows a draft only the staff member sees; they edit it
 //     (or send it as it is) and it's posted with their name on it;
-//   - when a ticket closes, an AI summary goes in the ticket log and its history.
+//   - when a ticket closes, an AI summary goes in the ticket log and its history;
+//   - on servers that turn it on (memberReplies), the AI answers the member
+//     itself from the knowledge base, when the ticket opens and when they
+//     write, until staff reply, the member presses "Talk to a person" or
+//     "This solved it", the AI hands off, or it has answered maxReplies
+//     times. Every answer says it's from an AI, and has both buttons.
 //
-// Members can't use any of it, and nothing the AI writes reaches a member
-// unless a staff member sends it. Every use is in the ticket's history and
-// the ticket log (TicketEvent.AI_USED).
+// Apart from those answers, nothing the AI writes reaches a member unless a
+// staff member sends it. Every use is in the ticket's history and the ticket
+// log (TicketEvent.AI_USED).
 
 import {
   ActionRowBuilder,
@@ -34,7 +39,7 @@ import { findCategory } from "./categories.js";
 import { findPanel } from "./panels.js";
 import { priorityLabel, TicketEvent } from "./ticketLog.js";
 import { fetchThreadMessages } from "./transcript.js";
-import { isTicketStaff, serverLanguage, TICKET_COLOR } from "./tickets.js";
+import { CLOSE_BUTTON, isTicketStaff, serverLanguage, TICKET_COLOR } from "./tickets.js";
 
 export const ASSIST_BUTTON = "tk:ai";
 export const AI_PREFIX = "tk:ai:";
@@ -43,6 +48,8 @@ const SUGGEST = `${AI_PREFIX}reply`;
 const EDIT = `${AI_PREFIX}edit:`;
 const SEND = `${AI_PREFIX}send:`;
 const MODAL = `${AI_PREFIX}m:`;
+const SOLVED = `${AI_PREFIX}ok:`;
+const PERSON = `${AI_PREFIX}person:`;
 const REPLY_INPUT = "reply";
 
 // The newest messages the AI reads for Summarize and Suggest reply (a
@@ -54,6 +61,12 @@ export const AI_COOLDOWN_MS = 8_000;
 // How long a suggested reply can still be sent.
 export const DRAFT_TTL_MS = 30 * 60_000;
 const MAX_DRAFTS = 500;
+// How long the AI waits after a member's message before answering, so a
+// thought typed over a few messages gets one answer.
+export const MEMBER_REPLY_DELAY_MS = 6_000;
+
+// Why the AI stopped answering a member (tickets.ai_stopped).
+export const AiStop = Object.freeze({ STAFF: "staff", PERSON: "person", SOLVED: "solved", HANDOFF: "handoff", LIMIT: "limit" });
 const AI_COLOR = 0xc061cb;
 
 const ERROR_KEYS = {
@@ -95,12 +108,35 @@ export function replyFooter(language, options) {
   return translate(language, options?.replies?.disclosure === "assisted" ? "ticketAiFooterAssisted" : "ticketAiFooterChecked", { name }).slice(0, 2048);
 }
 
+// The label under every answer the AI posts to a member. Not a setting.
+export function memberFooter(language, name) {
+  return translate(language, "ticketAiMemberFooter", { name }).slice(0, 2048);
+}
+
+// "This solved it" and "Talk to a person" under an answer to a member.
+export function memberButtons(language, ticketId) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`${SOLVED}${ticketId}`).setStyle(ButtonStyle.Success).setEmoji("✅").setLabel(translate(language, "ticketAiSolvedButton")),
+    new ButtonBuilder().setCustomId(`${PERSON}${ticketId}`).setStyle(ButtonStyle.Secondary).setEmoji("🙋").setLabel(translate(language, "ticketAiPersonButton")),
+  );
+}
+
 // Options:
 //   tickets        the TicketStore
 //   assistant      the AI assistant (ai/ticketAssistant.js)
 //   ticketLog      saves and posts what happens to tickets
+//   memberReplyDelayMs  how long to wait after a member's message (tests use 0)
 //   guildSettings, logger, forcedLanguage, now
-export function createTicketAi({ tickets, assistant = noTicketAssistant, ticketLog, guildSettings, logger, forcedLanguage, now = Date.now }) {
+export function createTicketAi({
+  tickets,
+  assistant = noTicketAssistant,
+  ticketLog,
+  guildSettings,
+  logger,
+  forcedLanguage,
+  now = Date.now,
+  memberReplyDelayMs = MEMBER_REPLY_DELAY_MS,
+}) {
   // draft id -> { guildId, ticketId, channelId, userId, text, expires }
   const drafts = new Map();
   // staff member -> when they last asked the AI something
@@ -145,6 +181,12 @@ export function createTicketAi({ tickets, assistant = noTicketAssistant, ticketL
   }
 
   const panelOfTicket = (guildId, ticket) => findPanel(guildSettings, guildId, ticket.panelId);
+  // ticket id -> the timer for its next answer to the member
+  const pending = new Map();
+  // tickets the AI is answering right now
+  const answering = new Set();
+  // ticket id -> when the AI last answered there
+  const lastAnswered = new Map();
 
   // Staff assist roles (access.roleIds): when a server picks some, only ticket
   // staff with one of them (or Manage Server) can use the helpers.
@@ -194,6 +236,172 @@ export function createTicketAi({ tickets, assistant = noTicketAssistant, ticketL
       logger.debug("Couldn't summarize a closed ticket with AI", { guildId: guild.id, ticket: ticket.number, code: error?.code });
       return null;
     }
+  }
+
+  // --- Answering members ----------------------------------------------------------
+
+  const memberRepliesOn = (guildId, panelId) => assistant.blocked(guildId, panelId, AiFeature.MEMBER_REPLIES) === null;
+
+  // Stops the AI answering in a ticket, once, and notes why in its history.
+  async function stopAnswering(guild, ticket, reason, { actorId = null, detail } = {}) {
+    const stopped = tickets.stopAi(ticket.id, reason);
+    clearTimeout(pending.get(ticket.id));
+    pending.delete(ticket.id);
+    lastAnswered.delete(ticket.id);
+    if (stopped && detail) {
+      await ticketLog.record(guild, stopped, { event: TicketEvent.AI_USED, actorId, detail });
+    }
+    return stopped;
+  }
+
+  // Answers the member, when everything allows it. `answers` is the ticket's
+  // form (on open). Never throws.
+  async function answerMember(guild, channel, ticketId, { answers, first } = {}) {
+    if (answering.has(ticketId)) {
+      return undefined;
+    }
+    answering.add(ticketId);
+    try {
+      const ticket = tickets.get(ticketId);
+      if (!ticket || ticket.closedAt !== null || ticket.aiStopped !== null || !memberRepliesOn(guild.id, ticket.panelId)) {
+        return undefined;
+      }
+      const options = assistant.optionsFor(guild.id, ticket.panelId);
+      if (ticket.firstResponseAt !== null) {
+        await stopAnswering(guild, ticket, AiStop.STAFF);
+        return undefined;
+      }
+      const language = serverLanguage(guild, forcedLanguage);
+      const name = assistant.status(guild.id).name ?? "Rabble AI";
+      if (ticket.aiReplies >= options.memberReplies.maxReplies) {
+        if (await stopAnswering(guild, ticket, AiStop.LIMIT, { detail: "AI stopped answering the member: it reached its answers for this ticket" })) {
+          await channel.send({ content: translate(language, "ticketAiMemberLimit", { name }), allowedMentions: { parse: [] } }).catch(() => undefined);
+        }
+        return undefined;
+      }
+      const messages = await fetchThreadMessages(channel, Math.min(MAX_AI_MESSAGES, options.access?.messageLimit ?? MAX_AI_MESSAGES));
+      const conversation = conversationFromMessages(messages, ticket);
+      const memberName = guild.members?.cache?.get(ticket.userId)?.displayName ?? "";
+      const answer = await assistant.memberReply({
+        guildId: guild.id,
+        guildName: guild.name,
+        ticket,
+        answers,
+        conversation,
+        memberName,
+        serverLanguage: language,
+        first: first ?? ticket.aiReplies === 0,
+      });
+      // Staff may have replied, or the member pressed a button, while it was writing.
+      const latest = tickets.get(ticketId);
+      if (!answer || !latest || latest.closedAt !== null || latest.aiStopped !== null || latest.firstResponseAt !== null) {
+        return undefined;
+      }
+      const embed = new EmbedBuilder()
+        .setColor(AI_COLOR)
+        .setAuthor({ name: translate(language, "ticketAiMemberAuthor", { name }).slice(0, 256) })
+        .setDescription(answer.text)
+        .setFooter({ text: memberFooter(language, name) });
+      await channel.send({ embeds: [embed], components: answer.handoff ? [] : [memberButtons(language, ticketId)], allowedMentions: { parse: [] } });
+      const counted = tickets.countAiReply(ticketId) ?? latest;
+      if (lastAnswered.size > 1000) {
+        lastAnswered.clear();
+      }
+      lastAnswered.set(ticketId, now());
+      const articles = answer.articles.length ? ` (from: ${answer.articles.map((article) => article.title).join(", ")})` : "";
+      await ticketLog.record(guild, counted, { event: TicketEvent.AI_USED, detail: `AI answered the member${articles}` });
+      if (answer.handoff) {
+        await stopAnswering(guild, counted, AiStop.HANDOFF, {
+          detail: answer.urgent ? "URGENT: the member may be in danger. The AI handed the ticket to staff" : "AI handed the ticket to staff",
+        });
+      }
+      return answer;
+    } catch (error) {
+      logger.debug("Couldn't answer a ticket member with AI", { guildId: guild.id, ticketId, code: error?.code, error });
+      return undefined;
+    } finally {
+      answering.delete(ticketId);
+    }
+  }
+
+  // A new ticket: the AI's first answer, when the server wants one on open.
+  async function answerOpened(guild, ticket, { thread, answers }) {
+    if (!thread || !memberRepliesOn(guild.id, ticket.panelId) || !assistant.optionsFor(guild.id, ticket.panelId).memberReplies.onOpen) {
+      return undefined;
+    }
+    return answerMember(guild, thread, ticket.id, { answers, first: true });
+  }
+
+  // Someone wrote in an open ticket (tickets.js has noted the activity).
+  // Staff writing stop the AI; the member writing starts the wait before it answers.
+  function messageCreated(message, ticket) {
+    if (ticket.aiStopped !== null || !message.guild || !memberRepliesOn(message.guildId, ticket.panelId)) {
+      return;
+    }
+    if (message.author.id !== ticket.userId) {
+      stopAnswering(message.guild, ticket, AiStop.STAFF, { actorId: message.author.id, detail: "AI stopped answering the member: someone else replied" }).catch((error) =>
+        logger.debug("Couldn't stop the ticket AI", { guildId: message.guildId, error }),
+      );
+      return;
+    }
+    const options = assistant.optionsFor(message.guildId, ticket.panelId);
+    // Without the Message Content intent the text is empty: nothing to answer.
+    if (!options.memberReplies.followUps || (!message.content?.trim() && !message.attachments?.size)) {
+      return;
+    }
+    const cooldown = (options.access?.cooldownSeconds ?? AI_COOLDOWN_MS / 1000) * 1000;
+    const since = now() - (lastAnswered.get(ticket.id) ?? -Infinity);
+    schedule(message.guild, message.channel, ticket.id, Math.max(memberReplyDelayMs, cooldown - since));
+  }
+
+  // Answers in `wait` ms, replacing any answer already waiting. While one is
+  // being written, it tries again a little later.
+  function schedule(guild, channel, ticketId, wait) {
+    clearTimeout(pending.get(ticketId));
+    const timer = setTimeout(() => {
+      pending.delete(ticketId);
+      if (answering.has(ticketId)) {
+        schedule(guild, channel, ticketId, Math.max(memberReplyDelayMs, 1_000));
+        return;
+      }
+      answerMember(guild, channel, ticketId);
+    }, wait);
+    timer.unref?.();
+    pending.set(ticketId, timer);
+  }
+
+  // "This solved it" and "Talk to a person": the member (or staff) stops the AI.
+  async function handleMemberButton(interaction, solved) {
+    const language = pickLanguage(interaction.locale, forcedLanguage);
+    const ticketId = Number(interaction.customId.slice((solved ? SOLVED : PERSON).length));
+    const ticket = tickets.get(ticketId);
+    if (!interaction.inCachedGuild() || !ticket || ticket.guildId !== interaction.guildId || ticket.threadId !== interaction.channelId) {
+      await interaction.reply({ content: translate(language, "ticketNotATicket"), flags: MessageFlags.Ephemeral });
+      return result(Status.REFUSED, "ticketNotATicket");
+    }
+    if (ticket.userId !== interaction.user.id && !isTicketStaff(interaction, guildSettings, ticket)) {
+      await interaction.reply({ content: translate(language, "ticketAiMemberOnly"), flags: MessageFlags.Ephemeral });
+      return result(Status.REFUSED, "ticketAiMemberOnly");
+    }
+    if (ticket.closedAt !== null) {
+      await interaction.reply({ content: translate(language, "ticketAlreadyClosed"), flags: MessageFlags.Ephemeral });
+      return result(Status.REFUSED, "ticketAlreadyClosed");
+    }
+    const serverLang = serverLanguage(interaction.guild, forcedLanguage);
+    const name = assistant.status(interaction.guildId).name ?? "Rabble AI";
+    await stopAnswering(interaction.guild, ticket, solved ? AiStop.SOLVED : AiStop.PERSON, {
+      actorId: interaction.user.id,
+      detail: solved ? "The member said the AI's answer solved it" : "The member asked for a person",
+    });
+    // Takes the buttons off the answer, and says what happens next.
+    await interaction.message?.edit?.({ components: [] }).catch(() => undefined);
+    const close = new ButtonBuilder().setCustomId(CLOSE_BUTTON).setStyle(ButtonStyle.Secondary).setEmoji("🔒").setLabel(translate(serverLang, "ticketCloseButton"));
+    await interaction.reply({
+      content: translate(serverLang, solved ? "ticketAiSolvedReply" : "ticketAiPersonReply", { name }),
+      components: solved ? [new ActionRowBuilder().addComponents(close)] : [],
+      allowedMentions: { parse: [] },
+    });
+    return result(Status.SUCCESS, solved ? "ticketAiSolvedLog" : "ticketAiPersonLog", { number: ticket.number });
   }
 
   // The ticket a button was pressed in, if the person is its staff.
@@ -436,12 +644,20 @@ export function createTicketAi({ tickets, assistant = noTicketAssistant, ticketL
     if (id.startsWith(MODAL)) {
       return handleForm(interaction);
     }
+    if (id.startsWith(SOLVED)) {
+      return handleMemberButton(interaction, true);
+    }
+    if (id.startsWith(PERSON)) {
+      return handleMemberButton(interaction, false);
+    }
     return undefined;
   }
 
   return {
     assistShown,
     triageOpened,
+    answerOpened,
+    messageCreated,
     summarizeClosed,
     components: { [ASSIST_BUTTON]: { label: "Ticket staff assist button", handle: handleAssist } },
     componentPrefixes: { [AI_PREFIX]: { label: "Ticket AI helper", handle: handleComponent } },

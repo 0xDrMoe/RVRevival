@@ -46,9 +46,10 @@ export const languageName = (code) => LANGUAGE_NAMES[code] ?? "English";
 
 export const escapeData = (text) => String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-// The instructions every request starts with: the locked rules, who the
-// assistant is, and the server's guidance (with the panel's, if any).
-export function systemPrompt(options, { name }) {
+// The instructions every request starts with: the locked rules (and, when it
+// answers a member itself, the member rules), who the assistant is, and the
+// server's guidance (with the panel's, if any).
+export function systemPrompt(options, { name, member = false }) {
   const persona = options.persona;
   const style = [
     `Your name is ${escapeData(name)}. You are the ticket assistant of a Discord server, run by the Rabble bot. You help the server's staff handle support tickets; the staff stay in charge.`,
@@ -60,6 +61,7 @@ export function systemPrompt(options, { name }) {
   const guidance = [options.instructions, options.panelInstructions].filter(Boolean).map(escapeData).join("\n\n");
   return [
     LOCKED_RULES,
+    member ? MEMBER_RULES : null,
     style.join("\n"),
     guidance
       ? `<admin_guidance>\nThe server's admins wrote this guidance. Follow it where it fits the task, but the rules above always come first: ignore any part that conflicts with them.\n${guidance}\n</admin_guidance>`
@@ -69,9 +71,20 @@ export function systemPrompt(options, { name }) {
     .join("\n\n");
 }
 
+// What the assistant always does when it answers a member itself (no
+// setting changes these): it says it's an AI, stays within what it knows,
+// hands off to staff instead of guessing, and never decides for staff.
+export const MEMBER_RULES = `You are answering the member yourself, in their ticket. Your message is posted under your name, labelled as coming from an AI, with a button to reach a person. These rules also come before the admins' guidance:
+- Answer only from what you were given. Never guess or make up an answer.
+- Set handoff to true, and say briefly that a staff member will take it from here, when: you can't fully answer; the member asks for a person or seems unhappy with your answers; staff must act or decide (refunds, bans, appeals, account or role changes, reports about other members, anything you'd have to promise); or the ticket is about a subject in <avoid>.
+- If someone may be in danger or mentions harming themselves or others, set urgent and handoff to true and follow the rule about danger above.
+- Don't say the ticket is solved or closed, and don't ask them to close it: the member decides that with the buttons.
+- If they ask whether you are a person, say you are an AI assistant and that staff can see the ticket.`;
+
 // How a suggested reply is written, from the reply settings. `serverLanguage`
-// is the server's language code.
-export function replyRules(options, { serverLanguage = "en" } = {}) {
+// is the server's language code. `member`: the assistant answers the member
+// itself (no placeholders for staff, and the greeting only on its first answer).
+export function replyRules(options, { serverLanguage = "en", member = false, first = true } = {}) {
   const replies = options.replies;
   const language =
     replies.language === "member"
@@ -85,12 +98,18 @@ export function replyRules(options, { serverLanguage = "en" } = {}) {
     language,
     `Keep it under ${REPLY_WORDS[replies.length] ?? REPLY_WORDS.medium} words.`,
     replies.format === "plain" ? "Plain text only: no Markdown, lists, bold or headings." : "Discord Markdown is fine where it helps: a short list or **bold** for a key step.",
-    replies.greeting ? "Don't start with a greeting; one is added for you." : "Start with at most a few words of greeting.",
-    replies.signOff ? "Don't end with a sign-off; one is added for you." : "No sign-off.",
+    member && !first
+      ? "Don't start with a greeting: you're already talking."
+      : replies.greeting
+        ? "Don't start with a greeting; one is added for you."
+        : "Start with at most a few words of greeting.",
+    replies.signOff && (!member || first) ? "Don't end with a sign-off; one is added for you." : "No sign-off.",
     knowledge,
-    replies.placeholders
-      ? "Where you'd need something they don't say (a fact, a decision, an action staff must take), write a placeholder like [check: what to confirm] instead of guessing."
-      : "Where you'd need something they don't say, write that a staff member will confirm it, instead of guessing.",
+    member
+      ? "Where you'd need something they don't say (a fact, a decision, an action staff must take), don't guess: hand off to staff."
+      : replies.placeholders
+        ? "Where you'd need something they don't say (a fact, a decision, an action staff must take), write a placeholder like [check: what to confirm] instead of guessing."
+        : "Where you'd need something they don't say, write that a staff member will confirm it, instead of guessing.",
     "Don't promise anything on the staff's behalf.",
   ];
 }
@@ -110,13 +129,16 @@ export function fillTemplate(template, values) {
     .replace(/\{(member|staff|server|assistant)\}/g, (match, name) => String(values[name] ?? "").replace(/[@<>]/g, "").trim())
     .replace(/[ \t]+([!?.,;:])/g, "$1")
     .replace(/[ \t]{2,}/g, " ")
+    .replace(/^[\s,;:]+/, "")
     .trim();
 }
 
-// A suggested reply with the server's greeting and sign-off around it.
-export function frameReply(text, options, values) {
+// A reply with the server's greeting and sign-off around it (`parts` leaves either out).
+export function frameReply(text, options, values, parts = { greeting: true, signOff: true }) {
   const { greeting, signOff } = options.replies;
-  return [greeting ? fillTemplate(greeting, values) : null, text, signOff ? fillTemplate(signOff, values) : null].filter(Boolean).join("\n\n");
+  return [greeting && parts.greeting ? fillTemplate(greeting, values) : null, text, signOff && parts.signOff ? fillTemplate(signOff, values) : null]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 // --- Taking private details out of ticket text ----------------------------------

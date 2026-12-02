@@ -41,6 +41,10 @@ function toTicket(row) {
         // it opened, and the summary written when it closed. null without.
         aiTriage: parseTriage(row.ai_triage),
         aiSummary: row.ai_summary ?? null,
+        // Answers the AI posted to the member itself, and why it stopped
+        // answering (null while it may still answer).
+        aiReplies: row.ai_replies ?? 0,
+        aiStopped: row.ai_stopped ?? null,
         firstResponseAt: row.first_response_at ?? null,
         lastActivityAt: row.last_activity_at ?? null,
         idleWarnedAt: row.idle_warned_at ?? null,
@@ -127,6 +131,8 @@ export class TicketStore {
         LIMIT :limit`),
       setTriage: this.#db.prepare("UPDATE tickets SET ai_triage = ? WHERE id = ? RETURNING *"),
       setAiSummary: this.#db.prepare("UPDATE tickets SET ai_summary = ? WHERE id = ? RETURNING *"),
+      countAiReply: this.#db.prepare("UPDATE tickets SET ai_replies = ai_replies + 1 WHERE id = ? RETURNING *"),
+      stopAi: this.#db.prepare("UPDATE tickets SET ai_stopped = ? WHERE id = ? AND ai_stopped IS NULL RETURNING *"),
       claim: this.#db.prepare("UPDATE tickets SET claimed_by = ?, claimed_at = ? WHERE id = ? AND closed_at IS NULL RETURNING *"),
       // A message in the ticket: it's active again (any idle warning is
       // forgotten), and the first message by someone other than the member is
@@ -297,7 +303,6 @@ export class TicketStore {
     return toTicket(this.#statements.claim.get(userId, userId ? at : null, id));
   }
 
-  // Someone wrote in the ticket.
   // The AI triage of a new ticket ({ priority, summary, categoryId, articles,
   // needsStaff }). Returns the ticket.
   setTriage(id, triage) {
@@ -309,6 +314,18 @@ export class TicketStore {
     return toTicket(this.#statements.setAiSummary.get(summary, id));
   }
 
+  // The AI posted an answer to the member. Returns the ticket.
+  countAiReply(id) {
+    return toTicket(this.#statements.countAiReply.get(id));
+  }
+
+  // The AI stops answering the member, for `reason`. Returns the ticket, or
+  // undefined when it had already stopped.
+  stopAi(id, reason) {
+    return toTicket(this.#statements.stopAi.get(reason, id));
+  }
+
+  // Someone wrote in the ticket.
   noteActivity(id, authorId, at = Date.now()) {
     this.#statements.activity.run({ id, authorId, at });
   }

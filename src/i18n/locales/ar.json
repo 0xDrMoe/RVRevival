@@ -2259,5 +2259,15 @@
   "ticketAiSendFailed": "لم أستطع نشر الرد هنا. تأكد أنني أستطيع إرسال الرسائل وتضمين الروابط في هذه التذكرة.",
   "ticketAiSent": "أُرسل.",
   "ticketAiSentLog": "أرسل ردًا اقترحه الذكاء الاصطناعي في التذكرة #{number}",
-  "ticketAiDraftEmpty": "الرد فارغ."
+  "ticketAiDraftEmpty": "الرد فارغ.",
+  "ticketAiMemberAuthor": "{name} · مساعد ذكاء اصطناعي",
+  "ticketAiMemberFooter": "{name} ذكاء اصطناعي وليس شخصًا، وقد يخطئ. يمكن للطاقم رؤية هذه التذكرة.",
+  "ticketAiSolvedButton": "هذا حلّ المشكلة",
+  "ticketAiPersonButton": "التحدث مع شخص",
+  "ticketAiMemberOnly": "فقط من فتح هذه التذكرة، أو طاقمها، يمكنه استخدام هذه الأزرار.",
+  "ticketAiSolvedReply": "يسعدنا أن ذلك ساعد! لن يرد {name} هنا بعد الآن. يمكنك إغلاق التذكرة بالأسفل، أو متابعة الكتابة وسيراها الطاقم.",
+  "ticketAiPersonReply": "حسنًا، سيرد أحد أفراد الطاقم هنا. لن يرد {name} في هذه التذكرة بعد الآن.",
+  "ticketAiMemberLimit": "أجاب {name} بقدر ما يستطيع هنا. سيتولى أحد أفراد الطاقم الأمر من هنا.",
+  "ticketAiSolvedLog": "قال العضو إن إجابة الذكاء الاصطناعي حلّت التذكرة #{number}",
+  "ticketAiPersonLog": "طلب عضو التذكرة #{number} التحدث مع شخص"
 }

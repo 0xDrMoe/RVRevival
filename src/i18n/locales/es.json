@@ -2259,5 +2259,15 @@
   "ticketAiSendFailed": "No pude publicar la respuesta aquí. Comprueba que puedo enviar mensajes e insertar enlaces en este ticket.",
   "ticketAiSent": "Enviado.",
   "ticketAiSentLog": "Envió una respuesta sugerida por IA en el ticket #{number}",
-  "ticketAiDraftEmpty": "La respuesta está vacía."
+  "ticketAiDraftEmpty": "La respuesta está vacía.",
+  "ticketAiMemberAuthor": "{name} · asistente de IA",
+  "ticketAiMemberFooter": "{name} es una IA, no una persona, y puede equivocarse. El staff puede ver este ticket.",
+  "ticketAiSolvedButton": "Esto lo resolvió",
+  "ticketAiPersonButton": "Hablar con una persona",
+  "ticketAiMemberOnly": "Solo quien abrió este ticket, o su staff, puede usar estos botones.",
+  "ticketAiSolvedReply": "¡Me alegra que haya ayudado! {name} ya no responderá aquí. Puedes cerrar el ticket abajo, o seguir escribiendo y el staff lo verá.",
+  "ticketAiPersonReply": "De acuerdo, un miembro del staff responderá aquí. {name} ya no responderá en este ticket.",
+  "ticketAiMemberLimit": "{name} ya respondió todo lo que puede aquí. Un miembro del staff seguirá desde aquí.",
+  "ticketAiSolvedLog": "El miembro dijo que la respuesta de la IA resolvió el ticket #{number}",
+  "ticketAiPersonLog": "El miembro del ticket #{number} pidió hablar con una persona"
 }

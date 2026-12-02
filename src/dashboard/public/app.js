@@ -4996,7 +4996,7 @@ const AI_SUMMARY_STYLES = ["bullets", "paragraph"];
 const AI_CLOSE_DETAILS = ["brief", "detailed"];
 const AI_LOG_LANGUAGES = ["en", "server"];
 const AI_PRIORITIES = ["urgent", "high", "normal", "low"];
-const AI_PANEL_SWITCHES = ["enabled", "triage", "helpers", "closeSummary"];
+const AI_PANEL_SWITCHES = ["enabled", "triage", "helpers", "closeSummary", "memberReplies"];
 const AI_LIMITS = {
   monthly: 5000,
   name: 32,
@@ -5014,6 +5014,7 @@ const AI_LIMITS = {
   cooldown: [3, 300],
   messages: [20, 300],
   points: [3, 8],
+  memberReplies: [1, 10],
 };
 const TICKET_AI_DEFAULTS = {
   enabled: false,
@@ -5031,6 +5032,7 @@ const TICKET_AI_DEFAULTS = {
   avoidTopics: [],
   privacy: { redactEmails: true, redactPhones: true, redactIps: true, fileNames: true },
   access: { roleIds: [], cooldownSeconds: 8, messageLimit: 300 },
+  memberReplies: { enabled: false, onOpen: true, followUps: true, maxReplies: 3, onlyWhenKnown: true },
   panels: {},
 };
 
@@ -5049,6 +5051,7 @@ function ticketAiOptions(saved) {
     summaries: merge("summaries"),
     privacy: merge("privacy"),
     access: merge("access"),
+    memberReplies: merge("memberReplies"),
     panels: value.panels ?? {},
   };
 }
@@ -5154,6 +5157,13 @@ function readTicketAi(form) {
       roleIds: checkedList("aiAssistRoles")(form) ?? [],
       cooldownSeconds: integer("aiCooldown", defaults.access.cooldownSeconds),
       messageLimit: integer("aiMessageLimit", defaults.access.messageLimit),
+    },
+    memberReplies: {
+      enabled: checked("aiMemberReplies"),
+      onOpen: checked("aiMemberOnOpen"),
+      followUps: checked("aiMemberFollowUps"),
+      maxReplies: integer("aiMemberMax", defaults.memberReplies.maxReplies),
+      onlyWhenKnown: checked("aiMemberOnlyKnown"),
     },
     panels,
   };
@@ -5287,6 +5297,19 @@ async function showAi(guildId) {
     locked("aiDisclosureLocked"),
   );
 
+  const memberAnswers = card(
+    t("sectionAiMembers"),
+    "users",
+    "pink",
+    h("p", { class: "help" }, t("aiMembersHelp")),
+    toggle("aiMemberReplies", "aiMemberReplies", "aiMemberRepliesHelp", options.memberReplies.enabled === true),
+    toggle("aiMemberOnOpen", "aiMemberOnOpen", "aiMemberOnOpenHelp", options.memberReplies.onOpen !== false),
+    toggle("aiMemberFollowUps", "aiMemberFollowUps", "aiMemberFollowUpsHelp", options.memberReplies.followUps !== false),
+    toggle("aiMemberOnlyKnown", "aiMemberOnlyKnown", "aiMemberOnlyKnownHelp", options.memberReplies.onlyWhenKnown !== false),
+    field("aiMemberMax", "aiMemberMaxHelp", number("aiMemberMax", options.memberReplies.maxReplies, ...AI_LIMITS.memberReplies)),
+    locked("aiMemberLocked"),
+  );
+
   const instructionsBox = area("aiInstructions", options.instructions, AI_LIMITS.instructions, 8, t("aiInstructionsPlaceholder"));
   const instructions = card(
     t("sectionAiInstructions"),
@@ -5415,7 +5438,7 @@ async function showAi(guildId) {
     h(
       "ul",
       { class: "ai-rules" },
-      ["data", "ai", "actions", "facts", "secrets", "discord", "respect", "advice", "danger", "pings", "label"].map((key) => h("li", {}, icon("lock", "icon small"), t(`aiRule_${key}`))),
+      ["data", "ai", "actions", "facts", "secrets", "discord", "respect", "advice", "danger", "pings", "label", "person", "handoff"].map((key) => h("li", {}, icon("lock", "icon small"), t(`aiRule_${key}`))),
     ),
   );
 
@@ -5423,7 +5446,7 @@ async function showAi(guildId) {
     data,
     pageId: "ai",
     intro: t("aiHelp"),
-    cards: [status, features, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
+    cards: [status, features, memberAnswers, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
     fields: { ticketAi: readTicketAi },
     after: [aiTryIt(guildId, info, panels), aiPromptPreview(guildId, panels), knowledgeBase(guildId, info), knowledgeSearch(guildId)],
   });
@@ -5439,7 +5462,7 @@ const aiPanelPicker = (panels) => h("select", { "aria-label": t("aiTryPanel") },
 // Try it: a sample ticket through the real assistant with the page's settings.
 function aiTryIt(guildId, info, panels) {
   const sample = h("textarea", { class: "ai-sample", rows: 4, maxLength: 2000, placeholder: t("aiTryPlaceholder"), "aria-label": t("aiTryPlaceholder") });
-  const kind = h("select", { "aria-label": t("aiTryKind") }, ["reply", "triage", "summary", "close"].map((name) => h("option", { value: name }, t(`aiTry_${name}`))));
+  const kind = h("select", { "aria-label": t("aiTryKind") }, ["reply", "member", "triage", "summary", "close"].map((name) => h("option", { value: name }, t(`aiTry_${name}`))));
   const panel = aiPanelPicker(panels);
   const output = h("div", { class: "ai-try-output", "aria-live": "polite" });
   const go = h("button", { class: "primary small", type: "button", disabled: !info.available }, icon("sparkles", "icon small"), t("aiTryButton"));
@@ -5465,6 +5488,18 @@ function aiTryIt(guildId, info, panels) {
             h("dd", {}, t(triage.needsStaff ? "aiOn" : "aiOff")),
             triage.articles.length ? [h("dt", {}, t("aiTriageArticles")), h("dd", {}, triage.articles.map((article) => article.title).join(", "))] : null,
           ),
+        );
+      } else if (result.kind === "member") {
+        const answer = result.member;
+        output.replaceChildren(
+          answer
+            ? h(
+                "div",
+                {},
+                h("div", { class: "ai-try-text" }, answer.text),
+                h("p", { class: "help" }, t(answer.urgent ? "aiTryMemberUrgent" : answer.handoff ? "aiTryMemberHandoff" : "aiTryMemberButtons")),
+              )
+            : h("p", { class: "help" }, t("aiTryMemberQuiet")),
         );
       } else {
         output.replaceChildren(h("div", { class: "ai-try-text" }, result.text));
@@ -5505,6 +5540,8 @@ function aiPromptPreview(guildId, panels) {
         ...[
           ["system", result.system],
           ["suggestReply", result.suggestReply],
+          ["memberSystem", result.memberSystem],
+          ["memberReply", result.memberReply],
           ["triage", result.triage],
           ["summarize", result.summarize],
           ["closeSummary", result.closeSummary],

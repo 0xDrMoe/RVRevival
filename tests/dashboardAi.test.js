@@ -232,6 +232,18 @@ describe("dashboard AI assistant", () => {
     expect(new AiUsageStore(db).get(GUILD_ID).requests).toBe(2);
   });
 
+  it("tries an answer to a member, which stays quiet when no article matches", async () => {
+    const ask = vi.fn(async () => ({ text: "{}", json: { reply: "Refunds take 5 days.", handoff: true, urgent: false }, usage: { inputTokens: 5, outputTokens: 5 } }));
+    await build({ apiKey: "sk-test", monthlyLimit: 100 }, { available: true, model: "m", ask });
+    const cookies = await login();
+    const quiet = (await send(cookies, "POST", `${base}/try`, { kind: "member", text: "refund please" })).json();
+    expect(quiet.member).toBeNull();
+    expect(ask).not.toHaveBeenCalled();
+    const answered = (await send(cookies, "POST", `${base}/try`, { kind: "member", text: "refund please", settings: { memberReplies: { onlyWhenKnown: false } } })).json();
+    expect(answered.member).toMatchObject({ text: "Refunds take 5 days.", handoff: true, urgent: false });
+    expect(ask.mock.calls[0][0].system).toContain("You are answering the member yourself");
+  });
+
   it("says when Try it can't run", async () => {
     await build(undefined);
     const cookies = await login();

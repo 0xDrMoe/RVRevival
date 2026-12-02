@@ -1,10 +1,13 @@
-// The AI ticket assistant (it helps staff; it never answers members on its own):
+// The AI ticket assistant:
 //
 //   triage        a new ticket's priority, a short summary, the category that
 //                 fits best and the knowledge base articles that answer it.
 //   summarize     what a ticket is about so far, for staff joining it.
 //   suggestReply  a reply staff can edit before it's sent.
 //   closeSummary  a short account of how a ticket went, for the log.
+//   memberReply   an answer the assistant posts to the member itself, only
+//                 on servers that turn it on (memberReplies), with whether to
+//                 hand the ticket to staff.
 //
 // Each server shapes all four on the dashboard (ai/options.js): the
 // assistant's name, tone and emoji, reply length, language and format, a
@@ -39,7 +42,7 @@ export const MAX_CONVERSATION_CHARACTERS = 40_000;
 const MAX_MESSAGE_CHARACTERS = 2_000;
 export const DEFAULT_ASSISTANT_NAME = "Rabble AI";
 
-export const AiFeature = Object.freeze({ TRIAGE: "triage", HELPERS: "helpers", CLOSE_SUMMARY: "closeSummary" });
+export const AiFeature = Object.freeze({ TRIAGE: "triage", HELPERS: "helpers", CLOSE_SUMMARY: "closeSummary", MEMBER_REPLIES: "memberReplies" });
 
 function knowledgeBlock(documents) {
   if (documents.length === 0) {
@@ -112,6 +115,17 @@ export const TRIAGE_SCHEMA = {
   additionalProperties: false,
 };
 
+export const MEMBER_REPLY_SCHEMA = {
+  type: "object",
+  properties: {
+    reply: { type: "string", description: "The message to the member." },
+    handoff: { type: "boolean", description: "True when staff should take over from here." },
+    urgent: { type: "boolean", description: "True when someone may be in danger." },
+  },
+  required: ["reply", "handoff", "urgent"],
+  additionalProperties: false,
+};
+
 const PRIORITY_RULES = {
   urgent: "safety, someone in danger, security, account takeover, payment, or anything time-critical",
   high: "a member is blocked and can't use the server or product",
@@ -154,6 +168,13 @@ const tasks = {
       "Reply with the message text only.",
     ].join("\n");
   },
+  memberReply(options, { serverLanguage, first }) {
+    return [
+      first ? "Answer the member's ticket yourself." : "Answer the member's newest message yourself.",
+      ...replyRules(options, { serverLanguage, member: true, first }).map((rule) => `- ${rule}`),
+      "- reply: the message text only. handoff and urgent as the rules above say.",
+    ].join("\n");
+  },
   closeSummary(options, { ticket, serverLanguage }) {
     const summaries = options.summaries;
     const language = summaries.closeLanguage === "server" ? languageName(serverLanguage) : "English";
@@ -194,7 +215,8 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guild
     if (!panelUsesAi(saved, panelId)) {
       return "panel";
     }
-    if (feature && !optionsForPanel(saved, panelId)[feature]) {
+    const on = feature ? optionsForPanel(saved, panelId)[feature] : true;
+    if (!(typeof on === "object" ? on?.enabled : on)) {
       return "feature";
     }
     return usage.get(guildId, now()).requests >= limitOf(saved) ? "limit" : null;
@@ -284,6 +306,24 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guild
     return { system: systemPrompt(options, { name: nameOf(options) }), prompt };
   }
 
+  // `answers` is the ticket's form; `first` when the assistant hasn't answered yet.
+  function memberReplyPrompt({ guildId, guildName, ticket, answers = [], conversation, serverLanguage = "en", first = true }, options) {
+    const said = conversation.filter((entry) => entry.role === "member").slice(-3).map((entry) => entry.text);
+    const query = [ticket.categoryLabel, ...answers.map((entry) => `${entry.question ?? ""} ${entry.answer}`), ticket.subject, ...said].join(" ");
+    const context = pickContext(documents(guildId, options), query);
+    const prompt = [
+      `<server>${escapeData(guildName)}</server>`,
+      knowledgeBlock(context),
+      avoidBlock(options),
+      ticketBlock(ticket, answers, options.privacy),
+      conversationBlock(conversation, options.privacy),
+      tasks.memberReply(options, { serverLanguage, first }),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    return { system: systemPrompt(options, { name: nameOf(options), member: true }), prompt, context };
+  }
+
   function closePrompt({ guildName, ticket, conversation, serverLanguage = "en" }, options) {
     const prompt = [`<server>${escapeData(guildName)}</server>`, ticketBlock(ticket, undefined, options.privacy), conversationBlock(conversation, options.privacy), tasks.closeSummary(options, { ticket, serverLanguage })].join("\n\n");
     return { system: systemPrompt(options, { name: nameOf(options) }), prompt };
@@ -329,8 +369,39 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guild
     const options = optionsFor(input.guildId, input.ticket.panelId, input.options);
     const { system, prompt } = replyPrompt(input, options);
     const { text } = await request(input.guildId, AiFeature.HELPERS, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048 });
-    const framed = frameReply(text.trim(), options, { member: input.memberName ?? "", staff: input.staffName ?? "", server: input.guildName ?? "", assistant: nameOf(options) });
+    const framed = frame(text.trim(), options, { member: input.memberName ?? "", staff: input.staffName ?? "", server: input.guildName ?? "" });
     return clip(defuseMentions(framed), MAX_REPLY_LENGTH);
+  }
+
+  // The server's greeting and sign-off around a reply.
+  const frame = (text, options, values, parts) => frameReply(text, options, { ...values, assistant: nameOf(options) }, parts);
+
+  // An answer to the member, posted by the assistant itself. `first` when it
+  // hasn't answered in this ticket yet (only then with the greeting and
+  // sign-off). Returns { text, handoff, urgent, articles: [{ id, title }] },
+  // or null without a request when the knowledge base has nothing on it and
+  // the server wants answers only from it (memberReplies.onlyWhenKnown).
+  async function memberReply(input) {
+    const options = optionsFor(input.guildId, input.ticket.panelId, input.options);
+    const { system, prompt, context } = memberReplyPrompt(input, options);
+    if (context.length === 0 && options.memberReplies.onlyWhenKnown) {
+      return null;
+    }
+    const { json } = await request(input.guildId, AiFeature.MEMBER_REPLIES, input.ticket.panelId, Boolean(input.options), { system, prompt, maxTokens: 2048, schema: MEMBER_REPLY_SCHEMA });
+    const reply = String(json?.reply ?? "").trim();
+    if (!reply) {
+      throw new AiError(AiErrorCode.BAD_OUTPUT, "The AI wrote an empty answer.");
+    }
+    const first = input.first !== false;
+    // The assistant signs its own answers: {staff} is its name.
+    const text = frame(reply, options, { member: input.memberName ?? "", staff: nameOf(options), server: input.guildName ?? "" }, { greeting: first, signOff: first });
+    const urgent = json?.urgent === true;
+    return {
+      text: clip(defuseMentions(text), MAX_REPLY_LENGTH),
+      handoff: json?.handoff === true || urgent,
+      urgent,
+      articles: context.map((document) => ({ id: document.id, title: document.title })),
+    };
   }
 
   // How a closed ticket went, for the log and its history.
@@ -355,10 +426,12 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guild
       summarize: summarizePrompt({ guildName, ticket, conversation, language: "en" }, options).prompt,
       suggestReply: replyPrompt({ guildId, guildName, ticket, conversation, staffName: "Staff member", serverLanguage }, options).prompt,
       closeSummary: closePrompt({ guildName, ticket, conversation, serverLanguage }, options).prompt,
+      memberReply: memberReplyPrompt({ guildId, guildName, ticket, conversation, serverLanguage }, options).prompt,
+      memberSystem: systemPrompt(options, { name: nameOf(options), member: true }),
     };
   }
 
-  return { available: ai.available, blocked, status, documents, optionsFor, triage, summarize, suggestReply, closeSummary, preview };
+  return { available: ai.available, blocked, status, documents, optionsFor, triage, summarize, suggestReply, closeSummary, memberReply, preview };
 }
 
 // For tests and bots without the assistant: always off.
@@ -375,5 +448,6 @@ export const noTicketAssistant = Object.freeze({
   summarize: off,
   suggestReply: off,
   closeSummary: off,
+  memberReply: off,
   preview: () => null,
 });
