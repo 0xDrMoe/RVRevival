@@ -61,8 +61,29 @@ export function buildModlogsCommandData() {
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers);
   return withDescription(command, "modlogsCommandDescription")
     .addUserOption((option) => withDescription(option.setName("user"), "modlogsUserOptionDescription").setRequired(true))
+    .addStringOption((option) =>
+      withDescription(option.setName("type"), "modlogsTypeOptionDescription").addChoices(
+        ...Object.values(CaseAction).map((action) => ({
+          name: translate("en", ACTION_KEYS[action]),
+          name_localizations: discordLocalizations(ACTION_KEYS[action]),
+          value: action,
+        })),
+      ),
+    )
     .toJSON();
 }
+
+// Choice names for /modlogs type, the same words cases use.
+const ACTION_KEYS = {
+  [CaseAction.BAN]: "caseActionBan",
+  [CaseAction.SOFTBAN]: "caseActionSoftban",
+  [CaseAction.UNBAN]: "caseActionUnban",
+  [CaseAction.KICK]: "caseActionKick",
+  [CaseAction.TIMEOUT]: "caseActionTimeout",
+  [CaseAction.UNTIMEOUT]: "caseActionUntimeout",
+  [CaseAction.WARN]: "caseActionWarn",
+  [CaseAction.NOTE]: "caseActionNote",
+};
 
 // One line per case: "**#12** Ban · 3 days ago · reason".
 export function buildModlogsEmbed(user, cases, total, language) {
@@ -162,12 +183,15 @@ export function createModlogsCommand({ guildSettings, moderation, forcedLanguage
       return refusal();
     }
     const user = interaction.options.getUser("user", true);
+    const type = Object.values(CaseAction).includes(interaction.options.getString?.("type")) ? interaction.options.getString("type") : undefined;
     const counts = moderation.store.countCases(interaction.guildId, user.id);
-    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    const total = type ? (counts[type] ?? 0) : Object.values(counts).reduce((sum, count) => sum + count, 0);
     if (total === 0) {
-      return answer(Status.SUCCESS, "modlogsNone", { user: `<@${user.id}>` });
+      return type
+        ? answer(Status.SUCCESS, "modlogsNoneOfType", { user: `<@${user.id}>`, type: translate(language, ACTION_KEYS[type]) })
+        : answer(Status.SUCCESS, "modlogsNone", { user: `<@${user.id}>` });
     }
-    const cases = moderation.store.listCases(interaction.guildId, user.id, MODLOGS_LIMIT);
+    const cases = moderation.store.listCases(interaction.guildId, user.id, MODLOGS_LIMIT, type);
     await interaction.reply({
       embeds: [buildModlogsEmbed(user, cases, total, language)],
       flags: MessageFlags.Ephemeral,

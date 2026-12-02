@@ -4,6 +4,15 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Mass ban, channel reset and case filters",
+    items: [
+      "/massban bans up to 200 accounts at once from pasted IDs or mentions, after you confirm. Each gets a case, and the mod log gets one summary.",
+      "/nuke resets a channel: a fresh copy with the same settings replaces it, and the bot's own settings (logs, welcome, feeds, schedules and more) move to the copy.",
+      "/modlogs takes type: to show only warnings, bans, notes and so on.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Time zones and reminders at a set time",
     items: [
       "/time set saves your time zone, and /time show tells anyone what time it is for you before they ping you. /userinfo shows it too.",

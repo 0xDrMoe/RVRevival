@@ -95,7 +95,7 @@ const FEATURE_PARTS = [
           head: ["Who", "Can use"],
           rows: [
             ["**Everyone**", "`/guide`, `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` `/avatar` `/roleinfo`, `/botinfo` `/ping`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
-            ["**Mod role**", "`/warn` `/note` `/timeout` `/untimeout` `/kick` `/softban` `/ban` `/unban` `/purge`, `/modlogs` `/modstats` `/case view` `/case reason`, `/lock` `/unlock` `/slowmode` `/role` `/nick` `/massrole`, `/temprole`, `/quarantine add` `release` `list`, `/tags`, `/giveaway`, `/raid lockdown` `end` `status` `history`."],
+            ["**Mod role**", "`/warn` `/note` `/timeout` `/untimeout` `/kick` `/softban` `/ban` `/unban` `/purge`, `/massban` `/nuke`, `/modlogs` `/modstats` `/case view` `/case reason`, `/lock` `/unlock` `/slowmode` `/role` `/nick` `/massrole`, `/temprole`, `/quarantine add` `release` `list`, `/tags`, `/giveaway`, `/raid lockdown` `end` `status` `history`."],
             ["**Staff role**", "`/country-staff`."],
             ["**Ticket staff**", "`/tickets close` `add` `remove` `list`. That's the staff roles of the ticket's panel or type, the mod role, or anyone with Manage Threads."],
             ["**Manage Messages**", "`/sticky`, `/embed`, and managing custom commands with `/tags`."],
@@ -236,6 +236,8 @@ const FEATURE_PARTS = [
           ["/ban user [reason] [duration] [delete-messages]", "Bans anyone, by mention or ID. Add `duration` (up to `365d`) and the bot lifts it by itself. (Ban Members)"],
           ["/unban user [reason]", "Lifts a ban. Paste the user ID. (Ban Members)"],
           ["/purge any amount", "Deletes up to 500 recent messages here. Other subcommands keep to one member (`user`), one kind (`bots`, `humans`, `links`, `invites`, `images`, `files`, `embeds`, `mentions`, `text`), their text (`match`, `not`, `startswith`, `endswith`), a range (`after`, `before`, `between`) or repeats (`duplicates`); `reactions` clears reactions. (Manage Messages)"],
+          ["/massban users [reason] [delete-messages]", "Bans up to 200 user IDs or mentions at once, after you confirm. One case each, one summary in the mod log. Good after a raid. (Ban Members)"],
+          ["/nuke [channel] [reason]", "Resets a channel: makes a fresh copy with the same settings and deletes the old one, after you confirm. The bot's own settings move to the copy. (Manage Channels)"],
         ],
         example: [
           "/warn member:@Player reason:Spamming emotes in #general after a verbal warning",
@@ -329,7 +331,7 @@ const FEATURE_PARTS = [
         summary: "Every moderation action gets a case number, per server and never reused. The **Cases** and **Members** pages show all of them.",
         who: "The mod role and dashboard roles. Deleting needs an admin.",
         commands: [
-          ["/modlogs user", "A member's last 20 cases and their total."],
+          ["/modlogs user [type]", "A member's last 20 cases and their total. Add `type` to see only warnings, bans and so on."],
           ["/modstats [period] [moderator]", "How many actions each moderator took, by kind."],
           ["/case view number", "Shows one case."],
           ["/case reason number reason", "Rewrites a reason. The mod-log post updates too."],

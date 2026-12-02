@@ -94,6 +94,9 @@ export class CaseStore {
       listForUser: db.prepare(
         "SELECT * FROM cases WHERE guild_id = ? AND user_id = ? ORDER BY case_number DESC LIMIT ?",
       ),
+      listForUserByAction: db.prepare(
+        "SELECT * FROM cases WHERE guild_id = ? AND user_id = ? AND action = ? ORDER BY case_number DESC LIMIT ?",
+      ),
       // For the dashboard: newest first, starting below case `before`. NULL
       // filters match everything. :actions is a JSON list; :text a LIKE pattern
       // matched against the reason and both names.
@@ -204,9 +207,10 @@ export class CaseStore {
     return toCase(this.#statements.get.get(guildId, number));
   }
 
-  // The member's most recent cases, newest first.
-  listCases(guildId, userId, limit = 25) {
-    return this.#statements.listForUser.all(guildId, userId, limit).map(toCase);
+  // The member's most recent cases, newest first; with `action`, only that kind.
+  listCases(guildId, userId, limit = 25, action = undefined) {
+    const rows = action ? this.#statements.listForUserByAction.all(guildId, userId, action, limit) : this.#statements.listForUser.all(guildId, userId, limit);
+    return rows.map(toCase);
   }
 
   // { ban: 1, warn: 3, … } for one member.

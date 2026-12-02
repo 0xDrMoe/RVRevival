@@ -34,7 +34,7 @@ import { Setting } from "../settings/guildSettings.js";
 import { DAY_MS, parseDuration } from "../utils/duration.js";
 import { getDiscordErrorCode, isPermissionError } from "../utils/discordErrors.js";
 
-const MAX_REASON_LENGTH = 512;
+export const MAX_REASON_LENGTH = 512;
 // Discord's limit for a timeout.
 export const MAX_TIMEOUT_MS = 28 * DAY_MS;
 // Long enough for any temporary ban; longer means "ban for good".

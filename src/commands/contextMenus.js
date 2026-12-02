@@ -100,7 +100,7 @@ export function buildReportMessage({ report, message, reporter, timesReported, h
 // Options: guildSettings, reports (moderation/reports.js ReportStore),
 // moderation (moderation/moderationService.js), forcedLanguage, logger, now.
 // Without `reports` and `moderation` (registering) only the data is used.
-export function createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, now = Date.now }) {
+export function createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, now = Date.now }) {
   const replyPrivately = async (interaction, key, values = {}, status = Status.REFUSED) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const payload = { content: translate(language, key, values), allowedMentions: { parse: [] } };
@@ -271,6 +271,7 @@ export function createContextMenus({ guildSettings, reports, moderation, forcedL
       guild: interaction.guild,
       language,
       color: accentColor(guildSettings, interaction.guildId, BRAND_COLOR),
+      timeZone: timeZones?.get(interaction.targetUser.id) ?? null,
     });
     await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
     return result(Status.SUCCESS);
