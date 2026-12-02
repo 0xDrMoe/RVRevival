@@ -1,6 +1,6 @@
 import { ChannelType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { buildTicketsCommandData, createTicketsCommand, OPEN_GRACE_MS } from "../src/commands/tickets.js";
+import { buildTicketsCommandData, CLOSE_REQUEST_PREFIX, createTicketsCommand, OPEN_GRACE_MS } from "../src/commands/tickets.js";
 import { Status } from "../src/logs/actionLog.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { CLAIM_BUTTON, CLOSE_BUTTON, FORM_ID, MAX_OPEN_TICKETS, MENU_ID, OPEN_BUTTON, RATE_PREFIX, threadName } from "../src/tickets/tickets.js";
@@ -206,7 +206,7 @@ describe("tickets", () => {
     const data = buildTicketsCommandData();
     expect(data.name).toBe("tickets");
     expect(data.default_member_permissions).toBe(String(PermissionFlagsBits.ManageGuild));
-    expect(data.options.map((option) => option.name)).toEqual(["panel", "off", "close", "add", "remove", "list", "claim", "auto-close", "ratings", "log", "log-event"]);
+    expect(data.options.map((option) => option.name)).toEqual(["panel", "off", "close", "add", "remove", "list", "claim", "rename", "close-request", "auto-close", "ratings", "log", "log-event"]);
   });
 
   it("posts the panel and saves it", async () => {
@@ -1848,5 +1848,61 @@ describe("the AI answering members in their ticket", () => {
     await t.postPanel({ "staff-role": { id: STAFF_ROLE_ID } });
     await t.openTicket();
     expect(ai.memberCalls()).toHaveLength(0);
+  });
+});
+
+describe("ticket rename and close requests", () => {
+  it("renames the ticket for staff and logs it once, with who did it", async () => {
+    const t = setup();
+    await t.postPanel({ "staff-role": { id: STAFF_ROLE_ID } });
+    await t.openTicket();
+    const thread = t.threads[0];
+    thread.name = "ticket-1";
+    thread.setName = vi.fn(async (name) => Object.assign(thread, { name }));
+
+    const member = t.interaction({ subcommand: "rename", userId: MEMBER_ID, channelId: thread.id, options: { name: "x" } });
+    expect((await t.command.execute(member)).key).toBe("ticketStaffOnly");
+
+    const staff = t.interaction({ subcommand: "rename", userId: STRANGER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id, options: { name: "refund  alex" } });
+    expect(await t.command.execute(staff)).toMatchObject({ status: Status.SUCCESS, key: "ticketRenamed" });
+    expect(thread.setName).toHaveBeenCalledWith("refund alex", expect.stringContaining(STRANGER_ID));
+    expect(t.logPosts.at(-1).title).toContain("renamed");
+    const entries = t.logPosts.length;
+    await t.command.threadUpdated({ ...thread, name: "ticket-1" }, thread);
+    expect(t.logPosts.length).toBe(entries);
+
+    const same = t.interaction({ subcommand: "rename", userId: STRANGER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id, options: { name: "refund alex" } });
+    expect((await t.command.execute(same)).key).toBe("ticketRenameSame");
+  });
+
+  it("asks the member, who can keep it open or close it", async () => {
+    const t = setup();
+    await t.postPanel({ "staff-role": { id: STAFF_ROLE_ID } });
+    await t.openTicket();
+    const thread = t.threads[0];
+    const ticket = t.tickets.byThread(thread.id);
+
+    const ask = t.interaction({ subcommand: "close-request", userId: STRANGER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id, options: { reason: "Refund sent" } });
+    expect(await t.command.execute(ask)).toMatchObject({ status: Status.SUCCESS });
+    const posted = ask.reply.mock.calls[0][0];
+    expect(posted.content).toContain(`<@${MEMBER_ID}>`);
+    expect(posted.content).toContain("Refund sent");
+    expect(posted.allowedMentions).toEqual({ users: [MEMBER_ID] });
+    const ids = posted.components[0].toJSON().components.map((button) => button.custom_id);
+    expect(ids).toEqual([`tcr:close:${ticket.id}`, `tcr:keep:${ticket.id}`]);
+
+    const handle = t.command.componentPrefixes[CLOSE_REQUEST_PREFIX].handle;
+    const stranger = t.interaction({ customId: ids[0], userId: "300000000000000099", channelId: thread.id });
+    expect((await handle(stranger)).key).toBe("ticketCloseRequestNotYours");
+
+    const keep = t.interaction({ customId: ids[1], userId: MEMBER_ID, channelId: thread.id });
+    expect((await handle(keep)).key).toBe("ticketCloseRequestKeptLog");
+    expect(keep.update.mock.calls[0][0].components).toEqual([]);
+    expect(t.tickets.byThread(thread.id).closedAt).toBeNull();
+
+    const close = t.interaction({ customId: ids[0], userId: MEMBER_ID, channelId: thread.id });
+    close.message = { edit: vi.fn(async () => {}) };
+    expect(await handle(close)).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
+    expect(close.message.edit).toHaveBeenCalledWith({ components: [] });
   });
 });

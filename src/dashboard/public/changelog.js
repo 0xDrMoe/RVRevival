@@ -4,6 +4,15 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Repeating reminders and two ticket helpers",
+    items: [
+      "/remind set takes repeat: every day, week or month. Each one comes with a Stop button, and /remind list marks them with 🔁.",
+      "/tickets rename gives the ticket you're in a better name, logged with who did it.",
+      "/tickets close-request asks the member whether their ticket can be closed, with Close ticket and Keep it open buttons for them.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Message link previews, Add emoji and a hello",
     items: [
       "Message link previews: when someone posts a link to a message in your server, Rabble shows what it says, who wrote it and a Go to message button. Switch it on with /automate link-previews or on the Channel automation page. Private and age-restricted messages stay private.",

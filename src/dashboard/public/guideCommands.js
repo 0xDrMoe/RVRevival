@@ -702,6 +702,16 @@ export const COMMAND_PARTS = [
             options: [],
           },
           {
+            usage: "/tickets rename name",
+            what: "Renames the ticket you're in. The ticket log shows the old and new name and who changed it. Discord allows 2 renames every 10 minutes per ticket, so a third one waits. **Ticket staff.**",
+            options: [["name", "The new name, up to 100 characters. Ticket channels are shown in lower case with dashes."]],
+          },
+          {
+            usage: "/tickets close-request [reason]",
+            what: "Posts a message in the ticket asking the member whether it can be closed, pinging them, with ✅ **Close ticket** and 💬 **Keep it open** buttons. Close works like `/tickets close`; Keep it open just says so. **Ticket staff.**",
+            options: [["reason", "Why you think it's done, like `Refund sent`, up to 300 characters."]],
+          },
+          {
             usage: "/tickets auto-close hours",
             what: "Closes tickets that go quiet. After this many hours without a message the ticket gets a warning; if it stays quiet it closes 12 hours later (or after the same number of hours, if that's shorter). Any message resets it. **Admins.**",
             options: [["hours", "Hours without a message before the warning, from 1 to 720. `0` switches auto-close off."]],
@@ -2139,12 +2149,13 @@ export const COMMAND_PARTS = [
         who: "Everyone.",
         usages: [
           {
-            usage: "/remind set in about [private]",
+            usage: "/remind set in about [private] [repeat]",
             what: "Sets a reminder. Up to 25 each.",
             options: [
               ["in", `When, from now: 1 minute to 365 days. ${DURATION}`],
               ["about", "What to remind you about, up to 500 characters."],
               ["private", "`True` to get it by DM instead of in this channel."],
+              ["repeat", "**Every day**, **Every week** or **Every month** after the first time, until you press 🛑 **Stop** or cancel it."],
             ],
           },
           {
@@ -2158,7 +2169,7 @@ export const COMMAND_PARTS = [
             options: [["reminder", "The reminder. Start typing to pick it."]],
           },
         ],
-        example: ["/remind set in:2h about:Tournament check-in", "/remind set in:1d about:Renew the event role private:True"],
+        example: ["/remind set in:2h about:Tournament check-in", "/remind set in:1d about:Renew the event role private:True", "/remind set in:10m about:Daily quests repeat:Every day"],
         tips: ["Posted in the same channel and pings only you. If the bot can't post there, it DMs you.", "Reminders survive restarts."],
       },
       {
