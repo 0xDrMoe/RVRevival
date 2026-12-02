@@ -3800,6 +3800,203 @@ input.has-variable-problem {
   align-items: start;
 }
 
+/* Members page list: a grid of columns on wide screens, cards on phones. */
+.member-filters .member-filter-row {
+  margin: 10px 0 8px;
+}
+
+.member-flag[hidden],
+.member-filters .field[hidden] {
+  display: none;
+}
+
+.member-table {
+  overflow: hidden;
+  padding: 0;
+}
+
+.member-flag {
+  --act: var(--tone);
+}
+
+.member-table[aria-busy="true"] .member-rows {
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+.member-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 2.4fr) minmax(90px, 1fr) minmax(90px, 1fr) minmax(140px, 2fr) minmax(110px, 1.2fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.member-table.left .member-row {
+  grid-template-columns: minmax(200px, 2.4fr) minmax(90px, 1fr) minmax(90px, 1fr) minmax(110px, 1.2fr);
+}
+
+.member-head {
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.member-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.member-rows li + li {
+  border-top: 1px solid var(--border);
+}
+
+a.member-row:hover,
+a.member-row:focus-visible {
+  background: var(--surface-2);
+}
+
+.member-who {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.member-who .member-names {
+  flex: 1;
+}
+
+.member-name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.member-who .muted {
+  font-size: 0.85rem;
+}
+
+.member-cell {
+  min-width: 0;
+  font-size: 0.9rem;
+}
+
+.member-roles,
+.member-cases {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.role-chip.small {
+  padding: 1px 8px;
+  font-size: 0.78rem;
+  max-width: 100%;
+}
+
+.role-chip.small .role-name {
+  overflow-wrap: anywhere;
+}
+
+.role-chip.more {
+  color: var(--muted);
+}
+
+.member-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 28px 16px;
+  text-align: center;
+}
+
+.member-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pager-numbers {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.member-pager button.current {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.member-pager .pager-of {
+  font-size: 0.85rem;
+}
+
+@media (max-width: 760px) {
+  .member-head {
+    display: none;
+  }
+
+  .member-row,
+  .member-table.left .member-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    padding: 12px 14px;
+  }
+
+  .member-who,
+  .member-roles,
+  .member-cases {
+    grid-column: 1 / -1;
+  }
+
+  .member-cell[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    color: var(--muted);
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    flex-basis: 100%;
+  }
+
+  .member-pager .pager-word,
+  .member-pager .pager-of {
+    display: none;
+  }
+
+  .member-filters .filter-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  /* Roles and cases explain themselves; "no cases" is left out to keep cards short. */
+  .member-roles[data-label]::before,
+  .member-cases[data-label]::before {
+    display: none;
+  }
+
+  .member-cases.muted {
+    display: none;
+  }
+}
+
 .member-summary {
   margin-bottom: 12px;
 }

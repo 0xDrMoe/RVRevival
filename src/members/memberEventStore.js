@@ -20,6 +20,11 @@ export class MemberEventStore {
         DELETE FROM member_events WHERE guild_id = ? AND user_id = ? AND id NOT IN (
           SELECT id FROM member_events WHERE guild_id = ? AND user_id = ? ORDER BY at DESC, id DESC LIMIT ?)`),
       list: db.prepare("SELECT kind, at FROM member_events WHERE guild_id = ? AND user_id = ? ORDER BY at DESC, id DESC LIMIT ?"),
+      // Whose newest event is a leave (SQLite takes `kind` from the row with MAX(at)).
+      left: db.prepare(`
+        SELECT user_id, at FROM (
+          SELECT user_id, kind, MAX(at) AS at FROM member_events WHERE guild_id = ? GROUP BY user_id)
+        WHERE kind = 'leave' ORDER BY at DESC LIMIT ?`),
       count: db.prepare("SELECT COUNT(*) AS total FROM member_events WHERE guild_id = ? AND user_id = ? AND kind = ?"),
     };
   }
@@ -35,6 +40,11 @@ export class MemberEventStore {
   // [{ kind, at }], newest first.
   list(guildId, userId, limit = MAX_EVENTS_PER_MEMBER) {
     return this.#statements.list.all(guildId, userId, limit).map(({ kind, at }) => ({ kind, at }));
+  }
+
+  // [{ userId, leftAt }] for people whose last recorded event is leaving, newest first.
+  listLeft(guildId, limit = 5000) {
+    return this.#statements.left.all(guildId, limit).map((row) => ({ userId: row.user_id, leftAt: row.at }));
   }
 
   // How many times the member joined.

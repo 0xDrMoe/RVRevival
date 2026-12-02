@@ -13,6 +13,8 @@
 //   PATCH  /api/guilds/:id/cases/:number  change a case's reason
 //   DELETE /api/guilds/:id/cases/:number  delete a case
 //   GET  /api/guilds/:id/members          find members by name, or a user by ID (?q=)
+//   GET  /api/guilds/:id/member-list      everyone in the server (or who left), filtered, sorted and paged
+//                                         (?show=all|people|bots|left&q=&role=&joined=&flags=&sort=&size=&page=)
 //   GET  /api/guilds/:id/members/:user    one person's history: cases, tickets, joins, leaves, roles, level
 //   GET  /api/guilds/:id/levels           the XP leaderboard (?page=&period=all|week|month)
 //   GET  /api/guilds/:id/tickets          support tickets (?status=open|closed|all&user=&before=)
@@ -149,6 +151,7 @@ import { errorReference } from "../utils/errorReference.js";
 import { serverCheckup } from "./checkup.js";
 import { CommandUsageStore } from "../stats/commandUsage.js";
 import { canManage, DiscordApiError } from "./discordApi.js";
+import { listMembers, memberSummary, parseListQuery } from "./memberList.js";
 import { SESSION_DAYS, SessionStore } from "./sessions.js";
 import { buildDashboardLogEmbed } from "./logEmbed.js";
 import { checkSettingChanges, describeChange, InvalidSetting, SETTING_RULES } from "./settingsRules.js";
@@ -1285,6 +1288,87 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const found = await discord.searchMembers(guildId, query);
     return { members: found.map((member) => memberResultJson(member.user, member)) };
   });
+
+  // Roles shown next to each member in the list.
+  const LIST_ROLES_SHOWN = 3;
+  const listLimit = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } };
+
+  app.get("/api/guilds/:id/member-list", listLimit, async (request, reply) => {
+    const access = await requireGuild(request, reply);
+    if (!access) {
+      return reply;
+    }
+    const { guildId } = access;
+    const options = parseListQuery(request.query ?? {});
+    const [guild, list] = await Promise.all([
+      discord.guild(guildId),
+      discord.memberList(guildId).catch((error) => {
+        // 403: no Server Members intent, or the bot can't see the member list.
+        if (error.status === 403) {
+          logger.warn("Couldn't list a server's members for the dashboard", { guildId, error });
+          return null;
+        }
+        throw error;
+      }),
+    ]);
+    const members = list?.members ?? [];
+    const left = memberEvents.listLeft(guildId);
+    const caseCounts = store.countCasesByUser(guildId);
+    const now = Date.now();
+    const found = listMembers({ members, left, caseCounts, options, now });
+    const rolesById = new Map(guild.roles.filter((role) => role.id !== guildId).map((role) => [role.id, role]));
+    // People who left aren't in the list, so their names come from Discord (cached).
+    const people = options.show === "left" ? await peopleUsers(found.entries.map((entry) => entry.id)) : {};
+    return {
+      available: list !== null,
+      complete: list?.complete ?? true,
+      options,
+      total: found.total,
+      page: found.page,
+      pages: found.pages,
+      summary: memberSummary({ members, left, caseCounts, now }),
+      roles: [...rolesById.values()].sort(byRolePosition).map(({ id, name, color }) => ({ id, name, color })),
+      entries: found.entries.map((entry) => {
+        if (options.show === "left") {
+          const user = people[entry.id];
+          return {
+            id: entry.id,
+            username: user?.username ?? null,
+            displayName: user?.global_name ?? user?.username ?? null,
+            avatar: user?.avatar ?? null,
+            bot: user?.bot ?? false,
+            createdAt: entry.createdAt,
+            leftAt: entry.leftAt,
+            cases: entry.cases,
+            warns: entry.warns,
+          };
+        }
+        const roles = entry.roles.map((roleId) => rolesById.get(roleId)).filter(Boolean).sort(byRolePosition);
+        return {
+          id: entry.id,
+          username: entry.username,
+          displayName: entry.displayName,
+          avatar: entry.avatar,
+          bot: entry.bot,
+          createdAt: entry.createdAt,
+          joinedAt: entry.joinedAt,
+          timedOutUntil: entry.timedOutUntil !== null && entry.timedOutUntil > now ? entry.timedOutUntil : null,
+          boosting: entry.boostingSince !== null,
+          pending: entry.pending,
+          roles: roles.slice(0, LIST_ROLES_SHOWN).map(({ id, name, color }) => ({ id, name, color })),
+          roleCount: roles.length,
+          cases: entry.cases,
+          warns: entry.warns,
+        };
+      }),
+    };
+  });
+
+  // Discord users by ID (null for unknown ones), for people who left.
+  async function peopleUsers(userIds) {
+    const entries = await Promise.all(userIds.map(async (userId) => [userId, await discord.user(userId).catch(() => null)]));
+    return Object.fromEntries(entries);
+  }
 
   app.get("/api/guilds/:id/members/:user", async (request, reply) => {
     const access = await requireGuild(request, reply);
