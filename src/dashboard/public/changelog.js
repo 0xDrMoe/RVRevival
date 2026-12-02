@@ -13,6 +13,17 @@ export const CHANGELOG = [
     ],
   },
   {
+    date: "2026-12-02",
+    title: "A tidier Overview, and every case one click away",
+    items: [
+      "Click any of the Overview's Latest cases to open that case: member, moderator, reason, date, duration, whether the DM got through, with Edit reason, Delete and Copy link. Works with the keyboard too.",
+      "The case number on the Cases page and in a member's history opens the same window, without reloading the list.",
+      "The Overview's lists now sit in fixed places, so cards side by side are the same height: latest cases next to top commands, then cases by action, busiest moderators and most moderated members.",
+      "Long command names like /quarantine release stay on one line, and every bar in a card starts at the same place.",
+      "The Overview's 30-day numbers load faster on servers with a long case history.",
+    ],
+  },
+  {
     date: "2026-11-26",
     title: "Make the AI assistant your own",
     items: [

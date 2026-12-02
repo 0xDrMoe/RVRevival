@@ -9,6 +9,7 @@
 //   PUT  /api/guilds/:id/settings         change some settings
 //   GET  /api/guilds/:id/cases            search cases (?user=&moderator=&action=&from=&to=&q=&before=)
 //   GET  /api/guilds/:id/cases/export     the same search as a CSV file
+//   GET    /api/guilds/:id/cases/:number  one case, for the case window
 //   PATCH  /api/guilds/:id/cases/:number  change a case's reason
 //   DELETE /api/guilds/:id/cases/:number  delete a case
 //   GET  /api/guilds/:id/members          find members by name, or a user by ID (?q=)
@@ -1207,6 +1208,19 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     return number;
   }
+
+  app.get("/api/guilds/:id/cases/:number", async (request, reply) => {
+    const access = await requireGuild(request, reply);
+    const number = access && caseNumber(request, reply);
+    if (!number) {
+      return reply;
+    }
+    const found = store.getCase(access.guildId, number);
+    if (!found) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    return { case: caseJson(found) };
+  });
 
   app.patch("/api/guilds/:id/cases/:number", async (request, reply) => {
     const access = await requireGuild(request, reply);

@@ -8814,55 +8814,89 @@ async function showOverview(guildId) {
           ),
         );
 
+  // Each latest case is a link that opens it on the Cases page.
   const recent =
     stats.recent.length === 0
       ? h("p", { class: "muted empty" }, t("noCases"))
       : h(
           "ul",
-          { class: "recent" },
+          { class: "recent recent-links" },
           stats.recent.map((entry) =>
             h(
               "li",
               {},
-              actionPill(entry),
               h(
-                "span",
-                { class: "recent-text" },
-                h("strong", {}, entry.userTag ?? entry.userId),
-                h("span", { class: "muted" }, entry.reason ?? t("noReason")),
+                "a",
+                {
+                  class: "recent-link",
+                  href: caseLink(guildId, entry.number),
+                  "aria-label": `${t("caseOpen", { number: entry.number })}: ${actionLabel(entry)}, ${entry.userTag ?? entry.userId}`,
+                },
+                actionPill(entry),
+                h(
+                  "span",
+                  { class: "recent-text" },
+                  h("strong", {}, entry.userTag ?? entry.userId),
+                  h("span", { class: "muted" }, entry.reason ?? t("noReason")),
+                ),
+                h(
+                  "span",
+                  { class: "muted recent-date" },
+                  h("span", { class: "recent-number" }, `#${entry.number}`),
+                  h("time", { datetime: new Date(entry.createdAt).toISOString(), title: formatDate(entry.createdAt) }, formatDay(entry.createdAt)),
+                ),
+                icon("chevronRight", "icon small recent-chevron"),
               ),
-              h("span", { class: "muted recent-date" }, `#${entry.number} · ${formatDay(entry.createdAt)}`),
             ),
           ),
         );
+
+  const manage = canManageGuild(data);
+  const commandsCard = stats.commandUsage ? commandUsageCard(stats.commandUsage) : null;
+  // Fixed places rather than auto-fill, so each row's cards are about as tall
+  // as each other: the latest cases next to the top commands, then the three
+  // short lists. Without the commands (dashboard-role viewers) the latest
+  // cases take the whole first row.
+  const placed = (area, element) => {
+    element.classList.add(`ol-${area}`);
+    return element;
+  };
+  const lists = h(
+    "div",
+    { class: "overview-lists-frame" },
+    h(
+      "div",
+      { class: `overview-lists${commandsCard ? " has-commands" : ""}` },
+      placed("recent", card(t("recentCases"), "clock", "blue", recent, h("a", { class: "button ghost small", href: casesLink() }, t("allCases")))),
+      commandsCard ? placed("commands", commandsCard) : null,
+      placed(
+        "actions",
+        card(
+          t("byAction"),
+          "barChart",
+          "amber",
+          breakdown.length > 0 ? h("div", { class: "meters aligned" }, breakdown) : h("p", { class: "muted empty" }, t("nothingYet")),
+        ),
+      ),
+      placed("mods", card(t("topModerators"), "trophy", "green", leaderboard(stats.topModerators, "moderator"))),
+      placed("members", card(t("topMembers"), "alert", "red", leaderboard(stats.topMembers, "user"))),
+    ),
+  );
 
   show(
     guildLayout(
       data,
       "overview",
-      hero(t("overviewTitle", { name: guild.name }), t(canManageGuild(data) ? "overviewIntro" : "overviewIntroCases"), "blue", {
+      hero(t("overviewTitle", { name: guild.name }), t(manage ? "overviewIntro" : "overviewIntroCases"), "blue", {
         lead: guildIcon(guild, "lg"),
         banner: bannerFor(guild.id),
       }),
       tiles,
       stats.checkup ? checkupCard(stats.checkup, guildId) : null,
-      canManageGuild(data) ? featuresCard(data) : null,
-      canManageGuild(data) ? setupCard(data) : null,
+      manage ? featuresCard(data) : null,
+      manage ? setupCard(data) : null,
       card(t("chartTitle"), "chart", "pink", legend, chartBox),
-      h(
-        "div",
-        { class: "grid-2" },
-        card(
-          t("byAction"),
-          "barChart",
-          "amber",
-          breakdown.length > 0 ? h("div", { class: "meters" }, breakdown) : h("p", { class: "muted empty" }, t("nothingYet")),
-        ),
-        card(t("recentCases"), "clock", "blue", recent, h("a", { class: "button ghost small", href: casesLink() }, t("allCases"))),
-        card(t("topModerators"), "trophy", "green", leaderboard(stats.topModerators, "moderator")),
-        card(t("topMembers"), "alert", "red", leaderboard(stats.topMembers, "user")),
-        stats.commandUsage ? commandUsageCard(stats.commandUsage) : null,
-      ),
+      lists,
     ),
   );
 }
@@ -8923,7 +8957,7 @@ function commandUsageCard(usage) {
       ? h("p", { class: "muted empty" }, t("commandsNone"))
       : h(
           "div",
-          { class: "meters" },
+          { class: "meters aligned" },
           usage.top.map((entry) =>
             h(
               "div",
@@ -9146,6 +9180,12 @@ function filtersToApi(filters, { before } = {}) {
   return params;
 }
 
+// "&action=ban" etc.: a case link from the list keeps its filters.
+function caseFilterSuffix(filters) {
+  const params = filtersToHash(filters);
+  return params.size > 0 ? `&${params}` : "";
+}
+
 async function showCases(guildId) {
   const data = await loadGuild(guildId);
   const query = new URLSearchParams(location.search);
@@ -9165,12 +9205,21 @@ async function showCases(guildId) {
 
   const rows = h("tbody");
   const more = h("button", { class: "ghost", type: "button", hidden: true }, t("loadMore"));
+  // A row's reason and the row itself, when the case window changes them.
+  const onCaseChange = (entry, removed) => {
+    const row = rows.querySelector(`tr[data-case="${entry.number}"]`);
+    if (removed) {
+      row?.remove();
+    } else if (row) {
+      row.querySelector("td.reason").replaceChildren(entry.reason ?? h("em", { class: "muted" }, t("noReason")));
+    }
+  };
   const resultCount = h("span", { class: "count-pill" });
   let nextBefore = null;
 
   async function loadPage() {
     const page = await api(`/api/guilds/${guildId}/cases?${filtersToApi(filters, { before: nextBefore })}`);
-    rows.append(...page.cases.map((entry) => caseRow(guildId, entry, filters, apply)));
+    rows.append(...page.cases.map((entry) => caseRow(guildId, entry, filters, apply, onCaseChange)));
     if (rows.childElementCount === 0) {
       rows.append(h("tr", {}, h("td", { colspan: 7, class: "muted empty" }, t("noCases"))));
     }
@@ -9313,7 +9362,145 @@ async function showCases(guildId) {
       h("div", { class: "actions" }, more),
     ),
   );
+  // /cases?case=12 (the Overview's latest cases) opens that case over the list.
+  const caseParam = query.get("case");
+  if (caseParam !== null) {
+    openCaseWindow(guildId, caseParam, onCaseChange);
+  }
   await loadPage();
+}
+
+// The address without ?case=, so closing the window leaves the list as it was.
+function dropCaseParam() {
+  const url = new URL(location.href);
+  if (url.searchParams.has("case")) {
+    url.searchParams.delete("case");
+    history.replaceState(null, "", `${url.pathname}${url.search}`);
+    state.lastUrl = currentUrl();
+  }
+}
+
+// One case in a modal window: everything about it, with the same edit and
+// delete as its row. Opened from the Overview's latest cases and the case
+// number in the table and member history.
+async function openCaseWindow(guildId, number, onChange = () => {}) {
+  if (!/^\d{1,9}$/.test(String(number))) {
+    dropCaseParam();
+    return;
+  }
+  let entry;
+  try {
+    ({ case: entry } = await api(`/api/guilds/${guildId}/cases/${number}`));
+  } catch (error) {
+    dropCaseParam();
+    if (error.status === 404) {
+      toast(t("caseNotFound", { number }));
+    } else {
+      failed(error);
+    }
+    return;
+  }
+  // The person moved on while the case was loading.
+  if (!location.pathname.endsWith("/cases")) {
+    return;
+  }
+  document.querySelectorAll("dialog.case-window").forEach((open) => open.close());
+
+  const titleId = `case-window-title-${entry.number}`;
+  const reason = h("dd", { class: "case-reason" });
+  const showReason = () => reason.replaceChildren(entry.reason ?? h("em", { class: "muted" }, t("noReason")));
+  showReason();
+  const fact = (label, ...value) => [h("dt", {}, label), h("dd", {}, ...value)];
+  const who = (id, tag) =>
+    id === "0"
+      ? h("span", {}, tag ?? t("unknown"))
+      : h("span", { class: "case-person" }, h("span", { class: "name" }, tag ?? id), tag ? h("span", { class: "id" }, id) : null);
+  const dm = entry.dmSent === null ? null : t(entry.dmSent ? "caseDmSent" : "caseDmFailed");
+
+  const closeButton = h("button", { type: "button", class: "icon-button ghost", "aria-label": t("caseClose"), title: t("caseClose") }, icon("x", "icon small"));
+  const copyButton = h("button", { type: "button", class: "ghost small" }, icon("copy", "icon small"), t("caseCopyLink"));
+  const editButton = h("button", { type: "button", class: "ghost small" }, t("editReason"));
+  const deleteButton = h("button", { type: "button", class: "danger small" }, t("delete"));
+  const dialog = h(
+    "dialog",
+    { class: `card case-window act-${entry.action}`, "aria-labelledby": titleId },
+    h(
+      "div",
+      { class: "case-window-head" },
+      actionPill(entry),
+      h("h2", { id: titleId }, t("caseTitle", { number: entry.number })),
+      closeButton,
+    ),
+    h(
+      "dl",
+      { class: "case-facts" },
+      fact(t("caseUser"), who(entry.userId, entry.userTag), h("a", { class: "history-link", href: memberLink(guildId, entry.userId) }, t("memberHistory"))),
+      fact(t("caseModerator"), who(entry.moderatorId, entry.moderatorTag)),
+      h("dt", {}, t("caseReason")),
+      reason,
+      fact(t("caseDate"), h("time", { datetime: new Date(entry.createdAt).toISOString() }, formatDate(entry.createdAt))),
+      entry.durationMs ? fact(t("caseDuration"), formatDuration(entry.durationMs)) : null,
+      entry.expiresAt ? fact(t("caseEnds"), h("time", { datetime: new Date(entry.expiresAt).toISOString() }, formatDate(entry.expiresAt))) : null,
+      dm ? fact(t("caseDm"), dm) : null,
+      entry.updatedAt ? fact(t("caseEdited"), formatDate(entry.updatedAt)) : null,
+    ),
+    h(
+      "div",
+      { class: "case-window-actions" },
+      h("a", { class: "button ghost small", href: `/g/${guildId}/cases?user=${entry.userId}` }, t("caseMemberCases")),
+      copyButton,
+      h("span", { class: "grow" }),
+      editButton,
+      deleteButton,
+    ),
+  );
+  closeButton.addEventListener("click", () => dialog.close());
+  // A click on the dimmed backdrop (outside the box) closes it too.
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) {
+      const box = dialog.getBoundingClientRect();
+      const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+      if (!inside) {
+        dialog.close();
+      }
+    }
+  });
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(caseLink(guildId, entry.number), location.origin).href);
+      toast(t("caseLinkCopied"));
+    } catch (error) {
+      failed(error);
+    }
+  });
+  editButton.addEventListener("click", () =>
+    editReason(guildId, entry, () => {
+      showReason();
+      onChange(entry, false);
+    }),
+  );
+  deleteButton.addEventListener("click", () =>
+    deleteCase(guildId, entry, () => {
+      onChange(entry, true);
+      dialog.close();
+    }),
+  );
+  // Links inside (member history, their cases) leave the page: close first.
+  dialog.addEventListener("click", (event) => {
+    if (event.target.closest?.("a[href]")) {
+      dialog.close();
+    }
+  });
+  dialog.addEventListener("close", () => {
+    dialog.remove();
+    // Closed because another page opened: that page's address stays as it is.
+    if (!dialog.dataset.leaving) {
+      dropCaseParam();
+    }
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+  closeButton.focus();
 }
 
 // A name with its user ID underneath; clicking it shows only their cases.
@@ -9330,13 +9517,35 @@ function person(id, tag, onPick) {
   );
 }
 
-function caseRow(guildId, entry, filters, apply) {
+function caseRow(guildId, entry, filters, apply, onChange) {
   const reasonCell = h("td", { class: "reason", "data-label": t("caseReason") }, entry.reason ?? h("em", { class: "muted" }, t("noReason")));
   const duration = entry.durationMs ? h("span", { class: "duration" }, icon("clock", "icon tiny"), formatDuration(entry.durationMs)) : null;
   const row = h(
     "tr",
-    { class: `act-row act-${entry.action}` },
-    h("td", { class: "number", "data-label": t("caseNumber") }, `#${entry.number}`),
+    { class: `act-row act-${entry.action}`, "data-case": String(entry.number) },
+    h(
+      "td",
+      { class: "number", "data-label": t("caseNumber") },
+      h(
+        "a",
+        {
+          class: "case-number-link",
+          href: `${caseLink(guildId, entry.number)}${caseFilterSuffix(filters)}`,
+          "aria-label": t("caseOpen", { number: entry.number }),
+          // Opens over the list already loaded instead of loading it again.
+          onclick: (event) => {
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+              return;
+            }
+            event.preventDefault();
+            history.replaceState(null, "", event.currentTarget.getAttribute("href"));
+            state.lastUrl = currentUrl();
+            openCaseWindow(guildId, entry.number, onChange);
+          },
+        },
+        `#${entry.number}`,
+      ),
+    ),
     h("td", { class: "action", "data-label": t("caseAction") }, h("div", { class: "action-cell" }, actionPill(entry), duration)),
     h(
       "td",
@@ -9357,15 +9566,16 @@ function caseRow(guildId, entry, filters, apply) {
       h(
         "div",
         { class: "row-actions" },
-        h("button", { class: "ghost small", type: "button", onclick: () => editReason(guildId, entry, reasonCell) }, t("editReason")),
-        h("button", { class: "danger small", type: "button", onclick: () => deleteCase(guildId, entry, row) }, t("delete")),
+        h("button", { class: "ghost small", type: "button", onclick: () => editReason(guildId, entry, () => onChange(entry, false)) }, t("editReason")),
+        h("button", { class: "danger small", type: "button", onclick: () => deleteCase(guildId, entry, () => onChange(entry, true)) }, t("delete")),
       ),
     ),
   );
   return row;
 }
 
-function editReason(guildId, entry, cell) {
+// Saves a new reason; onSaved runs after `entry` has it.
+function editReason(guildId, entry, onSaved) {
   const input = h("textarea", { maxLength: 512, rows: 3 }, entry.reason ?? "");
   const dialog = h(
     "dialog",
@@ -9385,7 +9595,7 @@ function editReason(guildId, entry, cell) {
               body: { reason: input.value },
             });
             Object.assign(entry, result.case);
-            cell.replaceChildren(entry.reason ?? h("em", { class: "muted" }, t("noReason")));
+            onSaved();
             toast(t("reasonSaved", { number: entry.number }));
             dialog.close();
           } catch (error) {
@@ -9408,13 +9618,13 @@ function editReason(guildId, entry, cell) {
   dialog.showModal();
 }
 
-async function deleteCase(guildId, entry, row) {
+async function deleteCase(guildId, entry, onDeleted) {
   if (!confirm(t("deleteConfirm", { number: entry.number }))) {
     return;
   }
   try {
     await api(`/api/guilds/${guildId}/cases/${entry.number}`, { method: "DELETE" });
-    row.remove();
+    onDeleted();
     toast(t("caseDeleted", { number: entry.number }));
   } catch (error) {
     failed(error);
@@ -9424,6 +9634,8 @@ async function deleteCase(guildId, entry, row) {
 // --- Members -----------------------------------------------------------------
 
 const memberLink = (guildId, userId) => `/g/${guildId}/members?user=${userId}`;
+// Opens one case in a window over the Cases page.
+const caseLink = (guildId, number) => `/g/${guildId}/cases?case=${number}`;
 // Accounts younger than this get a warning, like the server log's join message.
 const NEW_ACCOUNT_DAYS = 7;
 
@@ -9632,7 +9844,12 @@ async function showMemberHistory(guildId, userId) {
                   { class: "timeline-head" },
                   actionPill(entry),
                   entry.durationMs ? h("span", { class: "duration" }, icon("clock", "icon tiny"), formatDuration(entry.durationMs)) : null,
-                  h("span", { class: "muted" }, `#${entry.number} · ${formatDate(entry.createdAt)}`),
+                  h(
+                    "span",
+                    { class: "muted" },
+                    h("a", { class: "case-number-link", href: caseLink(guildId, entry.number), "aria-label": t("caseOpen", { number: entry.number }) }, `#${entry.number}`),
+                    ` · ${formatDate(entry.createdAt)}`,
+                  ),
                 ),
                 h("p", { class: "timeline-reason" }, entry.reason ?? h("em", { class: "muted" }, t("noReason"))),
                 h(
@@ -13600,6 +13817,11 @@ async function route() {
   state.unsaved = false;
   state.lastUrl = currentUrl();
   closeMenus();
+  // A case window belongs to the page under it.
+  document.querySelectorAll("dialog.case-window").forEach((open) => {
+    open.dataset.leaving = "true";
+    open.close();
+  });
   const pageId = match && (PAGE_ALIASES.get(match[2]) ?? match[2] ?? "overview");
   if (match && PAGE_ALIASES.has(match[2])) {
     history.replaceState(null, "", `/g/${match[1]}/${pageId}${location.search}`);
