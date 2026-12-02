@@ -4711,11 +4711,157 @@ a.member-row:focus-visible {
 
 /* --- Tickets ---------------------------------------------------------------------- */
 
-/* The staff leaderboard: the claims badge keeps to one line and its own width. */
-.leaderboard .staff-claims {
+/* --- Staff statistics -------------------------------------------------------------- */
+
+/* Each kind of staff work, in the activity chart and its legend. */
+.sk-cases { --act: #ec4899; }
+.sk-claimed { --act: #06b6d4; }
+.sk-closed { --act: #10b981; }
+.sk-reports { --act: #ef4444; }
+.sk-appeals { --act: #f59e0b; }
+
+.staff-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.staff-link .grow {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.staff-link:hover strong {
+  text-decoration: underline;
+}
+
+.staff-range {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.staff-range .help {
+  margin: 0;
+  min-width: 14em;
+}
+
+.staff-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.staff-cards {
+  display: grid;
+  gap: var(--gap, 16px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  align-items: start;
+}
+
+.staff-cards > .card {
+  margin: 0;
+}
+
+/* "All staff statistics" under the Overview's busiest moderators. */
+.card-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  font-size: 0.88rem;
+}
+
+/* The badge on each row keeps to one line and its own width. */
+.leaderboard .staff-count {
   flex: none;
   min-width: 0;
   white-space: nowrap;
+}
+
+.action-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.action-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: color-mix(in srgb, var(--act) 14%, transparent);
+  color: color-mix(in srgb, var(--act) 70%, var(--ink));
+  white-space: nowrap;
+}
+
+.staff-table .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.staff-table .staff-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sort-head {
+  all: unset;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sort-head:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+th[aria-sort="descending"] .sort-head {
+  color: var(--accent);
+}
+
+/* Phones: each person is a small card of label and number pairs. */
+@media (max-width: 640px) {
+  .staff-table thead {
+    display: none;
+  }
+
+  .staff-table,
+  .staff-table tbody,
+  .staff-table tr,
+  .staff-table th,
+  .staff-table td {
+    display: block;
+  }
+
+  .staff-table tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .staff-table .staff-name {
+    grid-column: 1 / -1;
+    padding: 0;
+    border: 0;
+  }
+
+  .staff-table td,
+  .staff-table td.num {
+    display: grid;
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .staff-table td:not(.staff-name)::before {
+    content: attr(data-label);
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
 }
 
 .ticket-filters {

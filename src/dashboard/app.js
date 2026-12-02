@@ -72,6 +72,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "../moderation/caseStore.js";
 import { MemberEventStore } from "../members/memberEventStore.js";
 import { TicketStore } from "../tickets/ticketStore.js";
+import { buildStaffStats, STAFF_STATS_DAYS, StaffStatsStore } from "../stats/staffStats.js";
 import { SavedRoles, SavedRoleStore } from "../members/savedRoleStore.js";
 import { TempRoleStore } from "../tempRoles/tempRoleStore.js";
 import { AppealStatus, APPEAL_STATUSES, AppealStore } from "../appeals/appealStore.js";
@@ -255,9 +256,8 @@ const TICKET_STATUSES = ["open", "closed", "all"];
 const MAX_LEADERBOARD_PAGE = 400;
 const MAX_SEARCH_LENGTH = 100;
 const STATS_DAYS = 30;
-// The Tickets page's staff leaderboard: its time ranges (0 = all time) and how many people it lists.
-const STAFF_STATS_DAYS = [7, 14, 30, 90, 180, 365, 0];
-const STAFF_STATS_LIMIT = 25;
+// How many people the Staff statistics page lists.
+const STAFF_STATS_LIMIT = 50;
 // How long a failed look-up of who added the bot is trusted.
 const INVITER_RETRY_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -390,6 +390,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   const sessions = new SessionStore(db, { secret: config.sessionSecret });
   const memberEvents = new MemberEventStore(db);
   const tickets = new TicketStore(db);
+  const staffStats = new StaffStatsStore(db);
   const levels = new LevelStore(db);
   const scheduledMessages = new ScheduledMessageStore(db);
   const activity = new ActivityStore(db);
@@ -1548,10 +1549,12 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     };
   });
 
-  // The staff leaderboard on the Tickets page: tickets each person claimed and
-  // closed over the last `days` (7, 14, 30, 90, 180 or 365; 0 = all time), with their
-  // average time to claim and rating. Same access as the ticket list.
-  app.get("/api/guilds/:id/tickets/staff", async (request, reply) => {
+  // The Staff statistics page: what each staff member did over the last
+  // `days` (7, 14, 30, 90, 180 or 365; 0 = all time): moderation actions,
+  // tickets claimed and closed, reports handled and appeals decided, with an
+  // activity chart split into days in the viewer's time zone (`tz`, minutes
+  // behind UTC as getTimezoneOffset() gives it). Same access as Cases.
+  app.get("/api/guilds/:id/staff-stats", async (request, reply) => {
     const access = await requireGuild(request, reply);
     if (!access) {
       return reply;
@@ -1561,12 +1564,16 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     if (!STAFF_STATS_DAYS.includes(days)) {
       return reply.code(400).send({ error: "bad-days", message: `Use one of ${STAFF_STATS_DAYS.join(", ")} days.` });
     }
-    const { staff, total } = tickets.staffStats(guildId, days === 0 ? 0 : Date.now() - days * DAY_MS, STAFF_STATS_LIMIT);
-    const names = await peopleNames(guildId, staff.map((entry) => entry.userId));
+    const tz = Number(request.query?.tz ?? 0);
+    if (!Number.isInteger(tz) || Math.abs(tz) > 14 * 60) {
+      return reply.code(400).send({ error: "bad-time-zone" });
+    }
+    const result = buildStaffStats({ store: staffStats, tickets, guildId, days, dayOffsetMs: tz * 60 * 1000, limit: STAFF_STATS_LIMIT });
+    // Moderators' names come with their cases; the rest are looked up (cached).
+    const names = await peopleNames(guildId, result.staff.map((entry) => entry.userId));
     return {
-      days,
-      total,
-      staff: staff.map((entry) => ({ ...entry, userName: names[entry.userId] ?? null })),
+      ...result,
+      staff: result.staff.map(({ tag, ...entry }) => ({ ...entry, userName: names[entry.userId] ?? tag ?? null })),
     };
   });
 
