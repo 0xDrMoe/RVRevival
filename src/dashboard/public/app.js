@@ -7833,29 +7833,39 @@ async function showCountry(guildId) {
     h("div", { class: "toolbar" }, postButton),
   );
 
+  const whereCard = card(
+    t("countryWhere"),
+    "globe",
+    "green",
+    field(
+      "countryChannel",
+      "countryChannelHelp",
+      picker({
+        id: "countryChannelId",
+        options: postableChannels(data),
+        value: data.settings.countryChannelId,
+        emptyLabel: t("anyChannel"),
+      }),
+    ),
+    field("staffRole", "countryStaffRoleHelp", picker({ id: "countryStaffRoleId", options: roleOptions(data), value: data.settings.staffRoleId, emptyLabel: t("notSet") })),
+  );
+  const placesCard = countryPlacesCard(info, savedPlaces);
+  // Grid areas for the page layout (style.css, "Country").
+  whereCard.classList.add("country-where");
+  placesCard.classList.add("country-places");
+  postCard.classList.add("country-post");
+  guideCard.classList.add("country-guide");
+  previewCard.classList.add("country-preview");
+
   settingsPage({
     data,
     pageId: "country",
     intro: t("countryIntro"),
+    // One grid for the whole page, so every card lines up: the long "What
+    // members pick" card and the guide editor in the wide column, the short
+    // channel and posting cards and the preview in the narrow one.
     cards: [
-      card(
-        t("countryWhere"),
-        "globe",
-        "green",
-        field(
-          "countryChannel",
-          "countryChannelHelp",
-          picker({
-            id: "countryChannelId",
-            options: postableChannels(data),
-            value: data.settings.countryChannelId,
-            emptyLabel: t("anyChannel"),
-          }),
-        ),
-        field("staffRole", "countryStaffRoleHelp", picker({ id: "countryStaffRoleId", options: roleOptions(data), value: data.settings.staffRoleId, emptyLabel: t("notSet") })),
-      ),
-      countryPlacesCard(info, savedPlaces),
-      h("div", { class: "embed-layout" }, h("div", {}, guideCard, postCard), h("div", { class: "embed-side" }, previewCard)),
+      h("div", { class: "country-layout span-all" }, whereCard, placesCard, postCard, guideCard, previewCard),
     ],
     fields: {
       countryChannelId: selectValue("countryChannelId"),
