@@ -57,6 +57,7 @@ import { createMyDataCommand } from "./myData.js";
 import { createMusicCommands } from "./music.js";
 import { createAutomateCommand } from "./automate.js";
 import { createQuoteCommands } from "./quote.js";
+import { createSaveMessageCommands } from "./saveMessage.js";
 import { createAppealButtons } from "../appeals/appealButtons.js";
 
 // Each command is { name, data, execute(interaction), autocomplete?(interaction),
@@ -208,6 +209,8 @@ export function createCommands({
     // /quote and the Make it a quote app.
     ...createQuoteCommands({ quotes }),
     ...createEmojiCommands({ forcedLanguage, logger }),
+    // The Save message app and /firstmessage.
+    ...createSaveMessageCommands({ forcedLanguage }),
   ];
   // Ban appeal buttons (appeals/appealButtons.js) aren't a command of their own:
   // they're handled with /unban, whose work they do.

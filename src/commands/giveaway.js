@@ -6,6 +6,7 @@
 //   /giveaway reroll giveaway:<…>    pick new winners for an ended giveaway
 //   /giveaway cancel giveaway:<…>    stop it without winners
 //   /giveaway list                   the giveaways that are running
+//   /giveaway drop prize:<…> [channel] [role]   first to click wins (giveaways/drops.js)
 //
 // Needs Manage Server or the mod role. Members enter by clicking the button on
 // the giveaway (and click again to leave). Giveaways are saved in data/bot.db
@@ -30,6 +31,7 @@ import {
   rerollGiveaway,
   showCancelled,
 } from "../giveaways/giveaways.js";
+import { buildDropMessage, createDropClaimer, DROP_PREFIX } from "../giveaways/drops.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { isModerator } from "../moderation/checks.js";
@@ -87,6 +89,19 @@ export function buildGiveawayCommandData() {
     )
     .addSubcommand((sub) => withDescription(sub.setName("cancel"), "giveawayCancelDescription").addIntegerOption(giveawayOption))
     .addSubcommand((sub) => withDescription(sub.setName("list"), "giveawayListDescription"))
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("drop"), "giveawayDropDescription")
+        .addStringOption((option) =>
+          withDescription(option.setName("prize"), "giveawayPrizeOptionDescription").setRequired(true).setMaxLength(MAX_PRIZE_LENGTH),
+        )
+        .addChannelOption((option) =>
+          withDescription(option.setName("channel"), "giveawayChannelOptionDescription").addChannelTypes(
+            ChannelType.GuildText,
+            ChannelType.GuildAnnouncement,
+          ),
+        )
+        .addRoleOption((option) => withDescription(option.setName("role"), "giveawayDropRoleOption")),
+    )
     .toJSON();
 }
 
@@ -159,6 +174,31 @@ export function createGiveawayCommand({ giveaways, guildSettings, logger, forced
         allowedMentions: { parse: [] },
       });
       return result(Status.SUCCESS);
+    }
+
+    if (subcommand === "drop") {
+      const prize = interaction.options.getString("prize", true).trim();
+      if (!prize) {
+        return answer(Status.REFUSED, "giveawayNoPrize");
+      }
+      const channel = interaction.options.getChannel("channel") ?? interaction.channel;
+      const me = guild.members.me;
+      if (!channel?.isTextBased?.() || !me || !channel.permissionsFor(me)?.has(POST_PERMISSIONS)) {
+        return answer(Status.FAILED, "giveawayCannotPost", { channel: `<#${channel?.id ?? interaction.channelId}>` });
+      }
+      const role = interaction.options.getRole("role");
+      const roleId = role && role.id !== guildId ? role.id : null;
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+      try {
+        await channel.send(buildDropMessage({ prize, hostId: interaction.user.id, roleId, language: giveawayLanguage(guild, forcedLanguage) }));
+      } catch (error) {
+        if (isPermissionError(error)) {
+          return answer(Status.FAILED, "giveawayCannotPost", { channel: `<#${channel.id}>` });
+        }
+        throw error;
+      }
+      logger.info("Giveaway drop posted", { guildId, channelId: channel.id });
+      return answer(Status.SUCCESS, "giveawayDropped", { prize, channel: `<#${channel.id}>` });
     }
 
     if (subcommand === "start") {
@@ -284,6 +324,8 @@ export function createGiveawayCommand({ giveaways, guildSettings, logger, forced
     await interaction.respond(choices);
   }
 
+  const claimDrop = createDropClaimer({ language: (interaction) => pickLanguage(interaction.locale, forcedLanguage), logger, now });
+
   // A member clicking "Enter" (or clicking again to leave). Not posted in the
   // logs channel: a big giveaway would flood it.
   async function handleButton(interaction) {
@@ -316,6 +358,9 @@ export function createGiveawayCommand({ giveaways, guildSettings, logger, forced
     data: buildGiveawayCommandData(),
     execute,
     autocomplete,
-    componentPrefixes: { [BUTTON_PREFIX]: { label: "Giveaway button", handle: handleButton } },
+    componentPrefixes: {
+      [BUTTON_PREFIX]: { label: "Giveaway button", handle: handleButton },
+      [DROP_PREFIX]: { label: "Giveaway drop button", handle: claimDrop },
+    },
   };
 }

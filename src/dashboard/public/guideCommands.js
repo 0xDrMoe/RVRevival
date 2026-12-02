@@ -2285,6 +2285,15 @@ export const COMMAND_PARTS = [
             what: "Shows the running giveaways, with entries and end times.",
             options: [],
           },
+          {
+            usage: "/giveaway drop prize [channel] [role]",
+            what: "Posts a drop with a **Claim** button. The first member to click wins, and the message names them. No timer, no draw.",
+            options: [
+              ["prize", "What they win."],
+              ["channel", "Where to post it. Leave it empty for this channel."],
+              ["role", "Only members with this role can claim it."],
+            ],
+          },
         ],
         example: ["/giveaway start prize:Discord Nitro duration:2d winners:2", "/giveaway start prize:Beta key duration:1d role:@Members channel:#events", "/giveaway start prize:Nitro duration:3d account-age:30 bonus-role:@Server Booster", "/giveaway reroll giveaway:Discord Nitro"],
         tips: [
@@ -2292,6 +2301,7 @@ export const COMMAND_PARTS = [
           "Winners must still be in the server (and have the role) when it ends.",
           "The requirements show on the giveaway, and anyone who doesn't meet them is told why when they click **Enter**. Nobody can win twice in one draw.",
           "Giveaways end on time even after a restart.",
+          "A drop can't be claimed by whoever posted it, and only one person can win even if many click at once. Drops keep working after a restart.",
         ],
       },
       {
@@ -3013,6 +3023,25 @@ export const COMMAND_PARTS = [
           "Daylight saving is handled for you: save the city's zone, not a fixed offset.",
           "`/mydata` lists and deletes it.",
         ],
+      },
+      {
+        id: "cmdfirstmessage",
+        command: "/firstmessage",
+        title: "/firstmessage",
+        icon: "clock",
+        tone: "cyan",
+        related: "reminders",
+        summary: "Links the first message ever sent in a channel, to look back at how it started.",
+        who: "Everyone, for channels they can read. The bot needs Read Message History there.",
+        usages: [
+          {
+            usage: "/firstmessage [channel]",
+            what: "Answers with who sent it, when, and a **Jump to message** button.",
+            options: [["channel", "Which channel. Leave it empty for this one. Threads and voice-channel chats work too."]],
+          },
+        ],
+        example: ["/firstmessage channel:#general"],
+        tips: ["You can't use it on channels you can't read."],
       },
       {
         id: "cmdemoji",

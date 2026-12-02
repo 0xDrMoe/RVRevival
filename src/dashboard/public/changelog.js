@@ -4,6 +4,15 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Save message, giveaway drops and /firstmessage",
+    items: [
+      "New right-click app Save message: DMs you a copy of any message with a link back to it, and a Delete button to tidy up later.",
+      "/giveaway drop posts a prize with a Claim button. The first member to click wins, right away.",
+      "/firstmessage links the very first message in a channel.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Mass ban, channel reset and case filters",
     items: [
       "/massban bans up to 200 accounts at once from pasted IDs or mentions, after you confirm. Each gets a case, and the mod log gets one summary.",
