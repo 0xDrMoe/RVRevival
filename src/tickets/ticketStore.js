@@ -155,6 +155,43 @@ export class TicketStore {
           AVG(CASE WHEN closed_at >= :since AND rating IS NOT NULL THEN rating END) AS rating,
           SUM(CASE WHEN closed_at >= :since AND rating IS NOT NULL THEN 1 ELSE 0 END) AS ratings
         FROM tickets WHERE guild_id = :guildId AND (created_at >= :since OR closed_at >= :since)`),
+      // Each staff member's claims: a ticket counts once per person, at the
+      // first time they claimed it (taken over, let go and claimed again is
+      // still one). The ticket's own claimed_by is included in case its
+      // history was full. first_at is the ticket's first claim by anyone: the
+      // person who made it is credited with the time from opening to claiming.
+      staffClaims: this.#db.prepare(`
+        WITH claims AS (
+          SELECT ticket_id, staff_id, MIN(at) AS at FROM (
+            SELECT ticket_id, actor_id AS staff_id, created_at AS at FROM ticket_events
+            WHERE guild_id = :guildId AND event = 'claimed' AND actor_id IS NOT NULL
+            UNION ALL
+            SELECT id, claimed_by, claimed_at FROM tickets
+            WHERE guild_id = :guildId AND claimed_by IS NOT NULL AND claimed_at IS NOT NULL
+          ) GROUP BY ticket_id, staff_id
+        ),
+        firsts AS (
+          SELECT ticket_id, MIN(at) AS first_at FROM claims GROUP BY ticket_id
+        )
+        SELECT
+          claims.staff_id,
+          COUNT(*) AS claimed,
+          AVG(CASE WHEN claims.at = firsts.first_at THEN MAX(claims.at - tickets.created_at, 0) END) AS wait
+        FROM claims
+        JOIN firsts ON firsts.ticket_id = claims.ticket_id
+        JOIN tickets ON tickets.id = claims.ticket_id
+        WHERE claims.at >= :since
+        GROUP BY claims.staff_id`),
+      // Tickets closed by someone other than the member who opened them.
+      staffClosed: this.#db.prepare(`
+        SELECT closed_by AS staff_id, COUNT(*) AS closed FROM tickets
+        WHERE guild_id = :guildId AND closed_at >= :since AND closed_by IS NOT NULL AND closed_by <> user_id
+        GROUP BY closed_by`),
+      // Members' ratings of the tickets each person had claimed when they closed.
+      staffRatings: this.#db.prepare(`
+        SELECT claimed_by AS staff_id, AVG(rating) AS rating, COUNT(*) AS ratings FROM tickets
+        WHERE guild_id = :guildId AND closed_at >= :since AND claimed_by IS NOT NULL AND rating IS NOT NULL
+        GROUP BY claimed_by`),
     };
   }
 
@@ -356,6 +393,41 @@ export class TicketStore {
       averageRating: row.rating === null ? null : Math.round(row.rating * 10) / 10,
       ratings: Number(row.ratings ?? 0),
     };
+  }
+
+  // Since `since` (0 for all time), per staff member: tickets claimed,
+  // tickets closed (not counting members closing their own), the average time
+  // from a ticket opening to its first claim (ms, for the tickets they claimed
+  // first; null without any) and the average rating of tickets they had
+  // claimed. Busiest first; `limit` people at most, with `total` saying how
+  // many there were.
+  staffStats(guildId, since = 0, limit = 25) {
+    const people = new Map();
+    const person = (staffId) => {
+      if (!people.has(staffId)) {
+        people.set(staffId, { userId: staffId, claimed: 0, closed: 0, averageClaimMs: null, averageRating: null, ratings: 0 });
+      }
+      return people.get(staffId);
+    };
+    const params = { guildId, since };
+    for (const row of this.#statements.staffClaims.all(params)) {
+      const entry = person(row.staff_id);
+      entry.claimed = Number(row.claimed);
+      entry.averageClaimMs = row.wait === null ? null : Math.round(row.wait);
+    }
+    for (const row of this.#statements.staffClosed.all(params)) {
+      person(row.staff_id).closed = Number(row.closed);
+    }
+    for (const row of this.#statements.staffRatings.all(params)) {
+      // Ratings alone don't put someone on the board: they did nothing in this time.
+      if (people.has(row.staff_id)) {
+        const entry = people.get(row.staff_id);
+        entry.averageRating = Math.round(row.rating * 10) / 10;
+        entry.ratings = Number(row.ratings);
+      }
+    }
+    const sorted = [...people.values()].sort((a, b) => b.claimed - a.claimed || b.closed - a.closed || (a.userId < b.userId ? -1 : 1));
+    return { staff: sorted.slice(0, limit), total: sorted.length };
   }
 
   // A ticket's history, oldest first.

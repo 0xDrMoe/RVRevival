@@ -12621,6 +12621,73 @@ function ticketStats(stats, openCount) {
   ];
 }
 
+// How many tickets each staff member claimed and closed over a time range,
+// busiest first, with how quickly they claimed and how members rated them.
+// 7 days, 2 weeks, 1 month, 3 months, 6 months, 1 year, all time.
+const STAFF_STATS_RANGES = [7, 14, 30, 90, 180, 365, 0];
+
+function ticketStaffCard(guildId) {
+  let days = 30;
+  const body = h("div", { "aria-live": "polite", "aria-busy": "true" });
+  const help = h("p", { class: "help grow" });
+  const rating = (entry) =>
+    entry.averageRating === null ? null : t("ticketsStaffRating", { rating: new Intl.NumberFormat(state.language, { maximumFractionDigits: 1 }).format(entry.averageRating), count: formatNumber(entry.ratings) });
+  const row = (entry, index, top) =>
+    h(
+      "li",
+      {},
+      h("span", { class: `rank rank-${index + 1}` }, formatNumber(index + 1)),
+      h(
+        "a",
+        { class: "board-name grow", href: memberLink(guildId, entry.userId) },
+        h("strong", {}, entry.userName ?? entry.userId),
+        h(
+          "span",
+          { class: "muted" },
+          [
+            t("ticketsStaffClosed", { count: formatNumber(entry.closed) }),
+            entry.averageClaimMs === null ? null : t("ticketsStaffClaimTime", { time: formatDuration(entry.averageClaimMs) }),
+            rating(entry),
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        ),
+      ),
+      h("span", { class: "progress board-progress", "aria-hidden": "true" }, fillBar("progress-fill", top > 0 ? entry.claimed / top : 0)),
+      h("span", { class: "badge badge-accent staff-claims" }, t("ticketsStaffClaimed", { count: formatNumber(entry.claimed) })),
+    );
+  const load = async () => {
+    body.setAttribute("aria-busy", "true");
+    try {
+      const result = await api(`/api/guilds/${guildId}/tickets/staff?days=${days}`);
+      const top = Math.max(0, ...result.staff.map((entry) => entry.claimed));
+      help.textContent = t(days === 0 ? "ticketsStaffHelpAll" : "ticketsStaffHelp", { period: t(`ticketsStaffRange_${days}`) });
+      const more = result.total - result.staff.length;
+      body.replaceChildren(
+        ...[
+          result.staff.length === 0
+            ? h("p", { class: "muted empty" }, t("ticketsStaffNone"))
+            : h("ol", { class: "leaderboard staff-board" }, result.staff.map((entry, index) => row(entry, index, top))),
+          more > 0 ? h("p", { class: "help" }, t("ticketsStaffMore", { count: formatNumber(more) })) : null,
+        ].filter(Boolean),
+      );
+    } finally {
+      body.removeAttribute("aria-busy");
+    }
+  };
+  const range = segmented(
+    t("ticketsStaffRange"),
+    STAFF_STATS_RANGES.map((value) => ({ value, text: t(`ticketsStaffRange_${value}`) })),
+    days,
+    (value) => {
+      days = value;
+      load().catch(failed);
+    },
+  );
+  const element = card(t("ticketsStaffTitle"), "trophy", "amber", h("div", { class: "toolbar board-head" }, help, range), body);
+  return { element, load };
+}
+
 // Auto-close after inactivity and ratings (tickets/support.js).
 function ticketSupportCard(guildId, data) {
   const saved = data.settings.ticketSupport ?? { autoCloseHours: 0, ratings: false };
@@ -12746,6 +12813,7 @@ async function showTicketList(guildId, data, query) {
   const empty = h("p", { class: "muted empty", hidden: true }, t("ticketsNone"));
   const statsRow = h("div", { class: "stats", "aria-busy": "true" });
   const cleanup = canManageGuild(data) ? ticketCleanupCard(guildId) : null;
+  const staff = ticketStaffCard(guildId);
   let before = null;
   const load = async () => {
     setBusy(more, true);
@@ -12779,6 +12847,7 @@ async function showTicketList(guildId, data, query) {
       "tickets",
       pageHero("tickets", t("ticketsIntro"), data),
       statsRow,
+      staff.element,
       canManageGuild(data) && data.ticketDefaults ? ticketPanelManager(guildId, data) : null,
       canManageGuild(data) && data.settings ? ticketSupportCard(guildId, data) : null,
       cleanup?.card ?? null,
@@ -12786,7 +12855,7 @@ async function showTicketList(guildId, data, query) {
       card(t("page_tickets"), "ticket", "cyan", summary, empty, list, h("div", { class: "center" }, more)),
     ),
   );
-  await load();
+  await Promise.all([load(), staff.load().catch(failed)]);
 }
 
 // One ticket's history, oldest first: what happened, who did it, and when.

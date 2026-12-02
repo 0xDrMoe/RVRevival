@@ -457,6 +457,7 @@ const FEATURE_PARTS = [
           "**Claiming:** staff press 🙋 **Claim** (or run `/tickets claim`) so one person owns the ticket. Someone else's claim can only be taken over with Manage Server. Claims show on the Tickets page and in the ticket log.",
           "**Auto-close:** with `/tickets auto-close hours:48`, a ticket with no messages for 48 hours gets a warning, then closes 12 hours later if it stays quiet (for shorter times, after the same number of hours). Any message resets it.",
           "**Ratings and stats:** with ratings on, members get a DM with 1 to 5 star buttons when their ticket closes. The Tickets page shows the last 30 days: tickets opened and closed, the average time to the first reply from staff, and the average rating.",
+          "**Tickets per staff member:** the Tickets page also ranks your staff by tickets claimed, over 7 days, 2 weeks, 1 month, 3 months, 6 months, 1 year or all time. Each person shows the tickets they closed (not counting members closing their own), how long tickets waited before they claimed them, and the average rating of the tickets they had claimed. A ticket taken over counts for both people; letting go and claiming again counts once.",
           "With threads, members need *Send Messages in Threads* in the panel's channel. With channels, the bot gives them what they need.",
         ],
       },

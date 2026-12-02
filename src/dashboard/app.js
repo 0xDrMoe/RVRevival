@@ -255,6 +255,9 @@ const TICKET_STATUSES = ["open", "closed", "all"];
 const MAX_LEADERBOARD_PAGE = 400;
 const MAX_SEARCH_LENGTH = 100;
 const STATS_DAYS = 30;
+// The Tickets page's staff leaderboard: its time ranges (0 = all time) and how many people it lists.
+const STAFF_STATS_DAYS = [7, 14, 30, 90, 180, 365, 0];
+const STAFF_STATS_LIMIT = 25;
 // How long a failed look-up of who added the bot is trusted.
 const INVITER_RETRY_MS = 10 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1538,6 +1541,28 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       panel: Boolean(guildSettings.get(guildId, Setting.TICKETS)?.channelId),
       // Closed tickets whose thread or channel may still be in Discord.
       leftOver: tickets.countLeftOver(guildId),
+    };
+  });
+
+  // The staff leaderboard on the Tickets page: tickets each person claimed and
+  // closed over the last `days` (7, 14, 30, 90, 180 or 365; 0 = all time), with their
+  // average time to claim and rating. Same access as the ticket list.
+  app.get("/api/guilds/:id/tickets/staff", async (request, reply) => {
+    const access = await requireGuild(request, reply);
+    if (!access) {
+      return reply;
+    }
+    const { guildId } = access;
+    const days = Number.parseInt(request.query?.days ?? String(STATS_DAYS), 10);
+    if (!STAFF_STATS_DAYS.includes(days)) {
+      return reply.code(400).send({ error: "bad-days", message: `Use one of ${STAFF_STATS_DAYS.join(", ")} days.` });
+    }
+    const { staff, total } = tickets.staffStats(guildId, days === 0 ? 0 : Date.now() - days * DAY_MS, STAFF_STATS_LIMIT);
+    const names = await peopleNames(guildId, staff.map((entry) => entry.userId));
+    return {
+      days,
+      total,
+      staff: staff.map((entry) => ({ ...entry, userName: names[entry.userId] ?? null })),
     };
   });
 

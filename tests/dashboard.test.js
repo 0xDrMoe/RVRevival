@@ -1270,6 +1270,37 @@ describe("dashboard", () => {
     expect(api.transcriptPage).toBe(`/transcripts/${GUILD_ID}/1?k=${key}`);
   });
 
+  it("shows tickets claimed and closed per staff member over a time range", async () => {
+    const STAFF_ID = "300000000000000009";
+    const DAY = 24 * 60 * 60 * 1000;
+    const ticketStore = new TicketStore(db);
+    const now = Date.now();
+    const recent = ticketStore.open({ guildId: GUILD_ID, userId: "300000000000000201", subject: "New", createdAt: now - 60_000 });
+    ticketStore.claim(recent.id, STAFF_ID, now - 30_000);
+    ticketStore.addEvent(recent, { event: "claimed", actorId: STAFF_ID, createdAt: now - 30_000 });
+    ticketStore.close(recent.id, { closedBy: STAFF_ID, closedAt: now - 10_000 });
+    const old = ticketStore.open({ guildId: GUILD_ID, userId: "300000000000000202", subject: "Old", createdAt: now - 100 * DAY });
+    ticketStore.addEvent(old, { event: "claimed", actorId: USER_ID, createdAt: now - 100 * DAY });
+    discord.member.mockImplementation(async (guildId, userId) =>
+      userId === STAFF_ID ? { nick: "Helper", roles: [], user: { id: STAFF_ID, username: "helper" } } : null,
+    );
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff` })).statusCode).toBe(401);
+    const cookies = await login();
+
+    const month = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff?days=30`, cookies })).json();
+    expect(month).toMatchObject({ days: 30, total: 1 });
+    expect(month.staff).toEqual([
+      { userId: STAFF_ID, userName: "Helper", claimed: 1, closed: 1, averageClaimMs: 30_000, averageRating: null, ratings: 0 },
+    ]);
+    for (const days of [7, 14, 90, 365]) {
+      expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff?days=${days}`, cookies })).json().total).toBe(days >= 100 ? 2 : 1);
+    }
+    const all = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff?days=0`, cookies })).json();
+    // Same claims: whoever also closed tickets comes first.
+    expect(all.staff.map((entry) => entry.userId)).toEqual([STAFF_ID, USER_ID]);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff?days=12`, cookies })).statusCode).toBe(400);
+  });
+
   it("lists tickets with names, filters them, and shows and downloads a transcript", async () => {
     const MEMBER_ID = "300000000000000009";
     const ticketStore = new TicketStore(db);

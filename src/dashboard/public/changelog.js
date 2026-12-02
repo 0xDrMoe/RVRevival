@@ -4,6 +4,15 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Tickets per staff member",
+    items: [
+      "The Tickets page ranks your staff by tickets claimed, over 7 days, 2 weeks, 1 month, 3 months, 6 months, 1 year or all time.",
+      "Each person also shows the tickets they closed, how long tickets waited before they claimed them, and the average rating of the tickets they handled.",
+      "It counts every claim since claiming was added, so your history is already there.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Faster ways around the dashboard",
     items: [
       "Pin the pages you use most: press Pin at the top of a page and it's listed under Pinned at the top of the sidebar, in every server.",

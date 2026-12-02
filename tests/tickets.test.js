@@ -1243,6 +1243,77 @@ describe("ticket claiming, auto-close and ratings", () => {
   });
 });
 
+describe("staff ticket stats", () => {
+  const STAFF_A = "300000000000000011";
+  const STAFF_B = "300000000000000012";
+  const OTHER_GUILD = "900000000000000002";
+  const HOUR = 60 * 60 * 1000;
+
+  // Opens ticket `n` for its own member at `at`.
+  function open(store, n, at, guildId = GUILD_ID) {
+    return store.open({ guildId, userId: `40000000000000000${n}`, subject: `Help ${n}`, createdAt: at });
+  }
+  const claim = (store, ticket, staffId, at) => {
+    store.claim(ticket.id, staffId, at);
+    store.addEvent(ticket, { event: TicketEvent.CLAIMED, actorId: staffId, createdAt: at });
+  };
+
+  it("counts each person's claims and closes, busiest first, with time to claim and rating", () => {
+    const store = new TicketStore();
+    const one = open(store, 1, 0);
+    claim(store, one, STAFF_A, 2 * HOUR);
+    store.close(one.id, { closedBy: STAFF_A, closedAt: 3 * HOUR });
+    store.rate(one.id, one.userId, 5);
+    const two = open(store, 2, 0);
+    claim(store, two, STAFF_A, 4 * HOUR);
+    // B takes it over: both claimed it, A was first.
+    claim(store, two, STAFF_B, 5 * HOUR);
+    store.close(two.id, { closedBy: STAFF_B, closedAt: 6 * HOUR });
+    store.rate(two.id, two.userId, 3);
+    // A member closing their own ticket isn't a staff close.
+    const three = open(store, 3, 0);
+    store.close(three.id, { closedBy: three.userId, closedAt: HOUR });
+    // Another server's claims stay out.
+    claim(store, open(store, 4, 0, OTHER_GUILD), STAFF_B, HOUR);
+
+    const { staff, total } = store.staffStats(GUILD_ID, 0);
+    expect(total).toBe(2);
+    expect(staff).toEqual([
+      { userId: STAFF_A, claimed: 2, closed: 1, averageClaimMs: 3 * HOUR, averageRating: 5, ratings: 1 },
+      { userId: STAFF_B, claimed: 1, closed: 1, averageClaimMs: null, averageRating: 3, ratings: 1 },
+    ]);
+  });
+
+  it("counts a ticket once per person when they let go and claim it again, from their first claim", () => {
+    const store = new TicketStore();
+    const ticket = open(store, 1, 0);
+    claim(store, ticket, STAFF_A, HOUR);
+    store.claim(ticket.id, null, 2 * HOUR);
+    store.addEvent(ticket, { event: TicketEvent.UNCLAIMED, actorId: STAFF_A, createdAt: 2 * HOUR });
+    claim(store, ticket, STAFF_A, 10 * HOUR);
+    expect(store.staffStats(GUILD_ID, 0).staff).toEqual([expect.objectContaining({ userId: STAFF_A, claimed: 1, averageClaimMs: HOUR })]);
+    // Only claims made since `since` count: the first one was before it.
+    expect(store.staffStats(GUILD_ID, 5 * HOUR).staff).toEqual([]);
+  });
+
+  it("still counts a claim the ticket's history had no room for", () => {
+    const store = new TicketStore();
+    const ticket = open(store, 1, 0);
+    store.claim(ticket.id, STAFF_B, HOUR);
+    expect(store.staffStats(GUILD_ID, 0).staff).toEqual([expect.objectContaining({ userId: STAFF_B, claimed: 1, averageClaimMs: HOUR })]);
+  });
+
+  it("keeps to the limit and says how many there were", () => {
+    const store = new TicketStore();
+    for (let n = 1; n <= 3; n += 1) {
+      claim(store, open(store, n, 0), `30000000000000002${n}`, n * HOUR);
+    }
+    const result = store.staffStats(GUILD_ID, 0, 2);
+    expect(result.total).toBe(3);
+    expect(result.staff).toHaveLength(2);
+  });
+});
+
 describe("closing: delete or keep", () => {
   const CATEGORY_ID = "820000000000000001";
   const CLOSED_CATEGORY_ID = "820000000000000002";
