@@ -4,6 +4,16 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "/purge works like Dyno's",
+    items: [
+      "/purge now has a subcommand for each kind of clean-up: any, user, bots, humans, links, invites, images, files, embeds, mentions and text.",
+      "Purge by text with match, not, startswith and endswith, or around a message with after, before and between (paste the message link or ID).",
+      "/purge duplicates deletes repeated messages and keeps the first copy; /purge reactions clears reactions without deleting anything.",
+      "Up to 500 messages at once, and filtered purges look through the last 1,000. Pinned messages are always kept.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Tickets per staff member",
     items: [
       "The Tickets page ranks your staff by tickets claimed, over 7 days, 2 weeks, 1 month, 3 months, 6 months, 1 year or all time.",
