@@ -683,6 +683,38 @@ const MIGRATIONS = [
   ALTER TABLE ban_appeals ADD COLUMN channel_id TEXT;
   ALTER TABLE ban_appeals ADD COLUMN message_id TEXT;
   `,
+  // 45: the dashboard's Developer section (dashboard/developer.js), for the
+  // bot's own developers only. bot_guilds: each server the bot is in, as the
+  // bot last saw it (written by the bot, stats/botHealth.js). bot_health: the
+  // bot process's last health report, JSON under a name. dev_actions: what
+  // developers did there (opened a server, made an invite), kept 90 days.
+  `
+  CREATE TABLE bot_guilds (
+    guild_id     TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    icon         TEXT,
+    owner_id     TEXT,
+    member_count INTEGER,
+    joined_at    INTEGER,
+    shard_id     INTEGER,
+    updated_at   INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE bot_health (
+    name       TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  CREATE TABLE dev_actions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id    TEXT NOT NULL,
+    user_name  TEXT,
+    action     TEXT NOT NULL,
+    guild_id   TEXT,
+    details    TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX dev_actions_by_time ON dev_actions (created_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
