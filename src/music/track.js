@@ -9,7 +9,9 @@
 //   stream      what the source needs to open the audio when the song starts
 //               (SoundCloud: { id }, Bandcamp: { page, trackId }, others: { url })
 //   lookup      for songs from Spotify, Apple Music and Deezer: { title, artist,
-//               durationMs }, matched on SoundCloud just before the song plays
+//               durationMs, isrc?, deezerId? }, matched to a free copy just
+//               before the song plays (music/match.js)
+//   isrc        the recording's ISRC code when the library gives it, or null
 //   requestedBy the member's user ID
 
 import { randomBytes } from "node:crypto";
@@ -50,7 +52,7 @@ const MAX_ARTIST = 100;
 const clean = (text, max) => (typeof text === "string" ? text.replace(/\s+/g, " ").trim().slice(0, max) : "");
 const httpsOnly = (link) => (typeof link === "string" && /^https:\/\/\S+$/.test(link) && link.length <= 1000 ? link : null);
 
-export function makeTrack({ title, artist = "", url = null, artworkUrl = null, durationMs = null, source = null, via = null, live = false, stream = null, lookup = null }) {
+export function makeTrack({ title, artist = "", url = null, artworkUrl = null, durationMs = null, source = null, via = null, live = false, stream = null, lookup = null, isrc = null }) {
   return {
     id: randomBytes(4).toString("hex"),
     title: clean(title, MAX_TITLE) || "Untitled",
@@ -63,6 +65,7 @@ export function makeTrack({ title, artist = "", url = null, artworkUrl = null, d
     live: Boolean(live),
     stream,
     lookup,
+    isrc: typeof isrc === "string" && /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(isrc.replace(/-/g, "").toUpperCase()) ? isrc.replace(/-/g, "").toUpperCase() : null,
     requestedBy: null,
   };
 }
