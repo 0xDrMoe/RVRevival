@@ -79,6 +79,7 @@ function fakeDiscord() {
     user: vi.fn(async () => null),
     ban: vi.fn(async () => null),
     searchMembers: vi.fn(async () => []),
+    memberList: vi.fn(async () => ({ members: [], complete: true, loadedAt: Date.now() })),
     postMessage: vi.fn(async () => ({})),
     editMessage: vi.fn(async () => ({})),
     botUser: vi.fn(async () => ({ id: config.clientId, username: "rabble", global_name: "Rabble", avatar: "abc", banner: null })),
@@ -1023,6 +1024,53 @@ describe("dashboard", () => {
     expect(empty.statusCode).toBe(400);
     const tooLong = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/members?q=${"a".repeat(33)}`, cookies });
     expect(tooLong.statusCode).toBe(400);
+  });
+
+  it("lists members with filters, sorting and pages, and people who left", async () => {
+    const cookies = await login();
+    const IN_ID = "300000000000000011";
+    const BOT_ID = "300000000000000012";
+    const GONE_ID = "300000000000000013";
+    discord.memberList.mockResolvedValue({
+      complete: true,
+      loadedAt: Date.now(),
+      members: [
+        { id: IN_ID, username: "rumbler", displayName: "Rumbler", avatar: null, bot: false, joinedAt: Date.now() - 1000, roles: [ROLE_ID, "700000000000000099"], timedOutUntil: null, boostingSince: null, pending: false },
+        { id: BOT_ID, username: "helper", displayName: "Helper", avatar: null, bot: true, joinedAt: Date.now() - 5000, roles: [], timedOutUntil: null, boostingSince: null, pending: false },
+      ],
+    });
+    store.createCase({ guildId: GUILD_ID, action: CaseAction.WARN, userId: IN_ID, moderatorId: USER_ID });
+    new MemberEventStore(db).record(GUILD_ID, GONE_ID, MemberEvent.LEAVE, 5000);
+
+    const all = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list`, cookies })).json();
+    expect(all).toMatchObject({ available: true, complete: true, total: 2, page: 1, pages: 1 });
+    expect(all.summary).toMatchObject({ members: 2, people: 1, bots: 1, withCases: 1, left: 1 });
+    expect(all.roles).toEqual([{ id: ROLE_ID, name: "Mods", color: 0 }]);
+    expect(all.entries[0]).toMatchObject({
+      id: IN_ID,
+      displayName: "Rumbler",
+      // Roles the server no longer has are left out.
+      roles: [{ id: ROLE_ID, name: "Mods", color: 0 }],
+      roleCount: 1,
+      cases: 1,
+      warns: 1,
+    });
+
+    const filtered = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?show=bots`, cookies })).json();
+    expect(filtered.entries.map((entry) => entry.id)).toEqual([BOT_ID]);
+    const warned = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?flags=warnings`, cookies })).json();
+    expect(warned.entries.map((entry) => entry.id)).toEqual([IN_ID]);
+
+    discord.user.mockResolvedValue({ id: GONE_ID, username: "gone", global_name: "Gone", avatar: null });
+    const left = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?show=left`, cookies })).json();
+    expect(left.entries).toEqual([
+      { id: GONE_ID, username: "gone", displayName: "Gone", avatar: null, bot: false, createdAt: idCreatedAt(GONE_ID), leftAt: 5000, cases: 0, warns: 0 },
+    ]);
+
+    // Without the Server Members intent the page still works, with a note.
+    discord.memberList.mockRejectedValue(Object.assign(new Error("Missing Access"), { status: 403 }));
+    const blocked = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list`, cookies })).json();
+    expect(blocked).toMatchObject({ available: false, total: 0, entries: [] });
   });
 
   it("shows a member's history: cases, roles, joins and leaves", async () => {

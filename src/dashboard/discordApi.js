@@ -22,6 +22,13 @@ const OAUTH_TIMEOUT_MS = 15_000;
 // Expired cache entries are cleared out once a cache holds this many.
 const CACHE_SWEEP_SIZE = 1000;
 const MEMBER_SEARCH_LIMIT = 10;
+// The Members page lists everyone, read 1000 at a time (Discord's maximum) and
+// kept for a couple of minutes. Very large servers stop at MEMBER_LIST_MAX and
+// the page says the list isn't complete. Only a few servers' lists are kept.
+const MEMBER_PAGE = 1000;
+export const MEMBER_LIST_MAX = 50_000;
+const MEMBER_LIST_MS = 2 * 60_000;
+const MEMBER_LISTS_KEPT = 20;
 // Discord's error for editing a message someone else (here, a webhook) posted.
 const CANNOT_EDIT_OTHERS_MESSAGE = 50005;
 
@@ -35,6 +42,24 @@ export function canManage(guild) {
   }
   const permissions = BigInt(guild.permissions ?? 0);
   return (permissions & (MANAGE_GUILD | ADMINISTRATOR)) !== 0n;
+}
+
+// The parts of a guild member object the Members page needs, so a big
+// server's list stays small in memory.
+export function slimMember(member) {
+  const { user } = member;
+  return {
+    id: user.id,
+    username: user.username,
+    displayName: member.nick ?? user.global_name ?? user.username,
+    avatar: user.avatar ?? null,
+    bot: user.bot ?? false,
+    joinedAt: member.joined_at ? Date.parse(member.joined_at) : null,
+    roles: member.roles ?? [],
+    timedOutUntil: member.communication_disabled_until ? Date.parse(member.communication_disabled_until) : null,
+    boostingSince: member.premium_since ? Date.parse(member.premium_since) : null,
+    pending: member.pending ?? false,
+  };
 }
 
 export class DiscordApiError extends Error {
@@ -159,6 +184,51 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
     }
   });
   const channels = cached((guildId) => bot.get(Routes.guildChannels(guildId)));
+
+  // Everyone in a server, trimmed to what the Members page uses: { members, complete, loadedAt }.
+  // Needs the Server Members intent (Discord answers 403 without it).
+  const memberLists = new Map();
+  const memberListLoads = new Map();
+  async function loadMemberList(guildId) {
+    const list = [];
+    let after = "0";
+    for (;;) {
+      const page = await bot.get(Routes.guildMembers(guildId), {
+        query: new URLSearchParams({ limit: String(MEMBER_PAGE), after }),
+      });
+      for (const member of page) {
+        list.push(slimMember(member));
+      }
+      if (page.length < MEMBER_PAGE) {
+        return { members: list, complete: true, loadedAt: Date.now() };
+      }
+      if (list.length >= MEMBER_LIST_MAX) {
+        return { members: list.slice(0, MEMBER_LIST_MAX), complete: false, loadedAt: Date.now() };
+      }
+      after = page.at(-1).user.id;
+    }
+  }
+  function memberList(guildId) {
+    const kept = memberLists.get(guildId);
+    if (kept && Date.now() - kept.loadedAt < MEMBER_LIST_MS) {
+      return Promise.resolve(kept);
+    }
+    if (!memberListLoads.has(guildId)) {
+      const load = loadMemberList(guildId)
+        .then((value) => {
+          memberLists.delete(guildId);
+          memberLists.set(guildId, value);
+          // Forget the lists read longest ago (Maps keep insertion order).
+          while (memberLists.size > MEMBER_LISTS_KEPT) {
+            memberLists.delete(memberLists.keys().next().value);
+          }
+          return value;
+        })
+        .finally(() => memberListLoads.delete(guildId));
+      memberListLoads.set(guildId, load);
+    }
+    return memberListLoads.get(guildId);
+  }
   // Any Discord user (also people who left), or null if there's no such user.
   const users = cached((userId) => orNull(bot.get(Routes.user(userId))));
   // A ban { reason, user }, or null if they aren't banned. Keyed "guild:user".
@@ -229,6 +299,8 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       bot.get(Routes.guildMembersSearch(guildId), {
         query: new URLSearchParams({ query, limit: String(MEMBER_SEARCH_LIMIT) }),
       }),
+
+    memberList,
 
     // Posts a message as the bot. Mentions never ping.
     postMessage: (channelId, payload) =>

@@ -9672,72 +9672,383 @@ function formatAgo(ms) {
   return new Intl.RelativeTimeFormat(state.language, { numeric: "auto" }).format(-Math.floor(elapsed / size), unit);
 }
 
+// Member list choices, the same as the server's (memberList.js).
+const MEMBER_SHOWS = ["all", "people", "bots", "left"];
+const MEMBER_JOINED = ["1d", "7d", "30d", "90d", "1y+"];
+const MEMBER_FLAGS = ["cases", "warnings", "timedout", "newaccount", "boosting", "pending", "noroles"];
+const LEFT_FLAGS = ["cases", "warnings", "newaccount"];
+const MEMBER_SORTS = ["joined-desc", "joined-asc", "name-asc", "name-desc", "created-desc", "created-asc", "cases-desc"];
+const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc"];
+const MEMBER_PAGE_SIZES = [25, 50, 100];
+const MEMBER_FLAG_TONES = { cases: "pink", warnings: "amber", timedout: "red", newaccount: "cyan", boosting: "purple", pending: "blue", noroles: "green" };
+
+// The list options in the address, without the defaults, so links stay short.
+function memberListParams(options) {
+  const params = new URLSearchParams();
+  const defaults = { show: "all", sort: options.show === "left" ? "left-desc" : "joined-desc", size: 25, page: 1 };
+  for (const key of ["show", "q", "role", "joined", "sort", "size", "page"]) {
+    const value = options[key];
+    if (value !== null && value !== undefined && value !== "" && value !== defaults[key]) {
+      params.set(key, String(value));
+    }
+  }
+  if (options.flags?.length) {
+    params.set("flags", options.flags.join(","));
+  }
+  return params;
+}
+
+function readMemberListOptions(query) {
+  const show = MEMBER_SHOWS.includes(query.get("show")) ? query.get("show") : "all";
+  const left = show === "left";
+  const flags = (query.get("flags") ?? "").split(",").filter((flag) => (left ? LEFT_FLAGS : MEMBER_FLAGS).includes(flag));
+  const size = Number(query.get("size"));
+  const page = Number.parseInt(query.get("page") ?? "", 10);
+  const sorts = left ? LEFT_SORTS : MEMBER_SORTS;
+  return {
+    show,
+    q: (query.get("q") ?? "").trim().slice(0, 32),
+    role: left ? null : query.get("role") || null,
+    joined: left ? null : (MEMBER_JOINED.includes(query.get("joined")) ? query.get("joined") : null),
+    flags: [...new Set(flags)],
+    sort: sorts.includes(query.get("sort")) ? query.get("sort") : sorts[0],
+    size: MEMBER_PAGE_SIZES.includes(size) ? size : 25,
+    page: Number.isInteger(page) && page > 0 ? page : 1,
+  };
+}
+
+// The Members page: tiles, filters and a paged list of everyone in the server
+// (or who left). Clicking someone opens their history. The filters live in the
+// address, so a filtered list can be shared or bookmarked.
 async function showMembers(guildId) {
   const query = new URLSearchParams(location.search);
   const userId = query.get("user");
   if (userId && /^\d{17,20}$/.test(userId)) {
     return showMemberHistory(guildId, userId);
   }
-  const data = await loadGuild(guildId);
-  const text = (query.get("q") ?? "").trim();
-  const input = h("input", {
+  // Old search links (?q=) still work: they become a name filter.
+  let options = readMemberListOptions(query);
+  const [data, first] = await Promise.all([
+    loadGuild(guildId),
+    api(`/api/guilds/${guildId}/member-list?${memberListParams(options)}`),
+  ]);
+  let roles = first.roles;
+
+  const statsRow = h("div", { class: "stats member-stats" });
+  const notice = h("div");
+  const resultCount = h("span", { class: "count-pill" });
+  const active = h("div", { class: "active-filters" });
+  const list = h("div", { class: "card member-table flush" });
+  const pager = h("nav", { class: "member-pager", "aria-label": t("memberPages") });
+  let request = 0;
+
+  // Changing a filter goes back to page 1; the address follows along.
+  const apply = (change, { keepPage = false } = {}) => {
+    const next = { ...options, ...change };
+    if (change.show && change.show !== options.show) {
+      const left = next.show === "left";
+      next.flags = next.flags.filter((flag) => (left ? LEFT_FLAGS : MEMBER_FLAGS).includes(flag));
+      next.sort = (left ? LEFT_SORTS : MEMBER_SORTS).includes(next.sort) ? next.sort : (left ? LEFT_SORTS : MEMBER_SORTS)[0];
+      if (left) {
+        next.role = null;
+        next.joined = null;
+      }
+    }
+    if (!keepPage) {
+      next.page = 1;
+    }
+    options = next;
+    const params = memberListParams(options);
+    history.replaceState(null, "", `/g/${guildId}/members${params.size > 0 ? `?${params}` : ""}`);
+    state.lastUrl = currentUrl();
+    syncControls();
+    load().catch(failed);
+  };
+
+  // --- Filter panel ---
+  const textInput = h("input", {
     type: "search",
     class: "grow",
     placeholder: t("memberSearchPlaceholder"),
-    value: text,
+    value: options.q,
     "aria-label": t("memberSearchPlaceholder"),
     maxLength: 32,
   });
-  const results = h("div", { class: "member-results" });
-  const form = h(
+  const showButtons = MEMBER_SHOWS.map((show) =>
+    h(
+      "button",
+      { type: "button", class: "segment", "data-show": show, onclick: () => apply({ show }) },
+      t(`memberShow_${show}`),
+    ),
+  );
+  const roleSelect = h("select", { onchange: () => apply({ role: roleSelect.value || null }) });
+  const fillRoles = () =>
+    roleSelect.replaceChildren(
+      h("option", { value: "" }, t("memberAnyRole")),
+      h("option", { value: "none" }, t("memberNoRolesOption")),
+      ...roles.map((role) => h("option", { value: role.id }, role.name)),
+    );
+  fillRoles();
+  const joinedSelect = h(
+    "select",
+    { onchange: () => apply({ joined: joinedSelect.value || null }) },
+    h("option", { value: "" }, t("memberJoinedAny")),
+    MEMBER_JOINED.map((value) => h("option", { value }, t(`memberJoined_${value.replace("+", "plus")}`))),
+  );
+  const sortSelect = h("select", { onchange: () => apply({ sort: sortSelect.value }) });
+  const sizeSelect = h(
+    "select",
+    { onchange: () => apply({ size: Number(sizeSelect.value) }) },
+    MEMBER_PAGE_SIZES.map((size) => h("option", { value: String(size) }, t("memberPerPage", { count: size }))),
+  );
+  const flagChips = MEMBER_FLAGS.map((flag) => {
+    const chip = h(
+      "button",
+      {
+        type: "button",
+        class: `legend-chip member-flag tone-${MEMBER_FLAG_TONES[flag]}`,
+        "data-flag": flag,
+        onclick: () =>
+          apply({ flags: options.flags.includes(flag) ? options.flags.filter((other) => other !== flag) : [...options.flags, flag] }),
+      },
+      h("span", { class: "legend-dot" }),
+      t(`memberFlag_${flag}`),
+    );
+    return chip;
+  });
+  const roleField = field("memberFilterRole", null, roleSelect);
+  const joinedField = field("memberFilterJoined", null, joinedSelect);
+
+  // Puts the controls in line with `options` (after a change, or on load).
+  function syncControls() {
+    const left = options.show === "left";
+    showButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.show === options.show)));
+    roleSelect.value = options.role ?? "";
+    joinedSelect.value = options.joined ?? "";
+    roleField.hidden = left;
+    joinedField.hidden = left;
+    sortSelect.replaceChildren(...(left ? LEFT_SORTS : MEMBER_SORTS).map((sort) => h("option", { value: sort }, t(`memberSort_${sort}`))));
+    sortSelect.value = options.sort;
+    sizeSelect.value = String(options.size);
+    for (const chip of flagChips) {
+      chip.hidden = left && !LEFT_FLAGS.includes(chip.dataset.flag);
+      chip.setAttribute("aria-pressed", String(options.flags.includes(chip.dataset.flag)));
+    }
+    textInput.placeholder = t(left ? "memberSearchLeftPlaceholder" : "memberSearchPlaceholder");
+  }
+
+  const filterForm = h(
     "form",
     {
-      class: "card",
+      class: "card filter-panel member-filters",
       onsubmit: (event) => {
         event.preventDefault();
-        const next = input.value.trim();
-        if (/^\d{17,20}$/.test(next)) {
+        const next = textInput.value.trim();
+        // A user ID opens that person's history, even if they left long ago.
+        if (DISCORD_ID_PATTERN.test(next)) {
           navigate(memberLink(guildId, next));
         } else {
-          navigate(`/g/${guildId}/members${next ? `?q=${encodeURIComponent(next)}` : ""}`);
+          apply({ q: next });
         }
       },
     },
-    h("div", { class: "toolbar" }, input, h("button", { class: "primary", type: "submit" }, icon("search", "icon small"), t("search"))),
-    h("p", { class: "help" }, t("memberSearchHelp")),
+    h("div", { class: "toolbar" }, textInput, h("button", { class: "primary", type: "submit" }, icon("search", "icon small"), t("search"))),
+    h("div", { class: "member-filter-row" }, h("div", { class: "segmented", role: "group", "aria-label": t("memberShowLabel") }, showButtons)),
+    h("div", { class: "legend", role: "group", "aria-label": t("memberFlagsLabel") }, flagChips),
+    h("div", { class: "filter-grid" }, roleField, joinedField, field("memberSortLabel", null, sortSelect), field("memberPageSize", null, sizeSelect)),
   );
-  show(guildLayout(data, "members", pageHero("members", t("membersIntro"), data), form, results));
-  input.focus();
-  if (!text) {
-    return;
+
+  function renderStats(summary) {
+    const to = (change) => `/g/${guildId}/members?${memberListParams({ show: "all", flags: [], size: options.size, ...change })}`;
+    statsRow.replaceChildren(
+      tile("users", "purple", formatNumber(summary.members), t("statMembers"), t("memberStatsSplit", { people: formatNumber(summary.people), bots: formatNumber(summary.bots) })),
+      tile("userPlus", "green", formatNumber(summary.joinedWeek), t("memberStatJoinedWeek"), null, to({ joined: "7d" })),
+      tile("userX", "amber", formatNumber(summary.left), t("memberStatLeft"), t("memberStatLeftWeek", { count: formatNumber(summary.leftWeek) }), to({ show: "left" })),
+      tile("folder", "pink", formatNumber(summary.withCases), t("memberStatWithCases"), null, to({ flags: ["cases"], sort: "cases-desc" })),
+    );
   }
-  const { members } = await api(`/api/guilds/${guildId}/members?q=${encodeURIComponent(text)}`);
-  results.replaceChildren(
-    members.length === 0
-      ? h("p", { class: "muted empty" }, t("memberSearchNone"))
-      : h(
-          "ul",
-          { class: "card member-list flush" },
-          members.map((member) =>
-            h(
-              "li",
-              {},
-              h(
-                "a",
-                { href: memberLink(guildId, member.id) },
-                personAvatar(member),
-                h(
-                  "span",
-                  { class: "member-names" },
-                  h("strong", {}, member.displayName),
-                  h("span", { class: "muted" }, `@${member.username} · ${member.id}`),
-                ),
-                member.bot ? h("span", { class: "badge badge-accent" }, t("memberBot")) : null,
-                member.inServer ? null : h("span", { class: "badge" }, t("memberNotInServer")),
-              ),
-            ),
-          ),
+
+  function renderActive(page) {
+    resultCount.textContent = t("membersFound", { count: formatNumber(page.total) });
+    const role = roles.find((entry) => entry.id === options.role);
+    const chips = [
+      options.q ? [`“${options.q}”`, { q: "" }] : null,
+      options.role ? [options.role === "none" ? t("memberNoRolesOption") : `${t("memberFilterRole")}: ${role?.name ?? options.role}`, { role: null }] : null,
+      options.joined ? [t(`memberJoined_${options.joined.replace("+", "plus")}`), { joined: null }] : null,
+      ...options.flags.map((flag) => [t(`memberFlag_${flag}`), { flags: options.flags.filter((other) => other !== flag) }]),
+    ].filter(Boolean);
+    replaceWith(active,
+      resultCount,
+      ...chips.map(([label, change]) =>
+        h("button", { type: "button", class: "filter-chip", title: t("removeFilter"), onclick: () => apply(change) }, label, icon("x", "icon tiny")),
+      ),
+      chips.length > 1
+        ? h("button", { type: "button", class: "link-button", onclick: () => apply({ q: "", role: null, joined: null, flags: [] }) }, t("clearFilters"))
+        : null,
+    );
+  }
+
+  function renderNotice(page) {
+    replaceWith(notice, 
+      !page.available ? h("p", { class: "tip danger" }, icon("alert"), h("span", {}, t("memberListUnavailable"))) : null,
+      page.available && !page.complete ? h("p", { class: "tip" }, icon("alert"), h("span", {}, t("memberListPartial", { count: formatNumber(page.summary.members) }))) : null,
+      options.show === "left" ? h("p", { class: "help" }, t("memberLeftHelp")) : null,
+    );
+  }
+
+  function renderList(page) {
+    const left = options.show === "left";
+    if (page.entries.length === 0) {
+      replaceWith(list,
+        h(
+          "div",
+          { class: "member-empty" },
+          h("p", { class: "muted" }, t(left ? "memberLeftNone" : "memberSearchNone")),
+          DISCORD_ID_PATTERN.test(options.q) && !left
+            ? h("a", { class: "button ghost small", href: memberLink(guildId, options.q) }, t("memberOpenHistoryById"))
+            : null,
         ),
+      );
+      return;
+    }
+    const columns = left
+      ? ["memberColMember", "memberColLeft", "memberColAccount", "memberColCases"]
+      : ["memberColMember", "memberColJoined", "memberColAccount", "memberColRoles", "memberColCases"];
+    list.classList.toggle("left", left);
+    list.replaceChildren(
+      h("div", { class: "member-row member-head", "aria-hidden": "true" }, columns.map((key) => h("span", {}, t(key)))),
+      h("ul", { class: "member-rows" }, page.entries.map((entry) => h("li", {}, memberRow(guildId, entry, left)))),
+    );
+  }
+
+  function renderPager(page) {
+    if (page.pages <= 1) {
+      pager.replaceChildren();
+      return;
+    }
+    const go = (number) => {
+      apply({ page: number }, { keepPage: true });
+      list.scrollIntoView({ block: "start", behavior: "smooth" });
+    };
+    const numbers = pageNumbers(page.page, page.pages);
+    pager.replaceChildren(
+      h("button", { type: "button", class: "ghost small", disabled: page.page <= 1, onclick: () => go(page.page - 1), "aria-label": t("memberPrevPage") }, icon("chevronLeft", "icon small"), h("span", { class: "pager-word" }, t("memberPrevPage"))),
+      h(
+        "span",
+        { class: "pager-numbers" },
+        numbers.map((number) =>
+          number === null
+            ? h("span", { class: "muted" }, "…")
+            : h("button", { type: "button", class: `ghost small${number === page.page ? " current" : ""}`, "aria-current": number === page.page ? "page" : null, onclick: () => go(number) }, formatNumber(number)),
+        ),
+      ),
+      h("span", { class: "muted pager-of" }, t("memberPageOf", { page: formatNumber(page.page), pages: formatNumber(page.pages) })),
+      h("button", { type: "button", class: "ghost small", disabled: page.page >= page.pages, onclick: () => go(page.page + 1), "aria-label": t("memberNextPage") }, h("span", { class: "pager-word" }, t("memberNextPage")), icon("chevronRight", "icon small")),
+    );
+  }
+
+  function render(page) {
+    options = { ...options, page: page.page };
+    if (page.roles.length !== roles.length) {
+      roles = page.roles;
+      fillRoles();
+      roleSelect.value = options.role ?? "";
+    }
+    renderStats(page.summary);
+    renderNotice(page);
+    renderActive(page);
+    renderList(page);
+    renderPager(page);
+  }
+
+  async function load() {
+    const mine = ++request;
+    list.setAttribute("aria-busy", "true");
+    try {
+      const page = await api(`/api/guilds/${guildId}/member-list?${memberListParams(options)}`);
+      if (mine === request) {
+        render(page);
+      }
+    } finally {
+      if (mine === request) {
+        list.removeAttribute("aria-busy");
+      }
+    }
+  }
+
+  syncControls();
+  render(first);
+  show(guildLayout(data, "members", pageHero("members", t("membersIntro"), data), statsRow, filterForm, notice, active, list, pager));
+}
+
+const DISCORD_ID_PATTERN = /^\d{17,20}$/;
+
+// replaceChildren, skipping the null/false placeholders h() also skips.
+const replaceWith = (element, ...children) =>
+  element.replaceChildren(...children.flat().filter((child) => child !== null && child !== undefined && child !== false));
+
+// Page numbers around the current one, with null for a gap: 1 … 4 5 6 … 20.
+function pageNumbers(current, total) {
+  const wanted = new Set([1, total, current - 1, current, current + 1].filter((number) => number >= 1 && number <= total));
+  const sorted = [...wanted].sort((a, b) => a - b);
+  return sorted.flatMap((number, index) => (index > 0 && number - sorted[index - 1] > 1 ? [null, number] : [number]));
+}
+
+// One person in the member list, linking to their history.
+function memberRow(guildId, entry, left) {
+  const name = entry.displayName ?? entry.username ?? entry.id;
+  const badges = [
+    entry.bot ? h("span", { class: "badge badge-accent" }, t("memberBot")) : null,
+    entry.boosting ? h("span", { class: "badge badge-pink" }, t("memberBooster")) : null,
+    entry.timedOutUntil ? h("span", { class: "badge badge-red", title: formatDate(entry.timedOutUntil) }, t("memberTimedOut")) : null,
+    entry.pending ? h("span", { class: "badge badge-cyan" }, t("memberPending")) : null,
+    Date.now() - entry.createdAt < NEW_ACCOUNT_DAYS * DAY_MS ? h("span", { class: "badge badge-amber" }, t("memberNewAccount")) : null,
+  ].filter(Boolean);
+  const when = (ms, label) =>
+    h(
+      "span",
+      { class: "member-cell", "data-label": label },
+      ms ? h("time", { datetime: new Date(ms).toISOString(), title: formatDate(ms) }, formatAgo(ms)) : h("span", { class: "muted" }, "—"),
+    );
+  const cases =
+    entry.cases > 0
+      ? h(
+          "span",
+          { class: "member-cell member-cases", "data-label": t("memberColCases") },
+          h("span", { class: "badge badge-pink" }, t("memberCaseCount", { count: formatNumber(entry.cases) })),
+          entry.warns > 0 ? h("span", { class: "badge badge-amber" }, t("memberWarnCount", { count: formatNumber(entry.warns) })) : null,
+        )
+      : h("span", { class: "member-cell member-cases muted", "data-label": t("memberColCases") }, t("memberNoCasesShort"));
+  const roles = left
+    ? null
+    : h(
+        "span",
+        { class: "member-cell member-roles", "data-label": t("memberColRoles") },
+        entry.roleCount === 0
+          ? h("span", { class: "muted" }, t("memberNoRolesShort"))
+          : [
+              ...entry.roles.map((role) => h("span", { class: "role-chip small" }, roleDot(role), h("span", { class: "role-name" }, role.name))),
+              entry.roleCount > entry.roles.length ? h("span", { class: "role-chip small more" }, `+${formatNumber(entry.roleCount - entry.roles.length)}`) : null,
+            ],
+      );
+  return h(
+    "a",
+    { class: "member-row", href: memberLink(guildId, entry.id) },
+    h(
+      "span",
+      { class: "member-who" },
+      personAvatar({ ...entry, displayName: name }),
+      h(
+        "span",
+        { class: "member-names" },
+        h("span", { class: "member-name-line" }, h("strong", {}, name), badges),
+        h("span", { class: "muted" }, entry.username ? `@${entry.username}` : entry.id),
+      ),
+    ),
+    left ? when(entry.leftAt, t("memberColLeft")) : when(entry.joinedAt, t("memberColJoined")),
+    when(entry.createdAt, t("memberColAccount")),
+    roles,
+    cases,
   );
 }
 

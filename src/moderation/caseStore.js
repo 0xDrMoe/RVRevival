@@ -122,6 +122,10 @@ export class CaseStore {
       countForUser: db.prepare(
         "SELECT action, COUNT(*) AS total FROM cases WHERE guild_id = ? AND user_id = ? GROUP BY action",
       ),
+      // Members page: how many cases and warnings each person has.
+      countsByUser: db.prepare(
+        "SELECT user_id, COUNT(*) AS total, SUM(action = 'warn') AS warns FROM cases WHERE guild_id = ? GROUP BY user_id",
+      ),
       countForUserSince: db.prepare(
         "SELECT COUNT(*) AS total FROM cases WHERE guild_id = ? AND user_id = ? AND action = ? AND created_at >= ?",
       ),
@@ -202,6 +206,13 @@ export class CaseStore {
   // { ban: 1, warn: 3, … } for one member.
   countCases(guildId, userId) {
     return Object.fromEntries(this.#statements.countForUser.all(guildId, userId).map((row) => [row.action, row.total]));
+  }
+
+  // Map of user ID -> { total, warns } for everyone with a case in the server.
+  countCasesByUser(guildId) {
+    return new Map(
+      this.#statements.countsByUser.all(guildId).map((row) => [row.user_id, { total: Number(row.total), warns: Number(row.warns) }]),
+    );
   }
 
   // How many cases of one kind the member got since `since` (ms), for automod's warning limit.
