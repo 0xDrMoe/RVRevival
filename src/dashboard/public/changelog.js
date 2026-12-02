@@ -4,6 +4,15 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Staff statistics page",
+    items: [
+      "New Staff statistics page under Moderation: what each staff member did, for 7 days, 2 weeks, 1 month, 3 months, 6 months, 1 year or all time.",
+      "It brings together tickets claimed and closed (with time to claim and ratings), moderation actions by kind, message reports handled and ban appeals decided, plus a chart of the team's activity over time.",
+      "The Team overview table sorts by any column. The tickets per staff member list moved here from the Tickets page, which now links to it, and so does the Overview's busiest moderators.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "The AI assistant is coming soon",
     items: ["The AI ticket assistant now says Coming soon while we finish setting it up. It's off for every server until then, and no ticket text is sent to an AI."],
   },

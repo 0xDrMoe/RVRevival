@@ -1271,7 +1271,7 @@ describe("dashboard", () => {
     expect(api.transcriptPage).toBe(`/transcripts/${GUILD_ID}/1?k=${key}`);
   });
 
-  it("shows tickets claimed and closed per staff member over a time range", async () => {
+  it("shows staff statistics over a time range: cases, tickets, names and the activity chart", async () => {
     const STAFF_ID = "300000000000000009";
     const DAY = 24 * 60 * 60 * 1000;
     const ticketStore = new TicketStore(db);
@@ -1280,26 +1280,33 @@ describe("dashboard", () => {
     ticketStore.claim(recent.id, STAFF_ID, now - 30_000);
     ticketStore.addEvent(recent, { event: "claimed", actorId: STAFF_ID, createdAt: now - 30_000 });
     ticketStore.close(recent.id, { closedBy: STAFF_ID, closedAt: now - 10_000 });
-    const old = ticketStore.open({ guildId: GUILD_ID, userId: "300000000000000202", subject: "Old", createdAt: now - 100 * DAY });
-    ticketStore.addEvent(old, { event: "claimed", actorId: USER_ID, createdAt: now - 100 * DAY });
+    store.createCase({ guildId: GUILD_ID, action: "warn", userId: "300000000000000202", moderatorId: USER_ID, moderatorTag: "moe", createdAt: now - 100 * DAY });
+    store.createCase({ guildId: GUILD_ID, action: "warn", userId: "300000000000000202", moderatorId: "0", moderatorTag: "AutoMod", createdAt: now - 1000 });
     discord.member.mockImplementation(async (guildId, userId) =>
       userId === STAFF_ID ? { nick: "Helper", roles: [], user: { id: STAFF_ID, username: "helper" } } : null,
     );
-    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff` })).statusCode).toBe(401);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/staff-stats` })).statusCode).toBe(401);
     const cookies = await login();
 
-    const month = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff?days=30`, cookies })).json();
-    expect(month).toMatchObject({ days: 30, total: 1 });
+    const month = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/staff-stats?days=30&tz=300`, cookies })).json();
+    expect(month).toMatchObject({ days: 30, total: 1, totals: { cases: 0, claimed: 1, closed: 1, staff: 1, averageClaimMs: 30_000 } });
     expect(month.staff).toEqual([
-      { userId: STAFF_ID, userName: "Helper", claimed: 1, closed: 1, averageClaimMs: 30_000, averageRating: null, ratings: 0 },
+      expect.objectContaining({ userId: STAFF_ID, userName: "Helper", total: 2, tickets: { claimed: 1, closed: 1, averageClaimMs: 30_000, averageRating: null, ratings: 0 } }),
     ]);
-    for (const days of [7, 14, 90, 365]) {
-      expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff?days=${days}`, cookies })).json().total).toBe(days >= 100 ? 2 : 1);
+    expect(month.timeline.starts).toHaveLength(30);
+    expect(month.timeline.series.claimed.at(-1)).toBe(1);
+    for (const days of [7, 14, 90, 180, 365]) {
+      expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/staff-stats?days=${days}`, cookies })).json().total).toBe(days >= 100 ? 2 : 1);
     }
-    const all = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff?days=0`, cookies })).json();
-    // Same claims: whoever also closed tickets comes first.
-    expect(all.staff.map((entry) => entry.userId)).toEqual([STAFF_ID, USER_ID]);
-    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets/staff?days=12`, cookies })).statusCode).toBe(400);
+    // All time: the moderator's name comes from their cases when Discord doesn't know them.
+    const all = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/staff-stats?days=0`, cookies })).json();
+    expect(all.staff.map((entry) => [entry.userId, entry.userName])).toEqual([
+      [STAFF_ID, "Helper"],
+      [USER_ID, "moe"],
+    ]);
+    expect(all.totals.cases).toBe(1);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/staff-stats?days=12`, cookies })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/staff-stats?tz=9999`, cookies })).statusCode).toBe(400);
   });
 
   it("lists tickets with names, filters them, and shows and downloads a transcript", async () => {

@@ -26,6 +26,7 @@ const toReport = (row) =>
         createdAt: row.created_at,
         status: row.status,
         handledBy: row.handled_by ?? null,
+        handledAt: row.handled_at ?? null,
         reportChannelId: row.report_channel_id ?? null,
         reportMessageId: row.report_message_id ?? null,
       }
@@ -45,7 +46,7 @@ export class ReportStore {
       byReporterSince: db.prepare("SELECT COUNT(*) AS total FROM message_reports WHERE guild_id = ? AND reporter_id = ? AND created_at >= ?"),
       byAuthorSince: db.prepare("SELECT COUNT(*) AS total FROM message_reports WHERE guild_id = ? AND author_id = ? AND created_at >= ?"),
       setPost: db.prepare("UPDATE message_reports SET report_channel_id = ?, report_message_id = ? WHERE id = ?"),
-      resolve: db.prepare("UPDATE message_reports SET status = ?, handled_by = ? WHERE id = ? AND status = 'open' RETURNING *"),
+      resolve: db.prepare("UPDATE message_reports SET status = ?, handled_by = ?, handled_at = ? WHERE id = ? AND status = 'open' RETURNING *"),
       remove: db.prepare("DELETE FROM message_reports WHERE id = ?"),
     };
   }
@@ -77,8 +78,8 @@ export class ReportStore {
   }
 
   // Marks an open report handled. Returns it, or undefined if someone already did.
-  resolve(id, status, handledBy) {
-    return toReport(this.#statements.resolve.get(status, handledBy, id));
+  resolve(id, status, handledBy, handledAt = Date.now()) {
+    return toReport(this.#statements.resolve.get(status, handledBy, handledAt, id));
   }
 
   // For a report that couldn't be posted.

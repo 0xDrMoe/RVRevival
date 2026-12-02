@@ -184,6 +184,7 @@ const NAV = [
       { id: "cases", icon: "folder", tone: "pink" },
       { id: "members", icon: "users", tone: "purple" },
       { id: "tickets", icon: "ticket", tone: "cyan" },
+      { id: "staff", icon: "trophy", tone: "amber" },
       { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled), soon: () => !aiReady() },
       { id: "appeals", icon: "inbox", tone: "amber", manage: true, on: (s) => Boolean(s.appeals?.enabled) },
     ],
@@ -276,6 +277,7 @@ const ICONS = {
   palette: '<path d="M12 21a9 9 0 1 1 9-9c0 2.5-2 3-3.5 3H15a2 2 0 0 0-1.5 3.3A1.6 1.6 0 0 1 12 21z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10.5" cy="7" r="1"/><circle cx="15.5" cy="8" r="1"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  flag: '<path d="M4 22V4"/><path d="M4 4h12l-2 4 2 4H4"/>',
   alert: '<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="m3 3 18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3.2 3.9M6.6 6.6C3.9 8.4 2 12 2 12s4 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
@@ -10241,7 +10243,7 @@ async function showOverview(guildId) {
           breakdown.length > 0 ? h("div", { class: "meters aligned" }, breakdown) : h("p", { class: "muted empty" }, t("nothingYet")),
         ),
       ),
-      placed("mods", card(t("topModerators"), "trophy", "green", leaderboard(stats.topModerators, "moderator"))),
+      placed("mods", card(t("topModerators"), "trophy", "green", leaderboard(stats.topModerators, "moderator"), h("a", { class: "card-more", href: staffStatsUrl(guildId) }, t("staffSeeAll"), icon("chevronRight", "icon small")))),
       placed("members", card(t("topMembers"), "alert", "red", leaderboard(stats.topMembers, "user"))),
     ),
   );
@@ -12648,73 +12650,6 @@ function ticketStats(stats, openCount) {
   ];
 }
 
-// How many tickets each staff member claimed and closed over a time range,
-// busiest first, with how quickly they claimed and how members rated them.
-// 7 days, 2 weeks, 1 month, 3 months, 6 months, 1 year, all time.
-const STAFF_STATS_RANGES = [7, 14, 30, 90, 180, 365, 0];
-
-function ticketStaffCard(guildId) {
-  let days = 30;
-  const body = h("div", { "aria-live": "polite", "aria-busy": "true" });
-  const help = h("p", { class: "help grow" });
-  const rating = (entry) =>
-    entry.averageRating === null ? null : t("ticketsStaffRating", { rating: new Intl.NumberFormat(state.language, { maximumFractionDigits: 1 }).format(entry.averageRating), count: formatNumber(entry.ratings) });
-  const row = (entry, index, top) =>
-    h(
-      "li",
-      {},
-      h("span", { class: `rank rank-${index + 1}` }, formatNumber(index + 1)),
-      h(
-        "a",
-        { class: "board-name grow", href: memberLink(guildId, entry.userId) },
-        h("strong", {}, entry.userName ?? entry.userId),
-        h(
-          "span",
-          { class: "muted" },
-          [
-            t("ticketsStaffClosed", { count: formatNumber(entry.closed) }),
-            entry.averageClaimMs === null ? null : t("ticketsStaffClaimTime", { time: formatDuration(entry.averageClaimMs) }),
-            rating(entry),
-          ]
-            .filter(Boolean)
-            .join(" · "),
-        ),
-      ),
-      h("span", { class: "progress board-progress", "aria-hidden": "true" }, fillBar("progress-fill", top > 0 ? entry.claimed / top : 0)),
-      h("span", { class: "badge badge-accent staff-claims" }, t("ticketsStaffClaimed", { count: formatNumber(entry.claimed) })),
-    );
-  const load = async () => {
-    body.setAttribute("aria-busy", "true");
-    try {
-      const result = await api(`/api/guilds/${guildId}/tickets/staff?days=${days}`);
-      const top = Math.max(0, ...result.staff.map((entry) => entry.claimed));
-      help.textContent = t(days === 0 ? "ticketsStaffHelpAll" : "ticketsStaffHelp", { period: t(`ticketsStaffRange_${days}`) });
-      const more = result.total - result.staff.length;
-      body.replaceChildren(
-        ...[
-          result.staff.length === 0
-            ? h("p", { class: "muted empty" }, t("ticketsStaffNone"))
-            : h("ol", { class: "leaderboard staff-board" }, result.staff.map((entry, index) => row(entry, index, top))),
-          more > 0 ? h("p", { class: "help" }, t("ticketsStaffMore", { count: formatNumber(more) })) : null,
-        ].filter(Boolean),
-      );
-    } finally {
-      body.removeAttribute("aria-busy");
-    }
-  };
-  const range = segmented(
-    t("ticketsStaffRange"),
-    STAFF_STATS_RANGES.map((value) => ({ value, text: t(`ticketsStaffRange_${value}`) })),
-    days,
-    (value) => {
-      days = value;
-      load().catch(failed);
-    },
-  );
-  const element = card(t("ticketsStaffTitle"), "trophy", "amber", h("div", { class: "toolbar board-head" }, help, range), body);
-  return { element, load };
-}
-
 // Auto-close after inactivity and ratings (tickets/support.js).
 function ticketSupportCard(guildId, data) {
   const saved = data.settings.ticketSupport ?? { autoCloseHours: 0, ratings: false };
@@ -12840,7 +12775,6 @@ async function showTicketList(guildId, data, query) {
   const empty = h("p", { class: "muted empty", hidden: true }, t("ticketsNone"));
   const statsRow = h("div", { class: "stats", "aria-busy": "true" });
   const cleanup = canManageGuild(data) ? ticketCleanupCard(guildId) : null;
-  const staff = ticketStaffCard(guildId);
   let before = null;
   const load = async () => {
     setBusy(more, true);
@@ -12874,7 +12808,7 @@ async function showTicketList(guildId, data, query) {
       "tickets",
       pageHero("tickets", t("ticketsIntro"), data),
       statsRow,
-      staff.element,
+      staffLinkCard(guildId),
       canManageGuild(data) && data.ticketDefaults ? ticketPanelManager(guildId, data) : null,
       canManageGuild(data) && data.settings ? ticketSupportCard(guildId, data) : null,
       cleanup?.card ?? null,
@@ -12882,7 +12816,7 @@ async function showTicketList(guildId, data, query) {
       card(t("page_tickets"), "ticket", "cyan", summary, empty, list, h("div", { class: "center" }, more)),
     ),
   );
-  await Promise.all([load(), staff.load().catch(failed)]);
+  await load();
 }
 
 // One ticket's history, oldest first: what happened, who did it, and when.
@@ -12988,6 +12922,313 @@ async function showTickets(guildId) {
   const data = await loadGuild(guildId);
   const number = Number.parseInt(query.get("ticket") ?? "", 10);
   return Number.isInteger(number) && number > 0 ? showTicket(guildId, data, number) : showTicketList(guildId, data, query);
+}
+
+// --- Staff statistics ------------------------------------------------------------
+
+// The time ranges, in days (0 = all time): 7 days, 2 weeks, 1 month, 3
+// months, 6 months, 1 year, all time.
+const STAFF_STATS_RANGES = [7, 14, 30, 90, 180, 365, 0];
+const STAFF_KINDS = ["cases", "claimed", "closed", "reports", "appeals"];
+const STAFF_KIND_ICONS = { cases: "folder", claimed: "ticket", closed: "check", reports: "flag", appeals: "inbox" };
+const STAFF_KIND_TONES = { cases: "pink", claimed: "cyan", closed: "green", reports: "red", appeals: "amber" };
+const staffStatsUrl = (guildId, days) => `/g/${guildId}/staff${days !== undefined && days !== 30 ? `?days=${days}` : ""}`;
+const staffKindCount = (entry, kind) =>
+  ({
+    cases: entry.cases.total,
+    claimed: entry.tickets.claimed,
+    closed: entry.tickets.closed,
+    reports: entry.reports.handled,
+    appeals: entry.appeals.accepted + entry.appeals.denied,
+  })[kind];
+
+// The Tickets page points here for the per-person figures.
+function staffLinkCard(guildId) {
+  return h(
+    "a",
+    { class: "card staff-link", href: staffStatsUrl(guildId) },
+    iconChip("trophy", "amber", "sm"),
+    h("span", { class: "grow" }, h("strong", {}, t("staffLinkTitle")), h("span", { class: "muted" }, t("staffLinkHelp"))),
+    icon("chevronRight", "icon small"),
+  );
+}
+
+const ratingText = (rating) => new Intl.NumberFormat(state.language, { maximumFractionDigits: 1 }).format(rating);
+const staffName = (guildId, entry, href = memberLink(guildId, entry.userId)) => h("a", { class: "board-name grow", href }, h("strong", {}, entry.userName ?? entry.userId));
+
+// Each kind of work over time, stacked; the legend chips show or hide kinds.
+function staffActivityChart(timeline) {
+  const hidden = new Set();
+  const box = h("div", { class: "chart staff-chart" });
+  const count = timeline.starts.length;
+  const daily = timeline.size <= DAY_MS;
+  const label = (index) => {
+    const start = timeline.starts[index];
+    if (daily) {
+      return formatDay(start);
+    }
+    const end = Math.min(Date.now(), start + timeline.size - 1);
+    return `${formatDay(start)} – ${formatDay(end)}`;
+  };
+  const draw = () => {
+    const totals = timeline.starts.map((_, index) => STAFF_KINDS.reduce((sum, kind) => sum + (hidden.has(kind) ? 0 : timeline.series[kind][index]), 0));
+    const max = Math.max(1, ...totals);
+    const width = 10;
+    const height = 100;
+    const bars = timeline.starts.map((_, index) => {
+      let y = height;
+      const kinds = STAFF_KINDS.filter((kind) => !hidden.has(kind) && timeline.series[kind][index] > 0);
+      const segments = kinds.map((kind) => {
+        const size = (timeline.series[kind][index] / max) * (height - 4);
+        y -= size;
+        return svg("rect", { x: index * width + 1.5, y: y.toFixed(2), width: width - 3, height: size.toFixed(2), rx: 1.5, class: `seg sk-${kind}` });
+      });
+      const summary = totals[index] === 0 ? t("staffChartNothing") : kinds.map((kind) => `${t(`staffKind_${kind}`)}: ${formatNumber(timeline.series[kind][index])}`).join(", ");
+      return svg("g", { class: "bar" }, svg("title", {}, `${label(index)} · ${summary}`), svg("rect", { x: index * width, y: 0, width, height, class: "bar-hit" }), segments);
+    });
+    const grid = [0.25, 0.5, 0.75].map((fraction) => svg("line", { x1: 0, x2: count * width, y1: height * fraction, y2: height * fraction, class: "grid" }));
+    box.replaceChildren(
+      h("span", { class: "chart-max" }, formatNumber(max)),
+      svg("svg", { viewBox: `0 0 ${count * width} ${height}`, preserveAspectRatio: "none", role: "img", "aria-label": t("staffChartTitle") }, grid, bars),
+      h(
+        "div",
+        { class: "chart-axis" },
+        h("span", {}, formatDay(timeline.starts[0])),
+        count > 2 ? h("span", {}, formatDay(timeline.starts[Math.floor(count / 2)])) : null,
+        h("span", {}, t("today")),
+      ),
+    );
+  };
+  const legend = h(
+    "div",
+    { class: "legend" },
+    STAFF_KINDS.map((kind) =>
+      h(
+        "button",
+        {
+          type: "button",
+          class: `legend-chip sk-${kind}`,
+          "aria-pressed": "true",
+          onclick: (event) => {
+            const button = event.currentTarget;
+            const showing = hidden.has(kind);
+            if (showing) {
+              hidden.delete(kind);
+            } else {
+              hidden.add(kind);
+            }
+            button.setAttribute("aria-pressed", String(showing));
+            draw();
+          },
+        },
+        h("span", { class: "legend-dot" }),
+        t(`staffKind_${kind}`),
+      ),
+    ),
+  );
+  draw();
+  return [legend, box, h("p", { class: "help" }, t(daily ? "staffChartDaily" : timeline.size === 7 * DAY_MS ? "staffChartWeekly" : "staffChartLonger"))];
+}
+
+// Everyone side by side; a column heading sorts by that column.
+function staffTeamTable(guildId, staff) {
+  let sortBy = "total";
+  const columns = ["total", ...STAFF_KINDS];
+  const value = (entry, column) => (column === "total" ? entry.total : staffKindCount(entry, column));
+  const body = h("tbody", {});
+  const head = h("tr", {});
+  const draw = () => {
+    const sorted = [...staff].sort((a, b) => value(b, sortBy) - value(a, sortBy) || b.total - a.total);
+    head.replaceChildren(
+      h("th", { scope: "col" }, t("staffColPerson")),
+      ...columns.map((column) =>
+        h(
+          "th",
+          { scope: "col", class: "num", "aria-sort": column === sortBy ? "descending" : "none" },
+          h("button", { type: "button", class: "sort-head", onclick: () => ((sortBy = column), draw()) }, t(column === "total" ? "staffColTotal" : `staffKind_${column}`), column === sortBy ? " ↓" : ""),
+        ),
+      ),
+    );
+    body.replaceChildren(
+      ...sorted.map((entry) =>
+        h(
+          "tr",
+          {},
+          h("td", { class: "staff-name" }, h("a", { href: memberLink(guildId, entry.userId) }, entry.userName ?? entry.userId)),
+          columns.map((column) => h("td", { class: `num${value(entry, column) === 0 ? " muted" : ""}`, "data-label": t(column === "total" ? "staffColTotal" : `staffKind_${column}`) }, formatNumber(value(entry, column)))),
+        ),
+      ),
+    );
+  };
+  draw();
+  return h("div", { class: "table-wrap" }, h("table", { class: "table staff-table" }, h("thead", {}, head), body));
+}
+
+function staffTicketsList(guildId, staff) {
+  const people = staff.filter((entry) => entry.tickets.claimed > 0 || entry.tickets.closed > 0).sort((a, b) => b.tickets.claimed - a.tickets.claimed || b.tickets.closed - a.tickets.closed);
+  if (people.length === 0) {
+    return h("p", { class: "muted empty" }, t("staffTicketsNone"));
+  }
+  const top = Math.max(1, ...people.map((entry) => entry.tickets.claimed));
+  return h(
+    "ol",
+    { class: "leaderboard staff-board" },
+    people.map((entry, index) =>
+      h(
+        "li",
+        {},
+        h("span", { class: `rank rank-${index + 1}` }, formatNumber(index + 1)),
+        h(
+          "a",
+          { class: "board-name grow", href: memberLink(guildId, entry.userId) },
+          h("strong", {}, entry.userName ?? entry.userId),
+          h(
+            "span",
+            { class: "muted" },
+            [
+              t("ticketsStaffClosed", { count: formatNumber(entry.tickets.closed) }),
+              entry.tickets.averageClaimMs === null ? null : t("ticketsStaffClaimTime", { time: formatDuration(entry.tickets.averageClaimMs) }),
+              entry.tickets.averageRating === null ? null : t("ticketsStaffRating", { rating: ratingText(entry.tickets.averageRating), count: formatNumber(entry.tickets.ratings) }),
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+        ),
+        h("span", { class: "progress board-progress", "aria-hidden": "true" }, fillBar("progress-fill", entry.tickets.claimed / top)),
+        h("span", { class: "badge badge-accent staff-count" }, t("ticketsStaffClaimed", { count: formatNumber(entry.tickets.claimed) })),
+      ),
+    ),
+  );
+}
+
+function staffModerationList(guildId, staff) {
+  const people = staff.filter((entry) => entry.cases.total > 0).sort((a, b) => b.cases.total - a.cases.total);
+  if (people.length === 0) {
+    return h("p", { class: "muted empty" }, t("staffCasesNone"));
+  }
+  const casesLink = (userId) => `/g/${guildId}/cases?moderator=${userId}`;
+  return h(
+    "ol",
+    { class: "leaderboard staff-board" },
+    people.map((entry, index) =>
+      h(
+        "li",
+        {},
+        h("span", { class: `rank rank-${index + 1}` }, formatNumber(index + 1)),
+        h(
+          "span",
+          { class: "board-name grow" },
+          h("a", { href: casesLink(entry.userId) }, h("strong", {}, entry.userName ?? entry.userId)),
+          h(
+            "span",
+            { class: "action-chips" },
+            CASE_ACTIONS.filter((action) => entry.cases.actions[action]).map((action) => h("span", { class: `action-chip act-${action}` }, `${t(`action_${action}`)} ${formatNumber(entry.cases.actions[action])}`)),
+          ),
+        ),
+        h("span", { class: "badge badge-accent staff-count" }, t("staffCasesCount", { count: formatNumber(entry.cases.total) })),
+      ),
+    ),
+  );
+}
+
+function staffReportsList(guildId, staff) {
+  const people = staff.filter((entry) => entry.reports.handled > 0 || entry.appeals.accepted + entry.appeals.denied > 0).sort((a, b) => staffKindCount(b, "reports") + staffKindCount(b, "appeals") - staffKindCount(a, "reports") - staffKindCount(a, "appeals"));
+  if (people.length === 0) {
+    return h("p", { class: "muted empty" }, t("staffReportsNone"));
+  }
+  return h(
+    "ol",
+    { class: "leaderboard staff-board" },
+    people.map((entry, index) =>
+      h(
+        "li",
+        {},
+        h("span", { class: `rank rank-${index + 1}` }, formatNumber(index + 1)),
+        h(
+          "a",
+          { class: "board-name grow", href: memberLink(guildId, entry.userId) },
+          h("strong", {}, entry.userName ?? entry.userId),
+          h(
+            "span",
+            { class: "muted" },
+            [
+              entry.reports.handled > 0
+                ? t("staffReportsLine", {
+                    count: formatNumber(entry.reports.handled),
+                    deleted: formatNumber(entry.reports.outcomes.deleted ?? 0),
+                    timedOut: formatNumber(entry.reports.outcomes.timedOut ?? 0),
+                    dismissed: formatNumber(entry.reports.outcomes.dismissed ?? 0),
+                  })
+                : null,
+              entry.appeals.accepted + entry.appeals.denied > 0 ? t("staffAppealsLine", { accepted: formatNumber(entry.appeals.accepted), denied: formatNumber(entry.appeals.denied) }) : null,
+            ]
+              .filter(Boolean)
+              .join(" · "),
+          ),
+        ),
+        h("span", { class: "badge badge-accent staff-count" }, formatNumber(entry.reports.handled + entry.appeals.accepted + entry.appeals.denied)),
+      ),
+    ),
+  );
+}
+
+async function showStaffStats(guildId) {
+  const query = new URLSearchParams(location.search);
+  const asked = Number.parseInt(query.get("days") ?? "30", 10);
+  const days = STAFF_STATS_RANGES.includes(asked) ? asked : 30;
+  const [data, stats] = await Promise.all([loadGuild(guildId), api(`/api/guilds/${guildId}/staff-stats?days=${days}&tz=${new Date().getTimezoneOffset()}`)]);
+  const range = segmented(
+    t("staffRange"),
+    STAFF_STATS_RANGES.map((value) => ({ value, text: t(`ticketsStaffRange_${value}`) })),
+    days,
+    (value) => navigate(staffStatsUrl(guildId, value), { replace: true }),
+  );
+  const { totals } = stats;
+  const tiles = h(
+    "div",
+    { class: "stats staff-tiles" },
+    STAFF_KINDS.map((kind) =>
+      tile(
+        STAFF_KIND_ICONS[kind],
+        STAFF_KIND_TONES[kind],
+        formatNumber(totals[kind]),
+        t(`staffKind_${kind}`),
+        // Members' ratings of the tickets closed in this time.
+        kind === "closed" && totals.averageRating !== null ? t("ticketsStaffRating", { rating: ratingText(totals.averageRating), count: formatNumber(totals.ratings) }) : null,
+      ),
+    ),
+    tile("clock", "blue", totals.averageClaimMs === null ? "–" : formatDuration(totals.averageClaimMs), t("staffTotalClaimTime")),
+  );
+  const empty = stats.total === 0;
+  show(
+    guildLayout(
+      data,
+      "staff",
+      pageHero("staff", t("staffIntro"), data),
+      h(
+        "div",
+        { class: "card toolbar staff-range" },
+        h("p", { class: "help grow" }, t(days === 0 ? "staffRangeHelpAll" : "staffRangeHelp", { period: t(`ticketsStaffRange_${days}`), people: formatNumber(totals.staff) })),
+        range,
+      ),
+      tiles,
+      card(t("staffChartTitle"), "chart", "blue", ...staffActivityChart(stats.timeline)),
+      card(
+        t("staffTeamTitle"),
+        "users",
+        "purple",
+        empty ? h("p", { class: "muted empty" }, t("staffNone")) : staffTeamTable(guildId, stats.staff),
+        stats.total > stats.staff.length ? h("p", { class: "help" }, t("ticketsStaffMore", { count: formatNumber(stats.total - stats.staff.length) })) : null,
+      ),
+      h(
+        "div",
+        { class: "staff-cards" },
+        card(t("ticketsStaffTitle"), "ticket", "cyan", h("p", { class: "help" }, t("staffTicketsHelp")), staffTicketsList(guildId, stats.staff)),
+        card(t("staffCasesTitle"), "folder", "pink", h("p", { class: "help" }, t("staffCasesHelp")), staffModerationList(guildId, stats.staff)),
+        card(t("staffReportsTitle"), "flag", "red", h("p", { class: "help" }, t("staffReportsHelp")), staffReportsList(guildId, stats.staff)),
+      ),
+    ),
+  );
 }
 
 // --- Ban appeals -------------------------------------------------------------------
@@ -15524,6 +15765,7 @@ const SHOW_PAGE = {
   cases: showCases,
   members: showMembers,
   tickets: showTickets,
+  staff: showStaffStats,
   appeals: showAppeals,
   automod: showAutomod,
   raid: showRaid,

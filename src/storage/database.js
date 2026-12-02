@@ -772,6 +772,12 @@ const MIGRATIONS = [
   `
   CREATE INDEX ticket_events_claims ON ticket_events (guild_id, ticket_id, actor_id, created_at) WHERE event = 'claimed';
   `,
+  // 50: when a message report was handled (moderation/reports.js), for the
+  // Staff statistics page. Reports handled before this count from when they
+  // were sent.
+  `
+  ALTER TABLE message_reports ADD COLUMN handled_at INTEGER;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
