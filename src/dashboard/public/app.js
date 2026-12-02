@@ -2636,25 +2636,36 @@ const NUKE_ACTIONS = ["channelDelete", "channelCreate", "roleDelete", "ban", "ki
 const NUKE_ACTION_ICONS = { channelDelete: "hash", channelCreate: "plus", roleDelete: "layers", ban: "gavel", kick: "userX", webhookCreate: "zap" };
 const MAX_TRUSTED = 25;
 
-// One trusted person: their user ID and, once known, their name.
+// One trusted person: their name (once known) over their user ID, and a remove button.
+// Password managers are told to leave the ID box alone, so they don't put their
+// own button inside it.
 function trustedRow(userId, names, onRemove) {
-  const name = h("span", { class: "muted trusted-name" }, userId && names[userId] ? names[userId] : "");
+  const known = userId && names[userId] ? names[userId] : "";
   const row = h(
     "div",
-    { class: "reward-row" },
-    icon("user"),
-    h("input", {
-      class: "trusted-id grow",
-      type: "text",
-      inputmode: "numeric",
-      pattern: "\\d{17,20}",
-      required: true,
-      placeholder: t("antinukeUserId"),
-      value: userId ?? "",
-      "aria-label": t("antinukeUserId"),
-    }),
-    name,
-    h("button", { class: "ghost small", type: "button", onclick: () => onRemove(row) }, t("tagRemove")),
+    { class: "trusted-row" },
+    iconChip("user", "green", "sm"),
+    h(
+      "span",
+      { class: "trusted-who" },
+      h("span", { class: "trusted-name" }, known),
+      h("input", {
+        class: "trusted-id",
+        type: "text",
+        inputmode: "numeric",
+        pattern: "\\d{17,20}",
+        required: true,
+        autocomplete: "off",
+        "data-1p-ignore": "",
+        "data-lpignore": "true",
+        "data-bwignore": "",
+        "data-form-type": "other",
+        placeholder: t("antinukeUserId"),
+        value: userId ?? "",
+        "aria-label": known ? `${t("antinukeUserId")}: ${known}` : t("antinukeUserId"),
+      }),
+    ),
+    h("button", { class: "ghost small icon-button", type: "button", title: t("tagRemove"), "aria-label": t("tagRemove"), onclick: () => onRemove(row) }, icon("x", "icon small")),
   );
   return row;
 }
@@ -2684,16 +2695,25 @@ async function showAntiNuke(guildId) {
     emptyKey: "antinukeNoTrusted",
     addKey: "antinukeAddTrusted",
   });
-  const cards = [
-    owner ? null : h("p", { class: "tip" }, icon("lock"), h("span", {}, t("antinukeOwnerOnly"))),
-    card(
-      t("antinukeMaster"),
-      "shieldCheck",
-      "purple",
+  // A dashed "Add person" button under the list, and the count beside the card's title.
+  trusted.addButton.className = "add-row";
+  trusted.addButton.prepend(icon("plus", "icon small"));
+  const trustedCard = card(t("antinukeTrusted"), "users", "green", h("p", { class: "help" }, t("antinukeTrustedHelp")), trusted.empty, trusted.list, trusted.addButton);
+  trustedCard.querySelector(".card-title").append(trusted.count);
+  // One wrapper, so the page lays out its own grid: the switch and what happens
+  // across the top, then the limits and the trusted people side by side.
+  const cards = h(
+    "div",
+    { class: "antinuke-layout" },
+    owner ? null : h("p", { class: "tip antinuke-lock" }, icon("lock"), h("span", {}, t("antinukeOwnerOnly"))),
+    h(
+      "section",
+      { class: "card antinuke-status" },
       h(
         "label",
         { class: "switch-card" },
-        h("span", { class: "switch-text" }, h("strong", {}, t("antinukeMaster")), h("span", { class: "help" }, t("antinukeMasterHelp"))),
+        iconChip("shieldCheck", "purple"),
+        h("span", { class: "switch-text grow" }, h("strong", {}, t("antinukeMaster")), h("span", { class: "help" }, t("antinukeMasterHelp"))),
         h("span", { class: "switch" }, h("input", { id: "antinukeEnabled", type: "checkbox", role: "switch", checked: config.enabled, "aria-label": t("antinukeMaster") })),
       ),
       field(
@@ -2725,15 +2745,8 @@ async function showAntiNuke(guildId) {
         ),
       ),
     ),
-    card(
-      t("antinukeTrusted"),
-      "users",
-      "green",
-      h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("antinukeTrustedHelp")), trusted.count, trusted.addButton),
-      trusted.empty,
-      trusted.list,
-    ),
-  ];
+    trustedCard,
+  );
   settingsPage({ data, pageId: "antinuke", intro: t("antinukeIntro"), cards, fields: { antiNuke: readAntiNuke } });
   if (!owner) {
     document.querySelectorAll(".content form.settings :is(input, select, button)").forEach((control) => {

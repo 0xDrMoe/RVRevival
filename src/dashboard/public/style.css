@@ -4011,11 +4011,55 @@ input.has-variable-problem {
   background: var(--surface-2);
 }
 
-/* --- Anti-nuke --------------------------------------------------------------------- */
+/* --- Anti-nuke ---------------------------------------------------------------------
+   The switch and what happens across the top, then the limits and the trusted
+   people side by side on wide screens, stacked on narrow ones. */
+
+.antinuke-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+
+.antinuke-layout > .tip {
+  margin: 0;
+}
+
+.antinuke-status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.antinuke-status .switch-card {
+  padding: 14px 16px;
+}
+
+.antinuke-status .field {
+  margin: 0;
+}
+
+@media (min-width: 1100px) {
+  .antinuke-layout {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+
+  .antinuke-layout > .tip,
+  .antinuke-layout > .antinuke-status {
+    grid-column: 1 / -1;
+  }
+
+  .antinuke-status {
+    grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+    align-items: center;
+  }
+}
 
 .limit-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -4028,14 +4072,91 @@ input.has-variable-problem {
   border: 1px solid var(--border);
   border-radius: 10px;
   font-weight: 600;
+  min-width: 0;
 }
 
 .limit input {
-  width: 76px;
+  width: 72px;
+  flex: none;
+  text-align: center;
+}
+
+@media (max-width: 520px) {
+  .limit-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card-title > .count-pill {
+  margin-inline-start: auto;
+}
+
+.tag-list:has(> .trusted-row) {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.trusted-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.trusted-who {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Display names can be long or decorative: they get their own line and wrap. */
+.trusted-name {
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .trusted-name:empty {
   display: none;
+}
+
+.trusted-id {
+  width: 100%;
+  background: var(--surface);
+  font-family: var(--mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  font-size: 0.9rem;
+  letter-spacing: 0.02em;
+}
+
+.add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px;
+  background: transparent;
+  color: var(--muted);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.add-row:hover:not(:disabled) {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.add-row:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 /* Ban appeals */
