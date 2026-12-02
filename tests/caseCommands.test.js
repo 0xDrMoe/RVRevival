@@ -1,6 +1,6 @@
 import { PermissionFlagsBits } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCaseCommand, createClearWarnsCommand, createModlogsCommand } from "../src/commands/cases.js";
+import { createCaseCommand, createClearWarnsCommand, createModlogsCommand, createModstatsCommand } from "../src/commands/cases.js";
 import { Status } from "../src/logs/actionLog.js";
 import { CaseAction, CaseStore } from "../src/moderation/caseStore.js";
 import { createModerationService } from "../src/moderation/moderationService.js";
@@ -135,5 +135,63 @@ describe("/clearwarns", () => {
     const interaction = fakeInteraction({ user: fakeUser(TARGET_ID) });
     expect(await command.execute(interaction)).toMatchObject({ status: Status.REFUSED, key: "caseDeleteNoPermission" });
     expect(store.listCases(GUILD_ID, TARGET_ID)).toHaveLength(3);
+  });
+});
+
+describe("/modstats", () => {
+  const NOW = Date.now();
+  const OTHER_MOD = "100000000000000002";
+  let store;
+  let command;
+
+  beforeEach(() => {
+    store = new CaseStore();
+    const moderation = createModerationService({ store, modLog: { postCase: vi.fn(), post: vi.fn() }, logger: fakeLogger() });
+    command = createModstatsCommand({ guildSettings: new GuildSettings(), moderation, now: () => NOW });
+    const add = (action, moderatorId, createdAt = NOW) =>
+      store.createCase({ guildId: GUILD_ID, action, userId: TARGET_ID, moderatorId, moderatorTag: `mod-${moderatorId.slice(-1)}`, createdAt });
+    add(CaseAction.WARN, MOD_ID);
+    add(CaseAction.WARN, MOD_ID);
+    add(CaseAction.BAN, MOD_ID);
+    add(CaseAction.TIMEOUT, OTHER_MOD);
+    add(CaseAction.KICK, OTHER_MOD, NOW - 40 * 86_400_000);
+    add(CaseAction.WARN, "0");
+  });
+
+  afterEach(() => store.close());
+
+  const run = async (options) => {
+    const interaction = {
+      locale: "en-US",
+      guildId: GUILD_ID,
+      guild: { id: GUILD_ID },
+      user: fakeMember(MOD_ID).user,
+      inCachedGuild: () => true,
+      memberPermissions: { has: (bit) => bit === PermissionFlagsBits.ModerateMembers },
+      options: { getString: (name) => options[name] ?? null, getUser: () => options.moderator ?? null },
+      reply: vi.fn(async () => {}),
+    };
+    const outcome = await command.execute(interaction);
+    return { outcome, reply: interaction.reply.mock.calls[0][0] };
+  };
+
+  it("counts each moderator's actions in the period, busiest first, without unknown moderators", async () => {
+    expect(store.moderatorStats(GUILD_ID, { since: NOW - 30 * 86_400_000 })).toEqual([
+      { id: MOD_ID, tag: expect.any(String), total: 3, actions: { warn: 2, ban: 1 } },
+      { id: OTHER_MOD, tag: expect.any(String), total: 1, actions: { timeout: 1 } },
+    ]);
+    const { outcome, reply } = await run({});
+    expect(outcome.status).toBe(Status.SUCCESS);
+    const description = reply.embeds[0].toJSON().description;
+    expect(description).toContain("**4** actions");
+    expect(description.indexOf(`<@${MOD_ID}>`)).toBeLessThan(description.indexOf(`<@${OTHER_MOD}>`));
+    expect(reply.embeds[0].toJSON().footer.text).toBe("Last 30 days");
+  });
+
+  it("shows one moderator over all time", async () => {
+    const { reply } = await run({ period: "all", moderator: fakeUser(OTHER_MOD) });
+    const description = reply.embeds[0].toJSON().description;
+    expect(description).toContain("**2** actions");
+    expect(description).toContain("**Kick:** 1");
   });
 });

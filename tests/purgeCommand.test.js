@@ -40,6 +40,34 @@ describe("pickMessagesToPurge", () => {
   });
 });
 
+describe("purge filters", () => {
+  const kinds = [
+    { ...message("1"), author: { id: "1", bot: true } },
+    message("2", { content: "see https://example.com" }),
+    message("3", { content: "join discord.gg/abc" }),
+    { ...message("4"), attachments: new Map([["a", {}]]) },
+    { ...message("5"), embeds: [{}] },
+    { ...message("6", { content: "hi <@1>" }), mentions: { users: new Map([["1", {}]]), roles: new Map(), everyone: false } },
+    message("7", { content: "Free NITRO here" }),
+  ];
+  const ids = (options) => pickMessagesToPurge(kinds, { amount: 10, now: NOW, ...options }).map((entry) => entry.id);
+
+  it("keeps to one kind of message", () => {
+    expect(ids({ filter: "bots" })).toEqual(["1"]);
+    expect(ids({ filter: "humans" })).not.toContain("1");
+    expect(ids({ filter: "links" })).toEqual(["2"]);
+    expect(ids({ filter: "invites" })).toEqual(["3"]);
+    expect(ids({ filter: "files" })).toEqual(["4"]);
+    expect(ids({ filter: "embeds" })).toEqual(["5"]);
+    expect(ids({ filter: "mentions" })).toEqual(["6"]);
+  });
+
+  it("matches text in any case", () => {
+    expect(ids({ contains: "free nitro" })).toEqual(["7"]);
+    expect(ids({ contains: "free", filter: "bots" })).toEqual([]);
+  });
+});
+
 describe("deletedMessagesPage", () => {
   it("shows the messages oldest first as a page", () => {
     const page = deletedMessagesPage({ channel: { id: "1", name: "general" }, messages: [message("2", { ageMs: 1000 }), message("1", { ageMs: 5000 })], title: "Messages purged" });
@@ -50,7 +78,7 @@ describe("deletedMessagesPage", () => {
 });
 
 describe("/purge", () => {
-  function setup({ permissions = [PermissionFlagsBits.ManageMessages], member } = {}) {
+  function setup({ permissions = [PermissionFlagsBits.ManageMessages], member, strings = {} } = {}) {
     const fetched = [message("1"), message("2", { pinned: true }), message("3")];
     const channel = {
       id: "800000000000000001",
@@ -72,7 +100,7 @@ describe("/purge", () => {
       deferred: false,
       inCachedGuild: () => true,
       memberPermissions: { has: (bit) => permissions.includes(bit) },
-      options: { getInteger: () => 10, getUser: () => member ?? null },
+      options: { getInteger: () => 10, getUser: () => member ?? null, getString: (name) => strings[name] ?? null },
       reply: vi.fn(async () => {}),
       deferReply: vi.fn(async () => {
         interaction.deferred = true;
@@ -104,7 +132,21 @@ describe("/purge", () => {
 
   it("says when there's nothing to delete", async () => {
     const { command, interaction } = setup({ member: { id: "300000000000000077" } });
-    expect(await command.execute(interaction)).toMatchObject({ status: Status.REFUSED, key: "purgeNothing" });
+    expect(await command.execute(interaction)).toMatchObject({ status: Status.REFUSED, key: "purgeNothingMatched" });
+  });
+
+  it("searches up to 500 messages when filtered, and logs the filter", async () => {
+    const { command, interaction, channel, modLog } = setup({ strings: { filter: "links" } });
+    const page = (start) =>
+      new Collection(Array.from({ length: 100 }, (_, index) => {
+        const id = String(start + index);
+        return [id, message(id, { content: id === "450" ? "https://x.test" : "plain" })];
+      }));
+    channel.messages.fetch = vi.fn(async ({ before }) => page(before ? Number(before) + 1 : 100));
+    expect(await command.execute(interaction)).toMatchObject({ status: Status.SUCCESS, values: { count: 1 } });
+    expect(channel.messages.fetch).toHaveBeenCalledTimes(5);
+    const built = await modLog.post.mock.results[0].value;
+    expect(built.embed.toJSON().description).toContain("Only: With links");
   });
 
   it("reports missing permissions", async () => {

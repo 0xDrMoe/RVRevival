@@ -24,6 +24,7 @@ describe("command list", () => {
       "purge",
       "case",
       "modlogs",
+      "modstats",
       "clearwarns",
       "lock",
       "unlock",

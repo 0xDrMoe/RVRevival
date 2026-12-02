@@ -4,7 +4,10 @@ import { createChannelToolCommands, isLocked, MAX_SLOWMODE_SECONDS } from "../sr
 import { createMemberToolCommands, roleProblem } from "../src/commands/memberTools.js";
 import { Status } from "../src/logs/actionLog.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
-import { discordError } from "./helpers/fakes.js";
+import { discordError, fakeLogger } from "./helpers/fakes.js";
+import { openDatabase } from "../src/storage/database.js";
+import { ChannelTimerKind, ChannelTimerStore, createChannelTimerScheduler } from "../src/moderation/channelTimers.js";
+import { unlockChannel } from "../src/commands/channelTools.js";
 import { GUILD_ID, MOD_ID, OWNER_ID, STAFF_ROLE_ID, TARGET_ID, fakeGuild, fakeMember } from "./helpers/moderationFakes.js";
 
 const CHANNEL_ID = "800000000000000001";
@@ -133,6 +136,75 @@ describe("/lock, /unlock and /slowmode", () => {
     }
     expect(channel.setRateLimitPerUser).toHaveBeenCalledTimes(2);
     expect(MAX_SLOWMODE_SECONDS).toBe(21_600);
+  });
+});
+
+describe("timed /lock and /slowmode", () => {
+  const NOW = 1_700_000_000_000;
+  const MANAGE_CHANNELS = [PermissionFlagsBits.ManageChannels];
+  let guild;
+  let channel;
+  let timers;
+  let commands;
+
+  beforeEach(() => {
+    guild = fakeGuild();
+    channel = fakeChannel();
+    channel.guild = guild;
+    channel.rateLimitPerUser = 5;
+    timers = new ChannelTimerStore(openDatabase(":memory:"));
+    commands = new Map(
+      createChannelToolCommands({ guildSettings: new GuildSettings(), modLog: { post: vi.fn() }, channelTimers: timers, now: () => NOW }).map((command) => [command.name, command]),
+    );
+  });
+
+  it("locks for a while, moves the end when locked again, and a manual unlock clears it", async () => {
+    const lock = fakeInteraction(guild, { channel, permissions: MANAGE_CHANNELS, options: { duration: "30m" } });
+    expect(await commands.get("lock").execute(lock)).toMatchObject({ status: Status.SUCCESS, key: "lockDoneUntil" });
+    expect(timers.get(CHANNEL_ID, ChannelTimerKind.UNLOCK)).toMatchObject({ dueAt: NOW + 30 * 60_000, moderatorId: MOD_ID });
+
+    const longer = fakeInteraction(guild, { channel, permissions: MANAGE_CHANNELS, options: { duration: "2h" } });
+    expect(await commands.get("lock").execute(longer)).toMatchObject({ key: "lockTimerMoved" });
+    expect(timers.get(CHANNEL_ID, ChannelTimerKind.UNLOCK).dueAt).toBe(NOW + 2 * 3_600_000);
+
+    await commands.get("unlock").execute(fakeInteraction(guild, { channel, permissions: MANAGE_CHANNELS }));
+    expect(timers.get(CHANNEL_ID, ChannelTimerKind.UNLOCK)).toBeUndefined();
+  });
+
+  it("refuses lengths under a minute, over 30 days or unreadable", async () => {
+    for (const duration of ["10s", "31d", "later"]) {
+      const lock = fakeInteraction(guild, { channel, permissions: MANAGE_CHANNELS, options: { duration } });
+      expect(await commands.get("lock").execute(lock)).toMatchObject({ status: Status.REFUSED, key: "channelTimerInvalid" });
+    }
+    expect(channel.permissionOverwrites.edit).not.toHaveBeenCalled();
+  });
+
+  it("remembers the slowmode from before the first timed change", async () => {
+    const first = fakeInteraction(guild, { channel, permissions: MANAGE_CHANNELS, options: { duration: "1m", for: "1h" } });
+    expect(await commands.get("slowmode").execute(first)).toMatchObject({ key: "slowmodeSetUntil" });
+    channel.rateLimitPerUser = 60;
+    await commands.get("slowmode").execute(fakeInteraction(guild, { channel, permissions: MANAGE_CHANNELS, options: { duration: "2m", for: "2h" } }));
+    expect(timers.get(CHANNEL_ID, ChannelTimerKind.SLOWMODE)).toMatchObject({ restore: 5, dueAt: NOW + 2 * 3_600_000 });
+
+    await commands.get("slowmode").execute(fakeInteraction(guild, { channel, permissions: MANAGE_CHANNELS, options: { duration: "off" } }));
+    expect(timers.get(CHANNEL_ID, ChannelTimerKind.SLOWMODE)).toBeUndefined();
+  });
+
+  it("undoes ended timers once, and forgets channels that are gone", async () => {
+    await commands.get("lock").execute(fakeInteraction(guild, { channel, permissions: MANAGE_CHANNELS, options: { duration: "1m" } }));
+    timers.set({ guildId: GUILD_ID, channelId: CHANNEL_ID, kind: ChannelTimerKind.SLOWMODE, dueAt: NOW, restore: 5 });
+    timers.set({ guildId: GUILD_ID, channelId: "800000000000000099", kind: ChannelTimerKind.UNLOCK, dueAt: NOW });
+    const modLog = { post: vi.fn(async (_guild, build) => build()) };
+    const client = { user: { id: "1", tag: "Rabble" }, guilds: { cache: new Map([[GUILD_ID, { ...guild, channels: { cache: new Map([[CHANNEL_ID, channel]]) } }]]) } };
+    const scheduler = createChannelTimerScheduler({ client, store: timers, unlock: unlockChannel, modLog, logger: fakeLogger(), now: () => NOW + 60_000 });
+
+    await scheduler.sweep();
+    expect(isLocked(channel, GUILD_ID)).toBe(false);
+    expect(channel.setRateLimitPerUser).toHaveBeenLastCalledWith(5, "Timed slowmode ended");
+    expect(modLog.post).toHaveBeenCalledTimes(2);
+    expect(timers.due(NOW + 60_000)).toEqual([]);
+    await scheduler.sweep();
+    expect(modLog.post).toHaveBeenCalledTimes(2);
   });
 });
 

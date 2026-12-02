@@ -746,6 +746,21 @@ const MIGRATIONS = [
   CREATE INDEX raid_requests_pending ON raid_requests (id) WHERE done_at IS NULL;
   CREATE INDEX member_events_by_time ON member_events (guild_id, kind, at);
   `,
+  // 47: timed /lock and /slowmode (moderation/channelTimers.js): what to undo
+  // in a channel, and when. kind is "unlock" or "slowmode"; `restore` is the
+  // slowmode (in seconds) to put back when a timed slowmode ends.
+  `
+  CREATE TABLE channel_timers (
+    channel_id   TEXT    NOT NULL,
+    kind         TEXT    NOT NULL,
+    guild_id     TEXT    NOT NULL,
+    restore      INTEGER,
+    due_at       INTEGER NOT NULL,
+    moderator_id TEXT,
+    PRIMARY KEY (channel_id, kind)
+  ) WITHOUT ROWID;
+  CREATE INDEX channel_timers_due ON channel_timers (due_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

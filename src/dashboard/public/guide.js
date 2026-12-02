@@ -95,7 +95,7 @@ const FEATURE_PARTS = [
           head: ["Who", "Can use"],
           rows: [
             ["**Everyone**", "`/guide`, `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` `/avatar` `/roleinfo`, `/botinfo` `/ping`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
-            ["**Mod role**", "`/warn` `/note` `/timeout` `/untimeout` `/kick` `/softban` `/ban` `/unban` `/purge`, `/modlogs` `/case view` `/case reason`, `/lock` `/unlock` `/slowmode` `/role` `/nick` `/massrole`, `/temprole`, `/quarantine add` `release` `list`, `/tags`, `/giveaway`, `/raid lockdown` `end` `status` `history`."],
+            ["**Mod role**", "`/warn` `/note` `/timeout` `/untimeout` `/kick` `/softban` `/ban` `/unban` `/purge`, `/modlogs` `/modstats` `/case view` `/case reason`, `/lock` `/unlock` `/slowmode` `/role` `/nick` `/massrole`, `/temprole`, `/quarantine add` `release` `list`, `/tags`, `/giveaway`, `/raid lockdown` `end` `status` `history`."],
             ["**Staff role**", "`/country-staff`."],
             ["**Ticket staff**", "`/tickets close` `add` `remove` `list`. That's the staff roles of the ticket's panel or type, the mod role, or anyone with Manage Threads."],
             ["**Manage Messages**", "`/sticky`, `/embed`, and managing custom commands with `/tags`."],
@@ -235,7 +235,7 @@ const FEATURE_PARTS = [
           ["/softban member [reason] [delete-messages]", "Bans and unbans at once, to wipe their recent messages. Good for spam bots and hacked accounts. (Ban Members)"],
           ["/ban user [reason] [duration] [delete-messages]", "Bans anyone, by mention or ID. Add `duration` (up to `365d`) and the bot lifts it by itself. (Ban Members)"],
           ["/unban user [reason]", "Lifts a ban. Paste the user ID. (Ban Members)"],
-          ["/purge amount [member]", "Deletes 1 to 100 recent messages here, optionally only one member's. (Manage Messages)"],
+          ["/purge amount [member] [filter] [contains]", "Deletes 1 to 100 recent messages here: all, one member's, one kind (bots, links, invites, files…) or ones with some text. (Manage Messages)"],
         ],
         example: [
           "/warn member:@Player reason:Spamming emotes in #general after a verbal warning",
@@ -327,6 +327,7 @@ const FEATURE_PARTS = [
         who: "The mod role and dashboard roles. Deleting needs an admin.",
         commands: [
           ["/modlogs user", "A member's last 20 cases and their total."],
+          ["/modstats [period] [moderator]", "How many actions each moderator took, by kind."],
           ["/case view number", "Shows one case."],
           ["/case reason number reason", "Rewrites a reason. The mod-log post updates too."],
           ["/case delete number", "Deletes a case. **Admins only.**"],
@@ -354,9 +355,9 @@ const FEATURE_PARTS = [
         summary: "Lock a channel, slow it down, or fix a member's roles or nickname.",
         who: "The mod role, or the matching Discord permission.",
         commands: [
-          ["/lock [channel] [reason]", "Stops `@everyone` posting and making threads, and posts a notice. (Manage Channels)"],
+          ["/lock [channel] [reason] [duration]", "Stops `@everyone` posting and making threads, and posts a notice; with `duration` it unlocks by itself. (Manage Channels)"],
           ["/unlock [channel] [reason]", "Undoes `/lock`. (Manage Channels)"],
-          ["/slowmode duration [channel]", "One message per `duration`, up to `6h`. `off` turns it off. (Manage Channels)"],
+          ["/slowmode duration [channel] [for]", "One message per `duration`, up to `6h`. `off` turns it off; `for` puts the old slowmode back after a while. (Manage Channels)"],
           ["/role add member role [reason]", "Gives a role. (Manage Roles)"],
           ["/role remove member role [reason]", "Takes a role away. (Manage Roles)"],
           ["/nick member [nickname]", "Changes a nickname. Leave it empty to reset. (Manage Nicknames)"],

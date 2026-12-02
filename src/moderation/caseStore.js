@@ -117,6 +117,12 @@ export class CaseStore {
         SELECT user_id AS id, MAX(user_tag) AS tag, COUNT(*) AS total FROM cases
         WHERE guild_id = :guildId AND created_at >= :since
         GROUP BY user_id ORDER BY total DESC, id LIMIT 5`),
+      // /modstats: cases per moderator and action since :since.
+      moderatorActions: db.prepare(`
+        SELECT moderator_id AS id, MAX(moderator_tag) AS tag, action, COUNT(*) AS total FROM cases
+        WHERE guild_id = :guildId AND created_at >= :since AND moderator_id != '0'
+          AND (:moderatorId IS NULL OR moderator_id = :moderatorId)
+        GROUP BY moderator_id, action`),
       runningTempBans: db.prepare("SELECT COUNT(*) AS total FROM cases WHERE guild_id = ? AND pending_unban = 1"),
       countForGuild: db.prepare("SELECT action, COUNT(*) AS total FROM cases WHERE guild_id = ? GROUP BY action"),
       countForUser: db.prepare(
@@ -254,6 +260,20 @@ export class CaseStore {
       topMembers: people(this.#statements.topMembers.all(period)),
       runningTempBans: Number(this.#statements.runningTempBans.get(guildId).total),
     };
+  }
+
+  // Who did how much since `since`, busiest first:
+  // [{ id, tag, total, actions: { warn: 3, ban: 1 } }]. With `moderatorId`,
+  // only that moderator (an empty list when they did nothing).
+  moderatorStats(guildId, { since = 0, moderatorId = null } = {}) {
+    const people = new Map();
+    for (const row of this.#statements.moderatorActions.all({ guildId, since, moderatorId })) {
+      const person = people.get(row.id) ?? { id: row.id, tag: row.tag ?? undefined, total: 0, actions: {} };
+      person.actions[row.action] = Number(row.total);
+      person.total += Number(row.total);
+      people.set(row.id, person);
+    }
+    return [...people.values()].sort((a, b) => b.total - a.total || a.id.localeCompare(b.id));
   }
 
   // { ban: 4, warn: 12, … } for the whole server.
