@@ -152,6 +152,7 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
   // Paged by 200, Discord's maximum.
   const botGuilds = cached(async () => {
     const ids = new Set();
+    const list = [];
     let members = 0;
     let after;
     for (;;) {
@@ -160,9 +161,17 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       for (const guild of page) {
         ids.add(guild.id);
         members += guild.approximate_member_count ?? 0;
+        list.push({
+          id: guild.id,
+          name: guild.name,
+          icon: guild.icon ?? null,
+          memberCount: guild.approximate_member_count ?? null,
+          onlineCount: guild.approximate_presence_count ?? null,
+          features: guild.features ?? [],
+        });
       }
       if (page.length < 200) {
-        return { ids, members };
+        return { ids, members, list };
       }
       after = page.at(-1).id;
     }
@@ -284,6 +293,9 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
     fetchUserGuilds: (accessToken) => asUser(accessToken, "/users/@me/guilds"),
 
     botGuildIds: async () => (await botGuilds.get("all")).ids,
+    // Every server the bot is in, as Discord lists them: [{ id, name, icon,
+    // memberCount, onlineCount, features }]. For the Developer section.
+    botGuildList: async () => (await botGuilds.get("all")).list,
     // How many servers the bot is in and how many members they have together.
     async botReach() {
       const { ids, members } = await botGuilds.get("all");
@@ -396,6 +408,14 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       members.forget(`${guildId}:${config.clientId}`);
       return member;
     },
+
+    // The bot's application: its owner, and its Developer Portal team if it
+    // has one. Who counts as a developer (developer.js).
+    application: () => bot.get(Routes.currentApplication()),
+
+    // Makes (or, with unique false, reuses) an invite to a channel. Needs
+    // Create Invite there. `reason` goes in the audit log.
+    createInvite: (channelId, body, reason) => bot.post(Routes.channelInvites(channelId), { body, reason }),
 
     // The bot's own user ID, for the invite link.
     clientId: config.clientId,

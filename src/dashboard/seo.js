@@ -118,6 +118,7 @@ export function publicRobots(baseUrl) {
     "Disallow: /auth/",
     "Disallow: /g/",
     "Disallow: /servers",
+    "Disallow: /dev",
     "Disallow: /appeal/",
     "Allow: /",
     "",

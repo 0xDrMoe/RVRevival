@@ -90,7 +90,8 @@ import { KnowledgeStore } from "./ai/knowledgeStore.js";
 import { createTicketAssistant } from "./ai/ticketAssistant.js";
 import { AiUsageStore } from "./ai/usageStore.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } from "./storage/database.js";
-import { logger, registerSecret } from "./utils/logger.js";
+import { logger, onProblem, registerSecret } from "./utils/logger.js";
+import { BotHealthStore, createProblemCounter, GUILD_SYNC_MS, guildRow, healthReport } from "./stats/botHealth.js";
 import { isRenameLimited } from "./utils/rateLimits.js";
 import { withoutChannel } from "./logs/logRoutes.js";
 
@@ -202,8 +203,19 @@ async function start() {
       logger.warn(`Couldn't record the bot's ${what}`, { error });
     }
   };
+  // The servers the bot is in and its health, for the dashboard's Developer section.
+  const botHealth = new BotHealthStore(db);
+  const problems = createProblemCounter();
+  onProblem((level, message) => problems.record(level, message));
+  const processStartedAt = Date.now();
+  const syncGuildList = (readyClient) =>
+    countSafely("server list", () => botHealth.syncGuilds([...readyClient.guilds.cache.values()].map(guildRow)));
+  let guildListSync;
   // The Discord ping goes with it, for the landing page (`client` is set by connect() below).
-  const heartbeat = setInterval(() => countSafely("heartbeat", () => botStats.heartbeat(Date.now(), client?.ws.ping)), HEARTBEAT_MS);
+  const heartbeat = setInterval(() => {
+    countSafely("heartbeat", () => botStats.heartbeat(Date.now(), client?.ws.ping));
+    countSafely("health report", () => botHealth.writeHealth(healthReport({ client, problems, startedAt: processStartedAt })));
+  }, HEARTBEAT_MS);
   heartbeat.unref();
   // Join-to-create voice channels (/voice).
   const tempVoiceChannels = new TempVoiceStore(db);
@@ -512,6 +524,12 @@ async function start() {
       }, 60 * 1000);
       colorPanelSweep.unref();
       countSafely("start time", () => botStats.started());
+      syncGuildList(readyClient);
+      countSafely("health report", () => botHealth.writeHealth(healthReport({ client: readyClient, problems, startedAt: processStartedAt })));
+      clearInterval(guildListSync);
+      // Member counts change all the time; the list is rewritten every few minutes.
+      guildListSync = setInterval(() => syncGuildList(readyClient), GUILD_SYNC_MS);
+      guildListSync.unref();
       inviteTracker.primeAll([...readyClient.guilds.cache.values()]).catch((error) => logger.error("Couldn't load invites", { error }));
     });
 
@@ -589,6 +607,9 @@ async function start() {
       safely("remembering a leave", (member) => memberEvents.record(member.guild.id, member.id, MemberEvent.LEAVE)),
     );
     client.on(Events.GuildCreate, safely("being added to a server", (guild) => guildJoin.guildJoined(guild)));
+    client.on(Events.GuildCreate, (guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
+    client.on(Events.GuildUpdate, (_old, guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
+    client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));
     client.on(Events.GuildMemberAdd, safely("a member joining", (member) => serverLog.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("welcoming a member", (member) => welcomer.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("a member milestone", (member) => milestones.memberJoined(member)));
@@ -785,6 +806,7 @@ async function start() {
       automation.stop();
       music.stopAll();
       clearInterval(heartbeat);
+      clearInterval(guildListSync);
       clearInterval(dbHousekeeping);
       await client?.destroy().catch(() => {});
       closeDatabase(db);

@@ -6,6 +6,15 @@ const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 const TOKEN_PATTERN = /[\w-]{23,28}\.[\w-]{6,7}\.[\w-]{27,40}/g;
 
 const secrets = new Set();
+// Called with (level, message) for every warning and error printed, so the bot
+// can count them for its developers (stats/botHealth.js). Only the message,
+// never the details: those can hold names and message text.
+const problemListeners = new Set();
+
+export function onProblem(listener) {
+  problemListeners.add(listener);
+  return () => problemListeners.delete(listener);
+}
 
 // Remember a secret (the bot token) so it is blanked out of every log line.
 export function registerSecret(secret) {
@@ -59,6 +68,13 @@ export function createLogger(minimumLevel = parseLogLevel(process.env.LOG_LEVEL)
     const line = redact(`${time} ${level.toUpperCase().padEnd(5)} ${message}${formatDetails(details)}`);
     if (level === "warn" || level === "error") {
       console.error(line);
+      for (const listener of problemListeners) {
+        try {
+          listener(level, redact(String(message)));
+        } catch {
+          // A listener must never stop logging.
+        }
+      }
     } else {
       console.log(line);
     }
