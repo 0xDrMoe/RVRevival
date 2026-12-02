@@ -2,12 +2,15 @@
 //
 //   /remind set in:2h about:Tournament check-in [private:true]   remind me here (or by DM) in 2 hours
 //   /remind set in:1d about:Daily quest repeat:daily              and again every day, week or month
+//   /remind set at:18:30 about:Raid night                         at a time (in their /time zone, else UTC)
 //   /remind list                                                 my reminders in this server
 //   /remind cancel reminder:<…>                                  cancel one
 //
 // Anyone can use it. Reminders are saved in data/bot.db, so they survive
 // restarts, and are sent by reminders/reminderScheduler.js.
 
+import { noTimeZones } from "../members/timeZones.js";
+import { parseMoment } from "../utils/timestamps.js";
 import {
   ApplicationCommandType,
   ContextMenuCommandBuilder,
@@ -24,7 +27,7 @@ import { parseSnoozeId, SNOOZE_PREFIX, STOP_PREFIX } from "../reminders/reminder
 import { REMINDER_REPEATS } from "../reminders/reminderStore.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
-import { parseDuration } from "../utils/duration.js";
+import { DAY_MS, parseDuration } from "../utils/duration.js";
 
 export const MIN_REMINDER_MS = 60 * 1000;
 export const MAX_REMINDER_MS = 365 * 24 * 60 * 60 * 1000;
@@ -42,13 +45,12 @@ export function buildRemindCommandData() {
     .addSubcommand((sub) =>
       withDescription(sub.setName("set"), "remindSetDescription")
         .addStringOption((option) =>
-          withDescription(option.setName("in"), "remindInOptionDescription").setRequired(true).setMaxLength(20),
-        )
-        .addStringOption((option) =>
           withDescription(option.setName("about"), "remindAboutOptionDescription")
             .setRequired(true)
             .setMaxLength(MAX_REMINDER_LENGTH),
         )
+        .addStringOption((option) => withDescription(option.setName("in"), "remindInOptionDescription").setMaxLength(20))
+        .addStringOption((option) => withDescription(option.setName("at"), "remindAtOptionDescription").setMaxLength(40))
         .addBooleanOption((option) => withDescription(option.setName("private"), "remindPrivateOptionDescription"))
         .addStringOption((option) =>
           withDescription(option.setName("repeat"), "remindRepeatOptionDescription").addChoices(
@@ -68,10 +70,23 @@ export function buildRemindCommandData() {
 const timestamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 const preview = (text, max = 80) => (text.length > max ? `${text.slice(0, max - 1)}…` : text).replace(/\s+/g, " ");
 
+// When a reminder set `at` some time goes off: a date and time, or a time of
+// day (the next one: "9:00" after 9 o'clock means tomorrow), read in
+// `timeZone`. "in 2h" works too. Undefined when it can't be read.
+export function reminderMoment(text, { timeZone = "UTC", now = Date.now() } = {}) {
+  const moment = parseMoment(text, { timeZone, now });
+  if (moment === undefined) {
+    return undefined;
+  }
+  const timeOfDay = /^\d{1,2}(:\d{2})?\s*(am|pm)?$/i.test(text.trim());
+  return timeOfDay && moment <= now ? parseMoment(text, { timeZone, now: now + DAY_MS }) : moment;
+}
+
 // Options:
 //   reminders   the ReminderStore (only needed to run the command, not to register it)
+//   timeZones   each person's time zone (members/timeZones.js), for `at`
 //   forcedLanguage, now
-export function createRemindCommand({ reminders, forcedLanguage, now = Date.now }) {
+export function createRemindCommand({ reminders, timeZones = noTimeZones, forcedLanguage, now = Date.now }) {
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
@@ -87,9 +102,26 @@ export function createRemindCommand({ reminders, forcedLanguage, now = Date.now 
 
     switch (interaction.options.getSubcommand()) {
       case "set": {
-        const delay = parseDuration(interaction.options.getString("in", true));
-        if (!delay) {
-          return answer(Status.REFUSED, "remindBadDuration");
+        const inText = interaction.options.getString("in")?.trim();
+        const atText = interaction.options.getString("at")?.trim();
+        if (!inText === !atText) {
+          return answer(Status.REFUSED, inText ? "remindInOrAt" : "remindNeedsWhen");
+        }
+        const startedAt = now();
+        // `at` is read in their own time zone (/time set), else UTC.
+        const timeZone = timeZones.get(userId);
+        let delay;
+        if (inText) {
+          delay = parseDuration(inText);
+          if (!delay) {
+            return answer(Status.REFUSED, "remindBadDuration");
+          }
+        } else {
+          const dueAt = reminderMoment(atText, { timeZone: timeZone ?? "UTC", now: startedAt });
+          if (dueAt === undefined) {
+            return answer(Status.REFUSED, "remindBadAt");
+          }
+          delay = dueAt - startedAt;
         }
         if (delay < MIN_REMINDER_MS || delay > MAX_REMINDER_MS) {
           return answer(Status.REFUSED, "remindOutOfRange");
@@ -106,7 +138,7 @@ export function createRemindCommand({ reminders, forcedLanguage, now = Date.now 
         const canPost = Boolean(me && interaction.channel?.permissionsFor?.(me)?.has(POST_PERMISSIONS));
         const wantsPrivate = interaction.options.getBoolean("private") ?? false;
         const repeat = interaction.options.getString("repeat") ?? null;
-        const createdAt = now();
+        const createdAt = startedAt;
         const reminder = reminders.add({
           guildId,
           channelId: interaction.channelId,
@@ -119,12 +151,15 @@ export function createRemindCommand({ reminders, forcedLanguage, now = Date.now 
         });
         const values = { id: reminder.id, when: timestamp(reminder.dueAt, "R"), date: timestamp(reminder.dueAt, "f") };
         const key = wantsPrivate ? "remindSetPrivate" : canPost ? "remindSetHere" : "remindSetDmFallback";
+        const extra = [];
         if (reminder.repeat) {
-          await interaction.reply({
-            content: `${text(key, values)}\n${text("remindRepeats", { every: text(`remindRepeat_${reminder.repeat}`) })}`,
-            flags: MessageFlags.Ephemeral,
-            allowedMentions: { parse: [] },
-          });
+          extra.push(text("remindRepeats", { every: text(`remindRepeat_${reminder.repeat}`) }));
+        }
+        if (atText && !timeZone && !/^\d{9,14}$/.test(atText)) {
+          extra.push(`-# ${text("remindAtUtc")}`);
+        }
+        if (extra.length > 0) {
+          await interaction.reply({ content: [text(key, values), ...extra].join("\n"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
           return result(Status.SUCCESS, key, values);
         }
         return answer(Status.SUCCESS, key, values);

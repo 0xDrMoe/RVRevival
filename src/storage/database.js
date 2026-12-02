@@ -778,6 +778,15 @@ const MIGRATIONS = [
   `
   ALTER TABLE message_reports ADD COLUMN handled_at INTEGER;
   `,
+  // 51: each person's own time zone (/time set), an IANA name like
+  // "Europe/Berlin". One per person, for every server; /mydata deletes it.
+  `
+  CREATE TABLE user_time_zones (
+    user_id    TEXT    PRIMARY KEY,
+    time_zone  TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

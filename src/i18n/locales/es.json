@@ -2453,5 +2453,27 @@
   "levelsCardDescription": "Mostrar /rank como tarjeta con imagen o como embed simple.",
   "levelsCardEnabledOptionDescription": "Activado para la tarjeta, desactivado para el embed.",
   "levelsCardOn": "🖼️ `/rank` ahora muestra una tarjeta con imagen.",
-  "levelsCardOff": "`/rank` ahora muestra un embed simple."
+  "levelsCardOff": "`/rank` ahora muestra un embed simple.",
+
+  "timeCommandDescription": "Tu zona horaria y qué hora es para otros miembros.",
+  "timeSetDescription": "Guarda tu zona horaria para que otros vean tu hora local.",
+  "timeZoneOptionDescription": "Tu zona horaria, como Europe/Madrid o America/Mexico_City (escribe una ciudad).",
+  "timeShowDescription": "Mira qué hora es para un miembro (o para ti).",
+  "timeMemberOptionDescription": "De quién mostrar la hora. Vacío para la tuya.",
+  "timeClearDescription": "Olvidar tu zona horaria.",
+  "timeBadZone": "No conozco la zona horaria `{zone}`. Escribe una ciudad y elige una de la lista.",
+  "timeSaved": "🕒 Guardado: **{zone}** ({offset}). Ahora son las {time} para ti. `/remind set at` y `/timestamp` también la usan.",
+  "timeCleared": "Tu zona horaria se ha olvidado.",
+  "timeNothingToClear": "No has guardado una zona horaria.",
+  "timeNotSetYou": "Aún no has guardado tu zona horaria. Usa `/time set`.",
+  "timeNotSet": "{member} no ha guardado una zona horaria.",
+  "timeShowYou": "🕒 Son las **{time}** para ti ({zone}, {offset}).",
+  "timeShow": "🕒 Son las **{time}** para {member} ({zone}, {offset}).",
+  "userInfoLocalTime": "Hora local",
+  "myData_timeZone": "Zona horaria (/time)",
+  "remindAtOptionDescription": "O a una hora: 18:30, 9pm o 2026-12-24 09:00 (en tu zona de /time).",
+  "remindNeedsWhen": "Di cuándo: `in` (como `2h`) o `at` (como `18:30` o `2026-12-24 09:00`).",
+  "remindInOrAt": "Usa `in` o `at`, no ambos.",
+  "remindBadAt": "No entendí esa hora. Prueba `18:30`, `9pm` o `2026-12-24 09:00`.",
+  "remindAtUtc": "Esa hora se leyó en UTC. Guarda tu zona con `/time set` para que `at` use la tuya."
 }

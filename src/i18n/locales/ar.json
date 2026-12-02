@@ -2453,5 +2453,27 @@
   "levelsCardDescription": "عرض /rank كبطاقة مصورة أو كتضمين بسيط.",
   "levelsCardEnabledOptionDescription": "تشغيل للبطاقة، إيقاف للتضمين.",
   "levelsCardOn": "🖼️ يعرض `/rank` الآن بطاقة مصورة.",
-  "levelsCardOff": "يعرض `/rank` الآن تضمينًا بسيطًا."
+  "levelsCardOff": "يعرض `/rank` الآن تضمينًا بسيطًا.",
+
+  "timeCommandDescription": "منطقتك الزمنية والوقت الحالي لدى الأعضاء الآخرين.",
+  "timeSetDescription": "احفظ منطقتك الزمنية ليرى الآخرون وقتك المحلي.",
+  "timeZoneOptionDescription": "منطقتك الزمنية، مثل Asia/Riyadh (اكتب اسم مدينة).",
+  "timeShowDescription": "اعرف كم الساعة لدى عضو (أو لديك).",
+  "timeMemberOptionDescription": "وقت من تريد عرضه. اتركه فارغًا لوقتك.",
+  "timeClearDescription": "انسَ منطقتك الزمنية.",
+  "timeBadZone": "لا أعرف المنطقة الزمنية `{zone}`. اكتب اسم مدينة واختر من القائمة.",
+  "timeSaved": "🕒 تم الحفظ: **{zone}** ({offset}). الساعة لديك الآن {time}. يستخدمها `/remind set at` و`/timestamp` أيضًا.",
+  "timeCleared": "تم نسيان منطقتك الزمنية.",
+  "timeNothingToClear": "لم تحفظ منطقة زمنية.",
+  "timeNotSetYou": "لم تحفظ منطقتك الزمنية بعد. استخدم `/time set`.",
+  "timeNotSet": "لم يحفظ {member} منطقة زمنية.",
+  "timeShowYou": "🕒 الساعة لديك **{time}** ({zone}، {offset}).",
+  "timeShow": "🕒 الساعة لدى {member} هي **{time}** ({zone}، {offset}).",
+  "userInfoLocalTime": "الوقت المحلي",
+  "myData_timeZone": "المنطقة الزمنية (/time)",
+  "remindAtOptionDescription": "أو في وقت محدد: 18:30 أو 2026-12-24 09:00 (بمنطقتك في /time).",
+  "remindNeedsWhen": "حدد الوقت: `in` (مثل `2h`) أو `at` (مثل `18:30` أو `2026-12-24 09:00`).",
+  "remindInOrAt": "استخدم `in` أو `at`، وليس كليهما.",
+  "remindBadAt": "لم أفهم هذا الوقت. جرّب `18:30` أو `2026-12-24 09:00`.",
+  "remindAtUtc": "قُرئ هذا الوقت بتوقيت UTC. احفظ منطقتك بـ `/time set` ليستخدمها `at`."
 }

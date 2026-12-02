@@ -2453,5 +2453,27 @@
   "levelsCardDescription": "Afficher /rank en carte image ou en simple embed.",
   "levelsCardEnabledOptionDescription": "Activé pour la carte, désactivé pour l'embed.",
   "levelsCardOn": "🖼️ `/rank` affiche maintenant une carte image.",
-  "levelsCardOff": "`/rank` affiche maintenant un simple embed."
+  "levelsCardOff": "`/rank` affiche maintenant un simple embed.",
+
+  "timeCommandDescription": "Ton fuseau horaire et l'heure qu'il est chez les autres membres.",
+  "timeSetDescription": "Enregistrer ton fuseau horaire pour que les autres voient ton heure locale.",
+  "timeZoneOptionDescription": "Ton fuseau horaire, comme Europe/Paris (tape une ville).",
+  "timeShowDescription": "Voir l'heure qu'il est chez un membre (ou chez toi).",
+  "timeMemberOptionDescription": "De qui afficher l'heure. Laisse vide pour la tienne.",
+  "timeClearDescription": "Oublier ton fuseau horaire.",
+  "timeBadZone": "Je ne connais pas le fuseau `{zone}`. Tape une ville et choisis dans la liste.",
+  "timeSaved": "🕒 Enregistré : **{zone}** ({offset}). Il est {time} chez toi. `/remind set at` et `/timestamp` l'utilisent aussi.",
+  "timeCleared": "Ton fuseau horaire est oublié.",
+  "timeNothingToClear": "Tu n'as pas enregistré de fuseau horaire.",
+  "timeNotSetYou": "Tu n'as pas encore enregistré ton fuseau. Utilise `/time set`.",
+  "timeNotSet": "{member} n'a pas enregistré de fuseau horaire.",
+  "timeShowYou": "🕒 Il est **{time}** chez toi ({zone}, {offset}).",
+  "timeShow": "🕒 Il est **{time}** chez {member} ({zone}, {offset}).",
+  "userInfoLocalTime": "Heure locale",
+  "myData_timeZone": "Fuseau horaire (/time)",
+  "remindAtOptionDescription": "Ou à une heure : 18:30, 9pm ou 2026-12-24 09:00 (dans ton fuseau /time).",
+  "remindNeedsWhen": "Dis quand : `in` (comme `2h`) ou `at` (comme `18:30` ou `2026-12-24 09:00`).",
+  "remindInOrAt": "Utilise `in` ou `at`, pas les deux.",
+  "remindBadAt": "Je n'ai pas compris cette heure. Essaie `18:30`, `9pm` ou `2026-12-24 09:00`.",
+  "remindAtUtc": "Cette heure a été lue en UTC. Enregistre ton fuseau avec `/time set` pour que `at` l'utilise."
 }

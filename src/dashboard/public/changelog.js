@@ -4,6 +4,15 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Time zones and reminders at a set time",
+    items: [
+      "/time set saves your time zone, and /time show tells anyone what time it is for you before they ping you. /userinfo shows it too.",
+      "/remind set takes at: like 18:30, 9pm or 2026-12-24 09:00, read in your own time zone. A time that has passed today means tomorrow.",
+      "/timestamp uses your time zone when you don't pick one.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Rank cards and welcome cards",
     items: [
       "/rank now answers with a picture card: avatar, level, place and an XP bar, in your server's colour. /levels card or the Leveling page switches back to the plain embed.",

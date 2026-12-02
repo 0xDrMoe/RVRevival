@@ -2453,5 +2453,27 @@
   "levelsCardDescription": "Mostra /rank come scheda immagine o come embed semplice.",
   "levelsCardEnabledOptionDescription": "Attivo per la scheda, disattivo per l'embed.",
   "levelsCardOn": "🖼️ `/rank` ora mostra una scheda immagine.",
-  "levelsCardOff": "`/rank` ora mostra un embed semplice."
+  "levelsCardOff": "`/rank` ora mostra un embed semplice.",
+
+  "timeCommandDescription": "Il tuo fuso orario e che ore sono per gli altri membri.",
+  "timeSetDescription": "Salva il tuo fuso orario così gli altri vedono la tua ora locale.",
+  "timeZoneOptionDescription": "Il tuo fuso orario, come Europe/Rome (scrivi una città).",
+  "timeShowDescription": "Guarda che ore sono per un membro (o per te).",
+  "timeMemberOptionDescription": "Di chi mostrare l'ora. Lascia vuoto per la tua.",
+  "timeClearDescription": "Dimentica il tuo fuso orario.",
+  "timeBadZone": "Non conosco il fuso `{zone}`. Scrivi una città e scegli dall'elenco.",
+  "timeSaved": "🕒 Salvato: **{zone}** ({offset}). Per te ora sono le {time}. Anche `/remind set at` e `/timestamp` lo usano.",
+  "timeCleared": "Il tuo fuso orario è stato dimenticato.",
+  "timeNothingToClear": "Non hai salvato un fuso orario.",
+  "timeNotSetYou": "Non hai ancora salvato il tuo fuso. Usa `/time set`.",
+  "timeNotSet": "{member} non ha salvato un fuso orario.",
+  "timeShowYou": "🕒 Per te sono le **{time}** ({zone}, {offset}).",
+  "timeShow": "🕒 Per {member} sono le **{time}** ({zone}, {offset}).",
+  "userInfoLocalTime": "Ora locale",
+  "myData_timeZone": "Fuso orario (/time)",
+  "remindAtOptionDescription": "O a un orario: 18:30, 9pm o 2026-12-24 09:00 (nel tuo fuso di /time).",
+  "remindNeedsWhen": "Di' quando: `in` (come `2h`) o `at` (come `18:30` o `2026-12-24 09:00`).",
+  "remindInOrAt": "Usa `in` o `at`, non entrambi.",
+  "remindBadAt": "Non ho capito l'orario. Prova `18:30`, `9pm` o `2026-12-24 09:00`.",
+  "remindAtUtc": "L'orario è stato letto in UTC. Salva il tuo fuso con `/time set` perché `at` lo usi."
 }

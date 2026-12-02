@@ -1,6 +1,7 @@
 import { MessageFlags } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { createRemindCommand, createRemindMeMenu, MAX_REMINDERS_PER_MEMBER } from "../src/commands/remind.js";
+import { TimeZoneStore } from "../src/members/timeZones.js";
+import { reminderMoment, createRemindCommand, createRemindMeMenu, MAX_REMINDERS_PER_MEMBER } from "../src/commands/remind.js";
 import { Status } from "../src/logs/actionLog.js";
 import { createReminderScheduler, parseSnoozeId, SNOOZE_PREFIX, STOP_PREFIX } from "../src/reminders/reminderScheduler.js";
 import { nextRepeat, ReminderStore, SNOOZE_WINDOW_MS } from "../src/reminders/reminderStore.js";
@@ -187,6 +188,32 @@ describe("/remind", () => {
       reminders.add(reminderValues({ dueAt: 2_000_000 }));
     }
     expect((await set({ in: "1h", about: "one more" })).key).toBe("remindFull");
+  });
+
+  it("sets a reminder at a time, in the member's own time zone", async () => {
+    const NOW = Date.UTC(2026, 11, 2, 20, 0); // 15:00 in Toronto
+    const reminders = new ReminderStore();
+    const timeZones = new TimeZoneStore();
+    const command = createRemindCommand({ reminders, timeZones, now: () => NOW });
+    const set = (options) => command.execute(fakeInteraction({ subcommand: "set", options }));
+
+    // No zone saved: read in UTC, and the reply says so.
+    const utc = fakeInteraction({ subcommand: "set", options: { at: "21:00", about: "a" } });
+    await command.execute(utc);
+    expect(utc.reply.mock.calls[0][0].content).toContain("UTC");
+    timeZones.set(USER_ID, "America/Toronto");
+    expect((await set({ at: "18:30", about: "b" })).key).toBe("remindSetHere");
+    // 14:00 has passed in Toronto, so it's tomorrow.
+    expect((await set({ at: "2pm", about: "c" })).key).toBe("remindSetHere");
+    expect(reminders.listForUser(GUILD_ID, USER_ID).map((reminder) => reminder.dueAt)).toEqual([
+      Date.UTC(2026, 11, 2, 21, 0),
+      Date.UTC(2026, 11, 2, 23, 30),
+      Date.UTC(2026, 11, 3, 19, 0),
+    ]);
+    expect((await set({ about: "d" })).key).toBe("remindNeedsWhen");
+    expect((await set({ in: "2h", at: "18:30", about: "d" })).key).toBe("remindInOrAt");
+    expect((await set({ at: "teatime", about: "d" })).key).toBe("remindBadAt");
+    expect(reminderMoment("2026-12-24 09:00", { timeZone: "Europe/Berlin", now: NOW })).toBe(Date.UTC(2026, 11, 24, 8, 0));
   });
 
   it("lists, suggests and cancels only the member's own reminders", async () => {
