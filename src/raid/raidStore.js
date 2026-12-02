@@ -1,5 +1,5 @@
 // Raid protection's history, and lockdowns asked for on the dashboard
-// (data/bot.db, migration 42).
+// (data/bot.db, migration 45).
 //
 // Events are what raid protection saw and did, for the dashboard's Raid
 // protection page and /raid history. Requests are how the dashboard (another
