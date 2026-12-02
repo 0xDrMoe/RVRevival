@@ -4,6 +4,11 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "The AI assistant is coming soon",
+    items: ["The AI ticket assistant now says Coming soon while we finish setting it up. It's off for every server until then, and no ticket text is sent to an AI."],
+  },
+  {
+    date: "2026-12-02",
     title: "/purge works like Dyno's",
     items: [
       "/purge now has a subcommand for each kind of clean-up: any, user, bots, humans, links, invites, images, files, embeds, mentions and text.",

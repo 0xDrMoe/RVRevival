@@ -58,13 +58,16 @@ function appCredentials(env, prefix, platform) {
   return { clientId, clientSecret };
 }
 
-// Optional: the AI ticket assistant (ai/ticketAssistant.js). Off without
-// ANTHROPIC_API_KEY. AI_MODEL picks the model; AI_MONTHLY_LIMIT is the most
-// AI requests any one server may make a month (each server can set less).
+// Optional: the AI ticket assistant (ai/ticketAssistant.js). Shown as
+// "Coming soon" everywhere, and off for every server, until AI_ASSISTANT=on
+// (aiReady). Then it still needs ANTHROPIC_API_KEY. AI_MODEL picks the model;
+// AI_MONTHLY_LIMIT is the most AI requests any one server may make a month
+// (each server can set less).
 export const DEFAULT_AI_MONTHLY_LIMIT = 500;
+export const aiReady = (env = process.env) => /^(on|true|1|yes)$/i.test(env.AI_ASSISTANT?.trim() ?? "");
 function aiSettings(env) {
   const apiKey = env.ANTHROPIC_API_KEY?.trim();
-  if (!apiKey) {
+  if (!apiKey || !aiReady(env)) {
     return undefined;
   }
   const limitText = env.AI_MONTHLY_LIMIT?.trim();
@@ -94,6 +97,8 @@ export function loadBotConfig(env = process.env) {
     live: liveCredentials(env),
     // The AI ticket assistant's key, model and monthly limit; undefined when off.
     ai: aiSettings(env),
+    // false: the AI assistant is "Coming soon" (AI_ASSISTANT isn't on).
+    aiReady: aiReady(env),
   };
 }
 
@@ -190,6 +195,8 @@ export function loadDashboardConfig(env = process.env) {
     live: liveCredentials(env),
     // Whether the AI assistant is on for this bot, and its limit, for the AI assistant page.
     ai: aiSettings(env),
+    // false: the AI assistant page says "Coming soon" and its routes refuse (AI_ASSISTANT isn't on).
+    aiReady: aiReady(env),
     // Who besides the bot's owner and team may open the Developer section.
     developerIds: developerIds(env),
   };

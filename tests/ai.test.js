@@ -39,12 +39,20 @@ describe("AI assistant options", () => {
     expect(panelUsesAi(normalizeTicketAi({ panelIds: ["abc"] }), "abc")).toBe(true);
   });
 
+  it("stays Coming soon, with no AI at all, until AI_ASSISTANT is on", () => {
+    const config = loadBotConfig({ DISCORD_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-1" });
+    expect(config.ai).toBeUndefined();
+    expect(config.aiReady).toBe(false);
+    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-1", AI_ASSISTANT: "On" }).aiReady).toBe(true);
+  });
+
   it("reads the key, model and limit from the environment, and stays off without a key", () => {
-    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN }).ai).toBeUndefined();
-    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-1" }).ai).toEqual({ apiKey: "sk-1", model: undefined, monthlyLimit: 500 });
-    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-1", AI_MODEL: "claude-sonnet-5-5", AI_MONTHLY_LIMIT: "50" }).ai).toEqual({ apiKey: "sk-1", model: "claude-sonnet-5-5", monthlyLimit: 50 });
-    expect(() => loadBotConfig({ DISCORD_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-1", AI_MONTHLY_LIMIT: "lots" })).toThrow(/AI_MONTHLY_LIMIT/);
-    expect(() => loadBotConfig({ DISCORD_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-1", AI_MODEL: "a b" })).toThrow(/AI_MODEL/);
+    const on = { AI_ASSISTANT: "on" };
+    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on }).ai).toBeUndefined();
+    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1" }).ai).toEqual({ apiKey: "sk-1", model: undefined, monthlyLimit: 500 });
+    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1", AI_MODEL: "claude-sonnet-5-5", AI_MONTHLY_LIMIT: "50" }).ai).toEqual({ apiKey: "sk-1", model: "claude-sonnet-5-5", monthlyLimit: 50 });
+    expect(() => loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1", AI_MONTHLY_LIMIT: "lots" })).toThrow(/AI_MONTHLY_LIMIT/);
+    expect(() => loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1", AI_MODEL: "a b" })).toThrow(/AI_MODEL/);
     const dashboard = loadDashboardConfig({
       DISCORD_TOKEN: TOKEN,
       DISCORD_CLIENT_ID: "100000000000000001",
@@ -52,8 +60,10 @@ describe("AI assistant options", () => {
       DASHBOARD_URL: "https://dash.example.com",
       DASHBOARD_SESSION_SECRET: "x".repeat(40),
       ANTHROPIC_API_KEY: "sk-1",
+      ...on,
     });
     expect(dashboard.ai.monthlyLimit).toBe(500);
+    expect(dashboard.aiReady).toBe(true);
   });
 });
 

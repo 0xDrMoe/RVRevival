@@ -375,7 +375,7 @@ Members open a private ticket with a button, and only they and the staff can see
 
 ### AI ticket assistant
 
-An AI that helps staff with tickets and, when a server allows it, answers members itself until staff step in. **Off for every server until it turns it on** on the dashboard's **AI assistant** page (setting `ticketAi`, see `src/ai/options.js`), and off for the whole bot without `ANTHROPIC_API_KEY`.
+An AI that helps staff with tickets and, when a server allows it, answers members itself until staff step in. **Off for every server until it turns it on** on the dashboard's **AI assistant** page (setting `ticketAi`, see `src/ai/options.js`), and off for the whole bot without `ANTHROPIC_API_KEY`. **Coming soon:** until `AI_ASSISTANT=on` is in `.env`, the bot makes no AI client at all, the dashboard's AI assistant page (sidebar, guide topic and `/guide`) says *Coming soon*, and every `/api/guilds/:id/ai*` route answers 404 `coming-soon`. Add `AI_ASSISTANT=on` and restart both apps to open it.
 
 - **Knowledge base:** articles each server writes on the AI assistant page (up to 100, 4,000 characters each), plus its tags unless switched off. The assistant answers only from these. Retrieval is keyword search (BM25 with light English stemming, `src/ai/retrieval.js`): only the articles that match a ticket go with each request. **Try the search** on the page shows what a member's words would bring up, without calling the AI.
 - **Triage:** when a ticket opens, the AI reads the form and returns (structured JSON) a priority (low, normal, high, urgent), a one-line summary, a better ticket type of the panel and up to three matching articles. Saved on the ticket and posted as a ticket log entry (`aiTriaged`), which only staff see.

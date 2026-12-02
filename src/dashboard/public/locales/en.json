@@ -2838,5 +2838,14 @@
   "shortcutSearch": "Search pages, guide topics and servers",
   "shortcutSave": "Save the settings page you're on",
   "shortcutClose": "Close a menu, window or the search",
-  "shortcutHelp": "Show this list"
+  "shortcutHelp": "Show this list",
+  "comingSoon": "Coming soon",
+  "aiComingSoonIntro": "An AI that helps your staff with tickets. It's not ready yet.",
+  "aiComingSoonTitle": "The AI assistant is coming soon",
+  "aiComingSoonBody": "We're still setting it up. When it's ready, you'll turn it on here and shape it to fit your server.",
+  "aiComingSoon_triage": "Sorts new tickets for staff: a priority, a short summary and the articles that may answer them.",
+  "aiComingSoon_assist": "Helps staff summarize a ticket and draft replies they check before sending.",
+  "aiComingSoon_members": "If you choose, answers members from your knowledge base until staff step in.",
+  "aiComingSoon_rules": "Always says it's an AI, follows Discord's rules and never pings anyone.",
+  "aiComingSoonOff": "Until then it's off for every server, and no ticket text is sent to an AI."
 }

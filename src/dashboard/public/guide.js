@@ -467,6 +467,8 @@ const FEATURE_PARTS = [
         icon: "sparkles",
         tone: "purple",
         page: "ai",
+        // Says "Coming soon" until the bot's AI_ASSISTANT is on.
+        comingSoon: true,
         summary: "An AI that helps with tickets: it sorts new tickets, sums them up and drafts replies staff check before sending. If you turn on **Answer members**, it also answers members itself, from your knowledge base, until staff step in. **Off by default.**",
         who: "Admins turn it on and write the knowledge base on the **AI assistant** page. Ticket staff use **✨ Staff assist** in tickets. Members see the AI only when **Answer members** is on, and every answer says it's from an AI.",
         steps: [

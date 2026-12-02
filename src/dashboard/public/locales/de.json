@@ -2838,5 +2838,14 @@
   "shortcutSearch": "Seiten, Guide-Themen und Server suchen",
   "shortcutSave": "Die aktuelle Einstellungsseite speichern",
   "shortcutClose": "Menü, Fenster oder Suche schließen",
-  "shortcutHelp": "Diese Liste zeigen"
+  "shortcutHelp": "Diese Liste zeigen",
+  "comingSoon": "Demnächst",
+  "aiComingSoonIntro": "Eine KI, die deinem Team bei Tickets hilft. Sie ist noch nicht fertig.",
+  "aiComingSoonTitle": "Der KI-Assistent kommt bald",
+  "aiComingSoonBody": "Wir richten ihn noch ein. Wenn er fertig ist, schaltest du ihn hier ein und passt ihn an deinen Server an.",
+  "aiComingSoon_triage": "Sortiert neue Tickets fürs Team: eine Priorität, eine kurze Zusammenfassung und passende Artikel.",
+  "aiComingSoon_assist": "Hilft dem Team, ein Ticket zusammenzufassen und Antworten zu entwerfen, die es vor dem Senden prüft.",
+  "aiComingSoon_members": "Wenn du willst, antwortet er Mitgliedern aus deiner Wissensdatenbank, bis das Team übernimmt.",
+  "aiComingSoon_rules": "Sagt immer, dass er eine KI ist, hält sich an Discords Regeln und erwähnt nie jemanden.",
+  "aiComingSoonOff": "Bis dahin ist er auf jedem Server aus, und kein Tickettext wird an eine KI gesendet."
 }

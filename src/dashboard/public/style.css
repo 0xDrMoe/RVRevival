@@ -851,6 +851,29 @@ form.settings > * + * {
   opacity: 1;
 }
 
+.guide-soon {
+  margin-left: 8px;
+  vertical-align: middle;
+}
+
+/* "Coming soon": a feature that isn't out yet (the AI assistant). */
+.status.soon,
+.nav-soon {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: color-mix(in srgb, var(--accent) 85%, var(--ink));
+}
+
+.nav-soon {
+  flex: none;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
 .section-title {
   margin-top: 28px;
 }

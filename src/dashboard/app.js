@@ -1025,6 +1025,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
         inviteUrl,
         // Shows the Developer link in the account menu. The /api/dev routes check again.
         developer: await developers.isDeveloper(session.userId),
+        // false: the AI assistant shows as "Coming soon".
+        aiReady: config.aiReady !== false,
       };
     });
   });
@@ -1042,7 +1044,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       logger.warn("Couldn't count the bot's servers for the landing page", { error });
       return { servers: null, members: null };
     });
-    const value = { ...reach, ...botStats.totals(), inviteUrl };
+    const value = { ...reach, ...botStats.totals(), inviteUrl, aiReady: config.aiReady !== false };
     publicStats = { value, expiresAt: Date.now() + PUBLIC_STATS_MS };
     return value;
   });
@@ -1073,6 +1075,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       devView: access.devView === true,
       // Anti-nuke can only be changed by the owner.
       isOwner: guild.owner_id === access.session.userId,
+      // false: the AI assistant page says "Coming soon".
+      aiReady: config.aiReady !== false,
       // Command rules and premade setups: the owner or whoever added the bot.
       canManagePermissions: manage ? await canManagePermissions(guild, access.session.userId) : false,
       botInviterId: manage ? await botInviterId(guildId) : null,
@@ -3429,8 +3433,20 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   const ARTICLE_ID = /^\d{1,12}$/;
   const articleJson = (article) => ({ id: article.id, title: article.title, body: article.body, updatedBy: article.updatedBy, updatedAt: article.updatedAt });
   const botAiLimit = config.ai?.monthlyLimit ?? DEFAULT_BOT_MONTHLY_LIMIT;
+  // Until AI_ASSISTANT is on, the AI assistant is "Coming soon": every AI route refuses.
+  const aiOpen = config.aiReady !== false;
+  const aiComingSoon = (reply) => {
+    if (aiOpen) {
+      return false;
+    }
+    reply.code(404).send({ error: "coming-soon", message: "The AI assistant is coming soon." });
+    return true;
+  };
 
   app.get("/api/guilds/:id/ai", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
     const access = await requireGuild(request, reply, { manage: true });
     if (!access) {
       return reply;
@@ -3449,6 +3465,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   });
 
   app.post("/api/guilds/:id/ai/articles", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
     const access = await requireGuild(request, reply, { manage: true });
     if (!access) {
       return reply;
@@ -3471,6 +3490,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   });
 
   app.put("/api/guilds/:id/ai/articles/:article", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
     const access = await requireGuild(request, reply, { manage: true });
     if (!access) {
       return reply;
@@ -3500,6 +3522,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   });
 
   app.delete("/api/guilds/:id/ai/articles/:article", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
     const access = await requireGuild(request, reply, { manage: true });
     if (!access) {
       return reply;
@@ -3516,6 +3541,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   // Which articles (and tags, when the assistant may use them) a ticket's
   // words bring up, the same search triage and Suggest reply use. Free: no AI.
   app.post("/api/guilds/:id/ai/search", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
     const access = await requireGuild(request, reply, { manage: true });
     if (!access) {
       return reply;
@@ -3560,6 +3588,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   // What the AI is told for each task: the locked rules, the persona and the
   // server's guidance, and each task's words. Free: no AI.
   app.post("/api/guilds/:id/ai/preview", aiLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
     const access = await requireGuild(request, reply, { manage: true });
     if (!access) {
       return reply;
@@ -3583,6 +3614,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   // admins can hear how the assistant sounds before saving. Counts toward
   // the month; works while the assistant is off.
   app.post("/api/guilds/:id/ai/try", aiTryLimit, async (request, reply) => {
+    if (aiComingSoon(reply)) {
+      return reply;
+    }
     const access = await requireGuild(request, reply, { manage: true });
     if (!access) {
       return reply;
