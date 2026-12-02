@@ -325,7 +325,10 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [] }) {
       }
     case "appeals":
       try {
-        return checkAppeals(value, { isChannel: (id) => typeof id === "string" && channelOk(id, rule.types) });
+        return checkAppeals(value, {
+          isChannel: (id) => typeof id === "string" && channelOk(id, rule.types),
+          isRole: (id) => roleOk(id) && !roles.find((role) => role.id === id).managed,
+        });
       } catch (error) {
         if (error instanceof InvalidAppeals) {
           throw new InvalidSetting(setting, error.message);
@@ -656,7 +659,9 @@ export function describeValue(setting, value) {
     case "ticketPanel":
       return describeLook(value);
     case "appeals":
-      return `${value.enabled ? "open" : "closed"} · ${value.channelId ? `<#${value.channelId}>` : "mod-log channel"} · ${value.questions.length} question(s) · wait ${value.cooldownDays} days after a denial`;
+      return `${value.enabled ? "open" : "closed"} · ${value.channelId ? `<#${value.channelId}>` : "mod-log channel"} · ${value.questions.length} question(s) · wait ${value.cooldownDays} days after a denial · decided by ${
+        (value.roleIds ?? []).length > 0 ? `Manage Server and ${value.roleIds.map((id) => `<@&${id}>`).join(", ")}` : "Manage Server"
+      }`;
     case "countryGuide":
       return describeGuide(value);
     case "channelAutomation":

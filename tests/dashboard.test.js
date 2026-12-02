@@ -1431,11 +1431,15 @@ describe("dashboard", () => {
     const form = (await app.inject({ method: "GET", url: appealUrl, cookies })).json();
     expect(form).toMatchObject({ state: "can-appeal", banReason: "spam", questions: ["Why were you banned?"], guild: { id: GUILD_ID } });
     expect((await write(cookies, "POST", appealUrl, { answers: [] })).statusCode).toBe(400);
+    discord.postMessage.mockImplementationOnce(async () => ({ id: "610000000000000009" }));
     const sent = await write(cookies, "POST", appealUrl, { answers: [" I spammed, sorry. "] });
     expect(sent.statusCode).toBe(200);
     expect(sent.json().appeal).toMatchObject({ number: 1, status: "open" });
     expect(discord.postMessage).toHaveBeenCalledWith(TEXT_ID, expect.objectContaining({ embeds: [expect.objectContaining({ title: "Ban appeal #1" })] }));
     expect(JSON.stringify(discord.postMessage.mock.calls.at(-1)[1])).toContain(`${URL_ORIGIN}/g/${GUILD_ID}/appeals?appeal=1`);
+    // Staff can decide with buttons in Discord too (appeals/appealButtons.js).
+    const buttons = discord.postMessage.mock.calls.at(-1)[1].components[0].components;
+    expect(buttons.map((button) => button.custom_id ?? button.url)).toEqual(["appeal:1:accept", "appeal:1:deny", `${URL_ORIGIN}/g/${GUILD_ID}/appeals?appeal=1`]);
     // One open appeal at a time.
     expect((await write(cookies, "POST", appealUrl, { answers: ["again"] })).statusCode).toBe(409);
     expect((await app.inject({ method: "GET", url: appealUrl, cookies })).json()).toMatchObject({ state: "pending" });
@@ -1451,6 +1455,10 @@ describe("dashboard", () => {
     expect(discord.unban).toHaveBeenCalledWith(GUILD_ID, USER_ID, expect.stringContaining("Appeal #1 accepted"));
     expect(store.listCases(GUILD_ID, USER_ID).find((entry) => entry.action === CaseAction.UNBAN)).toMatchObject({ userId: USER_ID, moderatorId: USER_ID });
     expect(discord.dm).toHaveBeenCalledWith(USER_ID, { content: "Your ban appeal for **Rumbleverse Revival** was accepted. You can join again.\nReason: Second chance" });
+    // The staff message shows the decision and loses its buttons.
+    const edited = discord.editMessage.mock.calls.find(([channelId, messageId]) => channelId === TEXT_ID && messageId === "610000000000000009");
+    expect(edited[2].embeds[0].fields.at(-1).value).toContain(`Accepted by <@${USER_ID}>`);
+    expect(edited[2].components[0].components).toHaveLength(1);
     expect((await write(cookies, "POST", `/api/guilds/${GUILD_ID}/appeals/1`, { decision: "deny" })).statusCode).toBe(409);
   });
 

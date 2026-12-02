@@ -7,6 +7,7 @@ const OTHER_GUILD_ID = "900000000000000002";
 const USER_ID = "300000000000000001";
 const MOD_ID = "300000000000000002";
 const CHANNEL_ID = "800000000000000001";
+const ROLE_ID = "700000000000000001";
 
 describe("appeal store", () => {
   it("numbers appeals per server and lists them newest first", () => {
@@ -32,19 +33,36 @@ describe("appeal store", () => {
     expect(store.list(GUILD_ID, { status: "denied" })).toHaveLength(1);
     expect(() => store.decide(GUILD_ID, 1, { status: "open", decidedBy: MOD_ID })).toThrow();
   });
+
+  it("remembers the staff message and can undo a decision that failed", () => {
+    const store = new AppealStore();
+    store.add({ guildId: GUILD_ID, userId: USER_ID, answers: [] });
+    store.setMessage(GUILD_ID, 1, CHANNEL_ID, "610000000000000001");
+    expect(store.get(GUILD_ID, 1)).toMatchObject({ channelId: CHANNEL_ID, messageId: "610000000000000001" });
+    store.decide(GUILD_ID, 1, { status: AppealStatus.ACCEPTED, decidedBy: MOD_ID, reason: "ok" });
+    // Someone else's decision, or a different one, isn't undone.
+    expect(store.reopen(GUILD_ID, 1, { status: AppealStatus.ACCEPTED, decidedBy: USER_ID })).toBeUndefined();
+    expect(store.reopen(GUILD_ID, 1, { status: AppealStatus.DENIED, decidedBy: MOD_ID })).toBeUndefined();
+    expect(store.reopen(GUILD_ID, 1, { status: AppealStatus.ACCEPTED, decidedBy: MOD_ID })).toMatchObject({ status: "open", decidedBy: null, decisionReason: null });
+  });
 });
 
 describe("appeal settings", () => {
   const isChannel = (id) => id === CHANNEL_ID;
+  const isRole = (id) => id === ROLE_ID;
   const valid = { enabled: true, channelId: CHANNEL_ID, questions: ["  Why were   you banned? "], cooldownDays: 7 };
 
   it("fills in defaults for anything missing", () => {
-    expect(normalizeAppeals(undefined)).toEqual({ enabled: false, channelId: null, questions: [], cooldownDays: DEFAULT_COOLDOWN_DAYS });
+    expect(normalizeAppeals(undefined)).toEqual({ enabled: false, channelId: null, questions: [], cooldownDays: DEFAULT_COOLDOWN_DAYS, roleIds: [] });
+    expect(normalizeAppeals({ roleIds: [ROLE_ID, ROLE_ID, "nope", 5] }).roleIds).toEqual([ROLE_ID]);
     expect(normalizeAppeals({ enabled: true, cooldownDays: -1, questions: ["", "ok", 3] })).toMatchObject({ enabled: true, questions: ["ok"], cooldownDays: DEFAULT_COOLDOWN_DAYS });
   });
 
   it("checks dashboard input", () => {
-    expect(checkAppeals(valid, { isChannel })).toEqual({ ...valid, questions: ["Why were you banned?"] });
+    expect(checkAppeals(valid, { isChannel })).toEqual({ ...valid, questions: ["Why were you banned?"], roleIds: [] });
+    expect(checkAppeals({ ...valid, roleIds: [ROLE_ID] }, { isChannel, isRole }).roleIds).toEqual([ROLE_ID]);
+    // Only roles picked to decide is still worth saving.
+    expect(checkAppeals({ enabled: false, channelId: null, questions: [], cooldownDays: 30, roleIds: [ROLE_ID] }, { isChannel, isRole })).toMatchObject({ roleIds: [ROLE_ID] });
     expect(checkAppeals({ enabled: false, channelId: null, questions: [], cooldownDays: 30 }, { isChannel })).toBeNull();
     const bad = [
       { ...valid, enabled: "yes" },
@@ -54,9 +72,12 @@ describe("appeal settings", () => {
       { ...valid, questions: ["   "] },
       { ...valid, cooldownDays: 366 },
       { ...valid, cooldownDays: 1.5 },
+      { ...valid, roleIds: "all" },
+      { ...valid, roleIds: ["700000000000000009"] },
+      { ...valid, roleIds: Array.from({ length: 26 }, () => ROLE_ID) },
     ];
     for (const value of bad) {
-      expect(() => checkAppeals(value, { isChannel })).toThrow(InvalidAppeals);
+      expect(() => checkAppeals(value, { isChannel, isRole })).toThrow(InvalidAppeals);
     }
   });
 

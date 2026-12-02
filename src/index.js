@@ -14,6 +14,7 @@ import { createWelcomer } from "./community/welcome.js";
 import { createGuildJoinHandler } from "./guilds/guildJoin.js";
 import { loadCommandMentions } from "./commands/commandMentions.js";
 import { normalizeAppeals } from "./appeals/config.js";
+import { AppealStore } from "./appeals/appealStore.js";
 import { ConfigError, loadBotConfig } from "./config.js";
 import { cancelGiveawayForDeletedMessage } from "./giveaways/giveaways.js";
 import { createGiveawayScheduler } from "./giveaways/giveawayScheduler.js";
@@ -393,6 +394,8 @@ async function start() {
     }),
     colors,
     quotes,
+    // Ban appeals sent on the dashboard: staff decide them with buttons too.
+    appeals: new AppealStore(db),
     dashboardUrl: config.dashboardUrl,
     memberLoader,
   });

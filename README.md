@@ -667,7 +667,7 @@ Lets banned members ask to be unbanned without a second account or a DM to a mod
 
 - Ban DMs include a link to the appeal form (`<DASHBOARD_URL>/appeal/<server ID>`); the page also shows the link to share. The bot reads `DASHBOARD_URL` from `.env` for this; without it, ban DMs have no link.
 - The banned member logs in with Discord, sees the ban reason and answers up to 5 questions you set (or one general question). Only people banned from the server can send one, one open appeal at a time.
-- Each new appeal is posted in the channel you pick (the mod-log channel otherwise) with a link to decide it.
+- Each new appeal is posted in the channel you pick (the mod-log channel otherwise) with **Accept** and **Deny** buttons and an **Open on dashboard** link. Pressing a button asks for an optional reason, then does exactly what the dashboard does. Only people with Manage Server, or a role ticked under **Who can decide in Discord** on the Ban appeals page, may use the buttons; anyone else gets a private "you can't decide" note. Once decided (here or on the dashboard), the message turns green or red, says who decided and why, and loses its buttons. Two people pressing at once can't both decide: the first one wins, and if Discord refuses to lift the ban the appeal stays open.
 - Staff read the answers on the same page and **accept** (the ban is lifted and an unban case is added) or **deny**, with an optional reason. Either way the member gets a DM.
 - After a denial they wait the days you set (30 by default; 0 for no wait) before appealing again.
 
@@ -969,7 +969,7 @@ src/
   sticky/                Sticky messages: saved in SQLite (stickyStore.js), reposting (stickies.js)
   highlights/            Highlights: saved in SQLite (highlightStore.js), matching and DMs (highlights.js)
   afk/                   AFK: saved in SQLite (afkStore.js), notices and welcome-backs (afk.js)
-  appeals/               Ban appeals: settings (config.js), saved in SQLite (appealStore.js); the form and decisions live in the dashboard
+  appeals/               Ban appeals: settings (config.js), saved in SQLite (appealStore.js), the staff message and deciding (appealMessage.js, shared with the dashboard), its Accept/Deny buttons (appealButtons.js); the form lives in the dashboard
   music/                 Music: settings (config.js), links and search (sources.js, soundcloud.js, bandcamp.js, catalogs.js for Spotify, Apple Music and Deezer, match.js, radio.js), safe downloads (net.js), HLS (hls.js), ffmpeg (stream.js), players and queues (player.js), the Now playing message (nowPlaying.js)
   voice/                 Join-to-create voice: making and deleting channels (tempVoice.js), saved in SQLite (tempVoiceStore.js)
   leveling/              Leveling: settings and level math (config.js), XP in SQLite (levelStore.js), earning XP and rewards (leveling.js)

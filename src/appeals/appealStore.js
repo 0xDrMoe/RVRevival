@@ -28,6 +28,8 @@ const toAppeal = (row) =>
         decidedAt: row.decided_at ?? null,
         decidedBy: row.decided_by ?? null,
         decisionReason: row.decision_reason ?? null,
+        channelId: row.channel_id ?? null,
+        messageId: row.message_id ?? null,
       }
     : undefined;
 
@@ -51,6 +53,10 @@ export class AppealStore {
       decide: this.#db.prepare(`
         UPDATE ban_appeals SET status = ?, decided_at = ?, decided_by = ?, decision_reason = ?
         WHERE guild_id = ? AND number = ? AND status = 'open' RETURNING *`),
+      reopen: this.#db.prepare(`
+        UPDATE ban_appeals SET status = 'open', decided_at = NULL, decided_by = NULL, decision_reason = NULL
+        WHERE guild_id = ? AND number = ? AND status = ? AND decided_by = ? RETURNING *`),
+      setMessage: this.#db.prepare("UPDATE ban_appeals SET channel_id = ?, message_id = ? WHERE guild_id = ? AND number = ?"),
     };
   }
 
@@ -86,5 +92,17 @@ export class AppealStore {
       throw new Error(`Unknown decision "${status}"`);
     }
     return toAppeal(this.#statements.decide.get(status, decidedAt, decidedBy, reason, guildId, number));
+  }
+
+  // Undoes a decision that couldn't be carried out (Discord refused to lift
+  // the ban), so the appeal can be decided again. Only the same decision by
+  // the same person is undone.
+  reopen(guildId, number, { status, decidedBy }) {
+    return toAppeal(this.#statements.reopen.get(guildId, number, status, decidedBy));
+  }
+
+  // Remembers the staff message about this appeal, to update its buttons later.
+  setMessage(guildId, number, channelId, messageId) {
+    this.#statements.setMessage.run(channelId, messageId, guildId, number);
   }
 }
