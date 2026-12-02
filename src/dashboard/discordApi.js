@@ -417,6 +417,17 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
     // Create Invite there. `reason` goes in the audit log.
     createInvite: (channelId, body, reason) => bot.post(Routes.channelInvites(channelId), { body, reason }),
 
+    // Pauses or opens invites and DMs with Discord's Security Actions
+    // (incident actions). Times are ISO strings or null (open); Discord
+    // takes at most 24 hours ahead. Needs Manage Server. Returns the new state.
+    async setIncidentActions(guildId, { invitesDisabledUntil, dmsDisabledUntil }) {
+      const data = await bot.put(Routes.guildIncidentActions(guildId), {
+        body: { invites_disabled_until: invitesDisabledUntil, dms_disabled_until: dmsDisabledUntil },
+      });
+      guilds.forget(guildId);
+      return data;
+    },
+
     // The bot's own user ID, for the invite link.
     clientId: config.clientId,
   };

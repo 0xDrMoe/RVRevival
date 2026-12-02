@@ -1354,10 +1354,11 @@ describe("dashboard", () => {
     const cookies = await login();
     const saved = await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { joinGate: { minAgeDays: 7, action: "kick", alertJoins: 10 } });
     expect(saved.statusCode).toBe(200);
-    expect(guildSettings.get(GUILD_ID, Setting.JOIN_GATE)).toEqual({ minAgeDays: 7, action: "kick", alertJoins: 10 });
+    expect(guildSettings.get(GUILD_ID, Setting.JOIN_GATE)).toMatchObject({ minAgeDays: 7, action: "kick", alertJoins: 10, windowSeconds: 60, noAvatar: false });
     const [, logged] = discord.postMessage.mock.calls.at(-1);
-    expect(logged.embeds[0].fields).toEqual([{ name: "Raid protection", value: "**Min age days:** none → 7\n**Action:** none → `kick`\n**Alert joins:** none → 10" }]);
-    for (const joinGate of [{ minAgeDays: 0, action: "kick", alertJoins: null }, { minAgeDays: 5, action: "ban", alertJoins: null }, { minAgeDays: null, action: "kick", alertJoins: 1 }]) {
+    expect(logged.embeds[0].fields[0].name).toBe("Raid protection");
+    expect(logged.embeds[0].fields[0].value).toContain("**Min age days:** none → 7");
+    for (const joinGate of [{ minAgeDays: 0, action: "kick", alertJoins: null }, { minAgeDays: 5, action: "nuke", alertJoins: null }, { minAgeDays: null, action: "kick", alertJoins: 1 }, { minAgeDays: null, action: "kick", alertJoins: 5, windowSeconds: 1 }]) {
       const bad = await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { joinGate });
       expect(bad.json()).toMatchObject({ error: "invalid-setting", setting: "joinGate" });
     }
@@ -1366,6 +1367,52 @@ describe("dashboard", () => {
     expect(lockdown.statusCode).toBe(400);
     await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { joinGate: null });
     expect(guildSettings.get(GUILD_ID, Setting.JOIN_GATE)).toBeUndefined();
+  });
+
+  it("shows raid protection's status, joins and history, and takes lockdown and invite requests", async () => {
+    const { RaidStore } = await import("../src/raid/raidStore.js");
+    const raidStore = new RaidStore(db);
+    const now = Date.now();
+    const members = new MemberEventStore(db);
+    members.record(GUILD_ID, "300000000000000099", MemberEvent.JOIN, now - 10 * 60_000);
+    members.record(GUILD_ID, "300000000000000098", MemberEvent.JOIN, now - 3 * 60 * 60_000 - 60_000);
+    raidStore.record(GUILD_ID, "spike", { detail: { joins: 12, seconds: 60, actions: [] }, at: now - 60_000 });
+    await guildSettings.set(GUILD_ID, Setting.JOIN_GATE, { minAgeDays: 7, action: "kick", alertJoins: 10 });
+    discord.guild.mockImplementation(async (id) => ({
+      id,
+      name: "Rumbleverse Revival",
+      roles: [{ id, name: "@everyone", position: 0, permissions: "0" }],
+      verification_level: 1,
+      mfa_level: 1,
+      features: [],
+      incidents_data: { invites_disabled_until: new Date(now + 3_600_000).toISOString() },
+    }));
+    discord.setIncidentActions = vi.fn(async () => ({}));
+    const cookies = await login();
+    const raid = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/raid`, cookies })).json();
+    expect(raid.gate).toMatchObject({ minAgeDays: 7, alertJoins: 10, windowSeconds: 60 });
+    expect(raid.joins.perHour).toHaveLength(24);
+    expect(raid.joins).toMatchObject({ lastHour: 1, lastDay: 2 });
+    expect(raid.recentJoins.map((join) => join.userId)).toEqual(["300000000000000099", "300000000000000098"]);
+    expect(raid.events[0]).toMatchObject({ kind: "spike", detail: { joins: 12 } });
+    expect(raid.native).toMatchObject({ verificationLevel: 1, mfaLevel: 1, community: false });
+    expect(raid.native.invitesPausedUntil).toBeGreaterThan(now);
+    expect(raid.counts.spikes30d).toBe(1);
+
+    // A lockdown is a request for the bot; one at a time.
+    const asked = await write(cookies, "POST", `/api/guilds/${GUILD_ID}/raid/lockdown`, { reason: "Raid", minutes: 30 });
+    expect(asked.json().request).toMatchObject({ action: "lockdown", doneAt: null });
+    expect((await write(cookies, "POST", `/api/guilds/${GUILD_ID}/raid/lockdown`, {})).json()).toEqual({ error: "request-pending" });
+    expect((await write(cookies, "POST", `/api/guilds/${GUILD_ID}/raid/lockdown`, { minutes: 2 })).statusCode).toBe(400);
+    expect((await write(cookies, "POST", `/api/guilds/${GUILD_ID}/raid/end`, {})).json()).toEqual({ error: "not-locked" });
+    expect(raidStore.pendingFor(GUILD_ID)).toMatchObject({ action: "lockdown", userId: USER_ID, reason: "Raid", minutes: 30 });
+
+    const paused = await write(cookies, "POST", `/api/guilds/${GUILD_ID}/raid/invites`, { hours: 2 });
+    expect(paused.statusCode).toBe(200);
+    expect(discord.setIncidentActions).toHaveBeenCalledWith(GUILD_ID, { invitesDisabledUntil: expect.any(String), dmsDisabledUntil: null });
+    expect((await write(cookies, "POST", `/api/guilds/${GUILD_ID}/raid/invites`, { hours: 25 })).statusCode).toBe(400);
+    discord.setIncidentActions.mockRejectedValueOnce(Object.assign(new Error("Missing Permissions"), { status: 403 }));
+    expect((await write(cookies, "POST", `/api/guilds/${GUILD_ID}/raid/invites`, { hours: 0 })).json()).toEqual({ error: "bot-needs-manage-guild" });
   });
 
   it("lets only the server owner change anti-nuke", async () => {

@@ -26,6 +26,10 @@ export class MemberEventStore {
           SELECT user_id, kind, MAX(at) AS at FROM member_events WHERE guild_id = ? GROUP BY user_id)
         WHERE kind = 'leave' ORDER BY at DESC LIMIT ?`),
       count: db.prepare("SELECT COUNT(*) AS total FROM member_events WHERE guild_id = ? AND user_id = ? AND kind = ?"),
+      perHour: db.prepare(`
+        SELECT CAST((at - ?) / 3600000 AS INTEGER) AS hour, COUNT(*) AS total FROM member_events
+        WHERE guild_id = ? AND kind = ? AND at >= ? GROUP BY hour`),
+      latest: db.prepare("SELECT user_id, at FROM member_events WHERE guild_id = ? AND kind = ? ORDER BY at DESC, id DESC LIMIT ?"),
     };
   }
 
@@ -45,6 +49,24 @@ export class MemberEventStore {
   // [{ userId, leftAt }] for people whose last recorded event is leaving, newest first.
   listLeft(guildId, limit = 5000) {
     return this.#statements.left.all(guildId, limit).map((row) => ({ userId: row.user_id, leftAt: row.at }));
+  }
+
+  // Joins per hour over the last `hours` hours up to `now`, oldest first.
+  joinsPerHour(guildId, { hours = 24, now = Date.now() } = {}) {
+    const start = now - hours * 3600000;
+    const counts = Array.from({ length: hours }, () => 0);
+    for (const { hour, total } of this.#statements.perHour.all(start, guildId, MemberEvent.JOIN, start)) {
+      const index = Math.floor(Number(hour));
+      if (index >= 0 && index < hours) {
+        counts[index] += Number(total);
+      }
+    }
+    return counts;
+  }
+
+  // The newest joins in the server: [{ userId, at }], newest first.
+  latestJoins(guildId, limit = 10) {
+    return this.#statements.latest.all(guildId, MemberEvent.JOIN, limit).map((row) => ({ userId: row.user_id, at: Number(row.at) }));
   }
 
   // How many times the member joined.

@@ -49,6 +49,17 @@ describe("test messages", () => {
     expect(long.content.endsWith("…")).toBe(true);
   });
 
+  it("posts a sample raid alert where raid alerts go", () => {
+    const settings = new GuildSettings();
+    expect(reasonOf(() => build(TestKind.RAID, settings))).toBe("noChannel");
+    settings.set(GUILD_ID, Setting.LOGS_CHANNEL, OTHER_ID);
+    expect(build(TestKind.RAID, settings)[0]).toMatchObject({ channelId: OTHER_ID });
+    settings.set(GUILD_ID, Setting.LOG_ROUTES, { raidAlert: CHANNEL_ID });
+    const [alert] = build(TestKind.RAID, settings);
+    expect(alert).toMatchObject({ channelId: CHANNEL_ID, payload: { content: LABEL } });
+    expect(alert.payload.embeds[0].title).toContain("Possible raid");
+  });
+
   it("posts the welcome and leave messages in their channels and the DM to the tester", async () => {
     const settings = new GuildSettings();
     expect(reasonOf(() => build(TestKind.WELCOME, settings))).toBe("noChannel");
@@ -206,7 +217,7 @@ describe("/test", () => {
   it("has a subcommand per test, for Manage Server only", () => {
     const data = buildTestCommandData();
     expect(data.default_member_permissions).toBe("32");
-    expect(data.options.map((option) => option.name)).toEqual(["welcome", "leave", "welcome-dm", "level-up", "birthday", "starboard", "logs", "bump", "milestone", "automod"]);
+    expect(data.options.map((option) => option.name)).toEqual(["welcome", "leave", "welcome-dm", "level-up", "birthday", "starboard", "logs", "bump", "milestone", "raid", "automod"]);
   });
 
   it("posts the test where the real message goes and waits between tests", async () => {

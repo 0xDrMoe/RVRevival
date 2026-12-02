@@ -1,41 +1,51 @@
 // Raid protection.
 //
-//   /raid lockdown [reason]          stop members posting in every public channel
-//   /raid end [reason]               put every channel back exactly as it was
-//   /raid status                     the lockdown, the join gate and join alerts
-//   /raid gate min-age action        kick (or flag) accounts younger than min-age days
+//   /raid lockdown [reason] [minutes]   stop members posting in every public channel (ends on its own after minutes)
+//   /raid end [reason]                  put every channel back exactly as it was
+//   /raid status                        the lockdown, the new-account gate, join-spike detection and paused invites
+//   /raid history                       the last things raid protection saw and did
+//   /raid gate min-age [action] [no-avatar]
+//                                       kick, ban or flag accounts younger than min-age days (0 = any age), or with no profile picture
 //   /raid gate-off
-//   /raid alert joins                warn the mod log when this many join in a minute (0 = off)
+//   /raid alert joins [seconds] [lockdown] [lockdown-minutes] [pause-invites] [kick-joiners]
+//                                       a join spike is this many joins in `seconds` (0 joins = off), and what happens then
+//   /raid invites hours                 pause invites with Discord's Security Actions (0 = resume)
 //
-// lockdown, end and status need Manage Channels or the mod role; gate,
-// gate-off and alert need Manage Server. See raid/raid.js.
+// lockdown, end, status and history need Manage Channels or the mod role;
+// gate, gate-off, alert and invites need Manage Server. See raid/raid.js.
 
 import { InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
-import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
+import { discordLocalizations, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
-import { KeyedLock } from "../utils/keyedLock.js";
-import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
-import { auditReason } from "../moderation/moderationService.js";
+import { noModLog } from "../moderation/modLog.js";
 import {
-  applyLockdown,
+  createLockdowns,
+  DEFAULT_WINDOW_SECONDS,
   GATE_ACTIONS,
   GateAction,
-  liftLockdown,
+  joinGateOn,
   MAX_ALERT_JOINS,
   MAX_GATE_DAYS,
+  MAX_LOCKDOWN_MINUTES,
+  MAX_PAUSE_HOURS,
+  MAX_WINDOW_SECONDS,
   MIN_ALERT_JOINS,
+  MIN_LOCKDOWN_MINUTES,
+  MIN_WINDOW_SECONDS,
   normalizeJoinGate,
-  planLockdown,
+  setInvitePause,
 } from "../raid/raid.js";
+import { RaidEvent } from "../raid/raidStore.js";
 import { Setting } from "../settings/guildSettings.js";
 import { beginModerationCommand } from "./commandHelpers.js";
 import { withDescription } from "./moderation.js";
-import { LogRoute } from "../logs/logRoutes.js";
 
 const COMMAND_NAME = "raid";
 const PERMISSION = PermissionFlagsBits.ManageChannels;
 const PERMISSION_KEY = "permManageChannels";
-const SETTINGS_SUBCOMMANDS = new Set(["gate", "gate-off", "alert"]);
+const SETTINGS_SUBCOMMANDS = new Set(["gate", "gate-off", "alert", "invites"]);
+// Entries /raid history shows.
+const HISTORY_SHOWN = 10;
 
 function withChoiceNames(option, values, prefix) {
   return option.addChoices(
@@ -51,20 +61,43 @@ export function buildRaidCommandData() {
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PERMISSION);
   return withDescription(command, "raidCommandDescription")
-    .addSubcommand((sub) => withDescription(sub.setName("lockdown"), "raidLockdownDescription").addStringOption(reasonOption))
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("lockdown"), "raidLockdownDescription")
+        .addStringOption(reasonOption)
+        .addIntegerOption((option) =>
+          withDescription(option.setName("minutes"), "raidMinutesOptionDescription").setMinValue(MIN_LOCKDOWN_MINUTES).setMaxValue(MAX_LOCKDOWN_MINUTES),
+        ),
+    )
     .addSubcommand((sub) => withDescription(sub.setName("end"), "raidEndDescription").addStringOption(reasonOption))
     .addSubcommand((sub) => withDescription(sub.setName("status"), "raidStatusDescription"))
+    .addSubcommand((sub) => withDescription(sub.setName("history"), "raidHistoryDescription"))
     .addSubcommand((sub) =>
       withDescription(sub.setName("gate"), "raidGateDescription")
         .addIntegerOption((option) =>
-          withDescription(option.setName("min-age"), "raidMinAgeOptionDescription").setRequired(true).setMinValue(1).setMaxValue(MAX_GATE_DAYS),
+          withDescription(option.setName("min-age"), "raidMinAgeOptionDescription").setRequired(true).setMinValue(0).setMaxValue(MAX_GATE_DAYS),
         )
-        .addStringOption((option) => withChoiceNames(withDescription(option.setName("action"), "raidActionOptionDescription"), GATE_ACTIONS, "raidAction_")),
+        .addStringOption((option) => withChoiceNames(withDescription(option.setName("action"), "raidActionOptionDescription"), GATE_ACTIONS, "raidAction_"))
+        .addBooleanOption((option) => withDescription(option.setName("no-avatar"), "raidNoAvatarOptionDescription")),
     )
     .addSubcommand((sub) => withDescription(sub.setName("gate-off"), "raidGateOffDescription"))
     .addSubcommand((sub) =>
-      withDescription(sub.setName("alert"), "raidAlertDescription").addIntegerOption((option) =>
-        withDescription(option.setName("joins"), "raidJoinsOptionDescription").setRequired(true).setMinValue(0).setMaxValue(MAX_ALERT_JOINS),
+      withDescription(sub.setName("alert"), "raidAlertDescription")
+        .addIntegerOption((option) =>
+          withDescription(option.setName("joins"), "raidJoinsOptionDescription").setRequired(true).setMinValue(0).setMaxValue(MAX_ALERT_JOINS),
+        )
+        .addIntegerOption((option) =>
+          withDescription(option.setName("seconds"), "raidSecondsOptionDescription").setMinValue(MIN_WINDOW_SECONDS).setMaxValue(MAX_WINDOW_SECONDS),
+        )
+        .addBooleanOption((option) => withDescription(option.setName("lockdown"), "raidAutoLockdownOptionDescription"))
+        .addIntegerOption((option) =>
+          withDescription(option.setName("lockdown-minutes"), "raidLockdownMinutesOptionDescription").setMinValue(0).setMaxValue(MAX_LOCKDOWN_MINUTES),
+        )
+        .addBooleanOption((option) => withDescription(option.setName("pause-invites"), "raidPauseInvitesOptionDescription"))
+        .addBooleanOption((option) => withDescription(option.setName("kick-joiners"), "raidKickJoinersOptionDescription")),
+    )
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("invites"), "raidInvitesDescription").addIntegerOption((option) =>
+        withDescription(option.setName("hours"), "raidHoursOptionDescription").setRequired(true).setMinValue(0).setMaxValue(MAX_PAUSE_HOURS),
       ),
     )
     .toJSON();
@@ -72,24 +105,13 @@ export function buildRaidCommandData() {
 
 const timestamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 
-// Options: guildSettings, modLog, forcedLanguage, now
 const PROGRESS_EVERY_MS = 10_000;
 const REPLY_EDITABLE_MS = 14 * 60_000;
 
-export function createRaidCommand({ guildSettings, modLog = noModLog, forcedLanguage, now = Date.now }) {
-  // A short notice for members in the server's system channel, if the bot can post there.
-  async function notice(guild, key) {
-    const channel = guild.systemChannel;
-    const me = guild.members.me;
-    if (!channel || !me || !channel.permissionsFor(me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-      return;
-    }
-    const language = pickLanguage(guild.preferredLocale, forcedLanguage);
-    await channel.send({ content: translate(language, key), allowedMentions: { parse: [] } }).catch(() => {});
-  }
-
-  // One lockdown or end at a time per server: the second waits, then sees the first's result.
-  const locks = new KeyedLock();
+// Options: guildSettings, modLog, raidStore, lockdowns (shared with the join
+// guard and the dashboard's requests; made here when left out), forcedLanguage, now
+export function createRaidCommand({ guildSettings, modLog = noModLog, raidStore = null, lockdowns, logger, forcedLanguage, now = Date.now }) {
+  const service = lockdowns ?? createLockdowns({ guildSettings, modLog, raidStore, forcedLanguage, logger, now });
 
   // Big servers take a while: the reply shows the progress every
   // PROGRESS_EVERY_MS for as long as Discord lets it be edited (15 minutes),
@@ -111,89 +133,198 @@ export function createRaidCommand({ guildSettings, modLog = noModLog, forcedLang
     };
   }
 
-  const logEntry = (guild, moderator, summary, lines, color) =>
-    modLog.post(guild, () => ({ embed: buildActionLogEmbed({ moderator, summary, lines, color }) }), { route: LogRoute.RAID_LOCKDOWN });
-
   async function lockdown(interaction, answer, text) {
     const guild = interaction.guild;
     if (guildSettings.get(guild.id, Setting.LOCKDOWN)) {
       return answer(Status.REFUSED, "raidLockdownAlready");
     }
     const reason = interaction.options.getString("reason")?.trim() || null;
+    const minutes = interaction.options.getInteger("minutes") ?? null;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const plan = planLockdown(guild, guildSettings);
-    if (plan.channels.length === 0) {
-      return answer(Status.REFUSED, plan.skipped > 0 ? "raidLockdownBotMissingPermission" : "raidNothingToLock");
-    }
-    const audit = auditReason(interaction.user, `Raid lockdown${reason ? `: ${reason}` : ""}`);
     const report = progress(interaction, text, "raidLockdownProgress");
-    const locked = await applyLockdown(guild, plan.channels, audit, report.update);
-    if (locked.length === 0) {
-      return answer(Status.FAILED, "raidLockdownBotMissingPermission");
+    const outcome = await service.start(guild, { by: interaction.user, reason, minutes, onProgress: report.update });
+    switch (outcome.status) {
+      case "already":
+        return answer(Status.REFUSED, "raidLockdownAlready");
+      case "nothing":
+        return answer(Status.REFUSED, "raidNothingToLock");
+      case "noPermission":
+        return answer(Status.FAILED, "raidLockdownBotMissingPermission");
     }
-    await guildSettings.set(guild.id, Setting.LOCKDOWN, { startedAt: now(), by: interaction.user.id, reason, channels: locked });
-    await notice(guild, "raidNoticeLocked");
-    const skipped = plan.skipped + plan.channels.length - locked.length;
-    await logEntry(
-      guild,
-      interaction.user,
-      `🔒 **Raid lockdown** · ${locked.length} channel${locked.length === 1 ? "" : "s"} locked`,
-      [reason ? `Reason: ${reason}` : null, skipped > 0 ? `${skipped} channel(s) skipped: the bot can't edit them.` : null].filter(Boolean),
-      0xed4245,
-    );
-    return report.finish(answer, Status.SUCCESS, skipped > 0 ? "raidLockdownDoneSkipped" : "raidLockdownDone", { count: locked.length, skipped });
+    const key = outcome.skipped > 0 ? "raidLockdownDoneSkipped" : "raidLockdownDone";
+    const values = { count: outcome.count, skipped: outcome.skipped };
+    if (outcome.endsAt) {
+      return report.finish(answer, Status.SUCCESS, "raidLockdownDoneTimed", { ...values, time: timestamp(outcome.endsAt, "R") });
+    }
+    return report.finish(answer, Status.SUCCESS, key, values);
   }
 
   async function end(interaction, answer, text) {
     const guild = interaction.guild;
-    const saved = guildSettings.get(guild.id, Setting.LOCKDOWN);
-    if (!saved) {
+    if (!guildSettings.get(guild.id, Setting.LOCKDOWN)) {
       return answer(Status.REFUSED, "raidNotLocked");
     }
     const reason = interaction.options.getString("reason")?.trim() || null;
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     const report = progress(interaction, text, "raidEndProgress");
-    const { restored, failed } = await liftLockdown(
-      guild,
-      saved,
-      auditReason(interaction.user, `Raid lockdown ended${reason ? `: ${reason}` : ""}`),
-      report.update,
-    );
-    await guildSettings.clear(guild.id, Setting.LOCKDOWN);
-    await notice(guild, "raidNoticeUnlocked");
-    await logEntry(
-      guild,
-      interaction.user,
-      `🔓 **Raid lockdown ended** · ${restored} channel${restored === 1 ? "" : "s"} restored`,
-      [reason ? `Reason: ${reason}` : null, failed > 0 ? `${failed} channel(s) couldn't be restored; check them by hand.` : null].filter(Boolean),
-      0x57f287,
-    );
-    return report.finish(answer, Status.SUCCESS, failed > 0 ? "raidEndDoneFailed" : "raidEndDone", { count: restored, failed });
+    const outcome = await service.end(guild, { by: interaction.user, reason, onProgress: report.update });
+    if (outcome.status === "notLocked") {
+      return answer(Status.REFUSED, "raidNotLocked");
+    }
+    return report.finish(answer, Status.SUCCESS, outcome.failed > 0 ? "raidEndDoneFailed" : "raidEndDone", { count: outcome.restored, failed: outcome.failed });
+  }
+
+  function gateText(gate, text) {
+    const parts = [];
+    if (gate.minAgeDays) {
+      parts.push(text(`raidStatusGate_${gate.action}`, { days: gate.minAgeDays }));
+    }
+    if (gate.noAvatar) {
+      parts.push(text(`raidStatusNoAvatar_${gate.action}`));
+    }
+    return parts.length > 0 ? parts.join("; ") : text("raidStatusGateOff");
+  }
+
+  function spikeText(gate, text) {
+    if (!gate.alertJoins) {
+      return text("raidStatusAlertOff");
+    }
+    const responses = [
+      gate.autoLockdown
+        ? gate.lockdownMinutes
+          ? text("raidStatusAutoLockdownTimed", { minutes: gate.lockdownMinutes })
+          : text("raidStatusAutoLockdown")
+        : null,
+      gate.pauseInvites ? text("raidStatusAutoInvites", { hours: gate.pauseHours }) : null,
+      gate.kickRaiders ? text("raidStatusAutoKick") : null,
+    ].filter(Boolean);
+    return text("raidStatusSpike", {
+      count: gate.alertJoins,
+      seconds: gate.windowSeconds,
+      then: responses.length > 0 ? responses.join(", ") : text("raidStatusAlertOnly"),
+    });
   }
 
   function status(interaction, answer, text) {
-    const guildId = interaction.guildId;
-    const saved = guildSettings.get(guildId, Setting.LOCKDOWN);
-    const gate = normalizeJoinGate(guildSettings.get(guildId, Setting.JOIN_GATE));
-    return answer(Status.SUCCESS, "raidStatus", {
+    const guild = interaction.guild;
+    const saved = guildSettings.get(guild.id, Setting.LOCKDOWN);
+    const gate = normalizeJoinGate(guildSettings.get(guild.id, Setting.JOIN_GATE));
+    const invitesUntil = guild.incidentsData?.invitesDisabledUntil?.getTime?.() ?? null;
+    return answer(Status.SUCCESS, "raidStatusFull", {
       lockdown: saved
-        ? text("raidStatusLocked", { count: saved.channels.length, time: timestamp(saved.startedAt, "R"), user: `<@${saved.by}>` })
+        ? text(saved.by ? "raidStatusLocked" : "raidStatusLockedAuto", { count: saved.channels.length, time: timestamp(saved.startedAt, "R"), user: `<@${saved.by}>` }) +
+          (saved.endsAt ? ` ${text("raidStatusEnds", { time: timestamp(saved.endsAt, "R") })}` : "")
         : text("raidStatusNotLocked"),
-      gate: gate.minAgeDays
-        ? text(gate.action === GateAction.KICK ? "raidStatusGateKick" : "raidStatusGateAlert", { days: gate.minAgeDays })
-        : text("raidStatusGateOff"),
-      alert: gate.alertJoins ? text("raidStatusAlertOn", { count: gate.alertJoins }) : text("raidStatusAlertOff"),
+      gate: gateText(gate, text),
+      alert: spikeText(gate, text),
+      invites: invitesUntil && invitesUntil > now() ? text("raidStatusInvitesPaused", { time: timestamp(invitesUntil, "R") }) : text("raidStatusInvitesOpen"),
     });
+  }
+
+  // One line per event, newest first.
+  function historyLine(event, text) {
+    const when = timestamp(event.at, "R");
+    const d = event.detail ?? {};
+    const who = event.userId ? `<@${event.userId}>` : text("raidHistoryAuto");
+    switch (event.kind) {
+      case RaidEvent.SPIKE:
+        return text("raidHistory_spike", { when, count: d.joins ?? 0, seconds: d.seconds ?? DEFAULT_WINDOW_SECONDS });
+      case RaidEvent.FLAGGED:
+        return text(`raidHistory_flagged_${d.action ?? "alerted"}`, { when, user: who, why: text(d.reason === "avatar" ? "raidWhyAvatar" : "raidWhyAge", { days: d.ageDays ?? 0 }) });
+      case RaidEvent.RAID_KICK:
+        return text("raidHistory_raidKick", { when, count: d.count ?? 1 });
+      case RaidEvent.LOCKDOWN:
+        return text("raidHistory_lockdown", { when, user: who, count: d.count ?? 0 });
+      case RaidEvent.END:
+        return text("raidHistory_end", { when, user: who, count: d.restored ?? 0 });
+      case RaidEvent.INVITES:
+        return d.until ? text("raidHistory_invitesPaused", { when, user: who, time: timestamp(d.until, "t") }) : text("raidHistory_invitesResumed", { when, user: who });
+      default:
+        return null;
+    }
+  }
+
+  function history(interaction, answer, text) {
+    const events = raidStore?.list(interaction.guildId, HISTORY_SHOWN) ?? [];
+    if (events.length === 0) {
+      return answer(Status.SUCCESS, "raidHistoryEmpty");
+    }
+    const lines = events.map((event) => historyLine(event, text)).filter(Boolean).map((line) => `• ${line}`);
+    return answer(Status.SUCCESS, "raidHistory", { lines: lines.join("\n") });
+  }
+
+  async function invites(interaction, answer) {
+    const guild = interaction.guild;
+    const hours = interaction.options.getInteger("hours", true);
+    if (!guild.members.me?.permissions.has(PermissionFlagsBits.ManageGuild)) {
+      return answer(Status.REFUSED, "raidInvitesBotMissingPermission");
+    }
+    let until;
+    try {
+      until = await setInvitePause(guild, hours, now);
+    } catch (error) {
+      logger?.warn("Couldn't change the invite pause", { guildId: guild.id, error });
+      return answer(Status.FAILED, "raidInvitesFailed");
+    }
+    raidStore?.record(guild.id, RaidEvent.INVITES, { userId: interaction.user.id, detail: { by: interaction.user.id, until }, at: now() });
+    return until ? answer(Status.SUCCESS, "raidInvitesPaused", { time: timestamp(until, "f") }) : answer(Status.SUCCESS, "raidInvitesResumed");
   }
 
   async function saveGate(interaction, changes) {
     const current = normalizeJoinGate(guildSettings.get(interaction.guildId, Setting.JOIN_GATE));
     const next = { ...current, ...changes };
-    if (next.minAgeDays === null && next.alertJoins === null) {
+    if (!joinGateOn(next)) {
       await guildSettings.clear(interaction.guildId, Setting.JOIN_GATE);
     } else {
       await guildSettings.set(interaction.guildId, Setting.JOIN_GATE, next);
     }
+    return next;
+  }
+
+  async function gate(interaction, answer, text) {
+    const days = interaction.options.getInteger("min-age", true);
+    const action = interaction.options.getString("action") ?? GateAction.KICK;
+    const noAvatar = interaction.options.getBoolean("no-avatar");
+    const changes = { minAgeDays: days === 0 ? null : days, action };
+    if (noAvatar !== null) {
+      changes.noAvatar = noAvatar;
+    }
+    const saved = await saveGate(interaction, changes);
+    if (!saved.minAgeDays && !saved.noAvatar) {
+      return answer(Status.SUCCESS, "raidGateOff");
+    }
+    return answer(Status.SUCCESS, "raidGateSaved", { gate: gateText(saved, text) });
+  }
+
+  async function alert(interaction, answer, text) {
+    const joins = interaction.options.getInteger("joins", true);
+    if (joins !== 0 && joins < MIN_ALERT_JOINS) {
+      return answer(Status.REFUSED, "raidAlertTooLow", { min: MIN_ALERT_JOINS });
+    }
+    const changes = { alertJoins: joins === 0 ? null : joins };
+    const options = {
+      windowSeconds: interaction.options.getInteger("seconds"),
+      autoLockdown: interaction.options.getBoolean("lockdown"),
+      pauseInvites: interaction.options.getBoolean("pause-invites"),
+      kickRaiders: interaction.options.getBoolean("kick-joiners"),
+    };
+    for (const [key, value] of Object.entries(options)) {
+      if (value !== null) {
+        changes[key] = value;
+      }
+    }
+    const minutes = interaction.options.getInteger("lockdown-minutes");
+    if (minutes !== null) {
+      if (minutes !== 0 && minutes < MIN_LOCKDOWN_MINUTES) {
+        return answer(Status.REFUSED, "raidLockdownMinutesTooLow", { min: MIN_LOCKDOWN_MINUTES });
+      }
+      changes.lockdownMinutes = minutes === 0 ? null : minutes;
+    }
+    const saved = await saveGate(interaction, changes);
+    if (!saved.alertJoins) {
+      return answer(Status.SUCCESS, "raidAlertOff");
+    }
+    return answer(Status.SUCCESS, "raidAlertSaved", { spike: spikeText(saved, text) });
   }
 
   async function execute(interaction) {
@@ -217,31 +348,26 @@ export function createRaidCommand({ guildSettings, modLog = noModLog, forcedLang
 
     switch (subcommand) {
       case "lockdown":
-        return locks.run(interaction.guildId, () => lockdown(interaction, answer, text));
+        return lockdown(interaction, answer, text);
       case "end":
-        return locks.run(interaction.guildId, () => end(interaction, answer, text));
+        return end(interaction, answer, text);
       case "status":
         return status(interaction, answer, text);
-      case "gate": {
-        const days = interaction.options.getInteger("min-age", true);
-        const action = interaction.options.getString("action") ?? GateAction.KICK;
-        await saveGate(interaction, { minAgeDays: days, action });
-        return answer(Status.SUCCESS, action === GateAction.KICK ? "raidGateSet" : "raidGateSetAlert", { days });
-      }
-      case "gate-off":
-        await saveGate(interaction, { minAgeDays: null });
+      case "history":
+        return history(interaction, answer, text);
+      case "gate":
+        return gate(interaction, answer, text);
+      case "gate-off": {
+        await saveGate(interaction, { minAgeDays: null, noAvatar: false });
         return answer(Status.SUCCESS, "raidGateOff");
-      case "alert": {
-        const joins = interaction.options.getInteger("joins", true);
-        if (joins !== 0 && joins < MIN_ALERT_JOINS) {
-          return answer(Status.REFUSED, "raidAlertTooLow", { min: MIN_ALERT_JOINS });
-        }
-        await saveGate(interaction, { alertJoins: joins === 0 ? null : joins });
-        return answer(Status.SUCCESS, joins === 0 ? "raidAlertOff" : "raidAlertSet", { count: joins });
       }
+      case "alert":
+        return alert(interaction, answer, text);
+      case "invites":
+        return invites(interaction, answer);
     }
     return undefined;
   }
 
-  return { name: COMMAND_NAME, data: buildRaidCommandData(), execute };
+  return { name: COMMAND_NAME, data: buildRaidCommandData(), execute, lockdowns: service };
 }

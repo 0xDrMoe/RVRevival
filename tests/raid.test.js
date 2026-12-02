@@ -5,12 +5,15 @@ import { Status } from "../src/logs/actionLog.js";
 import {
   applyLockdown,
   checkJoinGate,
+  createLockdowns,
   createRaidGuard,
+  DEFAULT_JOIN_GATE,
   InvalidJoinGate,
   liftLockdown,
   normalizeJoinGate,
   planLockdown,
 } from "../src/raid/raid.js";
+import { RaidEvent, RaidStore, REQUEST_TTL_MS } from "../src/raid/raidStore.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 
 const GUILD_ID = "900000000000000001";
@@ -82,13 +85,54 @@ function fakeGuild(channels) {
 
 describe("raid settings", () => {
   it("normalizes and checks the join gate", () => {
-    expect(normalizeJoinGate(undefined)).toEqual({ minAgeDays: null, action: "kick", alertJoins: null });
-    expect(normalizeJoinGate({ minAgeDays: 9999, action: "ban", alertJoins: 2 })).toEqual({ minAgeDays: null, action: "kick", alertJoins: null });
-    expect(checkJoinGate({ minAgeDays: 7, action: "alert", alertJoins: null })).toEqual({ minAgeDays: 7, action: "alert", alertJoins: null });
+    expect(normalizeJoinGate(undefined)).toEqual(DEFAULT_JOIN_GATE);
+    // Settings saved before the new options keep working.
+    expect(normalizeJoinGate({ minAgeDays: 7, action: "kick", alertJoins: 10 })).toEqual({ ...DEFAULT_JOIN_GATE, minAgeDays: 7, alertJoins: 10 });
+    expect(normalizeJoinGate({ minAgeDays: 9999, action: "nuke", alertJoins: 2, windowSeconds: 5, pauseHours: 99, lockdownMinutes: 1 })).toEqual(DEFAULT_JOIN_GATE);
+    expect(normalizeJoinGate({ lockdownMinutes: null }).lockdownMinutes).toBeNull();
+    expect(checkJoinGate({ minAgeDays: 7, action: "alert", alertJoins: null })).toEqual({ ...DEFAULT_JOIN_GATE, minAgeDays: 7, action: "alert" });
+    expect(checkJoinGate({ minAgeDays: null, action: "ban", alertJoins: null, noAvatar: true })).toMatchObject({ noAvatar: true, action: "ban" });
+    expect(
+      checkJoinGate({ minAgeDays: null, action: "kick", alertJoins: 8, windowSeconds: 30, autoLockdown: true, lockdownMinutes: null, pauseInvites: true, pauseHours: 6, kickRaiders: true }),
+    ).toMatchObject({ alertJoins: 8, windowSeconds: 30, autoLockdown: true, lockdownMinutes: null, pauseInvites: true, pauseHours: 6, kickRaiders: true });
     expect(checkJoinGate({ minAgeDays: null, action: "kick", alertJoins: null })).toBeNull();
+    // Automatic responses alone don't turn anything on.
+    expect(checkJoinGate({ minAgeDays: null, action: "kick", alertJoins: null, autoLockdown: true })).toBeNull();
     expect(() => checkJoinGate({ minAgeDays: 0, action: "kick", alertJoins: null })).toThrow(InvalidJoinGate);
-    expect(() => checkJoinGate({ minAgeDays: 3, action: "ban", alertJoins: null })).toThrow(InvalidJoinGate);
+    expect(() => checkJoinGate({ minAgeDays: 3, action: "nuke", alertJoins: null })).toThrow(InvalidJoinGate);
     expect(() => checkJoinGate({ minAgeDays: null, action: "kick", alertJoins: 1 })).toThrow(InvalidJoinGate);
+    expect(() => checkJoinGate({ minAgeDays: null, action: "kick", alertJoins: 5, windowSeconds: 1000 })).toThrow(InvalidJoinGate);
+    expect(() => checkJoinGate({ minAgeDays: null, action: "kick", alertJoins: 5, lockdownMinutes: 2 })).toThrow(InvalidJoinGate);
+    expect(() => checkJoinGate({ minAgeDays: null, action: "kick", alertJoins: 5, pauseHours: 25 })).toThrow(InvalidJoinGate);
+    expect(() => checkJoinGate({ minAgeDays: null, action: "kick", alertJoins: 5, kickRaiders: "yes" })).toThrow(InvalidJoinGate);
+  });
+});
+
+describe("raid store", () => {
+  it("keeps events newest first and counts them", () => {
+    const store = new RaidStore();
+    store.record(GUILD_ID, RaidEvent.SPIKE, { detail: { joins: 12 }, at: 1000 });
+    store.record(GUILD_ID, RaidEvent.FLAGGED, { userId: NEW_ID, detail: { reason: "age", action: "kicked" }, at: 2000 });
+    store.record("900000000000000009", RaidEvent.SPIKE, { at: 3000 });
+    expect(store.list(GUILD_ID).map((event) => event.kind)).toEqual([RaidEvent.FLAGGED, RaidEvent.SPIKE]);
+    expect(store.list(GUILD_ID)[0]).toMatchObject({ userId: NEW_ID, detail: { reason: "age", action: "kicked" }, at: 2000 });
+    expect(store.countsSince(GUILD_ID, 1500)).toEqual({ [RaidEvent.FLAGGED]: 1 });
+    expect(() => store.record(GUILD_ID, "nope")).toThrow();
+  });
+
+  it("takes one dashboard request per server at a time, and expires old ones", () => {
+    const store = new RaidStore();
+    const first = store.request(GUILD_ID, "lockdown", { userId: ADMIN_ID, minutes: 30, at: 1000 });
+    expect(first).toMatchObject({ action: "lockdown", userId: ADMIN_ID, minutes: 30, doneAt: null });
+    expect(store.request(GUILD_ID, "end", { userId: ADMIN_ID, at: 2000 })).toBeNull();
+    expect(store.claimPending(2000).map((request) => request.id)).toEqual([first.id]);
+    expect(store.finish(first.id, { status: "done" }, 3000)).toBe(true);
+    expect(store.finish(first.id, { status: "done" }, 3000)).toBe(false);
+    expect(store.lastFor(GUILD_ID)).toMatchObject({ doneAt: 3000, result: { status: "done" } });
+
+    const late = store.request(GUILD_ID, "end", { userId: ADMIN_ID, at: 4000 });
+    expect(store.claimPending(4000 + REQUEST_TTL_MS)).toEqual([]);
+    expect(store.get(late.id).result).toEqual({ status: "expired" });
   });
 });
 
@@ -157,7 +201,8 @@ describe("/raid", () => {
     const guildSettings = new GuildSettings();
     const posts = [];
     const modLog = { post: vi.fn(async (_guild, build) => posts.push(build({ canAttach: true }))) };
-    const command = createRaidCommand({ guildSettings, modLog, forcedLanguage: undefined, now: () => 5_000_000 });
+    const raidStore = new RaidStore();
+    const command = createRaidCommand({ guildSettings, modLog, raidStore, logger, forcedLanguage: undefined, now: () => 5_000_000 });
     const run = async (subcommand, { options = {}, manageChannels = true, manageGuild = false } = {}) => {
       const permissions = new Set([manageChannels && ManageChannels, manageGuild && PermissionFlagsBits.ManageGuild]);
       const interaction = {
@@ -174,6 +219,7 @@ describe("/raid", () => {
           getSubcommand: () => subcommand,
           getString: (name) => options[name] ?? null,
           getInteger: (name) => options[name] ?? null,
+          getBoolean: (name) => options[name] ?? null,
         },
         reply: vi.fn(async () => {}),
         deferReply: vi.fn(async () => {
@@ -185,13 +231,13 @@ describe("/raid", () => {
       const text = (interaction.editReply.mock.calls.at(-1) ?? interaction.reply.mock.calls.at(-1))[0].content;
       return { outcome, text };
     };
-    return { guild, guildSettings, posts, run, channels };
+    return { guild, guildSettings, posts, run, channels, raidStore, command };
   }
 
   it("registers for people who can manage channels", () => {
     const data = buildRaidCommandData();
     expect(data.default_member_permissions).toBe(String(ManageChannels));
-    expect(data.options.map((option) => option.name)).toEqual(["lockdown", "end", "status", "gate", "gate-off", "alert"]);
+    expect(data.options.map((option) => option.name)).toEqual(["lockdown", "end", "status", "history", "gate", "gate-off", "alert", "invites"]);
   });
 
   it("locks down, refuses a second lockdown, and ends it", async () => {
@@ -221,14 +267,85 @@ describe("/raid", () => {
   it("needs Manage Server for the gate and alerts, and saves them", async () => {
     const t = setup();
     expect((await t.run("gate", { options: { "min-age": 7 } })).outcome.key).toBe("raidNeedsManageGuild");
-    expect((await t.run("gate", { options: { "min-age": 7 }, manageGuild: true })).outcome.key).toBe("raidGateSet");
+    const gate = await t.run("gate", { options: { "min-age": 7, action: "ban", "no-avatar": true }, manageGuild: true });
+    expect(gate.outcome.key).toBe("raidGateSaved");
+    expect(gate.text).toContain("bans accounts younger than 7 days; bans accounts with no profile picture");
     expect((await t.run("alert", { options: { joins: 2 }, manageGuild: true })).outcome.key).toBe("raidAlertTooLow");
-    expect((await t.run("alert", { options: { joins: 10 }, manageGuild: true })).outcome.key).toBe("raidAlertSet");
-    expect(t.guildSettings.get(GUILD_ID, Setting.JOIN_GATE)).toEqual({ minAgeDays: 7, action: "kick", alertJoins: 10 });
-    expect((await t.run("status")).text).toContain("kicks accounts younger than 7 days");
+    expect((await t.run("alert", { options: { joins: 10, "lockdown-minutes": 2 }, manageGuild: true })).outcome.key).toBe("raidLockdownMinutesTooLow");
+    const alert = await t.run("alert", { options: { joins: 10, seconds: 30, lockdown: true, "lockdown-minutes": 0, "kick-joiners": true }, manageGuild: true });
+    expect(alert.outcome.key).toBe("raidAlertSaved");
+    expect(alert.text).toContain("10 joins within 30 seconds, then: lock down until ended by hand, kick the joiners");
+    expect(t.guildSettings.get(GUILD_ID, Setting.JOIN_GATE)).toEqual({
+      ...DEFAULT_JOIN_GATE,
+      minAgeDays: 7,
+      noAvatar: true,
+      action: "ban",
+      alertJoins: 10,
+      windowSeconds: 30,
+      autoLockdown: true,
+      lockdownMinutes: null,
+      kickRaiders: true,
+    });
+    const status = await t.run("status");
+    expect(status.text).toContain("bans accounts younger than 7 days");
+    expect(status.text).toContain("**Invites:** open");
+    // 0 days keeps only the profile picture check.
+    await t.run("gate", { options: { "min-age": 0, action: "kick" }, manageGuild: true });
+    expect(t.guildSettings.get(GUILD_ID, Setting.JOIN_GATE)).toMatchObject({ minAgeDays: null, noAvatar: true });
     await t.run("gate-off", { manageGuild: true });
     await t.run("alert", { options: { joins: 0 }, manageGuild: true });
     expect(t.guildSettings.get(GUILD_ID, Setting.JOIN_GATE)).toBeUndefined();
+  });
+
+  it("locks down for a while, records it, and the sweep ends it when time is up", async () => {
+    const t = setup();
+    const locked = await t.run("lockdown", { options: { minutes: 10 } });
+    expect(locked.outcome.key).toBe("raidLockdownDoneTimed");
+    expect(t.guildSettings.get(GUILD_ID, Setting.LOCKDOWN)).toMatchObject({ endsAt: 5_000_000 + 10 * 60_000, auto: false });
+    const history = await t.run("history");
+    expect(history.text).toContain("lockdown by <@300000000000000001>, 1 channels");
+
+    let clock = 5_000_000 + 10 * 60_000;
+    const lockdowns = createLockdowns({ guildSettings: t.guildSettings, raidStore: t.raidStore, logger, now: () => clock });
+    const client = { guilds: { cache: new Map([[GUILD_ID, t.guild]]) } };
+    clock -= 1;
+    await lockdowns.sweep(client);
+    expect(t.guildSettings.get(GUILD_ID, Setting.LOCKDOWN)).toBeDefined();
+    clock += 1;
+    await lockdowns.sweep(client);
+    expect(t.guildSettings.get(GUILD_ID, Setting.LOCKDOWN)).toBeUndefined();
+    expect(t.raidStore.list(GUILD_ID)[0]).toMatchObject({ kind: RaidEvent.END, detail: { auto: true, restored: 1 } });
+  });
+
+  it("runs lockdowns asked for on the dashboard", async () => {
+    const t = setup();
+    t.guild.members.fetch = vi.fn(async () => ({ user: { id: ADMIN_ID, tag: "moe" } }));
+    const lockdowns = createLockdowns({ guildSettings: t.guildSettings, raidStore: t.raidStore, logger, now: () => 1000 });
+    const client = { guilds: { cache: new Map([[GUILD_ID, t.guild]]) } };
+    const request = t.raidStore.request(GUILD_ID, "lockdown", { userId: ADMIN_ID, reason: "Spam wave", at: 900 });
+    await lockdowns.sweep(client);
+    expect(t.guildSettings.get(GUILD_ID, Setting.LOCKDOWN)).toMatchObject({ by: ADMIN_ID, reason: "Spam wave (dashboard)" });
+    expect(t.raidStore.get(request.id).result).toMatchObject({ status: "done", count: 1 });
+    // Asking twice is answered, not run twice.
+    const again = t.raidStore.request(GUILD_ID, "lockdown", { userId: ADMIN_ID, at: 950 });
+    await lockdowns.sweep(client);
+    expect(t.raidStore.get(again.id).result).toEqual({ status: "already" });
+    const end = t.raidStore.request(GUILD_ID, "end", { userId: ADMIN_ID, at: 960 });
+    await lockdowns.sweep(client);
+    expect(t.raidStore.get(end.id).result).toMatchObject({ status: "done", restored: 1 });
+  });
+
+  it("pauses and resumes invites, when the bot has Manage Server", async () => {
+    const t = setup();
+    t.guild.members.me.permissions = { has: () => false };
+    expect((await t.run("invites", { options: { hours: 2 }, manageGuild: true })).outcome.key).toBe("raidInvitesBotMissingPermission");
+    t.guild.members.me.permissions = { has: () => true };
+    t.guild.setIncidentActions = vi.fn(async () => ({}));
+    expect((await t.run("invites", { options: { hours: 2 }, manageGuild: true })).outcome.key).toBe("raidInvitesPaused");
+    expect(t.guild.setIncidentActions).toHaveBeenCalledWith({ invitesDisabledUntil: 5_000_000 + 2 * 3600_000, dmsDisabledUntil: null });
+    expect((await t.run("invites", { options: { hours: 0 }, manageGuild: true })).outcome.key).toBe("raidInvitesResumed");
+    expect(t.guild.setIncidentActions).toHaveBeenLastCalledWith({ invitesDisabledUntil: null, dmsDisabledUntil: null });
+    expect(t.raidStore.list(GUILD_ID).map((event) => event.kind)).toEqual([RaidEvent.INVITES, RaidEvent.INVITES]);
   });
 
   it("refuses lockdown without Manage Channels or the mod role", async () => {
@@ -238,7 +355,7 @@ describe("/raid", () => {
 });
 
 describe("raid guard", () => {
-  function setup(gate) {
+  function setup(gate, { channels = [] } = {}) {
     let clock = 100 * DAY;
     const guildSettings = new GuildSettings();
     if (gate) {
@@ -246,17 +363,21 @@ describe("raid guard", () => {
     }
     const posts = [];
     const modLog = { post: vi.fn(async (_guild, build) => posts.push(build({ canAttach: true }))) };
-    const moderation = { kick: vi.fn(async () => ({})) };
-    const guard = createRaidGuard({ guildSettings, moderation, modLog, logger, now: () => clock });
-    const guild = fakeGuild([]);
-    const member = (ageDays, { id = NEW_ID, kickable = true, bot = false } = {}) => ({
+    const moderation = { kick: vi.fn(async () => ({})), ban: vi.fn(async () => ({})) };
+    const raidStore = new RaidStore();
+    const lockdowns = createLockdowns({ guildSettings, raidStore, logger, now: () => clock });
+    const guard = createRaidGuard({ guildSettings, moderation, modLog, lockdowns, raidStore, logger, now: () => clock });
+    const guild = fakeGuild(channels);
+    guild.setIncidentActions = vi.fn(async () => ({}));
+    const member = (ageDays, { id = NEW_ID, kickable = true, bot = false, avatar = "abc" } = {}) => ({
       id,
       guild,
       kickable,
+      bannable: kickable,
       client: guild.client,
-      user: { id, tag: "newbie", bot, createdTimestamp: clock - ageDays * DAY },
+      user: { id, tag: "newbie", bot, avatar, createdTimestamp: clock - ageDays * DAY },
     });
-    return { guard, posts, moderation, member, advance: (ms) => (clock += ms) };
+    return { guard, posts, moderation, member, raidStore, guildSettings, guild, advance: (ms) => (clock += ms) };
   }
 
   it("kicks accounts younger than the minimum, with a reason, and leaves older ones", async () => {
@@ -266,26 +387,39 @@ describe("raid guard", () => {
     await t.guard.memberJoined(t.member(30));
     await t.guard.memberJoined(t.member(0, { bot: true }));
     expect(t.moderation.kick).toHaveBeenCalledTimes(1);
+    expect(t.raidStore.list(GUILD_ID)).toEqual([expect.objectContaining({ kind: RaidEvent.FLAGGED, userId: NEW_ID, detail: { reason: "age", ageDays: 2, action: "kicked" } })]);
   });
 
-  it("only alerts in alert mode, or when the member can't be kicked", async () => {
+  it("bans accounts with no profile picture when asked to", async () => {
+    const t = setup({ minAgeDays: null, noAvatar: true, action: "ban" });
+    await t.guard.memberJoined(t.member(400));
+    expect(t.moderation.ban).not.toHaveBeenCalled();
+    await t.guard.memberJoined(t.member(400, { avatar: null }));
+    expect(t.moderation.ban).toHaveBeenCalledWith(expect.objectContaining({ reason: "Join gate: account has no profile picture" }));
+    expect(t.raidStore.list(GUILD_ID)[0].detail).toMatchObject({ reason: "avatar", action: "banned" });
+  });
+
+  it("only alerts in alert mode, or when the member can't be removed", async () => {
     const t = setup({ minAgeDays: 7, action: "alert" });
     await t.guard.memberJoined(t.member(1));
     expect(t.moderation.kick).not.toHaveBeenCalled();
     expect(t.posts[0].embed.data.description).toContain("New account joined");
+    expect(t.raidStore.list(GUILD_ID)[0].detail.action).toBe("alerted");
     const k = setup({ minAgeDays: 7, action: "kick" });
     await k.guard.memberJoined(k.member(1, { kickable: false }));
-    expect(k.posts[0].embed.data.description).toContain("couldn't be kicked");
+    expect(k.posts[0].embed.data.description).toContain("couldn't be removed");
+    expect(k.raidStore.list(GUILD_ID)[0].detail.action).toBe("failed");
   });
 
-  it("alerts once when many join within a minute", async () => {
+  it("alerts once when many join within the window", async () => {
     const t = setup({ alertJoins: 3 });
     for (let index = 0; index < 5; index += 1) {
       await t.guard.memberJoined(t.member(400, { id: `30000000000000010${index}` }));
       t.advance(1000);
     }
     expect(t.posts).toHaveLength(1);
-    expect(t.posts[0].embed.data.description).toContain("3 members joined in the last minute");
+    expect(t.posts[0].embed.data.description).toContain("3 members joined in 60 seconds");
+    expect(t.raidStore.list(GUILD_ID)[0]).toMatchObject({ kind: RaidEvent.SPIKE, detail: { joins: 3, seconds: 60, actions: [] } });
     // Slow joins never alert.
     const slow = setup({ alertJoins: 3 });
     for (let index = 0; index < 5; index += 1) {
@@ -293,5 +427,53 @@ describe("raid guard", () => {
       slow.advance(40_000);
     }
     expect(slow.posts).toHaveLength(0);
+    // A longer window catches them.
+    const wide = setup({ alertJoins: 3, windowSeconds: 120 });
+    for (let index = 0; index < 3; index += 1) {
+      await wide.guard.memberJoined(wide.member(400));
+      wide.advance(40_000);
+    }
+    expect(wide.posts).toHaveLength(1);
+  });
+
+  it("locks down, pauses invites and kicks the raid's accounts when set to", async () => {
+    const t = setup(
+      { alertJoins: 3, autoLockdown: true, lockdownMinutes: 15, pauseInvites: true, pauseHours: 4, kickRaiders: true },
+      { channels: [fakeChannel("800000000000000001", { posting: [GUILD_ID] })] },
+    );
+    for (let index = 0; index < 3; index += 1) {
+      await t.guard.memberJoined(t.member(400, { id: `30000000000000010${index}` }));
+    }
+    expect(t.moderation.kick).toHaveBeenCalledTimes(3);
+    expect(t.guildSettings.get(GUILD_ID, Setting.LOCKDOWN)).toMatchObject({ auto: true, by: null, endsAt: 100 * DAY + 15 * 60_000 });
+    expect(t.guild.setIncidentActions).toHaveBeenCalledWith({ invitesDisabledUntil: 100 * DAY + 4 * 3600_000, dmsDisabledUntil: null });
+    const alert = t.posts.at(-1).embed.data.description;
+    expect(alert).toContain("Kicked 3 accounts");
+    expect(alert).toContain("Locked 1 channel");
+    expect(alert).toContain("Paused invites");
+    // Raid mode: the next joiner is kicked too, without another alert.
+    const before = t.posts.length;
+    t.advance(60_000);
+    await t.guard.memberJoined(t.member(400, { id: "300000000000000199" }));
+    expect(t.moderation.kick).toHaveBeenCalledTimes(4);
+    expect(t.posts).toHaveLength(before);
+    expect(t.raidStore.list(GUILD_ID).map((event) => event.kind)).toEqual(
+      expect.arrayContaining([RaidEvent.SPIKE, RaidEvent.RAID_KICK, RaidEvent.LOCKDOWN, RaidEvent.INVITES]),
+    );
+    // After raid mode, joins are normal again.
+    t.advance(10 * 60_000);
+    await t.guard.memberJoined(t.member(400, { id: "300000000000000200" }));
+    expect(t.moderation.kick).toHaveBeenCalledTimes(4);
+  });
+
+  it("says when invites couldn't be paused", async () => {
+    const t = setup({ alertJoins: 3, pauseInvites: true });
+    t.guild.setIncidentActions = vi.fn(async () => {
+      throw Object.assign(new Error("Missing Permissions"), { code: 50013 });
+    });
+    for (let index = 0; index < 3; index += 1) {
+      await t.guard.memberJoined(t.member(400, { id: `30000000000000010${index}` }));
+    }
+    expect(t.posts[0].embed.data.description).toContain("Manage Server");
   });
 });

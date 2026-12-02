@@ -44,7 +44,8 @@ import { createMediaOnly } from "./community/mediaOnly.js";
 import { createChannelAutomation } from "./channels/automation.js";
 import { AutomationStore } from "./channels/automationStore.js";
 import { createTempRoleScheduler } from "./tempRoles/tempRoleScheduler.js";
-import { createRaidGuard } from "./raid/raid.js";
+import { createLockdowns, createRaidGuard } from "./raid/raid.js";
+import { RaidStore } from "./raid/raidStore.js";
 import { createTempVoice } from "./voice/tempVoice.js";
 import { createMusic } from "./music/player.js";
 import { checkFfmpeg } from "./music/stream.js";
@@ -328,7 +329,10 @@ async function start() {
   const automationStore = new AutomationStore(db);
   const automation = createChannelAutomation({ guildSettings, store: automationStore, logger, forcedLanguage, botDeletions });
   // Raid protection (/raid): the new-account gate and join alerts.
-  const raidGuard = createRaidGuard({ guildSettings, moderation, modLog, logger });
+  // Raid history, and lockdowns shared by /raid, automatic lockdowns and the dashboard's buttons.
+  const raidStore = new RaidStore(db);
+  const lockdowns = createLockdowns({ guildSettings, modLog, raidStore, forcedLanguage, logger });
+  const raidGuard = createRaidGuard({ guildSettings, moderation, modLog, lockdowns, raidStore, logger });
 
   // Welcome and leave messages, the welcome DM and autoroles (/welcome).
   const welcomer = createWelcomer({
@@ -408,6 +412,8 @@ async function start() {
     quotes,
     // Ban appeals sent on the dashboard: staff decide them with buttons too.
     appeals: new AppealStore(db),
+    raidStore,
+    lockdowns,
     dashboardUrl: config.dashboardUrl,
     memberLoader,
   });
@@ -460,6 +466,7 @@ async function start() {
   // Checks tickets for inactivity (tickets/support.js) every 5 minutes.
   let ticketSweep;
   let colorPanelSweep;
+  let raidSweep;
   let livePoller;
 
   function connect(intents) {
@@ -523,6 +530,22 @@ async function start() {
         colors.sweepPanels([...readyClient.guilds.cache.values()]).catch((error) => logger.error("Couldn't update color panels", { error }));
       }, 60 * 1000);
       colorPanelSweep.unref();
+      // Lockdowns asked for on the dashboard, and lockdowns whose time is up.
+      clearInterval(raidSweep);
+      let raidSweeping = false;
+      raidSweep = setInterval(() => {
+        if (raidSweeping) {
+          return;
+        }
+        raidSweeping = true;
+        lockdowns
+          .sweep(readyClient)
+          .catch((error) => logger.error("Couldn't check raid lockdowns", { error }))
+          .finally(() => {
+            raidSweeping = false;
+          });
+      }, 3_000);
+      raidSweep.unref();
       countSafely("start time", () => botStats.started());
       syncGuildList(readyClient);
       countSafely("health report", () => botHealth.writeHealth(healthReport({ client: readyClient, problems, startedAt: processStartedAt })));
@@ -610,12 +633,12 @@ async function start() {
     client.on(Events.GuildCreate, (guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
     client.on(Events.GuildUpdate, (_old, guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
     client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));
+    client.on(Events.GuildMemberAdd, safely("the join gate", (member) => raidGuard.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("a member joining", (member) => serverLog.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("welcoming a member", (member) => welcomer.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("a member milestone", (member) => milestones.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("saving who invited a member", (member) => inviteStats.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("dehoisting a member", (member) => dehoist.memberJoined(member)));
-    client.on(Events.GuildMemberAdd, safely("the join gate", (member) => raidGuard.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("a quarantined member rejoining", (member) => quarantine.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("giving roles back", (member) => rolePersistence.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("a join color", (member) => colors.memberJoined(member)));

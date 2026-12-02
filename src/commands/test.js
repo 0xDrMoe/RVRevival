@@ -9,6 +9,7 @@
 //   /test birthday        the birthday message, in the birthday channel
 //   /test starboard       a starboard post of a made-up message by you
 //   /test logs            one entry in every log channel, listing what goes there
+//   /test raid            a sample raid alert, where raid alerts go
 //   /test automod text:   which automod rules a message would break (nothing is posted)
 //
 // Every test message starts with a "Test sent by @you" line and pings nobody
@@ -47,6 +48,7 @@ const SUBCOMMANDS = [
   ["logs", TestKind.LOGS, "testLogsDescription"],
   ["bump", TestKind.BUMP, "testBumpDescription"],
   ["milestone", TestKind.MILESTONE, "testMilestoneDescription"],
+  ["raid", TestKind.RAID, "testRaidDescription"],
 ];
 const KIND_OF = Object.fromEntries(SUBCOMMANDS.map(([name, kind]) => [name, kind]));
 

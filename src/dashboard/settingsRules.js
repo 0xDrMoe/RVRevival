@@ -22,7 +22,7 @@ import { checkCategories, describeCategories, InvalidCategories, normalizeCatego
 import { checkLook, describeLook, InvalidPanel, normalizeLook } from "../tickets/panel.js";
 import { checkTicketSupport, describeTicketSupport, InvalidTicketSupport, normalizeTicketSupport } from "../tickets/support.js";
 import { checkWarnThresholds, describeWarnThresholds, InvalidWarnThresholds, normalizeWarnThresholds } from "../moderation/warnThresholds.js";
-import { checkJoinGate, InvalidJoinGate } from "../raid/raid.js";
+import { checkJoinGate, InvalidJoinGate, normalizeJoinGate } from "../raid/raid.js";
 import { checkGuide, describeGuide, InvalidGuide } from "../countries/guide.js";
 import { checkCountryOptions, describeCountryOptions, InvalidCountryOptions, normalizeCountryOptions } from "../countries/options.js";
 import { checkLogOptions, describeLogOptions, InvalidLogOptions, LOG_EVENTS, normalizeLogOptions } from "../logs/logEvents.js";
@@ -670,11 +670,23 @@ export function describeValue(setting, value) {
       return value.channelIds.length > 0 ? describeMediaOnly(value) : `none · links ${value.allowLinks ? "allowed" : "not allowed"}`;
     case "rolePersist":
       return `${value.enabled ? "given back" : "not given back"}${value.ignoredRoleIds.length > 0 ? ` · ignoring ${value.ignoredRoleIds.map((id) => `<@&${id}>`).join(", ")}` : ""}`;
-    case "joinGate":
+    case "joinGate": {
+      const gate = normalizeJoinGate(value);
+      const caught = [gate.minAgeDays ? `under ${gate.minAgeDays} days` : null, gate.noAvatar ? "with no profile picture" : null].filter(Boolean);
+      const responses = gate.alertJoins
+        ? [
+            gate.autoLockdown ? `lock down${gate.lockdownMinutes ? ` ${gate.lockdownMinutes} min` : ""}` : null,
+            gate.pauseInvites ? `pause invites ${gate.pauseHours}h` : null,
+            gate.kickRaiders ? "kick joiners" : null,
+          ].filter(Boolean)
+        : [];
       return [
-        value.minAgeDays ? `${value.action} accounts under ${value.minAgeDays} days` : "no account-age gate",
-        value.alertJoins ? `alert at ${value.alertJoins} joins a minute` : "no join alerts",
+        caught.length > 0 ? `${gate.action} accounts ${caught.join(" or ")}` : "no new-account gate",
+        gate.alertJoins
+          ? `spike at ${gate.alertJoins} joins in ${gate.windowSeconds}s${responses.length > 0 ? ` (${responses.join(", ")})` : ""}`
+          : "no spike detection",
       ].join(" · ");
+    }
     case "welcomeEmbed":
       return describeWelcomeEmbed(value);
     case "text":

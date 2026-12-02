@@ -715,6 +715,37 @@ const MIGRATIONS = [
   );
   CREATE INDEX dev_actions_by_time ON dev_actions (created_at);
   `,
+  // 46: raid protection's history and the dashboard's lockdown buttons
+  // (raid/raidStore.js). raid_events: what raid protection saw and did (a join
+  // spike, a flagged account, a lockdown started or ended, invites paused),
+  // newest RAID_EVENTS_KEPT per server; `detail` is JSON. raid_requests: a
+  // lockdown or end asked for on the dashboard (another process), picked up
+  // by the bot within seconds; done_at/result once it ran or expired.
+  // member_events_by_time: joins per hour on the Raid protection page.
+  `
+  CREATE TABLE raid_events (
+    id       INTEGER PRIMARY KEY,
+    guild_id TEXT    NOT NULL,
+    kind     TEXT    NOT NULL,
+    user_id  TEXT,
+    detail   TEXT,
+    at       INTEGER NOT NULL
+  );
+  CREATE INDEX raid_events_by_guild ON raid_events (guild_id, at);
+  CREATE TABLE raid_requests (
+    id       INTEGER PRIMARY KEY,
+    guild_id TEXT    NOT NULL,
+    action   TEXT    NOT NULL,
+    user_id  TEXT    NOT NULL,
+    reason   TEXT,
+    minutes  INTEGER,
+    at       INTEGER NOT NULL,
+    done_at  INTEGER,
+    result   TEXT
+  );
+  CREATE INDEX raid_requests_pending ON raid_requests (id) WHERE done_at IS NULL;
+  CREATE INDEX member_events_by_time ON member_events (guild_id, kind, at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
