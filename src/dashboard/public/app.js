@@ -143,8 +143,28 @@ const THEMES = ["auto", "light", "dark"];
 const ACCENTS = ["blurple", "violet", "pink", "orange", "gold", "green", "cyan", "red"];
 const DENSITIES = ["comfortable", "compact"];
 // "rumble" is the game-style look: chunky headings, bold outlines and comic shadows.
-const STYLES = ["clean", "rumble"];
-const DEFAULT_APPEARANCE = { theme: "auto", accent: "blurple", density: "comfortable", style: "clean" };
+const STYLES = ["clean", "rumble", "glass", "soft", "neon"];
+const FONTS = ["default", "system", "friendly", "serif", "mono"];
+const TEXT_SIZES = ["small", "normal", "large", "xlarge"];
+const CORNERS = ["default", "sharp", "round"];
+const BACKGROUNDS = ["default", "plain", "dots", "mesh"];
+const HEADERS = ["soft", "bold"];
+const MOTIONS = ["auto", "reduce"];
+const CUSTOM_ACCENT = "custom";
+const DEFAULT_CUSTOM_ACCENT = "#7c5cff";
+const DEFAULT_APPEARANCE = {
+  theme: "auto",
+  accent: "blurple",
+  customAccent: DEFAULT_CUSTOM_ACCENT,
+  density: "comfortable",
+  style: "clean",
+  font: "default",
+  textSize: "normal",
+  corners: "default",
+  background: "default",
+  headers: "soft",
+  motion: "auto",
+};
 
 // The pages of one server, in sidebar groups. `manage` pages need Manage
 // Server; the others are also open to dashboard roles. `on` says whether the
@@ -989,9 +1009,33 @@ function emojiInput(data, { id, value = "", placeholder = "", maxLength = 64 }) 
 
 // --- Look and feel ---------------------------------------------------------------
 
+// A custom accent's second color (used in gradients): the same color turned
+// 40° round the color wheel, so gradients stay in the family of the pick.
+function accentPair(hex) {
+  const value = Number.parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(value >> 16) & 255, (value >> 8) & 255, value & 255].map((channel) => channel / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const light = (max + min) / 2;
+  const delta = max - min;
+  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * light - 1));
+  let hue = 0;
+  if (delta !== 0) {
+    hue = max === r ? ((g - b) / delta) % 6 : max === g ? (b - r) / delta + 2 : (r - g) / delta + 4;
+  }
+  const shifted = (hue * 60 + 40 + 360) % 360;
+  const second = `hsl(${Math.round(shifted)} ${Math.round(saturation * 100)}% ${Math.round(light * 100)}%)`;
+  // Text on the accent: dark on light colors, white on the rest (WCAG relative luminance).
+  const linear = (channel) => (channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  const luminance = 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return { second, text: luminance > 0.45 ? "#111827" : "#ffffff" };
+}
+
+const HEX_ACCENT = /^#[0-9a-f]{6}$/i;
+
 function applyAppearance() {
   const root = document.documentElement;
-  const { theme, accent, density, style } = state.appearance;
+  const { theme, accent, customAccent, density, style, font, textSize, corners, background, headers, motion } = state.appearance;
   if (theme === "auto") {
     delete root.dataset.theme;
   } else {
@@ -1000,15 +1044,41 @@ function applyAppearance() {
   root.dataset.accent = accent;
   root.dataset.density = density;
   root.dataset.style = style;
+  root.dataset.font = font;
+  root.dataset.text = textSize;
+  root.dataset.corners = corners;
+  root.dataset.bg = background;
+  root.dataset.headers = headers;
+  root.dataset.motion = motion;
+  // A picked color goes on <html> through the CSSOM (allowed by the page's CSP).
+  if (accent === CUSTOM_ACCENT && HEX_ACCENT.test(customAccent)) {
+    const { second, text } = accentPair(customAccent);
+    root.style.setProperty("--accent", customAccent);
+    root.style.setProperty("--accent-2", second);
+    root.style.setProperty("--accent-text", text);
+  } else {
+    ["--accent", "--accent-2", "--accent-text"].forEach((name) => root.style.removeProperty(name));
+  }
 }
+
+// Anything saved that isn't a known choice falls back to the default.
+const oneOf = (list, value, fallback) => (list.includes(value) ? value : fallback);
 
 function loadAppearance() {
   const saved = recall("appearance") ?? {};
+  const fallback = DEFAULT_APPEARANCE;
   state.appearance = {
-    theme: THEMES.includes(saved.theme) ? saved.theme : DEFAULT_APPEARANCE.theme,
-    accent: ACCENTS.includes(saved.accent) ? saved.accent : DEFAULT_APPEARANCE.accent,
-    density: DENSITIES.includes(saved.density) ? saved.density : DEFAULT_APPEARANCE.density,
-    style: STYLES.includes(saved.style) ? saved.style : DEFAULT_APPEARANCE.style,
+    theme: oneOf(THEMES, saved.theme, fallback.theme),
+    accent: oneOf([...ACCENTS, CUSTOM_ACCENT], saved.accent, fallback.accent),
+    customAccent: typeof saved.customAccent === "string" && HEX_ACCENT.test(saved.customAccent) ? saved.customAccent.toLowerCase() : fallback.customAccent,
+    density: oneOf(DENSITIES, saved.density, fallback.density),
+    style: oneOf(STYLES, saved.style, fallback.style),
+    font: oneOf(FONTS, saved.font, fallback.font),
+    textSize: oneOf(TEXT_SIZES, saved.textSize, fallback.textSize),
+    corners: oneOf(CORNERS, saved.corners, fallback.corners),
+    background: oneOf(BACKGROUNDS, saved.background, fallback.background),
+    headers: oneOf(HEADERS, saved.headers, fallback.headers),
+    motion: oneOf(MOTIONS, saved.motion, fallback.motion),
   };
   applyAppearance();
 }
@@ -1043,7 +1113,38 @@ function segmented(label, options, current, onPick) {
   return h("div", { class: "segmented", role: "group", "aria-label": label }, buttons);
 }
 
+// One choice in the Appearance menu: a heading, the buttons, and an optional hint.
+function appearanceChoice(key, values, labelPrefix, helpKey = null) {
+  return h(
+    "div",
+    { class: "appearance-choice" },
+    h("h3", {}, t(`appearance_${key}`)),
+    segmented(
+      t(`appearance_${key}`),
+      values.map((value) => ({ value, text: t(`${labelPrefix}_${value}`) })),
+      state.appearance[key],
+      (value) => setAppearance({ [key]: value }),
+    ),
+    helpKey ? h("p", { class: "help" }, t(helpKey)) : null,
+  );
+}
+
 function openAppearance() {
+  const customInput = h("input", {
+    type: "color",
+    value: state.appearance.customAccent,
+    "aria-label": t("accent_custom"),
+  });
+  const customSwatch = h(
+    "label",
+    {
+      class: "swatch swatch-custom",
+      title: t("accent_custom"),
+      "aria-pressed": String(state.appearance.accent === CUSTOM_ACCENT),
+    },
+    icon("pipette", "icon small"),
+    customInput,
+  );
   const swatches = ACCENTS.map((accent) =>
     h("button", {
       type: "button",
@@ -1052,11 +1153,40 @@ function openAppearance() {
       "aria-label": t(`accent_${accent}`),
       "aria-pressed": String(accent === state.appearance.accent),
       onclick: (event) => {
-        pickOne(swatches, event.currentTarget);
+        pickOne([...swatches, customSwatch], event.currentTarget);
         setAppearance({ accent });
       },
     }),
   );
+  const pickCustom = () => {
+    pickOne([...swatches, customSwatch], customSwatch);
+    customSwatch.style.setProperty("--swatch", customInput.value);
+    setAppearance({ accent: CUSTOM_ACCENT, customAccent: customInput.value.toLowerCase() });
+  };
+  customSwatch.style.setProperty("--swatch", state.appearance.customAccent);
+  customInput.addEventListener("input", pickCustom);
+  customInput.addEventListener("click", pickCustom);
+
+  const styleCards = STYLES.map((value) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: `style-card style-${value}`,
+        "aria-pressed": String(value === state.appearance.style),
+        onclick: (event) => {
+          pickOne(styleCards, event.currentTarget);
+          setAppearance({ style: value });
+        },
+      },
+      h("span", { class: "style-sample", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
+      h("strong", {}, t(`style_${value}`)),
+      h("span", { class: "style-about" }, t(`styleAbout_${value}`)),
+    ),
+  );
+
+  const section = (titleKey, ...children) => h("section", { class: "appearance-section" }, h("h3", { class: "appearance-heading" }, t(titleKey)), ...children);
+
   const dialog = h(
     "dialog",
     { class: "card appearance" },
@@ -1065,29 +1195,25 @@ function openAppearance() {
       { method: "dialog" },
       h("h2", {}, t("appearanceTitle")),
       h("p", { class: "help" }, t("appearanceHelp")),
-      h("h3", {}, t("appearanceStyle")),
-      segmented(
-        t("appearanceStyle"),
-        STYLES.map((value) => ({ value, text: t(`style_${value}`) })),
-        state.appearance.style,
-        (style) => setAppearance({ style }),
-      ),
-      h("p", { class: "help" }, t("appearanceStyleHelp")),
-      h("h3", {}, t("appearanceTheme")),
-      segmented(
-        t("appearanceTheme"),
-        THEMES.map((value) => ({ value, text: t(`theme_${value}`) })),
-        state.appearance.theme,
-        (theme) => setAppearance({ theme }),
-      ),
-      h("h3", {}, t("appearanceAccent")),
-      h("div", { class: "swatches" }, swatches),
-      h("h3", {}, t("appearanceDensity")),
-      segmented(
-        t("appearanceDensity"),
-        DENSITIES.map((value) => ({ value, text: t(`density_${value}`) })),
-        state.appearance.density,
-        (density) => setAppearance({ density }),
+      section("appearanceStyle", h("div", { class: "style-cards", role: "group", "aria-label": t("appearanceStyle") }, styleCards)),
+      h(
+        "div",
+        { class: "appearance-grid" },
+        section(
+          "appearanceColors",
+          appearanceChoice("theme", THEMES, "theme"),
+          h("div", { class: "appearance-choice" }, h("h3", {}, t("appearanceAccent")), h("div", { class: "swatches" }, swatches, customSwatch)),
+          appearanceChoice("headers", HEADERS, "headers", "appearanceHeadersHelp"),
+          appearanceChoice("background", BACKGROUNDS, "background"),
+        ),
+        section(
+          "appearanceTextAndLayout",
+          appearanceChoice("font", FONTS, "font"),
+          appearanceChoice("textSize", TEXT_SIZES, "textSize"),
+          appearanceChoice("density", DENSITIES, "density"),
+          appearanceChoice("corners", CORNERS, "corners"),
+          appearanceChoice("motion", MOTIONS, "motion", "appearanceMotionHelp"),
+        ),
       ),
       h(
         "div",

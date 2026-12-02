@@ -84,8 +84,14 @@
 [data-density="compact"] {
   --gap: 10px;
   --pad: 14px;
-  font-size: 13.5px;
+  --font-base: 13.5px;
 }
+
+/* Text size (Appearance > Text size) scales everything set in rem (see html below). */
+
+[data-text="small"] { --text-scale: 0.9; }
+[data-text="large"] { --text-scale: 1.1; }
+[data-text="xlarge"] { --text-scale: 1.22; }
 
 /* Feature colors, used by icon chips and stat tiles. */
 .tone-blue { --tone: #3b82f6; }
@@ -127,7 +133,7 @@
 }
 
 html {
-  font-size: 14.5px;
+  font-size: calc(var(--font-base, 14.5px) * var(--text-scale, 1));
   -webkit-text-size-adjust: 100%;
 }
 
@@ -9281,4 +9287,437 @@ p.empty[hidden] {
   border: 1px solid var(--border);
   border-radius: 10px;
   font-size: 0.85rem;
+}
+
+/* --- Appearance menu: more styles and choices ------------------------------------
+   Everything here hangs off data-* attributes on <html> set by applyAppearance()
+   in app.js: data-style (glass, soft, neon), data-font, data-text, data-corners,
+   data-bg, data-headers and data-motion. A custom accent is set as --accent on
+   <html> itself. "Style's own" choices set nothing, so each style keeps its look. */
+
+/* The menu: style cards on top, then two columns of choices. */
+dialog.appearance {
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+}
+
+dialog.appearance::backdrop {
+  /* Lighter than other dialogs, so changes show on the page behind. */
+  background: rgb(10 10 20 / 22%);
+  backdrop-filter: none;
+}
+
+.appearance-section + .appearance-section,
+.appearance-grid {
+  margin-top: 18px;
+}
+
+.appearance-grid {
+  display: grid;
+  gap: 18px 28px;
+}
+
+@media (min-width: 720px) {
+  .appearance-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .appearance-grid > .appearance-section + .appearance-section {
+    margin-top: 0;
+  }
+}
+
+.appearance-heading {
+  margin: 0 0 8px;
+  font-size: 0.74rem;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--accent) 70%, var(--muted));
+}
+
+.appearance-choice + .appearance-choice {
+  margin-top: 12px;
+}
+
+.appearance-choice h3 {
+  margin: 0 0 6px;
+  font-size: 0.9rem;
+}
+
+.appearance-choice .help {
+  margin: 4px 0 0;
+}
+
+.style-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 10px;
+}
+
+.style-card {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  gap: 4px;
+  min-height: 0;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  text-align: start;
+  font-weight: 500;
+}
+
+.style-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+
+.style-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.style-card strong {
+  font-size: 0.92rem;
+}
+
+.style-about {
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--muted);
+}
+
+/* A tiny drawing of each style: a header bar and two cards. */
+.style-sample {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  width: 100%;
+  height: 54px;
+  margin-bottom: 4px;
+  padding: 5px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.style-sample span {
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.style-sample span:first-child {
+  grid-column: 1 / -1;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 30%, var(--surface)), var(--surface));
+}
+
+.style-rumble .style-sample {
+  background: #fff6e6;
+}
+
+.style-rumble .style-sample span {
+  border: 2px solid #24183f;
+  border-radius: 5px;
+  box-shadow: 2px 2px 0 #24183f;
+  background: #fff;
+}
+
+.style-rumble .style-sample span:first-child {
+  background: linear-gradient(120deg, var(--accent), var(--accent-2));
+}
+
+.style-glass .style-sample {
+  background:
+    radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--accent) 70%, transparent), transparent 60%),
+    radial-gradient(circle at 85% 80%, color-mix(in srgb, var(--accent-2) 70%, transparent), transparent 60%),
+    var(--surface-2);
+}
+
+.style-glass .style-sample span {
+  background: rgb(255 255 255 / 45%);
+  border-color: rgb(255 255 255 / 60%);
+}
+
+.style-soft .style-sample span {
+  border: none;
+  border-radius: 9px;
+  box-shadow: 0 3px 8px rgb(16 24 40 / 10%);
+}
+
+.style-neon .style-sample {
+  background: #0b0b16;
+}
+
+.style-neon .style-sample span {
+  background: #14142a;
+  border-color: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.style-neon .style-sample span:first-child {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, #14142a), #14142a);
+}
+
+/* The custom color swatch: a rainbow ring with a picker on top. */
+.swatch-custom {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  color: #fff;
+  background:
+    radial-gradient(circle, var(--swatch, transparent) 45%, transparent 47%),
+    conic-gradient(#ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444);
+}
+
+.swatch-custom .icon {
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 50%));
+}
+
+.swatch-custom input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.swatch-custom:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Fonts. */
+[data-font="system"] body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Arabic", sans-serif;
+}
+
+[data-font="friendly"] body {
+  font-family: ui-rounded, "SF Pro Rounded", "Nunito", "Varela Round", "Trebuchet MS", "Segoe UI", "Noto Sans Arabic", sans-serif;
+}
+
+[data-font="serif"] body {
+  font-family: ui-serif, "Iowan Old Style", "Palatino Linotype", Georgia, Cambria, "Noto Serif", "Noto Naskh Arabic", serif;
+}
+
+[data-font="mono"] body {
+  font-family: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Noto Sans Mono", monospace;
+  letter-spacing: -0.01em;
+}
+
+/* Corners. */
+:root[data-corners="sharp"] {
+  --radius: 4px;
+  --radius-sm: 3px;
+}
+
+:root[data-corners="round"] {
+  --radius: 20px;
+  --radius-sm: 12px;
+}
+
+/* --- Glass: frosted, see-through panels over a colorful backdrop. */
+:root[data-style="glass"] {
+  --surface: rgb(255 255 255 / 62%);
+  --surface-2: rgb(255 255 255 / 45%);
+  --border: rgb(255 255 255 / 70%);
+  --shadow: 0 8px 28px rgb(31 38 135 / 10%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="glass"]:not([data-theme="light"]) {
+    --surface: rgb(26 28 40 / 58%);
+    --surface-2: rgb(40 44 60 / 45%);
+    --border: rgb(255 255 255 / 10%);
+    --shadow: 0 8px 28px rgb(0 0 0 / 35%);
+  }
+}
+
+:root[data-style="glass"][data-theme="dark"] {
+  --surface: rgb(26 28 40 / 58%);
+  --surface-2: rgb(40 44 60 / 45%);
+  --border: rgb(255 255 255 / 10%);
+  --shadow: 0 8px 28px rgb(0 0 0 / 35%);
+}
+
+[data-style="glass"] body {
+  background:
+    radial-gradient(900px 600px at 90% 0%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 65%),
+    radial-gradient(800px 600px at 0% 30%, color-mix(in srgb, var(--accent-2) 32%, transparent), transparent 65%),
+    radial-gradient(700px 500px at 60% 100%, color-mix(in srgb, var(--accent) 22%, var(--accent-2) 20%), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+[data-style="glass"] :is(.card, .topbar, .sidebar, .hero, .menu, dialog, .save-bar, .switcher) {
+  backdrop-filter: blur(16px) saturate(1.5);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5);
+}
+
+[data-style="glass"] :is(input, select, textarea) {
+  background-color: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+/* --- Soft: rounder, airy and borderless. */
+:root[data-style="soft"] {
+  --radius: 20px;
+  --radius-sm: 12px;
+  --shadow: 0 2px 6px rgb(16 24 40 / 4%), 0 10px 30px rgb(16 24 40 / 7%);
+  --gap: 20px;
+}
+
+[data-style="soft"] :is(.card, .hero) {
+  border-color: transparent;
+}
+
+[data-style="soft"] :is(button, .button):not(.segment, .swatch, .style-card, .icon-button, .nav-toggle) {
+  border-radius: 999px;
+}
+
+[data-style="soft"] .card.toned > .card-title {
+  border-bottom-color: transparent;
+  padding-bottom: 4px;
+}
+
+[data-style="soft"] .chip-icon {
+  border-radius: 50%;
+}
+
+/* --- Neon: glowing edges and gradient titles. */
+:root[data-style="neon"] {
+  --glow: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="neon"]:not([data-theme="light"]) {
+    --bg: #07070f;
+    --surface: #0f0f1d;
+    --surface-2: #161628;
+    --surface-3: #1f1f36;
+    --border: #2a2a48;
+  }
+}
+
+:root[data-style="neon"][data-theme="dark"] {
+  --bg: #07070f;
+  --surface: #0f0f1d;
+  --surface-2: #161628;
+  --surface-3: #1f1f36;
+  --border: #2a2a48;
+}
+
+[data-style="neon"] :is(.card, .hero) {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent), 0 0 22px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+[data-style="neon"] .card:hover {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 30px var(--glow);
+}
+
+[data-style="neon"] :is(.hero h1, .card-title) {
+  background: linear-gradient(90deg, var(--text) 20%, color-mix(in srgb, var(--accent) 70%, var(--text)), var(--accent-2));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-style="neon"] .card-title > * {
+  /* Chips and buttons inside a title keep their own colors. */
+  -webkit-text-fill-color: initial;
+}
+
+[data-style="neon"] .primary {
+  box-shadow: 0 0 18px var(--glow);
+}
+
+[data-style="neon"] .nav-link.active {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 0 16px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+[data-style="neon"] .topbar::after {
+  box-shadow: 0 0 14px var(--accent);
+}
+
+/* --- Backgrounds. "Style's own" sets nothing. */
+[data-bg="plain"] body,
+[data-bg="plain"][data-style] body {
+  background: var(--bg);
+}
+
+[data-bg="dots"] body,
+[data-bg="dots"][data-style] body {
+  background:
+    radial-gradient(color-mix(in srgb, var(--accent) 22%, transparent) 1.1px, transparent 1.4px) 0 0 / 20px 20px,
+    radial-gradient(1100px 520px at 85% -120px, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+[data-bg="mesh"] body,
+[data-bg="mesh"][data-style] body {
+  background:
+    radial-gradient(900px 640px at 100% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 65%),
+    radial-gradient(760px 600px at 0% 40%, color-mix(in srgb, var(--accent-2) 26%, transparent), transparent 65%),
+    radial-gradient(800px 520px at 70% 100%, color-mix(in srgb, var(--accent-2) 18%, transparent), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* --- Bold page headers: each page's header painted in its own color. */
+[data-headers="bold"] .hero:not(.hero-banner) {
+  border-color: transparent;
+  background: linear-gradient(120deg, var(--tone, var(--accent)), color-mix(in srgb, var(--tone, var(--accent)) 55%, var(--accent-2)));
+  color: #fff;
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--tone, var(--accent)) 25%, transparent);
+}
+
+[data-headers="bold"] .hero:not(.hero-banner)::before {
+  background: radial-gradient(rgb(255 255 255 / 22%) 1.3px, transparent 1.6px) 0 0 / 16px 16px;
+}
+
+[data-headers="bold"] .hero:not(.hero-banner) :is(p, .hero-eyebrow) {
+  color: rgb(255 255 255 / 88%);
+}
+
+[data-headers="bold"] .hero:not(.hero-banner) h1 {
+  color: #fff;
+  background: none;
+  -webkit-text-fill-color: #fff;
+}
+
+[data-headers="bold"] .hero:not(.hero-banner) .chip-icon.lg {
+  background: rgb(255 255 255 / 95%);
+  color: color-mix(in srgb, var(--tone, var(--accent)) 85%, #000);
+}
+
+[data-headers="bold"] .hero-fact {
+  border-color: rgb(255 255 255 / 40%);
+  background: rgb(255 255 255 / 92%);
+  color: #101828;
+}
+
+[data-headers="bold"] .hero-fact-label {
+  color: #667085;
+}
+
+/* --- Reduced motion, picked in the menu (the device setting is honored already). */
+[data-motion="reduce"] *,
+[data-motion="reduce"] *::before,
+[data-motion="reduce"] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+
+.appearance .segment {
+  padding: 4px 11px;
+  font-size: 0.9rem;
 }

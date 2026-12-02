@@ -41,4 +41,20 @@ describe("dashboard page look", () => {
       expect(english, key).toHaveProperty(key);
     }
   });
+
+  it("names every Appearance choice in English", () => {
+    const list = (name) => JSON.parse(page.match(new RegExp(`const ${name} = (\\[[^\\]]*\\]);`))[1]);
+    const choices = { STYLES: "style", THEMES: "theme", ACCENTS: "accent", DENSITIES: "density", FONTS: "font", TEXT_SIZES: "textSize", CORNERS: "corners", BACKGROUNDS: "background", HEADERS: "headers", MOTIONS: "motion" };
+    for (const [name, prefix] of Object.entries(choices)) {
+      for (const value of list(name)) {
+        expect(english, `${prefix}_${value}`).toHaveProperty(`${prefix}_${value}`);
+      }
+    }
+    for (const style of list("STYLES")) {
+      expect(english).toHaveProperty(`styleAbout_${style}`);
+    }
+    for (const key of ["theme", "headers", "background", "font", "textSize", "density", "corners", "motion"]) {
+      expect(english).toHaveProperty(`appearance_${key}`);
+    }
+  });
 });
