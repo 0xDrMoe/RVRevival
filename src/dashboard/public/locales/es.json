@@ -2914,5 +2914,10 @@
   "fun_secret_historian": "Has leído todas las novedades, hasta la primera. ¡Historiador de Rabble!",
   "fun_secret_bookworm": "Diez páginas de la guía de una vez. Ratón de biblioteca certificado.",
   "fun_secret_explorer": "Quince páginas del panel visitadas. Has visto todo el jardín.",
-  "fun_secret_sleepy": "¡Oh! Has despertado a la mariposa dormida."
+  "fun_secret_sleepy": "¡Oh! Has despertado a la mariposa dormida.",
+
+  "welcomeCardOn": "Añadir una tarjeta de bienvenida",
+  "welcomeCardHelp": "Una imagen bajo el mensaje de bienvenida con el avatar, el nombre y el número del nuevo miembro, en el color de tu servidor (página Marca).",
+  "rankCardOn": "Mostrar /rank como imagen",
+  "rankCardHelp": "Una tarjeta con el avatar, el nivel, el puesto y una barra de XP, en el color de tu servidor. Desactivado: un embed simple."
 }

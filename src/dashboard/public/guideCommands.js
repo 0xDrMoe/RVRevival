@@ -1398,6 +1398,11 @@ export const COMMAND_PARTS = [
             options: [["enabled", "`True` for on, `False` for off."]],
           },
           {
+            usage: "/welcome card enabled",
+            what: "Adds a picture card under the welcome message: the new member's avatar, name and member number, in your server's colour.",
+            options: [["enabled", "`True` for on, `False` for off. Try it with `/test welcome`."]],
+          },
+          {
             usage: "/welcome off what",
             what: "Switches one part off, or puts the messages back to the default.",
             options: [["what", "Welcome messages, leave messages, the welcome DM (with its embed), autoroles (members and bots), member milestones, or custom messages (back to the default text)."]],
@@ -1848,6 +1853,11 @@ export const COMMAND_PARTS = [
             usage: "/levels voice enabled",
             what: "Switches XP for time in voice channels on or off.",
             options: [["enabled", "`True` for on. Members earn 10 XP a minute by default (set it on the dashboard) with someone else in the channel, not deafened and not in the AFK channel."]],
+          },
+          {
+            usage: "/levels card enabled",
+            what: "Picks how `/rank` looks: a picture card (avatar, level, place and an XP bar, the default) or a plain embed.",
+            options: [["enabled", "`True` for the picture card, `False` for the embed."]],
           },
           {
             usage: "/levels boost multiplier [role]",

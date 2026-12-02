@@ -2914,5 +2914,10 @@
   "fun_secret_historian": "Hai letto ogni novità, fino alla prima. Storico di Rabble!",
   "fun_secret_bookworm": "Dieci pagine della guida di fila. Topo di biblioteca certificato.",
   "fun_secret_explorer": "Quindici pagine della dashboard visitate. Hai visto tutto il giardino.",
-  "fun_secret_sleepy": "Oh! Hai svegliato la farfalla che sonnecchiava."
+  "fun_secret_sleepy": "Oh! Hai svegliato la farfalla che sonnecchiava.",
+
+  "welcomeCardOn": "Aggiungi una scheda di benvenuto",
+  "welcomeCardHelp": "Un'immagine sotto il messaggio di benvenuto con avatar, nome e numero del nuovo membro, nel colore del server (pagina Branding).",
+  "rankCardOn": "Mostra /rank come immagine",
+  "rankCardHelp": "Una scheda con avatar, livello, posizione e barra XP, nel colore del server. Disattivo: un embed semplice."
 }

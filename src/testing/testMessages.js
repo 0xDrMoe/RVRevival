@@ -25,6 +25,7 @@ import { countMentions, findBannedWord, findBlockedLink, findInvites, isMostlyCa
 import { birthdaySettings } from "../birthdays/birthdays.js";
 import { buildStarboardPost, normalizeStarboard } from "../community/starboard.js";
 import { welcomePayload } from "../community/welcome.js";
+import { welcomeCardOn } from "../community/welcomeCard.js";
 import { fillVariables } from "../dashboard/public/variables.js";
 import { buildFeedPost } from "../feeds/feeds.js";
 import { translate } from "../i18n/i18n.js";
@@ -149,7 +150,9 @@ function welcomeTest({ guildSettings, guild, member, forcedLanguage }, testKind)
     throw new TestUnavailable(TestReason.NO_DM);
   }
   const message = { content: payload.content, ...(payload.embeds.length > 0 ? { embeds: payload.embeds } : {}) };
-  return [channel ? { channelId, payload: message } : { dm: true, payload: message }];
+  // The sender draws the welcome card (it takes a moment) and attaches it.
+  const card = kind === "welcome" && welcomeCardOn(guildSettings, guild.id) ? { welcomeCard: true } : {};
+  return [channel ? { channelId, payload: message, ...card } : { dm: true, payload: message }];
 }
 
 // --- Level-up -------------------------------------------------------------------

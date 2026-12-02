@@ -138,6 +138,11 @@ export function buildWelcomeCommandData() {
       ),
     )
     .addSubcommand((sub) =>
+      withDescription(sub.setName("card"), "welcomeCardDescription").addBooleanOption((option) =>
+        withDescription(option.setName("enabled"), "welcomeCardOptionDescription").setRequired(true),
+      ),
+    )
+    .addSubcommand((sub) =>
       withDescription(sub.setName("off"), "welcomeOffDescription").addStringOption((option) =>
         withDescription(option.setName("what"), "welcomeOffOptionDescription")
           .setRequired(true)
@@ -357,6 +362,15 @@ export function createWelcomeCommand({ guildSettings, forcedLanguage }) {
         const config = normalizeRolePersist(guildSettings.get(guildId, Setting.ROLE_PERSIST));
         await guildSettings.set(guildId, Setting.ROLE_PERSIST, { ...config, enabled });
         return reply(Status.SUCCESS, enabled ? "welcomePersistOn" : "welcomePersistOff");
+      }
+      case "card": {
+        const enabled = interaction.options.getBoolean("enabled", true);
+        if (enabled) {
+          await guildSettings.set(guildId, Setting.WELCOME_CARD, true);
+        } else {
+          await guildSettings.clear(guildId, Setting.WELCOME_CARD);
+        }
+        return reply(Status.SUCCESS, enabled ? "welcomeCardOnReply" : "welcomeCardOffReply");
       }
       case "off": {
         const choice = OFF_CHOICES.find(({ value }) => value === interaction.options.getString("what", true));

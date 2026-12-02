@@ -2439,5 +2439,19 @@
   "purgeNeedsText": "Gib einen Text zum Suchen ein.",
   "purgeBadMessage": "Das ist keine Nachrichten-ID und kein Link zu einer Nachricht in diesem Kanal.",
   "purgeNoReactions": "Keine dieser Nachrichten hat Reaktionen.",
-  "purgeReactionsDone": "Reaktionen von {count} Nachrichten entfernt."
+  "purgeReactionsDone": "Reaktionen von {count} Nachrichten entfernt.",
+
+  "welcomeCardTitle": "Willkommen",
+  "welcomeCardSubtitle": "Mitglied Nr. {count} von {server}",
+  "welcomeCardSubtitleNoCount": "bei {server}",
+  "rankCardRank": "Platz",
+  "rankCardAlt": "Rangkarte von {member}, Level {level}",
+  "welcomeCardDescription": "Dem Willkommensgruß ein Bild mit dem Avatar des neuen Mitglieds hinzufügen.",
+  "welcomeCardOptionDescription": "An oder aus.",
+  "welcomeCardOnReply": "🖼️ Willkommensnachrichten bekommen jetzt eine Bildkarte (Avatar, Name und Mitgliedsnummer). Teste es mit `/test welcome`.",
+  "welcomeCardOffReply": "Willkommensnachrichten haben keine Bildkarte mehr.",
+  "levelsCardDescription": "/rank als Bildkarte oder als einfaches Embed zeigen.",
+  "levelsCardEnabledOptionDescription": "An für die Bildkarte, aus für das Embed.",
+  "levelsCardOn": "🖼️ `/rank` zeigt jetzt eine Bildkarte.",
+  "levelsCardOff": "`/rank` zeigt jetzt ein einfaches Embed."
 }

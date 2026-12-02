@@ -16,7 +16,7 @@
 //
 // /levels needs Manage Server. Members earn XP by chatting (leveling/leveling.js).
 
-import { ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { AttachmentBuilder, ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import {
   Announce,
@@ -40,6 +40,7 @@ import { Period, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
 import { accentColor } from "../branding/branding.js";
+import { hexColor, renderRankCard } from "../images/cards.js";
 
 const LEADERBOARD_PAGE = 10;
 const PROGRESS_BAR_LENGTH = 12;
@@ -143,6 +144,11 @@ export function buildLevelsCommandData() {
       ),
     )
     .addSubcommand((sub) =>
+      withDescription(sub.setName("card"), "levelsCardDescription").addBooleanOption((option) =>
+        withDescription(option.setName("enabled"), "levelsCardEnabledOptionDescription").setRequired(true),
+      ),
+    )
+    .addSubcommand((sub) =>
       withDescription(sub.setName("boost"), "levelsBoostDescription")
         .addNumberOption((option) =>
           withDescription(option.setName("multiplier"), "levelsMultiplierOptionDescription")
@@ -168,8 +174,9 @@ export function progressBar(current, needed) {
   return `${"▰".repeat(filled)}${"▱".repeat(PROGRESS_BAR_LENGTH - filled)} ${Math.floor(fraction * 100)}%`;
 }
 
-// Options: levels (LevelStore, only to run them), leveling (leveling/leveling.js), guildSettings, forcedLanguage
-export function createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, now = Date.now }) {
+// Options: levels (LevelStore, only to run them), leveling (leveling/leveling.js), guildSettings, forcedLanguage,
+//   logger, renderCard (draws the /rank picture; images/cards.js)
+export function createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger, now = Date.now, renderCard = renderRankCard }) {
   const configFor = (guildId) => normalizeLeveling(guildSettings.get(guildId, Setting.LEVELING));
 
   function answerer(interaction) {
@@ -203,6 +210,38 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
     }
     const { level, current, needed } = levelProgress(entry.xp, configFor(interaction.guildId));
     const member = interaction.options.getMember?.("member") ?? (user.id === interaction.user.id ? interaction.member : null);
+    const place = levels.rank(interaction.guildId, user.id);
+    const footer = text("rankFooter", { xp: number(entry.xp), messages: number(entry.messages) });
+
+    // The picture card, unless the server switched it off. Drawing it (and
+    // fetching the avatar) can take a moment, so the reply waits first.
+    if (guildSettings.get(interaction.guildId, Setting.RANK_CARD) !== false) {
+      await interaction.deferReply();
+      const bytes = await renderCard({
+        name: member?.displayName ?? user.globalName ?? user.username,
+        username: user.username,
+        level,
+        current,
+        needed,
+        place,
+        labels: { level: text("rankLevel"), rank: text("rankCardRank"), xp: "XP" },
+        numbers: number,
+        color: hexColor(accentColor(guildSettings, interaction.guildId, LEVEL_COLOR)),
+        avatarUrl: (member ?? user).displayAvatarURL?.({ extension: "png", size: 256, forceStatic: true }) ?? null,
+      }).catch((error) => {
+        logger?.warn("Couldn't draw a rank card", { guildId: interaction.guildId, error });
+        return null;
+      });
+      if (bytes) {
+        await interaction.editReply({
+          content: `-# ${footer}`,
+          files: [new AttachmentBuilder(bytes, { name: "rank.png", description: text("rankCardAlt", { member: member?.displayName ?? user.username, level: number(level) }) })],
+          allowedMentions: { parse: [] },
+        });
+        return result(Status.SUCCESS);
+      }
+    }
+
     const embed = new EmbedBuilder()
       .setColor(accentColor(guildSettings, interaction.guildId, LEVEL_COLOR))
       .setAuthor({ name: member?.displayName ?? user.username, iconURL: user.displayAvatarURL?.() })
@@ -212,12 +251,16 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
         { name: text("rankXp"), value: `${number(current)} / ${number(needed)}`, inline: true },
         {
           name: text("rankPlace"),
-          value: text("rankPlaceValue", { rank: number(levels.rank(interaction.guildId, user.id)), total: number(levels.count(interaction.guildId)) }),
+          value: text("rankPlaceValue", { rank: number(place), total: number(levels.count(interaction.guildId)) }),
           inline: true,
         },
       )
-      .setFooter({ text: text("rankFooter", { xp: number(entry.xp), messages: number(entry.messages) }) });
-    await interaction.reply({ embeds: [embed], allowedMentions: { parse: [] } });
+      .setFooter({ text: footer });
+    if (interaction.deferred) {
+      await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
+    } else {
+      await interaction.reply({ embeds: [embed], allowedMentions: { parse: [] } });
+    }
     return result(Status.SUCCESS);
   }
 
@@ -388,6 +431,15 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
         const enabled = interaction.options.getBoolean("enabled", true);
         await save({ voiceXp: enabled });
         return answer(Status.SUCCESS, enabled ? "levelsVoiceOn" : "levelsVoiceOff", { xp: config.voiceXpPerMinute });
+      }
+      case "card": {
+        const enabled = interaction.options.getBoolean("enabled", true);
+        if (enabled) {
+          await guildSettings.clear(interaction.guildId, Setting.RANK_CARD);
+        } else {
+          await guildSettings.set(interaction.guildId, Setting.RANK_CARD, false);
+        }
+        return answer(Status.SUCCESS, enabled ? "levelsCardOn" : "levelsCardOff");
       }
       case "boost": {
         const multiplier = interaction.options.getNumber("multiplier", true);

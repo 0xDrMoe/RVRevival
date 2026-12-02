@@ -2914,5 +2914,10 @@
   "fun_secret_historian": "Você leu todas as novidades, até a primeira. Historiador do Rabble!",
   "fun_secret_bookworm": "Dez páginas do guia de uma vez. Rato de biblioteca certificado.",
   "fun_secret_explorer": "Quinze páginas do painel visitadas. Você conheceu o jardim inteiro.",
-  "fun_secret_sleepy": "Ah! Você acordou a borboleta que estava cochilando."
+  "fun_secret_sleepy": "Ah! Você acordou a borboleta que estava cochilando.",
+
+  "welcomeCardOn": "Adicionar um cartão de boas-vindas",
+  "welcomeCardHelp": "Uma imagem sob a mensagem de boas-vindas com o avatar, o nome e o número do novo membro, na cor do seu servidor (página Marca).",
+  "rankCardOn": "Mostrar /rank como imagem",
+  "rankCardHelp": "Um cartão com o avatar, o nível, a posição e uma barra de XP, na cor do seu servidor. Desligado: um embed simples."
 }
