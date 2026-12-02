@@ -2809,5 +2809,17 @@
   "linkPreviewsOn": "Preview links to messages",
   "linkPreviewsHelp": "When someone posts a link to a message in this server, Rabble replies with what it says, who wrote it and a Go to message button. Only messages from channels everyone can see (or the same channel), and the poster must be able to read it.",
   "landingPermExpressions_title": "Emoji",
-  "landingPermExpressions_text": "Adds the emoji and stickers your staff pick with the Add emoji app or /emoji add. Never on its own."
+  "landingPermExpressions_text": "Adds the emoji and stickers your staff pick with the Add emoji app or /emoji add. Never on its own.",
+
+  "pinPage": "Pin",
+  "unpinPage": "Unpin",
+  "pagePinned": "Pinned to the top of the sidebar.",
+  "pageUnpinned": "Removed from the pinned pages.",
+  "navGroup_pinned": "Pinned",
+  "searchRecent": "Visited lately",
+  "shortcutsTitle": "Keyboard shortcuts",
+  "shortcutSearch": "Search pages, guide topics and servers",
+  "shortcutSave": "Save the settings page you're on",
+  "shortcutClose": "Close a menu, window or the search",
+  "shortcutHelp": "Show this list"
 }

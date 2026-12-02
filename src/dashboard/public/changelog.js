@@ -4,6 +4,16 @@
 export const CHANGELOG = [
   {
     date: "2026-12-02",
+    title: "Faster ways around the dashboard",
+    items: [
+      "Pin the pages you use most: press Pin at the top of a page and it's listed under Pinned at the top of the sidebar, in every server.",
+      "The search box (Ctrl K) opens with the pages you visited lately in this server.",
+      "Ctrl S (⌘S on a Mac) saves the settings page you're on. Press ? to see every keyboard shortcut.",
+      "The Channel automation dot in the sidebar also lights up when message link previews are on.",
+    ],
+  },
+  {
+    date: "2026-12-02",
     title: "Repeating reminders and two ticket helpers",
     items: [
       "/remind set takes repeat: every day, week or month. Each one comes with a Stop button, and /remind list marks them with 🔁.",

@@ -220,7 +220,7 @@ const NAV = [
       { id: "embeds", icon: "edit", tone: "purple", manage: true },
       { id: "feeds", icon: "rss", tone: "amber", manage: true },
       { id: "sticky", icon: "pin", tone: "pink", manage: true },
-      { id: "automation", icon: "zap", tone: "amber", manage: true, on: (s) => automationOn(s.channelAutomation) },
+      { id: "automation", icon: "zap", tone: "amber", manage: true, on: (s) => automationOn(s.channelAutomation) || s.linkPreviews === true },
     ],
   },
   {
@@ -364,6 +364,33 @@ function recall(key) {
   } catch {
     return null;
   }
+}
+
+// Pages pinned to the top of the sidebar (the same for every server), and the
+// pages visited lately per server, newest first, for the search box.
+const MAX_PINNED_PAGES = 8;
+const MAX_RECENT_PAGES = 6;
+const pinnedPages = () => (Array.isArray(recall("pinnedPages")) ? recall("pinnedPages").filter((id) => typeof id === "string") : []);
+
+function togglePinned(pageId) {
+  const pins = pinnedPages();
+  const next = pins.includes(pageId) ? pins.filter((id) => id !== pageId) : [...pins, pageId].slice(-MAX_PINNED_PAGES);
+  remember("pinnedPages", next);
+  return next.includes(pageId);
+}
+
+function recentPages(guildId) {
+  const all = recall("recentPages");
+  return Array.isArray(all?.[guildId]) ? all[guildId].filter((id) => typeof id === "string") : [];
+}
+
+function noteRecentPage(guildId, pageId) {
+  const all = recall("recentPages");
+  const saved = all && typeof all === "object" && !Array.isArray(all) ? all : {};
+  saved[guildId] = [pageId, ...recentPages(guildId).filter((id) => id !== pageId)].slice(0, MAX_RECENT_PAGES);
+  // Only the 20 servers visited last are kept.
+  const kept = Object.fromEntries(Object.entries(saved).slice(-20));
+  remember("recentPages", kept);
 }
 
 // --- Text --------------------------------------------------------------------
@@ -713,10 +740,33 @@ function pageHero(pageId, intro, data, extra) {
   const help = topic && data?.guild ? h("a", { class: "button ghost small", href: guideLink(data.guild.id, topic.id) }, icon("book", "icon small"), t("guideHowTo")) : null;
   return hero(t(`page_${pageId}`), intro, page?.tone ?? "blue", {
     iconName: page?.icon,
-    extra: [status, help, extra].filter(Boolean),
+    extra: [status, help, page && data?.guild ? pinButton(pageId, data) : null, extra].filter(Boolean),
     eyebrow: page?.group ? t(`navGroup_${page.group}`) : null,
     facts: heroFacts(pageId, data),
   });
+}
+
+// "Pin to sidebar": the page is also listed at the top of the sidebar.
+function pinButton(pageId, data) {
+  const label = () => t(pinnedPages().includes(pageId) ? "unpinPage" : "pinPage");
+  const button = h(
+    "button",
+    {
+      type: "button",
+      class: "ghost small pin-page",
+      "aria-pressed": String(pinnedPages().includes(pageId)),
+      onclick: () => {
+        const pinned = togglePinned(pageId);
+        button.setAttribute("aria-pressed", String(pinned));
+        button.replaceChildren(icon("pin", "icon small"), label());
+        toast(t(pinned ? "pagePinned" : "pageUnpinned"));
+        state.shell?.nav.replaceChildren(...navLinks(data, pageId).filter(Boolean));
+      },
+    },
+    icon("pin", "icon small"),
+    label(),
+  );
+  return button;
 }
 
 function card(title, iconName, tone, ...children) {
@@ -2608,7 +2658,11 @@ function guildSwitcher(data) {
 // The sidebar's links, grouped, with a dot on features that are switched on.
 function navLinks(data, pageId) {
   const pages = visiblePages(data);
-  return NAV.map((section) => {
+  const pinned = pinnedPages()
+    .map((id) => PAGES.find((page) => page.id === id))
+    .filter((page) => page && pages.some((entry) => entry.id === page.id));
+  const sections = pinned.length > 0 ? [{ group: "pinned", pages: pinned, pinnedSection: true }, ...NAV] : NAV;
+  return sections.map((section) => {
     const links = section.pages
       .filter((page) => pages.some((entry) => entry.id === page.id))
       .map((page) => {
@@ -2619,14 +2673,16 @@ function navLinks(data, pageId) {
             class: `nav-link${page.id === pageId ? " active" : ""}`,
             href: `/g/${data.guild.id}/${page.id}`,
             "data-page": page.id,
-            "aria-current": page.id === pageId ? "page" : undefined,
+            "aria-current": page.id === pageId && !section.pinnedSection ? "page" : undefined,
           },
           h("span", { class: `nav-icon tone-${page.tone}` }, icon(page.icon)),
           h("span", { class: "grow" }, t(`page_${page.id}`)),
           on ? h("span", { class: "nav-dot", title: t("featureOn") }) : null,
         );
       });
-    return links.length > 0 ? h("div", { class: "nav-section" }, h("span", { class: "nav-heading" }, t(`navGroup_${section.group}`)), links) : null;
+    return links.length > 0
+      ? h("div", { class: `nav-section${section.pinnedSection ? " nav-pinned" : ""}` }, h("span", { class: "nav-heading" }, t(`navGroup_${section.group}`)), links)
+      : null;
   });
 }
 
@@ -2691,6 +2747,14 @@ function searchItems() {
   const items = [];
   const data = state.guild && state.shell?.guildId === state.guild.guild.id ? state.guild : null;
   if (data) {
+    // Shown first while nothing is typed: the pages visited lately here.
+    const here = location.pathname.split("/")[3];
+    for (const id of recentPages(data.guild.id).filter((id) => id !== here)) {
+      const page = visiblePages(data).find((entry) => entry.id === id);
+      if (page) {
+        items.push({ kind: "page", recent: true, icon: page.icon, tone: page.tone, title: t(`page_${page.id}`), sub: t("searchRecent"), text: "", href: `/g/${data.guild.id}/${page.id}` });
+      }
+    }
     for (const page of visiblePages(data)) {
       const intro = t(`${page.id}Intro`);
       items.push({
@@ -2775,7 +2839,13 @@ function openSearch() {
   };
   const filter = () => {
     const words = searchable(input.value).split(/\s+/).filter(Boolean);
-    shown = items.filter((item) => words.every((word) => item.text.includes(word))).slice(0, 30);
+    // Recent pages lead while nothing is typed; typing searches everything else.
+    const recentHrefs = new Set(items.filter((item) => item.recent).map((item) => item.href));
+    shown = (
+      words.length === 0
+        ? items.filter((item) => item.recent || !recentHrefs.has(item.href))
+        : items.filter((item) => !item.recent && words.every((word) => item.text.includes(word)))
+    ).slice(0, 30);
     selected = 0;
     paint();
   };
@@ -2804,10 +2874,48 @@ function openSearch() {
   input.focus();
 }
 
+// The keyboard shortcuts, listed when "?" is pressed.
+function openShortcuts() {
+  if (document.querySelector("dialog.shortcuts")) {
+    return;
+  }
+  const mod = isMac() ? "⌘" : "Ctrl";
+  const rows = [
+    [[`${mod} K`, "/"], "shortcutSearch"],
+    [[`${mod} S`], "shortcutSave"],
+    [["Esc"], "shortcutClose"],
+    [["?"], "shortcutHelp"],
+  ];
+  const dialog = h(
+    "dialog",
+    { class: "shortcuts", "aria-label": t("shortcutsTitle"), onclick: (event) => event.target === dialog && dialog.close() },
+    h("h2", {}, t("shortcutsTitle")),
+    h(
+      "dl",
+      { class: "shortcut-list" },
+      rows.flatMap(([keys, label]) => [h("dt", {}, keys.map((key) => h("kbd", {}, key))), h("dd", {}, t(label))]),
+    ),
+    h("button", { class: "ghost", type: "button", onclick: () => dialog.close() }, t("done")),
+  );
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
 // Ctrl+K (⌘K on a Mac) or "/" opens the search; "/" is ignored while typing.
 function onShortcut(event) {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || document.activeElement?.isContentEditable;
-  if ((event.key === "k" || event.key === "K") && (event.ctrlKey || event.metaKey)) {
+  const settingsForm = document.querySelector("form.settings");
+  if ((event.key === "s" || event.key === "S") && (event.ctrlKey || event.metaKey) && !event.altKey && settingsForm) {
+    // Ctrl+S (⌘S) saves the settings page instead of saving the web page.
+    event.preventDefault();
+    if (state.unsaved && !document.querySelector("dialog[open]")) {
+      settingsForm.requestSubmit();
+    }
+  } else if (event.key === "?" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    event.preventDefault();
+    openShortcuts();
+  } else if ((event.key === "k" || event.key === "K") && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     openSearch();
   } else if (event.key === "/" && !typing && !event.ctrlKey && !event.metaKey && !event.altKey) {
@@ -2974,7 +3082,7 @@ function settingsPage({ data, pageId, intro, cards, fields, after = null, heroEx
         .filter(([key, value]) => normalized(value) !== normalized(saved[key])),
     );
 
-  const saveButton = h("button", { class: "primary", type: "submit" }, t("save"));
+  const saveButton = h("button", { class: "primary", type: "submit", title: `${t("save")} (${isMac() ? "⌘" : "Ctrl"} S)`, "aria-keyshortcuts": isMac() ? "Meta+S" : "Control+S" }, t("save"));
   const saveBar = h(
     "div",
     { class: "save-bar", hidden: true, role: "status" },
@@ -15394,6 +15502,9 @@ async function route() {
     open.close();
   });
   const pageId = match && (PAGE_ALIASES.get(match[2]) ?? match[2] ?? "overview");
+  if (match && SHOW_PAGE[pageId]) {
+    noteRecentPage(match[1], pageId);
+  }
   if (match && PAGE_ALIASES.has(match[2])) {
     history.replaceState(null, "", `/g/${match[1]}/${pageId}${location.search}`);
     state.lastUrl = currentUrl();
