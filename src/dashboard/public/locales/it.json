@@ -2838,5 +2838,14 @@
   "shortcutSearch": "Cerca pagine, argomenti della guida e server",
   "shortcutSave": "Salva la pagina di impostazioni aperta",
   "shortcutClose": "Chiudi un menu, una finestra o la ricerca",
-  "shortcutHelp": "Mostra questo elenco"
+  "shortcutHelp": "Mostra questo elenco",
+  "comingSoon": "In arrivo",
+  "aiComingSoonIntro": "Un'IA che aiuta il tuo staff con i ticket. Non è ancora pronta.",
+  "aiComingSoonTitle": "L'assistente IA arriva presto",
+  "aiComingSoonBody": "Lo stiamo ancora preparando. Quando sarà pronto, lo attiverai qui e lo adatterai al tuo server.",
+  "aiComingSoon_triage": "Ordina i nuovi ticket per lo staff: una priorità, un breve riepilogo e gli articoli che possono rispondere.",
+  "aiComingSoon_assist": "Aiuta lo staff a riassumere un ticket e a scrivere risposte che controlla prima di inviarle.",
+  "aiComingSoon_members": "Se vuoi, risponde ai membri dalla tua base di conoscenza finché interviene lo staff.",
+  "aiComingSoon_rules": "Dice sempre di essere un'IA, segue le regole di Discord e non menziona mai nessuno.",
+  "aiComingSoonOff": "Fino ad allora è disattivato su ogni server e nessun testo dei ticket viene inviato a un'IA."
 }

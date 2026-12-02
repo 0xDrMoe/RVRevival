@@ -91,6 +91,16 @@ describe("/guide pages", () => {
     }
   });
 
+  it("says the AI assistant is coming soon until the bot's AI_ASSISTANT is on", () => {
+    const index = PAGES.findIndex((page) => page.key === "t.ai.0");
+    const render = () => json(renderGuidePage(index, { language: "en", dashboardUrl: DASHBOARD, guildId: GUILD_ID })).embeds[0].description;
+    vi.stubEnv("AI_ASSISTANT", "");
+    expect(render()).toMatch(/^🕒 \*\*Coming soon\.\*\*/);
+    vi.stubEnv("AI_ASSISTANT", "on");
+    expect(render()).not.toContain("Coming soon");
+    vi.unstubAllEnvs();
+  });
+
   it("shows every command a topic explains", () => {
     const shown = PAGES.filter((page) => page.topic)
       .map((page) => json(renderGuidePage(PAGES.indexOf(page))).embeds[0])

@@ -17,6 +17,7 @@ import {
   SlashCommandBuilder,
   StringSelectMenuBuilder,
 } from "discord.js";
+import { aiReady } from "../config.js";
 import { GUIDE } from "../dashboard/public/guide.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -130,11 +131,15 @@ function usageLines({ usage, what, options }, text) {
   return [what, ...options.map(([name, about]) => `• \`${name}\`${optional.has(name) ? ` *(${text("guideOptional")})*` : ""}: ${about}`)];
 }
 
+// A topic's summary, saying "Coming soon" for a feature that isn't out yet
+// (comingSoon in guide.js: the AI assistant, until AI_ASSISTANT is on).
+const summaryOf = (topic) => (topic.comingSoon && !aiReady() ? `🕒 **Coming soon.** ${topic.summary}` : topic.summary);
+
 // A topic's text as an intro and fields, in the dashboard's order.
 function topicContent(topic, text) {
   const related = topic.related && TOPICS.get(topic.related);
   const intro = [
-    topic.summary,
+    summaryOf(topic),
     topic.who ? `**${text("guideWho")}** ${topic.who}` : null,
     topic.native ? `✨ **${text("guideNative")}** ${topic.native}` : null,
     related ? `📘 **${text("guideReadMore")}** ${related.title} (\`/guide topic:${related.id}\`)` : null,
@@ -235,7 +240,7 @@ function embedFor(page, text) {
       embed.setDescription(intro);
     }
   } else if (page.part) {
-    const topics = page.part.sections.map((topic) => `${emojiOf(topic.icon)} **${topic.title}**\n${topic.summary}`);
+    const topics = page.part.sections.map((topic) => `${emojiOf(topic.icon)} **${topic.title}**\n${summaryOf(topic)}`);
     embed
       .setColor(colorOf(page.part.tone))
       .setTitle(`${emojiOf(page.part.icon)} ${page.part.part}`)
@@ -280,7 +285,7 @@ function componentsFor(index, text, { dashboardUrl, guildId }) {
       .addOptions(
         page.part.sections.slice(0, MAX_CHOICES).map((topic) => ({
           label: clip(topic.title, 100),
-          description: clip(topic.summary.replace(/[`*]/g, ""), 100),
+          description: clip(summaryOf(topic).replace(/[`*🕒]/gu, "").trim(), 100),
           value: topicKey(topic, 0),
           emoji: emojiOf(topic.icon),
           default: page.topic?.id === topic.id,

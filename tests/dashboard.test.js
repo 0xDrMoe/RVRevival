@@ -313,6 +313,7 @@ describe("dashboard", () => {
       ping: 42,
       uptime: { percent: 100, days: expect.any(Array) },
       inviteUrl: expect.stringContaining(`client_id=${config.clientId}`),
+      aiReady: true,
     });
     expect(response.body).not.toContain("secret reason");
     expect(response.body).not.toContain(USER_ID);

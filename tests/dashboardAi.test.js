@@ -68,10 +68,10 @@ describe("dashboard AI assistant", () => {
   let guildSettings;
   let app;
 
-  async function build(ai, aiClient) {
+  async function build(ai, aiClient, extra = {}) {
     db = openDatabase();
     guildSettings = new GuildSettings(db);
-    app = await buildDashboard({ config: { ...config, ai }, db, discord: fakeDiscord(), guildSettings, store: new CaseStore(db), logger: fakeLogger(), aiClient });
+    app = await buildDashboard({ config: { ...config, ai, ...extra }, db, discord: fakeDiscord(), guildSettings, store: new CaseStore(db), logger: fakeLogger(), aiClient });
   }
 
   afterEach(async () => {
@@ -242,6 +242,26 @@ describe("dashboard AI assistant", () => {
     const answered = (await send(cookies, "POST", `${base}/try`, { kind: "member", text: "refund please", settings: { memberReplies: { onlyWhenKnown: false } } })).json();
     expect(answered.member).toMatchObject({ text: "Refunds take 5 days.", handoff: true, urgent: false });
     expect(ask.mock.calls[0][0].system).toContain("You are answering the member yourself");
+  });
+
+  it("is Coming soon, with every AI route refused, until the bot's AI_ASSISTANT is on", async () => {
+    const ask = vi.fn();
+    await build(undefined, { available: true, model: "m", ask }, { aiReady: false });
+    const cookies = await login();
+    expect((await send(cookies, "GET", "/api/me")).json().aiReady).toBe(false);
+    expect((await send(cookies, "GET", `/api/guilds/${GUILD_ID}`)).json().aiReady).toBe(false);
+    for (const [method, url, payload] of [
+      ["GET", base],
+      ["POST", `${base}/articles`, { title: "Refunds", body: "Five days." }],
+      ["POST", `${base}/search`, { text: "refund" }],
+      ["POST", `${base}/preview`, {}],
+      ["POST", `${base}/try`, { kind: "reply", text: "refund" }],
+    ]) {
+      const response = await send(cookies, method, url, payload);
+      expect(response.statusCode, url).toBe(404);
+      expect(response.json().error).toBe("coming-soon");
+    }
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it("says when Try it can't run", async () => {

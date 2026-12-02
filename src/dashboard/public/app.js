@@ -184,7 +184,7 @@ const NAV = [
       { id: "cases", icon: "folder", tone: "pink" },
       { id: "members", icon: "users", tone: "purple" },
       { id: "tickets", icon: "ticket", tone: "cyan" },
-      { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled) },
+      { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled), soon: () => !aiReady() },
       { id: "appeals", icon: "inbox", tone: "amber", manage: true, on: (s) => Boolean(s.appeals?.enabled) },
     ],
   },
@@ -734,8 +734,13 @@ function heroFacts(pageId, data) {
 // The header of a server page, from its entry in NAV.
 function pageHero(pageId, intro, data, extra) {
   const page = PAGES.find((entry) => entry.id === pageId);
-  const on = page?.on && data?.settings ? page.on(data.settings) : undefined;
-  const status = on === undefined ? null : h("span", { class: `status ${on ? "on" : "off"}` }, t(on ? "featureOn" : "featureOff"));
+  const soon = page?.soon?.() === true;
+  const on = !soon && page?.on && data?.settings ? page.on(data.settings) : undefined;
+  const status = soon
+    ? h("span", { class: "status soon" }, t("comingSoon"))
+    : on === undefined
+      ? null
+      : h("span", { class: `status ${on ? "on" : "off"}` }, t(on ? "featureOn" : "featureOff"));
   const topic = pageId === "guide" ? undefined : GUIDE_TOPICS.find((entry) => entry.page === pageId);
   const help = topic && data?.guild ? h("a", { class: "button ghost small", href: guideLink(data.guild.id, topic.id) }, icon("book", "icon small"), t("guideHowTo")) : null;
   return hero(t(`page_${pageId}`), intro, page?.tone ?? "blue", {
@@ -2656,6 +2661,10 @@ function guildSwitcher(data) {
 }
 
 // The sidebar's links, grouped, with a dot on features that are switched on.
+// Whether the AI assistant is out of "Coming soon" on this bot (AI_ASSISTANT=on):
+// from /api/me, or /api/public/stats for visitors. Unknown counts as not yet.
+const aiReady = () => state.me?.aiReady ?? state.publicAiReady ?? false;
+
 function navLinks(data, pageId) {
   const pages = visiblePages(data);
   const pinned = pinnedPages()
@@ -2666,7 +2675,8 @@ function navLinks(data, pageId) {
     const links = section.pages
       .filter((page) => pages.some((entry) => entry.id === page.id))
       .map((page) => {
-        const on = page.on && data.settings ? page.on(data.settings) : undefined;
+        const soon = page.soon?.() === true;
+        const on = !soon && page.on && data.settings ? page.on(data.settings) : undefined;
         return h(
           "a",
           {
@@ -2678,6 +2688,7 @@ function navLinks(data, pageId) {
           h("span", { class: `nav-icon tone-${page.tone}` }, icon(page.icon)),
           h("span", { class: "grow" }, t(`page_${page.id}`)),
           on ? h("span", { class: "nav-dot", title: t("featureOn") }) : null,
+          soon ? h("span", { class: "nav-soon" }, t("comingSoon")) : null,
         );
       });
     return links.length > 0
@@ -6503,6 +6514,10 @@ async function showAi(guildId) {
   if (!data) {
     return;
   }
+  if (!aiReady()) {
+    show(guildLayout(data, "ai", pageHero("ai", t("aiComingSoonIntro"), data), aiComingSoonCard()));
+    return;
+  }
   let info;
   try {
     info = await api(`/api/guilds/${guildId}/ai`);
@@ -6772,6 +6787,18 @@ async function showAi(guildId) {
     fields: { ticketAi: readTicketAi },
     after: [aiTryIt(guildId, info, panels), aiPromptPreview(guildId, panels), knowledgeBase(guildId, info), knowledgeSearch(guildId)],
   });
+}
+
+// The AI assistant page until it's ready: what's coming, and nothing to change.
+function aiComingSoonCard() {
+  return card(
+    t("aiComingSoonTitle"),
+    "sparkles",
+    "purple",
+    h("p", {}, t("aiComingSoonBody")),
+    h("ul", { class: "ai-rules" }, ["triage", "assist", "members", "rules"].map((key) => h("li", {}, icon("sparkles", "icon small"), t(`aiComingSoon_${key}`)))),
+    h("p", { class: "help" }, t("aiComingSoonOff")),
+  );
 }
 
 // The page's settings as they stand, saved or not, for Try it and the preview.
@@ -15223,7 +15250,7 @@ function guideTopicRow(guildId, topic, withPart = false) {
     h(
       "span",
       { class: "grow" },
-      h("strong", {}, topic.title),
+      h("strong", {}, topic.title, topic.comingSoon && !aiReady() ? h("span", { class: "status soon guide-soon" }, t("comingSoon")) : null),
       h("span", { class: "muted" }, guideText(topic.summary)),
       withPart ? h("span", { class: "guide-row-part" }, topic.part) : null,
     ),
@@ -15398,7 +15425,14 @@ function guideTopicPage(data, topic) {
   const pagerEntry = (entry) => entry && { href: guideLink(guildId, entry.id), title: entry.title };
   return [
     guideCrumbs(guildId, part, topic),
-    guideEnglish("div", {}, hero(topic.title, guideText(topic.summary), topic.tone, { iconName: topic.icon, extra: openPage })),
+    guideEnglish(
+      "div",
+      {},
+      hero(topic.title, guideText(topic.summary), topic.tone, {
+        iconName: topic.icon,
+        extra: topic.comingSoon && !aiReady() ? [h("span", { class: "status soon" }, t("comingSoon")), openPage] : openPage,
+      }),
+    ),
     guideEnglishNote(),
     part.sections.length > 1
       ? guideEnglish(
@@ -15432,6 +15466,12 @@ async function showGuide(guildId) {
 // the public guide; logged in, the top bar still has the account menu.
 async function showPublicGuide() {
   await loadMeQuietly();
+  if (!state.me && state.publicAiReady === undefined) {
+    const stats = await fetch("/api/public/stats", { credentials: "same-origin" })
+      .then((response) => (response.ok ? response.json() : null))
+      .catch(() => null);
+    state.publicAiReady = stats?.aiReady === true;
+  }
   show(h("div", { class: "public-guide" }, publicBar(), guideContent(null), siteFooter()));
 }
 
