@@ -2249,11 +2249,12 @@ export const COMMAND_PARTS = [
         who: "Everyone.",
         usages: [
           {
-            usage: "/remind set in about [private] [repeat]",
-            what: "Sets a reminder. Up to 25 each.",
+            usage: "/remind set about [in] [at] [private] [repeat]",
+            what: "Sets a reminder. Give `in` or `at`. Up to 25 each.",
             options: [
-              ["in", `When, from now: 1 minute to 365 days. ${DURATION}`],
               ["about", "What to remind you about, up to 500 characters."],
+              ["in", `When, from now: 1 minute to 365 days. ${DURATION}`],
+              ["at", "Or a time: `18:30`, `9pm` or `2026-12-24 09:00`, read in your `/time` zone (UTC if you haven't set one). A time of day that has passed means tomorrow."],
               ["private", "`True` to get it by DM instead of in this channel."],
               ["repeat", "**Every day**, **Every week** or **Every month** after the first time, until you press 🛑 **Stop** or cancel it."],
             ],
@@ -2269,7 +2270,7 @@ export const COMMAND_PARTS = [
             options: [["reminder", "The reminder. Start typing to pick it."]],
           },
         ],
-        example: ["/remind set in:2h about:Tournament check-in", "/remind set in:1d about:Renew the event role private:True", "/remind set in:10m about:Daily quests repeat:Every day"],
+        example: ["/remind set about:Tournament check-in in:2h", "/remind set about:Raid night at:20:00", "/remind set about:Daily quests at:9am repeat:Every day"],
         tips: ["Posted in the same channel and pings only you. If the bot can't post there, it DMs you.", "Reminders survive restarts."],
       },
       {
@@ -2921,12 +2922,41 @@ export const COMMAND_PARTS = [
             what: "Lists all seven styles (time, date, full date, relative…) with their codes.",
             options: [
               ["when", "`2h`, `in 3 days`, `2 hours ago`, `18:30`, `6pm`, `2026-12-24 18:00` or a Unix time."],
-              ["timezone", "Your time zone, like `Europe/Berlin`, for dates and times. Pick from the list as you type. Default UTC."],
+              ["timezone", "A time zone, like `Europe/Berlin`, for dates and times. Pick from the list as you type. Default: yours from `/time set`, else UTC."],
             ],
           },
         ],
         example: ["/timestamp when:in 3 days", "/timestamp when:2026-12-24 18:00 timezone:America/New_York"],
         tips: ["Paste a code like `<t:1767225600:R>` in a message, event or embed and it shows as *in 2 months* for everyone."],
+      },
+      {
+        id: "cmdtime",
+        command: "/time",
+        title: "/time",
+        icon: "clock",
+        tone: "green",
+        related: "reminders",
+        summary: "Saves your time zone so other members can see your local time before they ping you, and so times you type are read in it.",
+        who: "Everyone.",
+        usages: [
+          {
+            usage: "/time set timezone",
+            what: "Saves your time zone, for every server. Only you see the answer.",
+            options: [["timezone", "Type a city or a zone like `Europe/Berlin` and pick from the list."]],
+          },
+          {
+            usage: "/time show [member]",
+            what: "Shows what time it is for a member (or for you), with their zone and UTC offset. Everyone in the channel sees it.",
+            options: [["member", "Whose time to show. Leave it empty for yours."]],
+          },
+          { usage: "/time clear", what: "Forgets your time zone.", options: [] },
+        ],
+        example: ["/time set timezone:America/Toronto", "/time show member:@Moe"],
+        tips: [
+          "`/remind set at:18:30` and `/timestamp` read times in your zone, and `/userinfo` shows your local time.",
+          "Daylight saving is handled for you: save the city's zone, not a fixed offset.",
+          "`/mydata` lists and deletes it.",
+        ],
       },
       {
         id: "cmdemoji",

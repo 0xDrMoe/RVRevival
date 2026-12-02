@@ -50,6 +50,8 @@ import { createEmojiCommands } from "./emoji.js";
 import { createInvitesCommand } from "./invites.js";
 import { createDehoistCommand } from "./dehoist.js";
 import { createTimestampCommand } from "./timestamp.js";
+import { createTimeCommand } from "./time.js";
+import { noTimeZones } from "../members/timeZones.js";
 import { createMyDataCommand } from "./myData.js";
 import { createMusicCommands } from "./music.js";
 import { createAutomateCommand } from "./automate.js";
@@ -130,6 +132,7 @@ export function createCommands({
   inviteTracker,
   dehoist,
   personalData,
+  timeZones = noTimeZones,
   colors,
   quotes,
   appeals,
@@ -166,7 +169,7 @@ export function createCommands({
     createColorCommand({ guildSettings, logger, forcedLanguage, service: colors }),
     ...createTagCommands({ guildSettings, forcedLanguage }),
     createEmbedCommand({ guildSettings, forcedLanguage, sentMessages }),
-    createRemindCommand({ reminders, forcedLanguage }),
+    createRemindCommand({ reminders, forcedLanguage, timeZones }),
     createGiveawayCommand({ giveaways, guildSettings, logger, forcedLanguage }),
     createStarboardCommand({ guildSettings, forcedLanguage }),
     createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant }),
@@ -181,7 +184,7 @@ export function createCommands({
     createStatsCommand({ guildSettings, updater: statsUpdater, forcedLanguage, logger }),
     createAfkCommand({ afk, forcedLanguage }),
     createServerInfoCommand({ guildSettings, forcedLanguage }),
-    ...createInfoCommands({ guildSettings, forcedLanguage, memberLoader }),
+    ...createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones }),
     ...createBotInfoCommands({ guildSettings, forcedLanguage, dashboardUrl, commandCount: () => commands.filter((command) => !command.data.type || command.data.type === 1).length }),
     ...createFunCommands({ forcedLanguage }),
     createStickyCommand({ store: stickyStore, stickies, forcedLanguage }),
@@ -190,7 +193,8 @@ export function createCommands({
     createAutomateCommand({ guildSettings, forcedLanguage, automation }),
     createInvitesCommand({ guildSettings, growth, inviteTracker, forcedLanguage }),
     createDehoistCommand({ guildSettings, logger, dehoist, forcedLanguage }),
-    createTimestampCommand({ forcedLanguage }),
+    createTimestampCommand({ forcedLanguage, timeZones }),
+    createTimeCommand({ timeZones, forcedLanguage }),
     createMyDataCommand({ personalData, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined }),
     createBirthdayCommand({ guildSettings, store: birthdays, forcedLanguage }),
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),

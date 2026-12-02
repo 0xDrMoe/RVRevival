@@ -1,5 +1,5 @@
 // A member's own data, for /mydata: what the bot keeps about them that they
-// chose to give it (reminders, highlight words, AFK, birthdays, playlists,
+// chose to give it (reminders, highlight words, AFK, birthdays, playlists, time zone,
 // role pick preferences, quotes of them) or that's about them personally (who invited them,
 // being the last to count), in every server, and deleting all of it.
 //
@@ -27,6 +27,7 @@ export const PERSONAL_DATA = [
   // Quotes of them (quotes/quoteStore.js), in every server. Cards already
   // posted in Discord stay; the member can remove those with Remove my quote.
   { key: "quotes", count: "SELECT COUNT(*) AS total FROM quotes WHERE author_id = ?", remove: ["DELETE FROM quotes WHERE author_id = ?"] },
+  { key: "timeZone", count: "SELECT COUNT(*) AS total FROM user_time_zones WHERE user_id = ?", remove: ["DELETE FROM user_time_zones WHERE user_id = ?"] },
   { key: "rolePicks", count: "SELECT COUNT(*) AS total FROM role_confirm_prefs WHERE user_id = ?", remove: ["DELETE FROM role_confirm_prefs WHERE user_id = ?"] },
   {
     key: "invites",

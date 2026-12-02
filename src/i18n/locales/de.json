@@ -2453,5 +2453,27 @@
   "levelsCardDescription": "/rank als Bildkarte oder als einfaches Embed zeigen.",
   "levelsCardEnabledOptionDescription": "An für die Bildkarte, aus für das Embed.",
   "levelsCardOn": "🖼️ `/rank` zeigt jetzt eine Bildkarte.",
-  "levelsCardOff": "`/rank` zeigt jetzt ein einfaches Embed."
+  "levelsCardOff": "`/rank` zeigt jetzt ein einfaches Embed.",
+
+  "timeCommandDescription": "Deine Zeitzone und wie spät es bei anderen Mitgliedern ist.",
+  "timeSetDescription": "Deine Zeitzone speichern, damit andere deine Ortszeit sehen.",
+  "timeZoneOptionDescription": "Deine Zeitzone, z. B. Europe/Berlin (tippe eine Stadt).",
+  "timeShowDescription": "Sieh nach, wie spät es bei einem Mitglied ist (oder bei dir).",
+  "timeMemberOptionDescription": "Wessen Uhrzeit. Leer lassen für deine.",
+  "timeClearDescription": "Deine Zeitzone vergessen.",
+  "timeBadZone": "Die Zeitzone `{zone}` kenne ich nicht. Tippe eine Stadt und wähle aus der Liste.",
+  "timeSaved": "🕒 Gespeichert: **{zone}** ({offset}). Bei dir ist es jetzt {time}. `/remind set at` und `/timestamp` nutzen sie auch.",
+  "timeCleared": "Deine Zeitzone ist vergessen.",
+  "timeNothingToClear": "Du hast keine Zeitzone gespeichert.",
+  "timeNotSetYou": "Du hast noch keine Zeitzone gespeichert. Nutze `/time set`.",
+  "timeNotSet": "{member} hat keine Zeitzone gespeichert.",
+  "timeShowYou": "🕒 Bei dir ist es **{time}** ({zone}, {offset}).",
+  "timeShow": "🕒 Bei {member} ist es **{time}** ({zone}, {offset}).",
+  "userInfoLocalTime": "Ortszeit",
+  "myData_timeZone": "Zeitzone (/time)",
+  "remindAtOptionDescription": "Oder zu einer Uhrzeit: 18:30 oder 2026-12-24 09:00 (in deiner /time-Zone).",
+  "remindNeedsWhen": "Sag wann: `in` (z. B. `2h`) oder `at` (z. B. `18:30` oder `2026-12-24 09:00`).",
+  "remindInOrAt": "Nutze `in` oder `at`, nicht beides.",
+  "remindBadAt": "Diese Uhrzeit verstehe ich nicht. Versuch `18:30` oder `2026-12-24 09:00`.",
+  "remindAtUtc": "Die Uhrzeit wurde in UTC gelesen. Speichere deine Zone mit `/time set`, damit `at` sie nutzt."
 }

@@ -8,6 +8,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { discordTimestamp, parseMoment, TIMESTAMP_STYLES } from "../utils/timestamps.js";
 import { withDescription } from "./moderation.js";
+import { noTimeZones } from "../members/timeZones.js";
 
 const COMMAND_NAME = "timestamp";
 const TIME_ZONES = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
@@ -19,15 +20,15 @@ export function buildTimestampCommandData() {
     .toJSON();
 }
 
-// Options: forcedLanguage, now
-export function createTimestampCommand({ forcedLanguage, now = Date.now }) {
+// Options: forcedLanguage, timeZones (TimeZoneStore: the default zone is the person's own), now
+export function createTimestampCommand({ forcedLanguage, timeZones = noTimeZones, now = Date.now }) {
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const answer = async (status, key, values = {}, content) => {
       await interaction.reply({ content: content ?? translate(language, key, values), allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
       return result(status, key, values);
     };
-    const timeZone = interaction.options.getString("timezone")?.trim() || "UTC";
+    const timeZone = interaction.options.getString("timezone")?.trim() || timeZones.get(interaction.user.id) || "UTC";
     if (!isValidTimeZone(timeZone)) {
       return answer(Status.REFUSED, "timestampBadZone", { zone: timeZone.slice(0, 64) });
     }

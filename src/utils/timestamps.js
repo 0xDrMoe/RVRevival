@@ -11,7 +11,8 @@ const MIN_MS = Date.UTC(1970, 0, 1);
 const MAX_MS = Date.UTC(9999, 11, 31);
 
 const DATE_TIME = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ t](\d{1,2}):(\d{2})(?::(\d{2}))?)?$/i;
-const TIME_ONLY = /^(\d{1,2}):(\d{2})\s*(am|pm)?$/i;
+// "18:30", "6:30pm", "6pm" (a bare "6" is not a time).
+const TIME_ONLY = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i;
 
 // How far `timeZone` is ahead of UTC at `ms`, in ms.
 function zoneOffset(ms, timeZone) {
@@ -58,8 +59,8 @@ export function parseMoment(text, { timeZone = "UTC", now = Date.now() } = {}) {
   } else if (DATE_TIME.test(input)) {
     const [, year, month, day, hour = "0", minute = "0", second = "0"] = DATE_TIME.exec(input);
     moment = zonedToUtc({ year: Number(year), month: Number(month), day: Number(day), hour: Number(hour), minute: Number(minute), second: Number(second) }, timeZone);
-  } else if (TIME_ONLY.test(input)) {
-    const [, rawHour, minute, meridiem] = TIME_ONLY.exec(input);
+  } else if (TIME_ONLY.test(input) && /[:a-z]/i.test(input)) {
+    const [, rawHour, minute = "0", meridiem] = TIME_ONLY.exec(input);
     let hour = Number(rawHour);
     if (meridiem) {
       if (hour < 1 || hour > 12) {

@@ -8,6 +8,7 @@
 // in the channel unless `private` is True. Nothing is saved, and mentions in
 // the cards never ping.
 
+import { localTime, noTimeZones } from "../members/timeZones.js";
 import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
@@ -97,7 +98,8 @@ export function buildRoleInfoCommandData() {
 }
 
 // The user card. `member` is undefined for someone who isn't in the server.
-export function buildUserInfoEmbed({ user, member, guild, language, color }) {
+// `timeZone`: their own time zone (/time set), shown with their local time.
+export function buildUserInfoEmbed({ user, member, guild, language, color, timeZone = null, now = Date.now() }) {
   const text = (key, values) => translate(language, key, values);
   const embed = new EmbedBuilder()
     .setColor(member?.displayColor || color)
@@ -128,6 +130,9 @@ export function buildUserInfoEmbed({ user, member, guild, language, color }) {
   embed.setDescription([`<@${user.id}>${name ? ` · ${name}` : ""}`, ...badges].join("\n").slice(0, 4096));
 
   embed.addFields({ name: text("userInfoCreated"), value: dateLine(user.createdTimestamp), inline: true });
+  if (timeZone) {
+    embed.addFields({ name: text("userInfoLocalTime"), value: `${localTime(timeZone, now, language)} · ${timeZone}`, inline: true });
+  }
   if (member) {
     if (member.joinedTimestamp) {
       embed.addFields({ name: text("userInfoJoined"), value: dateLine(member.joinedTimestamp), inline: true });
@@ -216,7 +221,7 @@ export function buildRoleInfoEmbed({ role, guild, language, memberCount, complet
 
 // Options: guildSettings (for the Branding colour), forcedLanguage,
 // memberLoader (guilds/memberCache.js; one is made if left out)
-export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader = createMemberLoader() }) {
+export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader = createMemberLoader(), timeZones = noTimeZones }) {
   // Checks the server and works out the reply's language and visibility.
   const begin = (interaction) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
@@ -236,7 +241,7 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
     }
     const user = interaction.options.getUser("member") ?? interaction.user;
     const member = interaction.options.getMember("member") ?? (user.id === interaction.user.id ? interaction.member : undefined);
-    const embed = buildUserInfoEmbed({ user, member: member ?? undefined, guild: interaction.guild, language, color: colorOf(interaction.guild) });
+    const embed = buildUserInfoEmbed({ user, member: member ?? undefined, guild: interaction.guild, language, color: colorOf(interaction.guild), timeZone: timeZones.get(user.id) });
     await interaction.reply({ embeds: [embed], allowedMentions: { parse: [] }, flags });
     return result(Status.SUCCESS);
   }

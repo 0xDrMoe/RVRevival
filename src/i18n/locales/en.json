@@ -2453,5 +2453,27 @@
   "levelsCardDescription": "Show /rank as a picture card or as a plain embed.",
   "levelsCardEnabledOptionDescription": "On for the picture card, off for the embed.",
   "levelsCardOn": "🖼️ `/rank` now shows a picture card.",
-  "levelsCardOff": "`/rank` now shows a plain embed."
+  "levelsCardOff": "`/rank` now shows a plain embed.",
+
+  "timeCommandDescription": "Your time zone, and what time it is for other members.",
+  "timeSetDescription": "Save your time zone, so others can see your local time.",
+  "timeZoneOptionDescription": "Your time zone, like Europe/Berlin or America/Toronto (type a city).",
+  "timeShowDescription": "See what time it is for a member (or for you).",
+  "timeMemberOptionDescription": "Whose time to show. Leave it empty for yours.",
+  "timeClearDescription": "Forget your time zone.",
+  "timeBadZone": "I don't know the time zone `{zone}`. Type a city and pick one from the list.",
+  "timeSaved": "🕒 Saved: **{zone}** ({offset}). It's {time} for you now. `/remind set at` and `/timestamp` use it too.",
+  "timeCleared": "Your time zone is forgotten.",
+  "timeNothingToClear": "You haven't set a time zone.",
+  "timeNotSetYou": "You haven't set your time zone yet. Use `/time set`.",
+  "timeNotSet": "{member} hasn't set a time zone.",
+  "timeShowYou": "🕒 It's **{time}** for you ({zone}, {offset}).",
+  "timeShow": "🕒 It's **{time}** for {member} ({zone}, {offset}).",
+  "userInfoLocalTime": "Local time",
+  "myData_timeZone": "Time zone (/time)",
+  "remindAtOptionDescription": "Or at a time: 18:30, 9pm or 2026-12-24 09:00 (in your /time zone).",
+  "remindNeedsWhen": "Say when: `in` (like `2h`) or `at` (like `18:30` or `2026-12-24 09:00`).",
+  "remindInOrAt": "Use `in` or `at`, not both.",
+  "remindBadAt": "I didn't understand that time. Try `18:30`, `9pm` or `2026-12-24 09:00`.",
+  "remindAtUtc": "That time was read in UTC. Save your time zone with `/time set` so `at` uses yours."
 }

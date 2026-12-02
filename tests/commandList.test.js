@@ -70,6 +70,7 @@ describe("command list", () => {
       "invites",
       "dehoist",
       "timestamp",
+      "time",
       "mydata",
       "birthday",
       "rank",
