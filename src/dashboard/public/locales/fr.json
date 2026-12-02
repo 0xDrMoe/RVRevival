@@ -2905,5 +2905,14 @@
   "fun_season_newyear": "Bonne année ! À une nouvelle année de battements d'ailes.",
   "fun_secretsCount": "Secrets trouvés : {found} sur {total}",
   "style_monarch": "Monarque",
-  "styleAbout_monarch": "Style secret : ailes ambrées sur violet profond."
+  "styleAbout_monarch": "Style secret : ailes ambrées sur violet profond.",
+  "fun_secret_night": "Debout si tard ? Les mites aussi. Badge oiseau de nuit gagné.",
+  "fun_secret_rainbow": "Agitateur ! Toute la nuée passe en technicolor un moment.",
+  "fun_secret_indecisive": "Clair ? Sombre ? Clair ? Un papillon n'arrive pas à choisir non plus.",
+  "fun_secret_polyglot": "Sept langues, une seule nuée. Polyglotte !",
+  "fun_secret_pulse": "Boum-boum. Toujours vivant et virevoltant.",
+  "fun_secret_historian": "Tu as lu toutes les nouveautés, jusqu'à la première. Historien de Rabble !",
+  "fun_secret_bookworm": "Dix pages du guide d'un coup. Rat de bibliothèque certifié.",
+  "fun_secret_explorer": "Quinze pages du tableau de bord visitées. Tu as vu tout le jardin.",
+  "fun_secret_sleepy": "Oh ! Tu as réveillé le papillon qui faisait la sieste."
 }

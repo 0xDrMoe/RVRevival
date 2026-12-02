@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDashboard } from "../src/dashboard/app.js";
-import { SECRET_STYLES, SECRETS, seasonFor } from "../src/dashboard/public/fun.js";
+import { badgeFor, SECRET_STYLES, SECRETS, seasonFor } from "../src/dashboard/public/fun.js";
 import { CaseStore } from "../src/moderation/caseStore.js";
 import { GuildSettings } from "../src/settings/guildSettings.js";
 import { closeDatabase, openDatabase } from "../src/storage/database.js";
@@ -20,6 +20,21 @@ describe("easter eggs and the loader", () => {
     expect(seasonFor(new Date(2026, 11, 31))).toBe("newyear");
     expect(seasonFor(new Date(2027, 0, 1))).toBe("newyear");
     expect(seasonFor(new Date(2027, 5, 15))).toBeNull();
+  });
+
+  it("puts a moon on the logo late at night, unless it's a special day", () => {
+    expect(badgeFor(new Date(2027, 5, 15, 2, 30))).toBe("night");
+    expect(badgeFor(new Date(2027, 5, 15, 5, 0))).toBeNull();
+    expect(badgeFor(new Date(2027, 10, 8, 2, 0))).toBe("birthday");
+  });
+
+  it("lists each secret once and explains how to find it at the top of fun.js", () => {
+    expect(new Set(SECRETS).size).toBe(SECRETS.length);
+    expect(SECRETS.length).toBeGreaterThanOrEqual(16);
+    const howTo = fun.split("const SVG")[0];
+    for (const id of SECRETS) {
+      expect(howTo, id).toMatch(new RegExp(`//\\s+${id}\\s`));
+    }
   });
 
   it("has a message for every secret in English, in the page's strings and in fun.js", () => {

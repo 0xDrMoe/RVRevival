@@ -20,11 +20,39 @@
 //   game       The 404 page: catch 5 butterflies in one round.
 //   fineprint  Triple-click "Last updated" on the Terms or Privacy page.
 //   loader     Click the loading butterfly 10 times while a page loads.
+//   night      Between midnight and 5 AM a moon sits on the logo; click it.
+//   rainbow    Type "rabble" (not in a text box): the logo goes rainbow.
+//   indecisive Switch between light and dark 6 times within 10 seconds.
+//   polyglot   Try all 7 languages in one visit.
+//   pulse      Double-click the bot's Online/Offline badge (landing or Status page).
+//   historian  Scroll to the very end of the What's new page.
+//   bookworm   Read 10 different Guide pages in one visit.
+//   explorer   Open 15 different pages of one server's dashboard in one visit.
+//   sleepy     Leave the page alone for 90 seconds; a butterfly naps in the
+//              corner. Click it.
 
 const SVG = "http://www.w3.org/2000/svg";
 const STORE = "rabble-secrets";
 
-export const SECRETS = ["konami", "logo", "flutter", "search", "season", "game", "fineprint", "loader"];
+export const SECRETS = [
+  "konami",
+  "logo",
+  "flutter",
+  "search",
+  "season",
+  "game",
+  "fineprint",
+  "loader",
+  "night",
+  "rainbow",
+  "indecisive",
+  "polyglot",
+  "pulse",
+  "historian",
+  "bookworm",
+  "explorer",
+  "sleepy",
+];
 
 // Styles only listed in Appearance once their secret is found.
 export const SECRET_STYLES = { monarch: "logo" };
@@ -34,6 +62,7 @@ const SNOW = ["#ffffff", "#e0f2fe", "#c7d2fe", "#fbcfe8"];
 
 const KONAMI = ["arrowup", "arrowup", "arrowdown", "arrowdown", "arrowleft", "arrowright", "arrowleft", "arrowright", "b", "a"];
 const FLUTTER = [..."flutter"];
+const RABBLE = [..."rabble"];
 const SEARCH_WORDS = new Set(["butterfly", "butterflies", "rabble", "papillon", "mariposa", "schmetterling", "farfalla", "borboleta", "فراشة"]);
 
 // English; app.js swaps in the person's language with setFunText().
@@ -60,6 +89,15 @@ const text = {
   secret_game: "You caught enough butterflies to impress the whole rabble.",
   secret_fineprint: "Clause 0: Rabble's butterflies can't be held liable for flutters, swoops or sudden joy.",
   secret_loader: "Okay, okay! Flapping as fast as I can.",
+  secret_night: "Up this late? So are the moths. Night owl badge earned.",
+  secret_rainbow: "Rabble rouser! The whole rabble is in technicolor for a bit.",
+  secret_indecisive: "Light? Dark? Light? A butterfly can't decide either.",
+  secret_polyglot: "Seven languages, one rabble. Polyglot!",
+  secret_pulse: "Ba-dum. Still alive and fluttering.",
+  secret_historian: "You read every update, all the way back. Rabble's historian!",
+  secret_bookworm: "Ten guide pages in one go. Certified bookworm.",
+  secret_explorer: "Fifteen dashboard pages visited. You've seen the whole garden.",
+  secret_sleepy: "Oh! You woke the napping butterfly.",
   season_birthday: "It's Rabble's birthday! Thanks for being part of the rabble.",
   season_spooky: "Happy Halloween! The butterflies dressed up as moths.",
   season_winter: "Happy holidays from the whole rabble!",
@@ -380,7 +418,12 @@ function startFollower() {
 
 // Rabble got its name on 8 November 2026.
 const BIRTHDAY = { month: 11, day: 8 };
-const SEASON_MARK = { birthday: "🎂", spooky: "🦇", winter: "❄", newyear: "✨" };
+const SEASON_MARK = { birthday: "🎂", spooky: "🦇", winter: "❄", newyear: "✨", night: "🌙" };
+
+// The logo's badge: a special day, or else a moon late at night.
+export function badgeFor(date = new Date()) {
+  return seasonFor(date) ?? (date.getHours() < 5 ? "night" : null);
+}
 
 export function seasonFor(date = new Date()) {
   const month = date.getMonth() + 1;
@@ -401,6 +444,11 @@ export function seasonFor(date = new Date()) {
 }
 
 function celebrate(season) {
+  if (season === "night") {
+    discover("night");
+    swarm({ count: 16, palette: ["#1e1b4b", "#312e81", "#fde68a", "#c7d2fe"] });
+    return;
+  }
   discover("season", text[`season_${season}`]);
   if (season === "winter") {
     swarm({ count: 22, palette: SNOW });
@@ -422,7 +470,7 @@ export function markLogos(season = document.documentElement.dataset.season) {
       const badge = document.createElement("span");
       badge.className = "season-badge";
       badge.setAttribute("aria-hidden", "true");
-      badge.title = text[`season_${season}`];
+      badge.title = season === "night" ? "🌙" : text[`season_${season}`];
       badge.textContent = SEASON_MARK[season];
       logo.append(badge);
     }
@@ -432,6 +480,7 @@ export function markLogos(season = document.documentElement.dataset.season) {
 // --- Wiring --------------------------------------------------------------------------
 
 const keys = [];
+let rainbowTimer;
 const isTyping = (target) => target instanceof Element && (target.closest("input, textarea, select, [contenteditable='true'], [contenteditable='']") !== null);
 
 function onKey(event) {
@@ -452,6 +501,13 @@ function onKey(event) {
     keys.length = 0;
     swarm({ count: 40 });
     discover("konami");
+  } else if (endsWith(RABBLE)) {
+    keys.length = 0;
+    const root = document.documentElement;
+    root.classList.add("fun-rainbow");
+    clearTimeout(rainbowTimer);
+    rainbowTimer = setTimeout(() => root.classList.remove("fun-rainbow"), 12000);
+    discover("rainbow");
   } else if (endsWith(FLUTTER)) {
     keys.length = 0;
     const wasFollowing = follower !== null;
@@ -493,6 +549,18 @@ function onClick(event) {
       swarm({ count: 14, from: { x: box.left + box.width / 2, y: box.top + box.height / 2 } });
       discover("logo");
     }
+  }
+}
+
+function onDoubleClick(event) {
+  const badge = event.target.closest?.(".landing-status");
+  if (badge) {
+    if (!reducedMotion()) {
+      badge.classList.remove("fun-pulse");
+      void badge.offsetWidth;
+      badge.classList.add("fun-pulse");
+    }
+    discover("pulse");
   }
 }
 
@@ -543,6 +611,130 @@ function hello() {
   );
 }
 
+// --- Things counted over one visit (this tab, sessionStorage) ---------------------------
+
+function visitSet(key) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((value) => typeof value === "string").slice(0, 100) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+// Adds `value` to this visit's list under `key` and returns how many there are.
+function countInVisit(key, value) {
+  const seen = visitSet(key);
+  seen.add(value);
+  try {
+    sessionStorage.setItem(key, JSON.stringify([...seen]));
+  } catch {
+    // Counted for this page only.
+  }
+  return seen.size;
+}
+
+const GUIDE_PAGES = 10;
+const DASHBOARD_PAGES = 15;
+
+// Called by app.js after each page is drawn, with the address shown.
+export function notePage(url = location) {
+  const path = url.pathname;
+  const search = new URLSearchParams(url.search);
+  if (/^\/(?:guide|g\/\d{17,20}\/guide)\/?$/.test(path)) {
+    const page = search.get("topic") ?? search.get("part");
+    if (page && countInVisit("rabble-guide-pages", page) === GUIDE_PAGES) {
+      discover("bookworm");
+    }
+  }
+  const server = path.match(/^\/g\/(\d{17,20})\/(\w+)\/?$/);
+  if (server && countInVisit(`rabble-pages-${server[1]}`, server[2]) === DASHBOARD_PAGES) {
+    discover("explorer");
+  }
+}
+
+// The very end of the What's new page.
+let scrollQueued = false;
+function onScroll() {
+  if (scrollQueued || location.pathname !== "/changelog") {
+    return;
+  }
+  scrollQueued = true;
+  requestAnimationFrame(() => {
+    scrollQueued = false;
+    const page = document.documentElement;
+    const long = page.scrollHeight > window.innerHeight * 1.5;
+    if (long && window.scrollY + window.innerHeight >= page.scrollHeight - 24 && !hasSecret("historian")) {
+      discover("historian");
+    }
+  });
+}
+
+// Switching light and dark back and forth, and trying every language.
+const THEME_FLIPS = 6;
+const LANGUAGE_COUNT = 7;
+function watchRoot() {
+  const root = document.documentElement;
+  const flips = [];
+  countInVisit("rabble-languages", root.lang || "en");
+  new MutationObserver((changes) => {
+    for (const change of changes) {
+      if (change.attributeName === "data-theme") {
+        const now = Date.now();
+        flips.push(now);
+        while (flips.length && now - flips[0] > 10000) {
+          flips.shift();
+        }
+        if (flips.length >= THEME_FLIPS) {
+          flips.length = 0;
+          discover("indecisive");
+        }
+      } else if (change.attributeName === "lang" && root.lang && countInVisit("rabble-languages", root.lang) === LANGUAGE_COUNT) {
+        discover("polyglot");
+      }
+    }
+  }).observe(root, { attributes: true, attributeFilter: ["data-theme", "lang"] });
+}
+
+// After 90 quiet seconds a butterfly naps in the corner, once per page load.
+const NAP_AFTER = 90000;
+let napTimer;
+let napped = false;
+function resetNap() {
+  if (napped) {
+    return;
+  }
+  clearTimeout(napTimer);
+  napTimer = setTimeout(nap, NAP_AFTER);
+}
+
+function nap() {
+  if (napped || document.hidden) {
+    resetNap();
+    return;
+  }
+  napped = true;
+  const sleeper = document.createElement("button");
+  sleeper.type = "button";
+  sleeper.className = "fly-sleeper";
+  sleeper.tabIndex = -1;
+  sleeper.setAttribute("aria-hidden", "true");
+  sleeper.append(butterfly());
+  const zzz = document.createElement("span");
+  zzz.className = "fly-zzz";
+  zzz.textContent = "z z z";
+  sleeper.append(zzz);
+  paint(sleeper);
+  const gone = setTimeout(() => sleeper.remove(), 5 * 60000);
+  sleeper.addEventListener("click", () => {
+    clearTimeout(gone);
+    sleeper.classList.add("waking");
+    setTimeout(() => sleeper.remove(), 900);
+    discover("sleepy");
+  });
+  document.body.append(sleeper);
+}
+
 let started = false;
 // Turns on the easter eggs for this page. Safe to call more than once.
 export function initFun({ date = new Date() } = {}) {
@@ -550,7 +742,7 @@ export function initFun({ date = new Date() } = {}) {
     return;
   }
   started = true;
-  const season = seasonFor(date);
+  const season = badgeFor(date);
   if (season) {
     document.documentElement.dataset.season = season;
     markLogos(season);
@@ -558,6 +750,13 @@ export function initFun({ date = new Date() } = {}) {
   document.addEventListener("keydown", onKey);
   document.addEventListener("click", onClick, true);
   document.addEventListener("click", onTripleClick);
+  document.addEventListener("dblclick", onDoubleClick);
+  window.addEventListener("scroll", onScroll, { passive: true });
+  for (const name of ["pointermove", "pointerdown", "keydown", "scroll", "touchstart"]) {
+    window.addEventListener(name, resetNap, { passive: true });
+  }
+  resetNap();
+  watchRoot();
   document.addEventListener("input", onInput, true);
   hello();
 }

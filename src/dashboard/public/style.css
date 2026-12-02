@@ -11130,3 +11130,95 @@ dialog.appearance::backdrop {
     transform: scale(1.7);
   }
 }
+
+/* Type "rabble": the logo and every butterfly cycle through colors. */
+.fun-rainbow :is(.brand img, .landing-footer-brand img, .fly) {
+  animation: fun-hue 2.4s linear infinite;
+}
+
+@keyframes fun-hue {
+  to {
+    filter: hue-rotate(360deg);
+  }
+}
+
+/* Double-click the Online/Offline badge: a heartbeat. */
+.landing-status.fun-pulse {
+  animation: fun-pulse 0.9s ease-out 2;
+}
+
+@keyframes fun-pulse {
+  15% {
+    transform: scale(1.18);
+  }
+  30% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.12);
+  }
+}
+
+/* The napping butterfly, after 90 quiet seconds. */
+.fly-sleeper {
+  position: fixed;
+  top: calc(var(--topbar) + 12px);
+  right: 12px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 4px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+  opacity: 0.85;
+  animation: flutter-in 0.6s ease-out both;
+}
+
+[dir="rtl"] .fly-sleeper {
+  right: auto;
+  left: 12px;
+}
+
+.fly-sleeper .fly {
+  --flap: 2.6s;
+  width: 30px;
+  height: 24px;
+  transform: rotate(-12deg);
+}
+
+.fly-zzz {
+  position: absolute;
+  top: -10px;
+  right: -6px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  animation: fly-zzz 2.4s ease-in-out infinite;
+}
+
+@keyframes fly-zzz {
+  50% {
+    transform: translate(4px, -5px);
+    opacity: 0.4;
+  }
+}
+
+.fly-sleeper.waking {
+  animation: fly-wake 0.9s ease-in forwards;
+}
+
+.fly-sleeper.waking .fly-zzz {
+  display: none;
+}
+
+@keyframes fly-wake {
+  to {
+    transform: translate(-60px, -120px) rotate(-30deg);
+    opacity: 0;
+  }
+}

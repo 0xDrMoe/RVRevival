@@ -37,7 +37,7 @@ import {
   RECOMMENDED_PRESET as RECOMMENDED_AUTOMOD,
 } from "./automodPresets.js";
 import { CHANGELOG } from "./changelog.js";
-import { foundSecrets, initFun, loader, markLogos, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
+import { foundSecrets, initFun, loader, markLogos, notePage, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
 import { GUIDE } from "./guide.js";
 import { PAGE_ALIASES, pageMeta } from "./pageMeta.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
@@ -15923,8 +15923,10 @@ async function route() {
       show(h("p", { class: "muted empty" }, t("errorNotFound")), h("a", { class: "button ghost", href: "/servers" }, t("backToServers")));
     }
   }
-  // A special day's badge on logos the page just drew (the landing page footer).
+  // A special day's badge on logos the page just drew (the landing page footer),
+  // and the pages counted by a few easter eggs.
   markLogos();
+  notePage(location);
 }
 
 // Goes to a page of the app without reloading. Asks first when a settings

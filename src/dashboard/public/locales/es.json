@@ -2905,5 +2905,14 @@
   "fun_season_newyear": "¡Feliz Año Nuevo! Por otro año revoloteando.",
   "fun_secretsCount": "Secretos encontrados: {found} de {total}",
   "style_monarch": "Monarca",
-  "styleAbout_monarch": "Estilo secreto: alas ámbar sobre violeta intenso."
+  "styleAbout_monarch": "Estilo secreto: alas ámbar sobre violeta intenso.",
+  "fun_secret_night": "¿Despierto a estas horas? Las polillas también. Insignia de búho nocturno conseguida.",
+  "fun_secret_rainbow": "¡Alborotador! Todo el enjambre se ve en technicolor un rato.",
+  "fun_secret_indecisive": "¿Claro? ¿Oscuro? ¿Claro? Una mariposa tampoco se decide.",
+  "fun_secret_polyglot": "Siete idiomas, un solo enjambre. ¡Políglota!",
+  "fun_secret_pulse": "Pum-pum. Sigue vivo y revoloteando.",
+  "fun_secret_historian": "Has leído todas las novedades, hasta la primera. ¡Historiador de Rabble!",
+  "fun_secret_bookworm": "Diez páginas de la guía de una vez. Ratón de biblioteca certificado.",
+  "fun_secret_explorer": "Quince páginas del panel visitadas. Has visto todo el jardín.",
+  "fun_secret_sleepy": "¡Oh! Has despertado a la mariposa dormida."
 }

@@ -2905,5 +2905,14 @@
   "fun_season_newyear": "Happy New Year! Here's to another year of fluttering.",
   "fun_secretsCount": "Secrets found: {found} of {total}",
   "style_monarch": "Monarch",
-  "styleAbout_monarch": "Secret style: warm amber wings on deep violet."
+  "styleAbout_monarch": "Secret style: warm amber wings on deep violet.",
+  "fun_secret_night": "Up this late? So are the moths. Night owl badge earned.",
+  "fun_secret_rainbow": "Rabble rouser! The whole rabble is in technicolor for a bit.",
+  "fun_secret_indecisive": "Light? Dark? Light? A butterfly can't decide either.",
+  "fun_secret_polyglot": "Seven languages, one rabble. Polyglot!",
+  "fun_secret_pulse": "Ba-dum. Still alive and fluttering.",
+  "fun_secret_historian": "You read every update, all the way back. Rabble's historian!",
+  "fun_secret_bookworm": "Ten guide pages in one go. Certified bookworm.",
+  "fun_secret_explorer": "Fifteen dashboard pages visited. You've seen the whole garden.",
+  "fun_secret_sleepy": "Oh! You woke the napping butterfly."
 }

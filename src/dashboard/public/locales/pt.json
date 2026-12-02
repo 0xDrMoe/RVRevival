@@ -2905,5 +2905,14 @@
   "fun_season_newyear": "Feliz Ano Novo! A mais um ano de voos.",
   "fun_secretsCount": "Segredos encontrados: {found} de {total}",
   "style_monarch": "Monarca",
-  "styleAbout_monarch": "Estilo secreto: asas âmbar sobre violeta profundo."
+  "styleAbout_monarch": "Estilo secreto: asas âmbar sobre violeta profundo.",
+  "fun_secret_night": "Acordado até tarde? As mariposas também. Medalha de coruja noturna conquistada.",
+  "fun_secret_rainbow": "Agitador! O enxame inteiro fica colorido por um tempo.",
+  "fun_secret_indecisive": "Claro? Escuro? Claro? Uma borboleta também não consegue decidir.",
+  "fun_secret_polyglot": "Sete idiomas, um só enxame. Poliglota!",
+  "fun_secret_pulse": "Tum-tum. Ainda vivo e voando.",
+  "fun_secret_historian": "Você leu todas as novidades, até a primeira. Historiador do Rabble!",
+  "fun_secret_bookworm": "Dez páginas do guia de uma vez. Rato de biblioteca certificado.",
+  "fun_secret_explorer": "Quinze páginas do painel visitadas. Você conheceu o jardim inteiro.",
+  "fun_secret_sleepy": "Ah! Você acordou a borboleta que estava cochilando."
 }
