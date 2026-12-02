@@ -37,6 +37,7 @@ import {
   RECOMMENDED_PRESET as RECOMMENDED_AUTOMOD,
 } from "./automodPresets.js";
 import { CHANGELOG } from "./changelog.js";
+import { foundSecrets, initFun, loader, markLogos, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
 import { GUIDE } from "./guide.js";
 import { PAGE_ALIASES, pageMeta } from "./pageMeta.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
@@ -144,6 +145,11 @@ const ACCENTS = ["blurple", "violet", "pink", "orange", "gold", "green", "cyan",
 const DENSITIES = ["comfortable", "compact"];
 // "rumble" is the game-style look: chunky headings, bold outlines and comic shadows.
 const STYLES = ["clean", "rumble", "glass", "soft", "neon"];
+// Listed once their easter egg is found (fun.js SECRET_STYLES).
+const unlockedStyles = () => {
+  const found = foundSecrets();
+  return [...STYLES, ...Object.keys(SECRET_STYLES).filter((style) => found.includes(SECRET_STYLES[style]))];
+};
 const FONTS = ["default", "system", "friendly", "serif", "mono"];
 const TEXT_SIZES = ["small", "normal", "large", "xlarge"];
 const CORNERS = ["default", "sharp", "round"];
@@ -410,6 +416,20 @@ async function loadLanguage(language) {
   document.documentElement.lang = language;
   document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
   remember("language", language);
+  setFunText(funText());
+}
+
+// The loader's lines and the easter eggs' messages (fun.js), in this language.
+const FUN_TIPS = 9;
+const FUN_KEYS = ["secretFound", ...SECRETS.filter((id) => id !== "season").map((id) => `secret_${id}`), "season_birthday", "season_spooky", "season_winter", "season_newyear"];
+function funText() {
+  const strings = { loading: t("loading"), loadingStill: t("fun_loadingStill"), loadingSlow: t("fun_loadingSlow") };
+  strings.tips = Array.from({ length: FUN_TIPS }, (_, i) => t(`fun_tip${i + 1}`));
+  for (const key of FUN_KEYS) {
+    // Placeholders stay for fun.js to fill.
+    strings[key] = state.strings[`fun_${key}`] ?? state.english[`fun_${key}`];
+  }
+  return strings;
 }
 
 function preferredLanguage() {
@@ -791,16 +811,9 @@ function tile(iconName, tone, value, label, sub, href) {
   );
 }
 
-// Grey blocks where a page will appear, while it loads.
-const skeleton = () =>
-  h(
-    "div",
-    { class: "skeleton", "aria-busy": "true", "aria-label": t("loading") },
-    h("span", { class: "sk sk-title" }),
-    h("span", { class: "sk sk-line" }),
-    h("span", { class: "sk sk-card" }),
-    h("span", { class: "sk sk-card short" }),
-  );
+// What shows while a page loads: a flapping butterfly, with playful lines and
+// tips once it takes more than a few seconds (fun.js).
+const skeleton = () => loader({ label: t("loading") });
 
 function field(labelKey, helpKey, control) {
   return h(
@@ -1130,7 +1143,7 @@ function loadAppearance() {
     accent: oneOf([...ACCENTS, CUSTOM_ACCENT], saved.accent, fallback.accent),
     customAccent: typeof saved.customAccent === "string" && HEX_ACCENT.test(saved.customAccent) ? saved.customAccent.toLowerCase() : fallback.customAccent,
     density: oneOf(DENSITIES, saved.density, fallback.density),
-    style: oneOf(STYLES, saved.style, fallback.style),
+    style: oneOf(unlockedStyles(), saved.style, fallback.style),
     font: oneOf(FONTS, saved.font, fallback.font),
     textSize: oneOf(TEXT_SIZES, saved.textSize, fallback.textSize),
     corners: oneOf(CORNERS, saved.corners, fallback.corners),
@@ -1225,12 +1238,12 @@ function openAppearance() {
   customInput.addEventListener("input", pickCustom);
   customInput.addEventListener("click", pickCustom);
 
-  const styleCards = STYLES.map((value) =>
+  const styleCards = unlockedStyles().map((value) =>
     h(
       "button",
       {
         type: "button",
-        class: `style-card style-${value}`,
+        class: `style-card style-${value}${STYLES.includes(value) ? "" : " style-secret"}`,
         "aria-pressed": String(value === state.appearance.style),
         onclick: (event) => {
           pickOne(styleCards, event.currentTarget);
@@ -1254,6 +1267,9 @@ function openAppearance() {
       h("h2", {}, t("appearanceTitle")),
       h("p", { class: "help" }, t("appearanceHelp")),
       section("appearanceStyle", h("div", { class: "style-cards", role: "group", "aria-label": t("appearanceStyle") }, styleCards)),
+      foundSecrets().length > 0
+        ? h("p", { class: "help secrets-found" }, icon("sparkles", "icon small"), t("fun_secretsCount", { found: foundSecrets().length, total: SECRETS.length }))
+        : null,
       h(
         "div",
         { class: "appearance-grid" },
@@ -15907,6 +15923,8 @@ async function route() {
       show(h("p", { class: "muted empty" }, t("errorNotFound")), h("a", { class: "button ghost", href: "/servers" }, t("backToServers")));
     }
   }
+  // A special day's badge on logos the page just drew (the landing page footer).
+  markLogos();
 }
 
 // Goes to a page of the app without reloading. Asks first when a settings
@@ -15971,6 +15989,7 @@ async function start() {
   loadAppearance();
   await loadLanguage(preferredLanguage());
   renderChrome();
+  initFun();
   document.getElementById("searchButton").addEventListener("click", openSearch);
   document.getElementById("menuToggle").addEventListener("click", () => document.body.classList.toggle("nav-open"));
   document.addEventListener("keydown", onShortcut);

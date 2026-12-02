@@ -483,6 +483,21 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     app.get(`/${name}`, (request, reply) => reply.header("Cache-Control", "no-cache").type("text/html; charset=utf-8").send(legalPage));
   }
 
+  // Any other address someone opens in a browser gets a friendly page (with a
+  // small game) instead of a bare JSON error. API calls, files and anything not
+  // asking for HTML keep the plain 404.
+  const notFoundPage = readFileSync(new URL("./notFound.html", import.meta.url), "utf8").replaceAll("%VERSION%", assetVersion());
+  app.setNotFoundHandler((request, reply) => {
+    const wantsPage =
+      (request.method === "GET" || request.method === "HEAD") &&
+      !/^\/(?:api|auth)(?:\/|$)/.test(request.url) &&
+      /\btext\/html\b/.test(request.headers.accept ?? "");
+    if (wantsPage) {
+      return reply.code(404).header("Cache-Control", "no-cache").type("text/html; charset=utf-8").send(notFoundPage);
+    }
+    return reply.code(404).send({ message: `Route ${request.method}:${request.url} not found`, error: "Not Found", statusCode: 404 });
+  });
+
   app.addHook("onSend", async (request, reply, payload) => {
     // Transcript pages set their own (no scripts at all, framed by the dashboard).
     if (!reply.hasHeader("Content-Security-Policy")) {

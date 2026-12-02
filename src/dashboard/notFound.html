@@ -1,0 +1,54 @@
+<!doctype html>
+<!--
+  The page for an address that doesn't exist (any GET that wants HTML and
+  isn't a page, a file or an API route). Plain HTML, readable without
+  JavaScript; funPage.js adds the "Catch the butterflies" game.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#7c5cff" />
+    <meta name="robots" content="noindex" />
+    <title>Page not found · Rabble</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/style.css?v=%VERSION%" />
+    <script src="/legal.js?v=%VERSION%"></script>
+    <script type="module" src="/funPage.js?v=%VERSION%"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/">
+        <img src="/favicon.svg" alt="" width="28" height="28" />
+        <span>Rabble</span>
+      </a>
+    </header>
+    <main class="main not-found">
+      <section class="not-found-card">
+        <p class="not-found-code" aria-hidden="true">4<svg class="fly not-found-fly" viewBox="-20 -16 40 32" focusable="false"><g class="wing wing-left"><path class="wing-outer" d="M0 -1C-3 -9 -13 -13 -16 -8-18.5 -4-14 1-5 1.5-12 3-13 9-9 11-5.5 12.8-1.5 7 0 2z"/><path class="wing-inner" transform="translate(-2.4 0.6) scale(0.55)" d="M0 -1C-3 -9 -13 -13 -16 -8-18.5 -4-14 1-5 1.5-12 3-13 9-9 11-5.5 12.8-1.5 7 0 2z"/></g><g class="wing wing-right"><path class="wing-outer" transform="scale(-1 1)" d="M0 -1C-3 -9 -13 -13 -16 -8-18.5 -4-14 1-5 1.5-12 3-13 9-9 11-5.5 12.8-1.5 7 0 2z"/><path class="wing-inner" transform="scale(-1 1) translate(-2.4 0.6) scale(0.55)" d="M0 -1C-3 -9 -13 -13 -16 -8-18.5 -4-14 1-5 1.5-12 3-13 9-9 11-5.5 12.8-1.5 7 0 2z"/></g><path class="fly-antennae" d="M-0.4 -2Q-2 -7-5 -9.5M0.4 -2Q2 -7 5 -9.5"/><ellipse class="fly-body" cx="0" cy="1" rx="1.3" ry="5.6"/></svg>4</p>
+        <h1>This page fluttered away</h1>
+        <p class="not-found-text">
+          We looked under every leaf, but there's nothing at this address. It may have moved, or the link has a typo.
+        </p>
+        <nav class="not-found-links" aria-label="Where to go">
+          <a class="button primary" href="/">Home</a>
+          <a class="button ghost" href="/guide">Guide</a>
+          <a class="button ghost" href="/servers">Dashboard</a>
+          <a class="button ghost" href="/status">Status</a>
+        </nav>
+      </section>
+      <section class="catch-game" aria-labelledby="catchTitle">
+        <h2 id="catchTitle">While you're here</h2>
+        <p class="catch-score" aria-live="polite">Turn on JavaScript to play.</p>
+        <div class="catch-field" data-playing="false"></div>
+        <button class="button catch-start" type="button">Catch the butterflies</button>
+      </section>
+    </main>
+    <footer class="legal-footer">
+      <a href="/">Home</a>
+      <a href="/terms">Terms of Service</a>
+      <a href="/privacy">Privacy Policy</a>
+    </footer>
+  </body>
+</html>
