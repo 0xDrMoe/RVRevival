@@ -677,6 +677,12 @@ const MIGRATIONS = [
   ALTER TABLE tickets ADD COLUMN ai_replies INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE tickets ADD COLUMN ai_stopped TEXT;
   `,
+  // 43: where a ban appeal was posted for staff, so its Accept and Deny
+  // buttons can be switched off once someone decides it (appeals/appealMessage.js).
+  `
+  ALTER TABLE ban_appeals ADD COLUMN channel_id TEXT;
+  ALTER TABLE ban_appeals ADD COLUMN message_id TEXT;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

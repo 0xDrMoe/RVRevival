@@ -11282,6 +11282,7 @@ function readAppeals(form) {
     channelId: form.querySelector("#appealsChannelId").value || null,
     questions: [...form.querySelectorAll(".appeal-question")].map((input) => input.value.replace(/\s+/g, " ").trim()).filter(Boolean),
     cooldownDays: Number(form.querySelector("#appealsCooldown").value),
+    roleIds: checkedList("appealRoles")(form) ?? [],
   };
 }
 
@@ -11434,6 +11435,7 @@ async function showAppeals(guildId) {
   });
   const link = h("input", { type: "text", readOnly: true, value: appealPageUrl(guildId), class: "grow", "aria-label": t("appealsLink") });
   const appeals = appealList(guildId);
+  const roleItems = data.roles.filter((role) => !role.managed && role.id !== data.guild.id).map((role) => roleItem(role, { dot: true }));
   settingsPage({
     data,
     pageId: "appeals",
@@ -11472,6 +11474,9 @@ async function showAppeals(guildId) {
         ),
         field("appealsChannel", "appealsChannelHelp", picker({ id: "appealsChannelId", options: postableChannels(data), value: config.channelId, emptyLabel: t("appealsChannelDefault") })),
         field("appealsCooldown", "appealsCooldownHelp", h("input", { id: "appealsCooldown", type: "number", min: 0, max: 365, step: 1, required: true, value: config.cooldownDays })),
+        h("span", { class: "field-label" }, t("appealsRoles")),
+        h("p", { class: "help" }, t("appealsRolesHelp")),
+        checkList({ name: "appealRoles", items: roleItems, checked: config.roleIds ?? [], filterKey: "filterRoles" }),
       ),
       card(
         t("appealsQuestions"),

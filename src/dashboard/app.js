@@ -67,6 +67,7 @@ import { SavedRoles, SavedRoleStore } from "../members/savedRoleStore.js";
 import { TempRoleStore } from "../tempRoles/tempRoleStore.js";
 import { AppealStatus, APPEAL_STATUSES, AppealStore } from "../appeals/appealStore.js";
 import { appealQuestions, MAX_ANSWER_LENGTH, normalizeAppeals } from "../appeals/config.js";
+import { acceptedCaseReason, appealMessage, decideAppeal, decisionDm } from "../appeals/appealMessage.js";
 import { checkCategories, describeCategories, InvalidCategories, normalizeCategories, readRoleList } from "../tickets/categories.js";
 import {
   extraPanels,
@@ -1972,25 +1973,18 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     });
     logger.info("Ban appeal sent", { guildId: guild.id, number: appeal.number });
 
-    // Tell staff where they asked, or in the mod-log or logs channel.
+    // Tell staff where they asked, or in the mod-log or logs channel, with
+    // Accept and Deny buttons (appeals/appealButtons.js handles them in the bot).
     const channelId =
       appealConfig.channelId ?? guildSettings.get(guild.id, Setting.MOD_LOG_CHANNEL) ?? guildSettings.get(guild.id, Setting.LOGS_CHANNEL);
     if (channelId) {
-      const embed = {
-        color: 0xfee75c,
-        title: `Ban appeal #${appeal.number}`,
-        description: `<@${session.userId}> (${session.username}) asks to be unbanned.`,
-        fields: [
-          { name: "Ban reason", value: (appeal.banReason ?? "*none given*").slice(0, 1024) },
-          ...appeal.answers.map((entry) => ({ name: (entry.question ?? "Why should the ban be lifted?").slice(0, 256), value: entry.answer.slice(0, 1024) })),
-          { name: "Decide", value: `${config.url}/g/${guild.id}/appeals?appeal=${appeal.number}` },
-        ],
-        footer: { text: `User ID ${session.userId}` },
-        timestamp: new Date(appeal.createdAt).toISOString(),
-      };
-      await discord.postMessage(channelId, { embeds: [embed] }).catch((error) =>
-        logger.warn("Couldn't post a ban appeal for staff", { guildId: guild.id, error }),
-      );
+      const language = pickLanguage(guild.preferred_locale, config.forcedLanguage);
+      const posted = await discord
+        .postMessage(channelId, appealMessage(appeal, { language, dashboardUrl: config.url }))
+        .catch((error) => logger.warn("Couldn't post a ban appeal for staff", { guildId: guild.id, error }));
+      if (posted?.id) {
+        appeals.setMessage(guild.id, appeal.number, channelId, posted.id);
+      }
     }
     return { appeal: { number: appeal.number, status: appeal.status, createdAt: appeal.createdAt } };
   });
@@ -2034,24 +2028,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return reply.code(400).send({ error: "bad-decision" });
     }
     const reason = typeof request.body?.reason === "string" ? request.body.reason.trim().slice(0, MAX_REASON_LENGTH) || null : null;
-    const appeal = appeals.get(guildId, number);
-    if (!appeal) {
-      return reply.code(404).send({ error: "not-found" });
-    }
-    if (appeal.status !== AppealStatus.OPEN) {
-      return reply.code(409).send({ error: "already-decided" });
-    }
-
-    if (decision === "accept") {
-      try {
-        await discord.unban(guildId, appeal.userId, `Appeal #${number} accepted by ${session.username}${reason ? `: ${reason}` : ""}`);
-      } catch (error) {
-        // Already unbanned (10026 Unknown Ban) is fine; anything else isn't.
-        if (error.status !== 404) {
-          logger.warn("Couldn't lift a ban for an accepted appeal", { guildId, number, error });
-          return reply.code(502).send({ error: "unban-failed", message: "Discord refused to lift the ban. Does the bot have Ban Members?" });
-        }
-      }
+    const guild = await discord.guild(guildId);
+    const language = pickLanguage(guild.preferred_locale, config.forcedLanguage);
+    const recordUnban = async (appeal) => {
       const unbanCase = store.createCase({
         guildId,
         action: CaseAction.UNBAN,
@@ -2059,7 +2038,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
         userTag: appeal.userTag ?? undefined,
         moderatorId: session.userId,
         moderatorTag: session.username,
-        reason: `Appeal #${number} accepted${reason ? `: ${reason}` : ""}`,
+        reason: acceptedCaseReason(number, reason),
       });
       const logChannelId = guildSettings.get(guildId, Setting.MOD_LOG_CHANNEL) ?? guildSettings.get(guildId, Setting.LOGS_CHANNEL);
       if (logChannelId) {
@@ -2068,25 +2047,39 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
           store.setLogMessage(guildId, unbanCase.number, logChannelId, posted.id);
         }
       }
-    }
-    const decided = appeals.decide(guildId, number, {
-      status: decision === "accept" ? AppealStatus.ACCEPTED : AppealStatus.DENIED,
-      decidedBy: session.userId,
+    };
+    const outcome = await decideAppeal({
+      appeals,
+      guildId,
+      number,
+      decision,
       reason,
+      decidedBy: session.userId,
+      liftBan: async (appeal) => {
+        await discord.unban(guildId, appeal.userId, `Appeal #${number} accepted by ${session.username}${reason ? `: ${reason}` : ""}`);
+        await recordUnban(appeal);
+      },
+      recordCase: recordUnban,
+      // Fails quietly when DMs are closed.
+      notify: (appeal) => discord.dm(appeal.userId, { content: decisionDm(language, decision, guild.name, reason) }),
+      // The staff message loses its buttons and shows the decision.
+      refresh: (appeal) =>
+        appeal.channelId && appeal.messageId
+          ? discord.editMessage(appeal.channelId, appeal.messageId, appealMessage(appeal, { language, dashboardUrl: config.url }))
+          : undefined,
+      logger,
     });
-    if (!decided) {
+    if (outcome.error === "not-found") {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    if (outcome.error === "already-decided") {
       return reply.code(409).send({ error: "already-decided" });
     }
-
-    // Let them know, in the server's language. Fails quietly when DMs are closed.
-    const guild = await discord.guild(guildId);
-    const language = pickLanguage(guild.preferred_locale, config.forcedLanguage);
-    const lines = [translate(language, decision === "accept" ? "appealAcceptedDm" : "appealDeniedDm", { server: guild.name })];
-    if (reason) {
-      lines.push(translate(language, "dmReason", { reason }));
+    if (outcome.error === "unban-failed") {
+      return reply.code(502).send({ error: "unban-failed", message: "Discord refused to lift the ban. Does the bot have Ban Members?" });
     }
-    await discord.dm(appeal.userId, { content: lines.join("\n").slice(0, 2000) }).catch(() => {});
-    await logAction(guildId, session, `**Ban appeal #${number} ${decision === "accept" ? "accepted" : "denied"}** for <@${appeal.userId}>`, reason ? [reason] : []);
+    const decided = outcome.appeal;
+    await logAction(guildId, session, `**Ban appeal #${number} ${decision === "accept" ? "accepted" : "denied"}** for <@${decided.userId}>`, reason ? [reason] : []);
     const names = await peopleNames(guildId, [decided.userId, decided.decidedBy]);
     return { appeal: appealJson(decided, names) };
   });

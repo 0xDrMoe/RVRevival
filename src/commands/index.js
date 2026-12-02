@@ -53,6 +53,7 @@ import { createMyDataCommand } from "./myData.js";
 import { createMusicCommands } from "./music.js";
 import { createAutomateCommand } from "./automate.js";
 import { createQuoteCommands } from "./quote.js";
+import { createAppealButtons } from "../appeals/appealButtons.js";
 
 // Each command is { name, data, execute(interaction), autocomplete?(interaction),
 // components?, componentPrefixes? }. `components` maps a button, form or menu
@@ -87,6 +88,8 @@ import { createQuoteCommands } from "./quote.js";
 // `personalData` (members/personalData.js) /mydata. `colors`
 // (colors/colorService.js) is shared with the join color (made by /color when left out).
 // `quotes` (quotes/quotes.js) runs /quote and the Make it a quote app.
+// `appeals` (appeals/appealStore.js) runs the Accept and Deny buttons under
+// ban appeals; they ride along with /unban.
 export function createCommands({
   logger,
   guildSettings,
@@ -125,6 +128,7 @@ export function createCommands({
   personalData,
   colors,
   quotes,
+  appeals,
   roleConfirmations = createRoleConfirmations({ guildSettings, store: new RoleConfirmStore(), forcedLanguage }),
   dashboardUrl,
   memberLoader = createMemberLoader(),
@@ -190,5 +194,12 @@ export function createCommands({
     // /quote and the Make it a quote app.
     ...createQuoteCommands({ quotes }),
   ];
+  // Ban appeal buttons (appeals/appealButtons.js) aren't a command of their own:
+  // they're handled with /unban, whose work they do.
+  if (appeals) {
+    const unban = commands.find((command) => command.name === "unban");
+    const buttons = createAppealButtons({ appeals, guildSettings, moderation, forcedLanguage, dashboardUrl, logger });
+    unban.componentPrefixes = { ...unban.componentPrefixes, ...buttons.componentPrefixes };
+  }
   return new Map(commands.map((command) => [command.name, command]));
 }
