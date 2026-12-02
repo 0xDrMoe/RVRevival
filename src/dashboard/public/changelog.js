@@ -8,7 +8,7 @@ export const CHANGELOG = [
     items: [
       "Pages now load with a flapping butterfly instead of grey boxes. If a page takes more than a few seconds, playful lines and handy tips show under it, and a note says so when Discord is being slow.",
       "Addresses that don't exist get a proper page, with a little game to play while you're there.",
-      "There may also be a few secrets hidden around the site. Rumour says there are eight.",
+      "There may also be a few secrets hidden around the site. Rumour says there are more than a dozen, and that Appearance keeps count.",
     ],
   },
   {

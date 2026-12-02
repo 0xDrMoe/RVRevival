@@ -2905,5 +2905,14 @@
   "fun_season_newyear": "Frohes neues Jahr! Auf ein weiteres Jahr voller Geflatter.",
   "fun_secretsCount": "Gefundene Geheimnisse: {found} von {total}",
   "style_monarch": "Monarch",
-  "styleAbout_monarch": "Geheimer Stil: warme Bernsteinflügel auf tiefem Violett."
+  "styleAbout_monarch": "Geheimer Stil: warme Bernsteinflügel auf tiefem Violett.",
+  "fun_secret_night": "So spät noch wach? Die Motten auch. Nachteulen-Abzeichen verdient.",
+  "fun_secret_rainbow": "Unruhestifter! Der ganze Schwarm leuchtet eine Weile in allen Farben.",
+  "fun_secret_indecisive": "Hell? Dunkel? Hell? Ein Schmetterling kann sich auch nicht entscheiden.",
+  "fun_secret_polyglot": "Sieben Sprachen, ein Schwarm. Sprachtalent!",
+  "fun_secret_pulse": "Ba-dumm. Lebt noch und flattert.",
+  "fun_secret_historian": "Du hast jedes Update gelesen, bis ganz zurück. Rabbles Chronist!",
+  "fun_secret_bookworm": "Zehn Anleitungsseiten am Stück. Zertifizierte Leseratte.",
+  "fun_secret_explorer": "Fünfzehn Dashboard-Seiten besucht. Du kennst den ganzen Garten.",
+  "fun_secret_sleepy": "Oh! Du hast den schlafenden Schmetterling geweckt."
 }

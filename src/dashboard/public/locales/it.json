@@ -2905,5 +2905,14 @@
   "fun_season_newyear": "Buon anno! A un altro anno di svolazzi.",
   "fun_secretsCount": "Segreti trovati: {found} di {total}",
   "style_monarch": "Monarca",
-  "styleAbout_monarch": "Stile segreto: ali ambrate su viola intenso."
+  "styleAbout_monarch": "Stile segreto: ali ambrate su viola intenso.",
+  "fun_secret_night": "Sveglio a quest'ora? Anche le falene. Distintivo di nottambulo ottenuto.",
+  "fun_secret_rainbow": "Agitatore! Tutto lo sciame è in technicolor per un po'.",
+  "fun_secret_indecisive": "Chiaro? Scuro? Chiaro? Nemmeno una farfalla sa decidersi.",
+  "fun_secret_polyglot": "Sette lingue, un solo sciame. Poliglotta!",
+  "fun_secret_pulse": "Tu-tum. Ancora vivo e svolazzante.",
+  "fun_secret_historian": "Hai letto ogni novità, fino alla prima. Storico di Rabble!",
+  "fun_secret_bookworm": "Dieci pagine della guida di fila. Topo di biblioteca certificato.",
+  "fun_secret_explorer": "Quindici pagine della dashboard visitate. Hai visto tutto il giardino.",
+  "fun_secret_sleepy": "Oh! Hai svegliato la farfalla che sonnecchiava."
 }
