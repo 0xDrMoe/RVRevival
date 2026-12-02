@@ -305,13 +305,14 @@ const FEATURE_PARTS = [
         tone: "amber",
         page: "cases",
         summary: "Right-click (or long-press) a message or member, then **Apps**, for quick tools without typing a command.",
-        who: "Report message, User info, Remind me and Make it a quote: everyone. Moderation history: the mod role or Timeout Members. Add emoji: Create Expressions or Manage Expressions.",
+        who: "Report message, User info, Remind me, Make it a quote and Save message: everyone. Moderation history: the mod role or Timeout Members. Add emoji: Create Expressions or Manage Expressions.",
         steps: [
           "**Report message** (on a message): asks the member why, then posts the message to the mod-log channel (else the logs channel) with a jump link, who reported it and how often that author was reported in the last 30 days. Staff get **Delete message**, **Time out 10 min** and **Dismiss** buttons; the report then shows who handled it.",
           "**User info** (on a member): the same card as `/userinfo`, shown only to you.",
           "**Moderation history** (on a member): the same list as `/modlogs`, shown only to you.",
           "**Remind me** (on a message): asks when (like `2h` or `1d`), then DMs you a link back to the message. It counts toward your 25 reminders.",
           "**Make it a quote** (on a message): posts the message as a quote card and saves it in the server's quote book. See **Quotes**.",
+          "**Save message** (on a message): DMs you a copy (text, image, files) with a link back to it, like a bookmark that works on every device. Each copy has a **Delete** button. With DMs closed, the copy is shown only to you instead.",
           "**Add emoji** (on a message): adds the message's custom emoji and server stickers to this server. One is added at once; with more, you pick which from a list. `/emoji add` does the same for emoji you paste (with Nitro, from any server you're in).",
         ],
         tips: [
@@ -1162,6 +1163,7 @@ const FEATURE_PARTS = [
           ["/giveaway end giveaway", "Ends one now and picks the winners."],
           ["/giveaway reroll giveaway [winners]", "Picks new winners, never someone who already won."],
           ["/giveaway cancel giveaway", "Stops one with no winners."],
+          ["/giveaway drop prize [channel] [role]", "A quick drop: the first member to click **Claim** wins it, no timer."],
         ],
         example: ["/giveaway start prize:Discord Nitro duration:2d winners:2", "/giveaway start prize:Beta key duration:1d role:@Members channel:#events"],
         tips: [
@@ -1207,6 +1209,7 @@ const FEATURE_PARTS = [
           ["/time set timezone", "Saves your time zone, so others can see your local time."],
           ["/time show [member]", "What time it is for a member, or for you."],
           ["/time clear", "Forgets your time zone."],
+          ["/firstmessage [channel]", "Links the first message ever sent in a channel."],
         ],
         example: ["/remind set about:Tournament check-in in:2h", "/time set timezone:Europe/Berlin", "/remind set about:Raid night at:20:00"],
         tips: [
