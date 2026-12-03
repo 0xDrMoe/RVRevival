@@ -46,6 +46,7 @@ export class AppealStore {
         INSERT INTO ban_appeals (guild_id, number, user_id, user_tag, ban_reason, answers, status, created_at)
         VALUES (?, ?, ?, ?, ?, ?, 'open', ?) RETURNING *`),
       get: this.#db.prepare("SELECT * FROM ban_appeals WHERE guild_id = ? AND number = ?"),
+      openFor: this.#db.prepare("SELECT 1 FROM ban_appeals WHERE guild_id = ? AND user_id = ? AND status = 'open' LIMIT 1"),
       latestFor: this.#db.prepare("SELECT * FROM ban_appeals WHERE guild_id = ? AND user_id = ? ORDER BY number DESC LIMIT 1"),
       list: this.#db.prepare("SELECT * FROM ban_appeals WHERE guild_id = ? ORDER BY number DESC LIMIT ? OFFSET ?"),
       listByStatus: this.#db.prepare("SELECT * FROM ban_appeals WHERE guild_id = ? AND status = ? ORDER BY number DESC LIMIT ? OFFSET ?"),
@@ -60,8 +61,15 @@ export class AppealStore {
     };
   }
 
+  // Saves a new open appeal. Returns undefined when this person already has an
+  // open one in this server: the check and the insert share one transaction,
+  // so two sends at the same moment (a double click, two tabs, the bot and
+  // the dashboard) can't both get in.
   add({ guildId, userId, userTag = null, banReason = null, answers, createdAt = Date.now() }) {
     return inTransaction(this.#db, () => {
+      if (this.#statements.openFor.get(guildId, userId)) {
+        return undefined;
+      }
       const { next } = this.#statements.next.get(guildId);
       return toAppeal(this.#statements.insert.get(guildId, next, userId, userTag, banReason, JSON.stringify(answers), createdAt));
     });

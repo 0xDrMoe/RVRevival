@@ -23,6 +23,15 @@ describe("appeal store", () => {
     expect(store.latestFor(GUILD_ID, USER_ID).number).toBe(1);
   });
 
+  it("keeps one open appeal per person and server", () => {
+    const store = new AppealStore();
+    expect(store.add({ guildId: GUILD_ID, userId: USER_ID, answers: [] })).toMatchObject({ number: 1 });
+    expect(store.add({ guildId: GUILD_ID, userId: USER_ID, answers: [] })).toBeUndefined();
+    expect(store.add({ guildId: OTHER_GUILD_ID, userId: USER_ID, answers: [] })).toMatchObject({ number: 1 });
+    store.decide(GUILD_ID, 1, { status: AppealStatus.DENIED, decidedBy: MOD_ID });
+    expect(store.add({ guildId: GUILD_ID, userId: USER_ID, answers: [] })).toMatchObject({ number: 2 });
+  });
+
   it("decides an appeal only once", () => {
     const store = new AppealStore();
     store.add({ guildId: GUILD_ID, userId: USER_ID, answers: [] });

@@ -16,6 +16,10 @@ import { inTransaction, openDatabase } from "../storage/database.js";
 
 export const GUILD_SYNC_MS = 10 * 60 * 1000;
 export const HEALTH_REPORT = "process";
+// Other reports in bot_health: the nightly backups (storage/backups.js) and
+// the slash command registration (commands/registration.js).
+export const BACKUP_REPORT = "backup";
+export const COMMANDS_REPORT = "commands";
 
 const HOUR_MS = 60 * 60 * 1000;
 // Problem counts cover the last day, an hour at a time.

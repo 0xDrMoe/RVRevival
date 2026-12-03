@@ -787,6 +787,14 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  // 52: servers that removed the bot, and when (guilds/departedGuilds.js).
+  // Their data is deleted after a grace period, unless the bot comes back.
+  `
+  CREATE TABLE departed_guilds (
+    guild_id TEXT    PRIMARY KEY,
+    left_at  INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

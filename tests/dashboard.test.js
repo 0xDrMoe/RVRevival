@@ -1619,6 +1619,16 @@ describe("dashboard", () => {
     expect((await write(cookies, "POST", `/api/appeals/${GUILD_ID}`, { answers: ["again"] })).statusCode).toBe(409);
   });
 
+  it("takes only one appeal when two are sent at the same moment", async () => {
+    const cookies = await login();
+    await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { appeals: { enabled: true, channelId: null, questions: [], cooldownDays: 7 } });
+    discord.ban.mockImplementation(async () => ({ reason: null }));
+    const sent = await Promise.all([1, 2, 3].map((n) => write(cookies, "POST", `/api/appeals/${GUILD_ID}`, { answers: [`please ${n}`] })));
+    expect(sent.map((response) => response.statusCode).sort()).toEqual([200, 409, 409]);
+    const list = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/appeals`, cookies })).json();
+    expect(list.appeals).toHaveLength(1);
+  });
+
   it("changes the bot's look in one server and keeps the colour", async () => {
     const cookies = await login();
     const before = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/branding`, cookies })).json();

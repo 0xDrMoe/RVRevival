@@ -1,10 +1,12 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildFeedCommandData, createFeedCommand } from "../src/commands/feed.js";
 import { createFeedPoller, CHECK_EVERY_MS } from "../src/feeds/feedPoller.js";
 import { FeedStore, MAX_FEEDS, SEEN_KEEP } from "../src/feeds/feedStore.js";
 import { addFeed, buildFeedPost, defaultFeedMessages, FeedDuplicate, FeedLimit } from "../src/feeds/feeds.js";
-import { FEED_KINDS, FeedError, fetchFeed, isPrivateAddress, resolveSource, safeFetchText } from "../src/feeds/fetchFeed.js";
+import { createPublicLookup, FEED_KINDS, FeedError, fetchFeed, isPrivateAddress, publicFetch, resolveSource, safeFetchText } from "../src/feeds/fetchFeed.js";
 import { decodeXml, MAX_ITEMS, parseFeed } from "../src/feeds/parseFeed.js";
 import { Status } from "../src/logs/actionLog.js";
 import { fakeLogger } from "./helpers/fakes.js";
@@ -87,6 +89,39 @@ describe("fetching safely", () => {
     }
     for (const address of ["93.184.216.34", "1.1.1.1", "172.32.0.1", "2606:4700::1111"]) {
       expect(isPrivateAddress(address), address).toBe(false);
+    }
+  });
+
+  it("spots private IPv4 addresses hidden inside IPv6 ones", () => {
+    const hidden = ["::", "::ffff:7f00:1", "::10.0.0.1", "64:ff9b::a00:1", "64:ff9b::10.0.0.1", "64:ff9b:1::808:808", "2002:a00:1::", "2002:c0a8:101::1", "2001::1", "2001:db8::1", "fec0::1", "ff02::1", "192.0.2.5", "1:2:3:4:5:6:7:8:9"];
+    for (const address of hidden) {
+      expect(isPrivateAddress(address), address).toBe(true);
+    }
+    for (const address of ["::ffff:8.8.8.8", "64:ff9b::808:808", "2002:808:808::1", "2a00:1450:4001:80b::200e"]) {
+      expect(isPrivateAddress(address), address).toBe(false);
+    }
+  });
+
+  it("checks the address again when connecting (DNS rebinding)", async () => {
+    const answers = { "rebind.example": [{ address: "10.0.0.5", family: 4 }], "public.example": [{ address: "93.184.216.34", family: 4 }] };
+    const lookup = createPublicLookup((host, options, callback) => callback(null, answers[host] ?? []));
+    const result = (host, options) => new Promise((resolve) => lookup(host, options, (error, ...rest) => resolve({ error, rest })));
+    expect((await result("rebind.example", {})).error).toMatchObject({ code: "EPRIVATEADDRESS" });
+    expect((await result("nothing.example", {})).error).toMatchObject({ code: "EPRIVATEADDRESS" });
+    expect((await result("public.example", {})).rest).toEqual(["93.184.216.34", 4]);
+    expect((await result("public.example", { all: true })).rest).toEqual([[{ address: "93.184.216.34", family: 4 }]]);
+  });
+
+  it("never connects to this machine, even when the first lookup said otherwise", async () => {
+    const server = createServer((request, response) => response.end("secret")).listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      await expect(publicFetch(`http://localhost:${server.address().port}/`)).rejects.toMatchObject({ cause: { code: "EPRIVATEADDRESS" } });
+      // safeFetchText's own check is fooled by a lookup answering a public address; the connection still refuses.
+      const fooled = async () => [{ address: "93.184.216.34" }];
+      await expect(safeFetchText(`http://localhost:${server.address().port}/`, { lookup: fooled })).rejects.toMatchObject({ reason: "unreachable" });
+    } finally {
+      server.close();
     }
   });
 

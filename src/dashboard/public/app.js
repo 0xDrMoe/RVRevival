@@ -2330,6 +2330,8 @@ function devOverviewContent(data) {
       : h("p", { class: "muted empty" }, t("devNoReport")),
   );
 
+  const maintenanceCard = devMaintenanceCard(data, row);
+
   const featureCard = card(
     t("devFeaturesTitle"),
     "sparkles",
@@ -2368,8 +2370,62 @@ function devOverviewContent(data) {
   return [
     staleNote,
     tiles,
-    h("div", { class: "grid-2" }, uptimeCard, commandsCard, processCard, errorsCard, featureCard, h("div", { class: "dev-stack" }, biggestCard, actionsCard)),
+    h("div", { class: "grid-2" }, uptimeCard, commandsCard, processCard, errorsCard, featureCard, h("div", { class: "dev-stack" }, maintenanceCard, biggestCard, actionsCard)),
   ].filter(Boolean);
+}
+
+// Nightly database backups and whether Discord has the current slash commands.
+function devMaintenanceCard(data, row) {
+  const { backup, commandSync } = data;
+  const notes = [];
+  const note = (text) => notes.push(h("div", { class: "dev-note warn", role: "status" }, icon("alert", "icon small"), text));
+
+  let backupText;
+  if (!backup) {
+    backupText = t("devBackupNone");
+  } else if (backup.keepDays === 0) {
+    backupText = t("devBackupOff");
+  } else if (!backup.latest) {
+    backupText = t("devBackupNone");
+  } else {
+    const day = new Intl.DateTimeFormat(state.language, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${backup.latest.day}T00:00:00Z`));
+    backupText = t("devBackupLatest", { day, size: formatBytes(backup.latest.bytes) });
+    if (Date.now() - Date.parse(`${backup.latest.day}T00:00:00Z`) > 2 * DAY_MS) {
+      note(t("devBackupOld"));
+    }
+  }
+  if (backup?.lastError) {
+    note(t("devBackupFailed", { message: backup.lastError.message }));
+  }
+
+  const counts = commandSync?.counts;
+  const syncText = {
+    "up-to-date": t("devCommandsUpToDate"),
+    registered: t("devCommandsRegistered"),
+    stale: t("devCommandsStale"),
+    failed: t("devCommandsFailed"),
+  }[commandSync?.state] ?? t("devCommandsUnknown");
+  if (commandSync?.state === "stale" || commandSync?.state === "failed") {
+    note(commandSync.state === "failed" && commandSync.error ? `${syncText} ${commandSync.error}` : syncText);
+  }
+
+  return card(
+    t("devMaintenanceTitle"),
+    "archive",
+    "green",
+    notes,
+    h(
+      "dl",
+      { class: "dev-kvs" },
+      row(t("devBackups"), backupText),
+      backup?.keepDays ? row(t("devBackupKept"), t("devBackupKeptValue", { count: formatNumber(backup.count), days: formatNumber(backup.keepDays), size: formatBytes(backup.totalBytes) })) : null,
+      row(t("devCommandSync"), syncText),
+      commandSync?.registeredAt ? row(t("devLastRegistered"), formatDate(commandSync.registeredAt)) : null,
+      counts
+        ? row(t("devCommandCounts"), t("devCommandCountsValue", { slash: formatNumber(counts.slash), user: formatNumber(counts.user), message: formatNumber(counts.message) }))
+        : null,
+    ),
+  );
 }
 
 // Label + bar + number rows. The bars are a share of `max` (the largest value by default).

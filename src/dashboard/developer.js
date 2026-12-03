@@ -17,7 +17,7 @@
 // opened that way is saved in dev_actions.
 
 import { ChannelType, PermissionFlagsBits } from "discord.js";
-import { BotHealthStore } from "../stats/botHealth.js";
+import { BACKUP_REPORT, BotHealthStore, COMMANDS_REPORT } from "../stats/botHealth.js";
 import { HEARTBEAT_MS, OFFLINE_AFTER_MS } from "../stats/botStats.js";
 import { Setting } from "../settings/guildSettings.js";
 
@@ -345,6 +345,11 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
 
   const devLimit = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } };
 
+  const healthEntry = (name) => {
+    const row = health.readHealth(name);
+    return row ? { ...row.report, updatedAt: row.updatedAt } : null;
+  };
+
   app.get("/api/dev/overview", devLimit, async (request, reply) => {
     const session = await requireDeveloper(request, reply);
     if (!session) {
@@ -375,6 +380,10 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       commands: commandUsage.overall({ days: 30, limit: 10 }),
       // The bot process (written with its heartbeat every HEARTBEAT_MS).
       bot: report ? { ...report, reportedAt: healthRow.updatedAt, fresh: reportFresh } : null,
+      // Nightly database backups (storage/backups.js) and whether Discord has
+      // the current slash commands (commands/registration.js); both written by the bot.
+      backup: healthEntry(BACKUP_REPORT),
+      commandSync: healthEntry(COMMANDS_REPORT),
       heartbeatMs: HEARTBEAT_MS,
       dashboard: {
         pid: process.pid,
