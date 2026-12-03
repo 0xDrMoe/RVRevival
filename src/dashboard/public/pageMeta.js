@@ -148,8 +148,8 @@ let latest;
 const changelogDescription = () =>
   describe(
     latest
-      ? `Every Rabble release since 1.0.0, newest first. Latest, ${longDate(latest.date)}: version ${latest.version}, ${latest.changes[0].title}.`
-      : "Every Rabble release since 1.0.0, newest first: new features and fixes for the bot and its dashboard.",
+      ? `Every Rabble release since 1.0.0, newest first: new features, changes and fixes. Latest, ${longDate(latest.date)}: version ${latest.version}.`
+      : "Every Rabble release since 1.0.0, newest first: new features, changes and fixes for the bot and its dashboard.",
   );
 const PUBLIC_PAGES = {
   "/": {

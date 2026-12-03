@@ -75,6 +75,7 @@ describe("page titles and descriptions", () => {
     const { description } = pageMeta("/changelog");
     const [day] = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${CHANGELOG[0].date}T00:00:00Z`)).split(" ");
     expect(description).toContain(`Latest, ${day} `);
+    expect(description.length).toBeLessThanOrEqual(160);
     expect(description).toContain(`version ${CHANGELOG[0].version}`);
   });
 

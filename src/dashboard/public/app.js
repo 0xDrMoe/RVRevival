@@ -1764,8 +1764,9 @@ function statusContent(data) {
 
 // /changelog: every release since 1.0.0, newest first. The versions live in
 // public/changelog.js, in English like the guide. The newest few are open;
-// older ones fold into one line each (their change titles) so the page stays
+// older ones fold into one line each (their first item) so the page stays
 // short on phones, and "Show all" opens them for reading straight through.
+// Each version groups its items under Added, Changed, Fixed and Security.
 const CHANGELOG_OPEN = 3;
 async function showChangelog() {
   // changelog.js only matters here, so it loads with the page.
@@ -1798,7 +1799,7 @@ async function showChangelog() {
           h(
             "details",
             { class: "card changelog-entry" },
-            h("summary", {}, h("h2", {}, head(entry)), h("span", { class: "changelog-titles muted" }, entry.changes.map((change) => change.title).join(" · "))),
+            h("summary", {}, h("h2", {}, head(entry)), h("span", { class: "changelog-titles muted" }, entry.changes[0].items[0])),
             body(entry),
           ),
         ),
