@@ -71,11 +71,11 @@ describe("page titles and descriptions", () => {
     expect(pageMeta("/guide", "?topic=constructor").path).toBe("/guide");
   });
 
-  it("mentions the newest update on the What's new page", () => {
+  it("mentions the newest version on the changelog", () => {
     const { description } = pageMeta("/changelog");
     const [day] = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${CHANGELOG[0].date}T00:00:00Z`)).split(" ");
     expect(description).toContain(`Latest, ${day} `);
-    expect(description).toContain(CHANGELOG[0].title.slice(0, 20));
+    expect(description).toContain(`version ${CHANGELOG[0].version}`);
   });
 
   it("names pages behind a login without indexing them or naming a server", () => {

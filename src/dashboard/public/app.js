@@ -1641,7 +1641,7 @@ function landingCommand(command) {
 }
 
 // The footer on every public page: the landing page, the guide, status and
-// What's new.
+// the changelog.
 function siteFooter() {
   const column = (title, ...links) => h("div", { class: "site-footer-column" }, h("h3", {}, title), ...links);
   return h(
@@ -1762,13 +1762,57 @@ function statusContent(data) {
   ];
 }
 
-// /changelog: what changed lately, newest first. The entries live in
-// public/changelog.js, in English like the guide.
+// /changelog: every release since 1.0.0, newest first. The versions live in
+// public/changelog.js, in English like the guide. The newest few are open;
+// older ones fold into one line each (their change titles) so the page stays
+// short on phones, and "Show all" opens them for reading straight through.
+const CHANGELOG_OPEN = 3;
 async function showChangelog() {
   // changelog.js only matters here, so it loads with the page.
   const [, { CHANGELOG }] = await Promise.all([loadMeQuietly(), import("./changelog.js")]);
   usePageContent({ changelog: CHANGELOG });
   const dateFormat = new Intl.DateTimeFormat(state.language, { dateStyle: "long", timeZone: "UTC" });
+  const anchor = (version) => `v${version}`;
+  // A same-page #link would fire popstate and re-render the page, so the
+  // version tag moves the address and scrolls by itself.
+  const goTo = (event, version) => {
+    event.preventDefault();
+    history.replaceState(null, "", `${location.pathname}${location.search}#${anchor(version)}`);
+    document.getElementById(anchor(version))?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const head = (entry) =>
+    h(
+      "div",
+      { class: "changelog-head" },
+      h("a", { class: "changelog-tag", href: `#${anchor(entry.version)}`, dir: "ltr", "aria-label": t("changelogVersion", { version: entry.version }), onclick: (event) => goTo(event, entry.version) }, `v${entry.version}`),
+      h("time", { datetime: entry.date, class: "muted" }, dateFormat.format(new Date(`${entry.date}T00:00:00Z`))),
+    );
+  const body = (entry) =>
+    entry.changes.map((change) => h("section", { class: "changelog-change" }, h("h3", {}, change.title), h("ul", {}, change.items.map((item) => h("li", {}, item)))));
+  const versions = CHANGELOG.map((entry, index) =>
+    index < CHANGELOG_OPEN
+      ? h("li", { class: "card changelog-entry", id: anchor(entry.version) }, h("h2", {}, head(entry)), body(entry))
+      : h(
+          "li",
+          { id: anchor(entry.version) },
+          h(
+            "details",
+            { class: "card changelog-entry" },
+            h("summary", {}, h("h2", {}, head(entry)), h("span", { class: "changelog-titles muted" }, entry.changes.map((change) => change.title).join(" · "))),
+            body(entry),
+          ),
+        ),
+  );
+  const showAll = h(
+    "button",
+    { class: "button ghost small", type: "button", onclick: () => {
+      for (const details of document.querySelectorAll(".changelog details")) {
+        details.open = true;
+      }
+      showAll.hidden = true;
+    } },
+    t("changelogShowAll", { count: CHANGELOG.length }),
+  );
   show(
     h(
       "div",
@@ -1776,22 +1820,23 @@ async function showChangelog() {
       publicBar(),
       h("h1", {}, t("navChangelog")),
       h("p", { class: "landing-intro" }, t("changelogIntro")),
-      h(
-        "ol",
-        { class: "changelog" },
-        CHANGELOG.map((entry) =>
-          h(
-            "li",
-            { class: "card changelog-entry", id: `v-${entry.date}` },
-            h("time", { datetime: entry.date, class: "muted" }, dateFormat.format(new Date(`${entry.date}T00:00:00Z`))),
-            h("h2", {}, entry.title),
-            h("ul", {}, entry.items.map((item) => h("li", {}, item))),
-          ),
-        ),
-      ),
+      h("ol", { class: "changelog" }, versions.slice(0, CHANGELOG_OPEN)),
+      versions.length > CHANGELOG_OPEN
+        ? h("div", { class: "changelog-older-head" }, h("h2", {}, t("changelogOlder")), showAll)
+        : null,
+      h("ol", { class: "changelog" }, versions.slice(CHANGELOG_OPEN)),
       siteFooter(),
     ),
   );
+  // /changelog#v2.4.0 opens and shows that version.
+  const linked = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+  if (linked?.closest(".changelog")) {
+    const details = linked.querySelector("details");
+    if (details) {
+      details.open = true;
+    }
+    linked.scrollIntoView({ block: "start" });
+  }
 }
 
 function showLanding(failedLogin = false) {
@@ -1821,6 +1866,7 @@ function showLanding(failedLogin = false) {
       landingJump("faq", t("landingNavFaq")),
       h("a", { class: "link-button topnav-guide", href: "/guide" }, t("page_guide")),
       h("a", { class: "link-button topnav-guide", href: "/status" }, t("navStatus")),
+      h("a", { class: "link-button topnav-guide", href: "/changelog" }, t("navChangelog")),
     ),
     topInvite,
     // replaceChildren would print a null as "null", so only add the button when logged in.

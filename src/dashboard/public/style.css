@@ -7647,7 +7647,7 @@ th[aria-sort="descending"] .sort-head {
   gap: 6px;
 }
 
-/* Status and What's new: public pages with the guide's width. */
+/* Status and the changelog: public pages with the guide's width. */
 .public-page {
   display: grid;
   gap: var(--gap);
@@ -7758,8 +7758,41 @@ th[aria-sort="descending"] .sort-head {
 }
 
 .changelog-entry h2 {
-  margin: 4px 0 8px;
-  font-size: 1.15rem;
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.changelog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+
+.changelog-tag {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: color-mix(in srgb, var(--accent) 60%, var(--text));
+  font-size: 0.95rem;
+  font-weight: 700;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.changelog-tag:hover,
+.changelog-tag:focus-visible {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.changelog-change {
+  margin-top: 14px;
+}
+
+.changelog-change h3 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
 }
 
 .changelog-entry ul {
@@ -7767,6 +7800,44 @@ th[aria-sort="descending"] .sort-head {
   padding-inline-start: 20px;
   display: grid;
   gap: 4px;
+  overflow-wrap: anywhere;
+}
+
+.changelog-entry summary {
+  cursor: pointer;
+  list-style-position: outside;
+}
+
+.changelog-entry summary h2 {
+  display: inline-block;
+}
+
+.changelog-titles {
+  display: block;
+  font-size: 0.92rem;
+}
+
+details[open] > summary .changelog-titles {
+  display: none;
+}
+
+/* Linked versions land below the sticky top bar. */
+.changelog > li {
+  scroll-margin-top: 84px;
+}
+
+.changelog-older-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: calc(var(--gap) * 1.5) 0 var(--gap);
+}
+
+.changelog-older-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
 }
 
 @media (max-width: 1100px) {
