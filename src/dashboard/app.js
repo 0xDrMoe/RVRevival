@@ -94,20 +94,16 @@ import {
 import { checkMessage, editableMessage, InvalidMessage, messageSummary, parseMessageLink } from "../messages/embedMessage.js";
 import { inviteLink } from "../guilds/invite.js";
 import { SentMessageStore } from "../messages/sentMessageStore.js";
-import { addFeed, addYoutubeFeeds, countFeeds, defaultFeedMessages, FeedDuplicate, FeedError, FeedLimit, MAX_FEED_MESSAGE_LENGTH, YOUTUBE_TYPES, youtubeChannelOf } from "../feeds/feeds.js";
-import { variableError } from "./public/variables.js";
-import { FEED_KINDS } from "../feeds/fetchFeed.js";
-import { FeedStore, MAX_FEEDS } from "../feeds/feedStore.js";
+import { defaultFeedMessages } from "../feeds/feeds.js";
+import { FeedStore } from "../feeds/feedStore.js";
 import { createLiveApis } from "../feeds/liveApis.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeMusic } from "../music/config.js";
 import { checkPanelInput, InvalidPanel, MAX_PANELS, panelMessage, panelsOf } from "../community/rolePanels.js";
 import { KeyedLock } from "../utils/keyedLock.js";
-import { apiMessage } from "./apiMessages.js";
 import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel } from "./backup.js";
-import { MAX_STICKIES, MAX_STICKY_LENGTH, StickyStore } from "../sticky/stickyStore.js";
+import { StickyStore } from "../sticky/stickyStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
-import { checkTemplate, COUNTER_PRESETS, InvalidCounter, MAX_COUNTERS, newCounterId, normalizeCounters } from "../stats/statsCounters.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
 import { checkTicketSupport, normalizeTicketSupport } from "../tickets/support.js";
@@ -118,7 +114,6 @@ import { continentOf, CONTINENTS } from "../countries/continents.js";
 import { DEFAULT_GUIDE_COLOR } from "../countries/guide.js";
 import { REGION_KEYS, regionList } from "../countries/options.js";
 import { ScheduledMessageStore } from "../scheduled/scheduledMessageStore.js";
-import { MAX_DELAY_MS, MAX_INTERVAL_MS, MAX_SCHEDULED, MAX_SCHEDULED_LENGTH, MIN_INTERVAL_MS } from "../scheduled/scheduler.js";
 import { buildCaseEmbed } from "../moderation/modLog.js";
 import { Setting } from "../settings/guildSettings.js";
 import {
@@ -149,15 +144,17 @@ import { AiUsageStore } from "../ai/usageStore.js";
 import { tagsOf } from "../community/tags.js";
 import { AiErrorCode, createAiClient, DEFAULT_AI_MODEL } from "../ai/client.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
-import { readableText, renderQuoteCard } from "../quotes/card.js";
-import { MAX_QUOTE_LENGTH, MAX_QUOTES_PER_SERVER, QuoteStore } from "../quotes/quoteStore.js";
-import { normalizeStyle } from "../quotes/style.js";
+import { QuoteStore } from "../quotes/quoteStore.js";
 
-// Quotes per page on the dashboard's Quotes page.
-const QUOTE_DASHBOARD_PAGE = 20;
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { ActivityStore } from "./activityStore.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
+import { apiMessage } from "./apiMessages.js";
+import { registerQuoteRoutes } from "./routes/quotes.js";
+import { registerFeedRoutes } from "./routes/feeds.js";
+import { registerStickyRoutes } from "./routes/stickies.js";
+import { registerCounterRoutes } from "./routes/counters.js";
+import { registerScheduledRoutes } from "./routes/scheduled.js";
 import { errorReference } from "../utils/errorReference.js";
 import { serverCheckup } from "./checkup.js";
 import { CommandUsageStore } from "../stats/commandUsage.js";
@@ -1827,7 +1824,6 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
 
   // --- Scheduled messages --------------------------------------------------
 
-  const SCHEDULE_CHANNELS = [0, 5]; // text, announcement
   const MENTION_EVERYONE = (1n << 17n) | (1n << 3n); // Mention Everyone, or Administrator
 
   // Whether someone may ping @everyone and roles in this server, from their roles.
@@ -1843,83 +1839,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     return (permissions & MENTION_EVERYONE) !== 0n;
   }
 
-  const scheduledJson = (message, names = {}) => ({
-    id: message.id,
-    channelId: message.channelId,
-    content: message.content,
-    nextAt: message.nextAt,
-    intervalMs: message.intervalMs,
-    allowMentions: message.allowMentions,
-    createdBy: message.createdBy,
-    createdByName: names[message.createdBy] ?? null,
-    createdAt: message.createdAt,
-  });
-
-  app.get("/api/guilds/:id/scheduled", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const messages = scheduledMessages.list(access.guildId);
-    const names = await peopleNames(access.guildId, messages.map((message) => message.createdBy));
-    return { messages: messages.map((message) => scheduledJson(message, names)), max: MAX_SCHEDULED };
-  });
-
-  app.post("/api/guilds/:id/scheduled", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const body = request.body ?? {};
-    const refuse = (message) => reply.code(400).send({ error: "invalid-scheduled", message });
-    const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
-    if (!channels.some((channel) => channel.id === body.channelId && SCHEDULE_CHANNELS.includes(channel.type))) {
-      return refuse("Pick a text or announcement channel from this server.");
-    }
-    const content = typeof body.content === "string" ? body.content.replace(/\r\n?/g, "\n").trim() : "";
-    if (!content || content.length > MAX_SCHEDULED_LENGTH) {
-      return refuse(`Write a message of 1 to ${MAX_SCHEDULED_LENGTH} characters.`);
-    }
-    const now = Date.now();
-    if (!Number.isSafeInteger(body.at) || body.at <= now || body.at > now + MAX_DELAY_MS) {
-      return refuse("Pick a time in the future, within a year.");
-    }
-    const intervalMs = body.intervalMs ?? null;
-    if (intervalMs !== null && (!Number.isSafeInteger(intervalMs) || intervalMs < MIN_INTERVAL_MS || intervalMs > MAX_INTERVAL_MS)) {
-      return refuse("Repeat at most once an hour and at least once a year.");
-    }
-    if (scheduledMessages.count(guildId) >= MAX_SCHEDULED) {
-      return refuse(`This server already has ${MAX_SCHEDULED} scheduled messages. Delete one first.`);
-    }
-    const saved = scheduledMessages.add({
-      guildId,
-      channelId: body.channelId,
-      content,
-      nextAt: body.at,
-      intervalMs,
-      allowMentions: await canMentionEveryone(guild, session.userId),
-      createdBy: session.userId,
-      createdAt: now,
-    });
-    await logAction(guildId, session, `**Scheduled message #${saved.id} added** for <#${saved.channelId}>`, [
-      `First post: <t:${Math.floor(saved.nextAt / 1000)}:f>${intervalMs ? ` · repeats every ${Math.round(intervalMs / 3_600_000)}h` : ""}`,
-    ]);
-    return { message: scheduledJson(saved) };
-  });
-
-  app.delete("/api/guilds/:id/scheduled/:number", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    const number = access && caseNumber(request, reply);
-    if (!number) {
-      return reply;
-    }
-    if (!scheduledMessages.deleteInGuild(access.guildId, number)) {
-      return reply.code(404).send({ error: "not-found" });
-    }
-    await logAction(access.guildId, access.session, `**Scheduled message #${number} deleted**`);
-    return { ok: true };
-  });
+  registerScheduledRoutes(app, { discord, scheduledMessages, requireGuild, caseNumber, peopleNames, logAction, canMentionEveryone });
 
   // --- Test messages ------------------------------------------------------------
   //
@@ -2702,339 +2622,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     return { post };
   });
 
-  // --- Feeds ------------------------------------------------------------------
+  registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live, requireGuild, logAction, POSTABLE, canMentionEveryone });
 
-  const mentionText = (guildId, roleId) => (!roleId ? "nobody" : roleId === guildId ? "@everyone" : `<@&${roleId}>`);
+  registerCounterRoutes(app, { discord, guildSettings, requireGuild, logAction });
 
-  const feedJson = (feed) => ({
-    id: feed.id,
-    kind: feed.kind,
-    source: feed.source,
-    name: feed.name,
-    channelId: feed.channelId,
-    roleId: feed.roleId,
-    message: feed.message,
-    createdAt: feed.createdAt,
-    checkedAt: feed.checkedAt,
-    postedAt: feed.postedAt,
-    lastError: feed.lastError,
-    // Feeds with the same YouTube channel and posting channel show as one.
-    youtubeChannel: youtubeChannelOf(feed),
-  });
-
-  // Checks where a feed posts, who it pings and its message, and answers 400
-  // when one is wrong. @everyone (the role with the server's ID) only for
-  // people who may ping it themselves.
-  async function refuseFeedSettings(reply, guildId, session, { channelId, roleId, message }) {
-    const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
-    if (typeof channelId !== "string" || !channels.some((channel) => channel.id === channelId && POSTABLE.has(channel.type))) {
-      reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
-      return true;
-    }
-    if (roleId !== null && (typeof roleId !== "string" || !guild.roles.some((role) => role.id === roleId))) {
-      reply.code(400).send({ error: "bad-role", ...apiMessage("pickRole") });
-      return true;
-    }
-    if (roleId === guildId && !(await canMentionEveryone(guild, session.userId))) {
-      reply.code(403).send({ error: "no-everyone", ...apiMessage("noEveryone") });
-      return true;
-    }
-    if (message !== null && (typeof message !== "string" || message.length > MAX_FEED_MESSAGE_LENGTH)) {
-      reply.code(400).send({ error: "bad-message", ...apiMessage("feedMessageTooLong", { max: MAX_FEED_MESSAGE_LENGTH }) });
-      return true;
-    }
-    const variableProblem = message !== null && variableError(message, "feed");
-    if (variableProblem) {
-      reply.code(400).send({ error: "bad-message", message: variableProblem });
-      return true;
-    }
-    return false;
-  }
-
-  app.get("/api/guilds/:id/feeds", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    return { feeds: feeds.list(access.guildId).map(feedJson), count: countFeeds(feeds, access.guildId), max: MAX_FEEDS, live: { twitch: Boolean(live.twitch), kick: Boolean(live.kick) } };
-  });
-
-  // Adding reads the feed once, which can take a few seconds. YouTube takes
-  // `types` (any of videos, shorts, live; all three when left out) and
-  // `messages` (one per type, else `message`) and saves one feed per type,
-  // answered as `feeds`; `feed` is the first of them.
-  app.post("/api/guilds/:id/feeds", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const { kind, source, channelId, roleId = null, message = null, types = Object.keys(YOUTUBE_TYPES), messages = {} } = request.body ?? {};
-    if (!FEED_KINDS.includes(kind) || typeof source !== "string") {
-      return reply.code(400).send({ error: "bad-feed", ...apiMessage("pickFeed") });
-    }
-    const youtube = kind === "youtube";
-    if (youtube && (!Array.isArray(types) || types.length === 0 || types.length > 3 || !types.every((type) => Object.hasOwn(YOUTUBE_TYPES, type)))) {
-      return reply.code(400).send({ error: "no-types", ...apiMessage("pickFeedTypes") });
-    }
-    const typeMessages = youtube && messages && typeof messages === "object" && !Array.isArray(messages) ? Object.fromEntries(types.map((type) => [type, messages[type] ?? message])) : {};
-    if (await refuseFeedSettings(reply, guildId, session, { channelId, roleId, message })) {
-      return reply;
-    }
-    for (const typeMessage of Object.values(typeMessages)) {
-      if (await refuseFeedSettings(reply, guildId, session, { channelId, roleId, message: typeMessage })) {
-        return reply;
-      }
-    }
-    let added;
-    try {
-      const options = { store: feeds, guildId, source, channelId, roleId, message, createdBy: session.userId, fetchOptions: feedFetchOptions, live };
-      added = youtube ? await addYoutubeFeeds({ ...options, types, messages: typeMessages }) : [await addFeed({ ...options, kind })];
-    } catch (error) {
-      if (error instanceof FeedLimit || error instanceof FeedDuplicate) {
-        return reply.code(409).send({ error: "feed-refused", message: error.message });
-      }
-      if (error instanceof FeedError) {
-        return reply.code(400).send({ error: error.reason, message: error.message });
-      }
-      throw error;
-    }
-    const [feed] = added;
-    await logAction(
-      guildId,
-      session,
-      `**Feed added:** ${feed.name} → <#${channelId}>`,
-      added.map((item) => item.url),
-    );
-    return { feed: feedJson(feed), feeds: added.map(feedJson) };
-  });
-
-  // Changes where a feed posts, who it pings and its message. What it
-  // follows can't change: remove it and add another.
-  app.patch("/api/guilds/:id/feeds/:feedId", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const id = Number.parseInt(request.params.feedId, 10);
-    const feed = Number.isInteger(id) ? feeds.get(id) : undefined;
-    if (!feed || feed.guildId !== guildId) {
-      return reply.code(404).send({ error: "not-found" });
-    }
-    const body = request.body ?? {};
-    const channelId = body.channelId ?? feed.channelId;
-    const roleId = body.roleId === undefined ? feed.roleId : body.roleId;
-    const message = body.message === undefined ? feed.message : typeof body.message === "string" ? body.message.trim() || null : body.message;
-    // Someone who can't ping @everyone may still edit a feed that already does.
-    const pingsEveryoneAlready = roleId === guildId && feed.roleId === guildId;
-    if (await refuseFeedSettings(reply, guildId, session, { channelId, roleId: pingsEveryoneAlready ? null : roleId, message })) {
-      return reply;
-    }
-    if (channelId !== feed.channelId && feeds.find(guildId, feed.url, channelId)) {
-      return reply.code(409).send({ error: "feed-refused", ...apiMessage("feedExists") });
-    }
-    const updated = feeds.update(guildId, id, { channelId, roleId, message });
-    const changes = [
-      channelId !== feed.channelId ? `Channel: <#${feed.channelId}> → <#${channelId}>` : null,
-      roleId !== feed.roleId ? `Ping: ${mentionText(guildId, feed.roleId)} → ${mentionText(guildId, roleId)}` : null,
-      message !== feed.message ? "Message changed" : null,
-    ].filter(Boolean);
-    await logAction(guildId, session, `**Feed edited:** ${feed.name}`, changes.length ? changes : ["No changes"]);
-    return { feed: feedJson(updated) };
-  });
-
-  app.delete("/api/guilds/:id/feeds/:feedId", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const id = Number.parseInt(request.params.feedId, 10);
-    const feed = Number.isInteger(id) ? feeds.get(id) : undefined;
-    if (!feed || feed.guildId !== access.guildId) {
-      return reply.code(404).send({ error: "not-found" });
-    }
-    feeds.delete(access.guildId, id);
-    await logAction(access.guildId, access.session, `**Feed removed:** ${feed.name}`, []);
-    return { ok: true };
-  });
-
-  // --- Server stats ---------------------------------------------------------
-  // The bot creates the channel for a new counter within a minute and renames
-  // them as counts change (stats/statsUpdater.js); the dashboard only edits the list.
-
-  const statsCounters = (guildId) => normalizeCounters(guildSettings.get(guildId, Setting.STATS_COUNTERS));
-
-  app.get("/api/guilds/:id/counters", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    return { counters: statsCounters(access.guildId), presets: COUNTER_PRESETS, max: MAX_COUNTERS };
-  });
-
-  // Checks a template and category from the request body; null after replying 400.
-  async function counterBody(request, reply, guildId) {
-    let template;
-    try {
-      template = checkTemplate(request.body?.template);
-    } catch (error) {
-      if (error instanceof InvalidCounter) {
-        reply.code(400).send({ error: "bad-template", message: error.message });
-        return null;
-      }
-      throw error;
-    }
-    const categoryId = request.body?.categoryId ?? null;
-    if (categoryId !== null && !(await discord.channels(guildId)).some((channel) => channel.id === categoryId && channel.type === 4 /* category */)) {
-      reply.code(400).send({ error: "bad-category", ...apiMessage("pickCategory") });
-      return null;
-    }
-    return { template, categoryId };
-  }
-
-  app.post("/api/guilds/:id/counters", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const counters = statsCounters(guildId);
-    if (counters.length >= MAX_COUNTERS) {
-      return reply.code(409).send({ error: "stats-full", ...apiMessage("countersFull", { max: MAX_COUNTERS }) });
-    }
-    const body = await counterBody(request, reply, guildId);
-    if (!body) {
-      return reply;
-    }
-    const counter = { id: newCounterId(), ...body, channelId: null, error: null };
-    await guildSettings.set(guildId, Setting.STATS_COUNTERS, [...counters, counter]);
-    await logAction(guildId, session, `**Stats counter added:** ${counter.template}`, []);
-    return { counter };
-  });
-
-  app.patch("/api/guilds/:id/counters/:counterId", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const counters = statsCounters(guildId);
-    const counter = counters.find((each) => each.id === request.params.counterId);
-    if (!counter) {
-      return reply.code(404).send({ error: "not-found" });
-    }
-    let template;
-    try {
-      template = checkTemplate(request.body?.template);
-    } catch (error) {
-      if (error instanceof InvalidCounter) {
-        return reply.code(400).send({ error: "bad-template", message: error.message });
-      }
-      throw error;
-    }
-    const updated = { ...counter, template };
-    await guildSettings.set(
-      guildId,
-      Setting.STATS_COUNTERS,
-      counters.map((each) => (each.id === counter.id ? updated : each)),
-    );
-    await logAction(guildId, session, `**Stats counter renamed:** ${counter.template} → ${template}`, []);
-    return { counter: updated };
-  });
-
-  app.delete("/api/guilds/:id/counters/:counterId", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const counters = statsCounters(guildId);
-    const counter = counters.find((each) => each.id === request.params.counterId);
-    if (!counter) {
-      return reply.code(404).send({ error: "not-found" });
-    }
-    await guildSettings.set(
-      guildId,
-      Setting.STATS_COUNTERS,
-      counters.filter((each) => each.id !== counter.id),
-    );
-    let channelDeleted = !counter.channelId;
-    if (counter.channelId) {
-      channelDeleted = await discord
-        .deleteChannel(guildId, counter.channelId, "Server stats counter removed on the dashboard")
-        .then(() => true)
-        .catch((error) => error?.status === 404);
-    }
-    await logAction(guildId, session, `**Stats counter removed:** ${counter.template}`, []);
-    return { ok: true, channelDeleted };
-  });
-
-  // --- Sticky messages ------------------------------------------------------
-  // Saving posts the sticky right away; the bot keeps it at the bottom after that.
-
-  const stickyJson = (sticky) => ({ channelId: sticky.channelId, content: sticky.content, createdBy: sticky.createdBy, updatedAt: sticky.updatedAt, posted: Boolean(sticky.messageId) });
-
-  app.get("/api/guilds/:id/stickies", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    return { stickies: stickies.list(access.guildId).map(stickyJson), max: MAX_STICKIES, maxLength: MAX_STICKY_LENGTH };
-  });
-
-  app.put("/api/guilds/:id/stickies/:channelId", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const { channelId } = request.params;
-    const content = typeof request.body?.content === "string" ? request.body.content.trim() : "";
-    if (!content || content.length > MAX_STICKY_LENGTH) {
-      return reply.code(400).send({ error: "bad-content", ...apiMessage("stickyLength", { max: MAX_STICKY_LENGTH }) });
-    }
-    const channels = await discord.channels(guildId);
-    if (!channels.some((channel) => channel.id === channelId && POSTABLE.has(channel.type))) {
-      return reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
-    }
-    const existing = stickies.get(channelId);
-    if (existing && existing.guildId !== guildId) {
-      return reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
-    }
-    if (!existing && stickies.count(guildId) >= MAX_STICKIES) {
-      return reply.code(409).send({ error: "stickies-full", ...apiMessage("stickiesFull", { max: MAX_STICKIES }) });
-    }
-    let posted;
-    try {
-      posted = await discord.postMessage(channelId, { content });
-    } catch (error) {
-      return discordRefused(reply, error);
-    }
-    if (existing?.messageId) {
-      await discord.deleteMessage(channelId, existing.messageId).catch(() => {});
-    }
-    const sticky = stickies.set({ channelId, guildId, content, messageId: posted.id, createdBy: session.userId });
-    await logAction(guildId, session, `**Sticky message ${existing ? "changed" : "added"}** in <#${channelId}>`, [content.replace(/\s+/g, " ").slice(0, 200)]);
-    return { sticky: stickyJson(sticky) };
-  });
-
-  app.delete("/api/guilds/:id/stickies/:channelId", async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const sticky = stickies.get(request.params.channelId);
-    if (!sticky || sticky.guildId !== access.guildId) {
-      return reply.code(404).send({ error: "not-found" });
-    }
-    stickies.delete(sticky.channelId);
-    if (sticky.messageId) {
-      await discord.deleteMessage(sticky.channelId, sticky.messageId).catch(() => {});
-    }
-    await logAction(access.guildId, access.session, `**Sticky message removed** from <#${sticky.channelId}>`, []);
-    return { ok: true };
-  });
+  registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });
 
   // --- Role panels ------------------------------------------------------------
   // The same panels /rolepanel makes (community/rolePanels.js), with the same
@@ -3692,137 +3284,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
   });
 
-  // --- Quotes ---------------------------------------------------------------------
-  //
-  // The quote book /quote and the Make it a quote app keep (quotes/quoteStore.js):
-  // browse and search it, fix a quote's text, delete quotes, and see a card.
-  // How quotes work (who may make them, the quote channel...) is the Quotes
-  // setting, saved with the page's Save bar.
-
-  const quoteLimit = { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } };
-  const quoteImageLimit = { config: { rateLimit: { max: 40, timeWindow: "1 minute" } } };
-  const QUOTE_NUMBER = /^\d{1,9}$/;
-  const quoteJson = (quote) => ({
-    number: quote.number,
-    content: quote.content,
-    authorId: quote.authorId,
-    authorName: quote.authorName,
-    authorUsername: quote.authorUsername,
-    addedBy: quote.addedBy,
-    addedAt: quote.addedAt,
-    saidAt: quote.saidAt,
-    via: quote.via,
-    link: quote.channelId && quote.messageId ? `https://discord.com/channels/${quote.guildId}/${quote.channelId}/${quote.messageId}` : null,
-    channelId: quote.channelId,
-    private: quote.private,
-    nsfw: quote.nsfw,
-    editedAt: quote.editedAt,
-  });
-  const userAvatar = (session) => (session.avatar ? `https://cdn.discordapp.com/avatars/${session.userId}/${session.avatar}.png?size=512` : null);
-
-  app.get("/api/guilds/:id/quotes", quoteLimit, async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const query = request.query ?? {};
-    const text = typeof query.q === "string" ? query.q.trim().slice(0, 100) : "";
-    const authorId = typeof query.user === "string" && ROLE_ID.test(query.user) ? query.user : null;
-    const page = Number.parseInt(query.page, 10) || 1;
-    const found = quotes.search(access.guildId, { text: text || null, authorId, page, pageSize: QUOTE_DASHBOARD_PAGE });
-    return {
-      quotes: found.quotes.map(quoteJson),
-      total: found.total,
-      page: found.page,
-      pages: found.pages,
-      count: quotes.count(access.guildId),
-      authors: quotes.topAuthors(access.guildId, 25),
-      max: MAX_QUOTES_PER_SERVER,
-    };
-  });
-
-  // A quote's card as Discord shows it (with its own look).
-  app.get("/api/guilds/:id/quotes/:number/card.png", quoteImageLimit, async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const quote = QUOTE_NUMBER.test(request.params.number) ? quotes.get(access.guildId, Number(request.params.number)) : undefined;
-    if (!quote) {
-      return reply.code(404).send({ error: "not-found", ...apiMessage("quoteGone") });
-    }
-    const options = normalizeQuoteOptions(guildSettings.get(access.guildId, Setting.QUOTES));
-    try {
-      const png = await renderQuoteCard(
-        { text: readableText(quote.content), name: quote.authorName, username: quote.authorUsername, mark: `Rabble · #${quote.number}`, avatarUrl: quote.authorAvatar },
-        normalizeStyle(quote.style, options.style),
-      );
-      return reply.header("Cache-Control", "private, no-store").type("image/png").send(png);
-    } catch (error) {
-      logger.warn("Couldn't draw a quote card for the dashboard", { guildId: access.guildId, error });
-      return reply.code(500).send({ error: "render-failed", ...apiMessage("renderFailed") });
-    }
-  });
-
-  // The look new cards start with, drawn with sample words and your avatar.
-  app.get("/api/guilds/:id/quotes/preview.png", quoteImageLimit, async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const query = request.query ?? {};
-    const flag = (value) => (value === "1" ? true : value === "0" ? false : undefined);
-    const style = normalizeStyle({ theme: query.theme, font: query.font, light: flag(query.light), color: flag(query.color), bold: flag(query.bold) });
-    const sample = typeof query.text === "string" && query.text.trim() ? query.text.trim().slice(0, 300) : "Every quote starts as a message. This one is a sample.";
-    try {
-      const png = await renderQuoteCard({ text: sample, name: access.session.username, username: access.session.username, mark: "Rabble · #1", avatarUrl: userAvatar(access.session) }, style);
-      return reply.header("Cache-Control", "private, no-store").type("image/png").send(png);
-    } catch (error) {
-      logger.warn("Couldn't draw the quote card preview", { guildId: access.guildId, error });
-      return reply.code(500).send({ error: "render-failed", ...apiMessage("renderFailed") });
-    }
-  });
-
-  // Fixes a quote's text (a typo, say). The card already posted keeps its old
-  // picture until someone presses Refresh under it.
-  app.put("/api/guilds/:id/quotes/:number", quoteLimit, async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const quote = QUOTE_NUMBER.test(request.params.number) ? quotes.get(guildId, Number(request.params.number)) : undefined;
-    if (!quote) {
-      return reply.code(404).send({ error: "not-found", ...apiMessage("quoteGone") });
-    }
-    const content = typeof request.body?.content === "string" ? request.body.content.replace(/\r\n/g, "\n").trim() : "";
-    if (!content || content.length > MAX_QUOTE_LENGTH) {
-      return reply.code(400).send({ error: "invalid-quote", ...apiMessage("quoteLength", { max: MAX_QUOTE_LENGTH }) });
-    }
-    if (content === quote.content) {
-      return { quote: quoteJson(quote) };
-    }
-    quotes.setContent(guildId, quote.number, content, Date.now());
-    await logAction(guildId, session, `**Quote #${quote.number} edited** (of <@${quote.authorId}>)`, [`Before: ${quote.content}`, `After: ${content}`]);
-    return { quote: quoteJson(quotes.get(guildId, quote.number)) };
-  });
-
-  app.delete("/api/guilds/:id/quotes/:number", quoteLimit, async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
-      return reply;
-    }
-    const { guildId, session } = access;
-    const quote = QUOTE_NUMBER.test(request.params.number) ? quotes.delete(guildId, Number(request.params.number)) : undefined;
-    if (!quote) {
-      return reply.code(404).send({ error: "not-found", ...apiMessage("quoteAlreadyGone") });
-    }
-    if (quote.cardChannelId && quote.cardMessageId) {
-      await discord.deleteMessage(quote.cardChannelId, quote.cardMessageId).catch(() => {});
-    }
-    await logAction(guildId, session, `**Quote #${quote.number} deleted** (of <@${quote.authorId}>)`, [quote.content]);
-    return { deleted: quote.number, count: quotes.count(guildId) };
-  });
+  registerQuoteRoutes(app, { quotes, guildSettings, discord, logger, requireGuild, logAction });
 
   // Makes a pack's roles one after another in the background (Discord paces
   // role creation), then moves them together.

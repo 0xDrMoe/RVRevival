@@ -3001,5 +3001,10 @@
   "api_colorNameTaken": "Ya hay un color llamado {name}.",
   "api_articlesFull": "Un servidor puede tener hasta {max} artículos.",
   "api_quoteLength": "Una cita tiene de 1 a {max} caracteres.",
-  "api_ticketPanelsFull": "Un servidor puede tener hasta {max} paneles de tickets."
+  "api_ticketPanelsFull": "Un servidor puede tener hasta {max} paneles de tickets.",
+  "api_pickServerTextChannel": "Elige un canal de texto o de anuncios de este servidor.",
+  "api_scheduledLength": "Escribe un mensaje de 1 a {max} caracteres.",
+  "api_scheduledTime": "Elige una hora en el futuro, dentro de un año.",
+  "api_scheduledRepeat": "Repite como mucho una vez por hora y al menos una vez al año.",
+  "api_scheduledFull": "Este servidor ya tiene {max} mensajes programados. Elimina uno primero."
 }

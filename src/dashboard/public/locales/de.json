@@ -3001,5 +3001,10 @@
   "api_colorNameTaken": "Es gibt schon eine Farbe namens {name}.",
   "api_articlesFull": "Ein Server kann bis zu {max} Artikel haben.",
   "api_quoteLength": "Ein Zitat hat 1 bis {max} Zeichen.",
-  "api_ticketPanelsFull": "Ein Server kann bis zu {max} Ticket-Panels haben."
+  "api_ticketPanelsFull": "Ein Server kann bis zu {max} Ticket-Panels haben.",
+  "api_pickServerTextChannel": "Wähle einen Text- oder Ankündigungskanal von diesem Server.",
+  "api_scheduledLength": "Schreibe eine Nachricht mit 1 bis {max} Zeichen.",
+  "api_scheduledTime": "Wähle einen Zeitpunkt in der Zukunft, innerhalb eines Jahres.",
+  "api_scheduledRepeat": "Wiederhole höchstens einmal pro Stunde und mindestens einmal im Jahr.",
+  "api_scheduledFull": "Dieser Server hat schon {max} geplante Nachrichten. Lösche zuerst eine."
 }

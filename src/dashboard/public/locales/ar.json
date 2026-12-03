@@ -3001,5 +3001,10 @@
   "api_colorNameTaken": "يوجد لون باسم {name} بالفعل.",
   "api_articlesFull": "يمكن أن يحتوي الخادم على ما يصل إلى {max} مقالات.",
   "api_quoteLength": "الاقتباس من 1 إلى {max} حرفًا.",
-  "api_ticketPanelsFull": "يمكن أن يحتوي الخادم على ما يصل إلى {max} لوحات تذاكر."
+  "api_ticketPanelsFull": "يمكن أن يحتوي الخادم على ما يصل إلى {max} لوحات تذاكر.",
+  "api_pickServerTextChannel": "اختر قناة نصية أو قناة إعلانات من هذا الخادم.",
+  "api_scheduledLength": "اكتب رسالة من 1 إلى {max} حرفًا.",
+  "api_scheduledTime": "اختر وقتًا في المستقبل، خلال سنة.",
+  "api_scheduledRepeat": "كرّر مرة كل ساعة على الأكثر ومرة كل سنة على الأقل.",
+  "api_scheduledFull": "لدى هذا الخادم {max} رسائل مجدولة بالفعل. احذف واحدة أولًا."
 }
