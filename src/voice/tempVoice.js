@@ -16,6 +16,7 @@ import { fillVariables } from "../dashboard/public/variables.js";
 import { Setting } from "../settings/guildSettings.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { createRateLimiter } from "../utils/rateLimits.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
 
 export const MAX_TEMP_CHANNELS = 50;
 export const MAX_NAME_TEMPLATE_LENGTH = 80;
@@ -100,6 +101,9 @@ export function createTempVoice({ guildSettings, store, logger, now = Date.now }
       logger.warn("Can't make join-to-create channels; give the bot Manage Channels, Manage Roles, Move Members and Connect there", {
         guildId: guild.id,
       });
+      if (me && (parent ?? hub)) {
+        reportIfMissing(guild, { feature: "tempVoice", permissions: TEMP_VOICE_PERMISSIONS, channel: parent ?? hub, logger });
+      }
       return;
     }
     // The category's permissions, plus the owner's.

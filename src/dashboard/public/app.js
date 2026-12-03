@@ -1288,6 +1288,9 @@ async function api(path, { method = "GET", body } = {}) {
   if (!response.ok) {
     throw new ApiError(response.status, data);
   }
+  if (method !== "GET") {
+    noteGuildChange(path);
+  }
   return data;
 }
 
@@ -2906,7 +2909,13 @@ function guildLayout(data, pageId, ...content) {
   state.shell.contentArea.className = `content tone-${PAGES.find((page) => page.id === pageId)?.tone ?? "accent"}`;
   state.shell.contentArea.dataset.page = pageId;
   delete state.shell.contentArea.dataset.view;
-  state.shell.contentArea.replaceChildren(...(data.devView ? [devViewBanner(data)] : []), ...content.flat().filter(Boolean));
+  // Under the page's header: what switched-on features here can't do for lack of a permission.
+  const items = content.flat().filter(Boolean);
+  const warnings = permissionSlot(data, pageId);
+  if (warnings) {
+    items.splice(Math.min(1, items.length), 0, warnings);
+  }
+  state.shell.contentArea.replaceChildren(...(data.devView ? [devViewBanner(data)] : []), ...items);
   document.body.classList.add("in-guild");
   document.body.classList.remove("nav-open");
   return state.shell.element;
@@ -10648,6 +10657,158 @@ async function showOverview(guildId) {
 // "ManageRoles" -> "Manage Roles".
 const discordPermissionLabel = (name) => name.replace(/([a-z])([A-Z])/g, "$1 $2");
 
+// --- Permission warnings ------------------------------------------------------------
+// Every page warns, under its header, when something switched on there can't
+// work because Rabble lacks a permission, server-wide or in the channel it
+// uses, or a role it gives sits above its own (dashboard/checkup.js,
+// permissions/featureNeeds.js). After each save the check runs again, and a
+// change that needs more than Rabble has says so straight away.
+
+const PERMISSION_CHECK_MS = 60_000;
+// guildId -> { at, promise }
+const permissionChecks = new Map();
+
+function permissionCheck(guildId, { fresh = false } = {}) {
+  const cached = permissionChecks.get(guildId);
+  if (!fresh && cached && Date.now() - cached.at < PERMISSION_CHECK_MS) {
+    return cached.promise;
+  }
+  const promise = api(`/api/guilds/${guildId}/permission-check`).catch(() => null);
+  permissionChecks.set(guildId, { at: Date.now(), promise });
+  return promise;
+}
+
+// Problems as one string each, so a check before and after a save compare.
+const warnProblemKeys = (check, pageId = null) =>
+  new Set([
+    ...(check?.features ?? [])
+      .filter((problem) => !pageId || problem.feature === pageId)
+      .flatMap((problem) => problem.missing.map((name) => `${problem.feature}:${problem.channelId ?? ""}:${name}`)),
+    ...(check?.rolesTooHigh ?? []).filter((role) => !pageId || role.page === pageId).map((role) => `role:${role.roleId}:${role.use}`),
+  ]);
+
+let warnChangeTimer;
+// After something on a server's dashboard was saved: check again, and warn
+// when the change needs a permission Rabble doesn't have.
+function noteGuildChange(path) {
+  const match = /^\/api\/guilds\/(\d+)\/(.*)$/.exec(path);
+  if (!match || match[2].startsWith("permission-check") || /(^|\/)test$/.test(match[2])) {
+    return;
+  }
+  const guildId = match[1];
+  clearTimeout(warnChangeTimer);
+  warnChangeTimer = setTimeout(async () => {
+    const before = await (permissionChecks.get(guildId)?.promise ?? Promise.resolve(null));
+    const after = await permissionCheck(guildId, { fresh: true });
+    if (!after?.checked || state.guild?.guild?.id !== guildId) {
+      return;
+    }
+    const known = warnProblemKeys(before);
+    const added = (after.features ?? []).filter((problem) => !problem.optional && problem.missing.some((name) => !known.has(`${problem.feature}:${problem.channelId ?? ""}:${name}`)));
+    const rolesAdded = (after.rolesTooHigh ?? []).filter((role) => !known.has(`role:${role.roleId}:${role.use}`));
+    if (before && (added.length > 0 || rolesAdded.length > 0)) {
+      const permissions = [...new Set(added.flatMap((problem) => problem.missing))].map(warnPermissionName).join(", ");
+      toast(permissions ? t("permWarnSaved", { permissions }) : t("permWarnSavedRole"), "warn");
+    }
+    refreshPermissionSlot(after);
+  }, 400);
+}
+
+// "Send Messages", in the reader's language when the strings have it.
+const warnPermissionName = (name) => (Object.hasOwn(state.strings ?? {}, `permBit_${name}`) ? t(`permBit_${name}`) : discordPermissionLabel(name));
+
+// "#general", "General (category)" or the ID when the channel is gone.
+function warnChannelName(data, channelId) {
+  const channel = (data.channels ?? []).find((entry) => entry.id === channelId);
+  if (!channel) {
+    return channelId;
+  }
+  return channel.type === 4 ? t("permWarnCategory", { name: channel.name }) : `#${channel.name}`;
+}
+
+// One line for a problem from the check.
+function permissionProblemText(problem, data) {
+  const permissions = problem.missing.map(warnPermissionName).join(", ");
+  const channel = problem.channelId ? warnChannelName(data, problem.channelId) : null;
+  if (problem.optional) {
+    return channel ? t("permWarnOptionalChannel", { permissions, channel }) : t("permWarnOptionalServer", { permissions });
+  }
+  return channel ? t("permWarnChannel", { permissions, channel }) : t("permWarnServer", { permissions });
+}
+
+// The name of a feature from the check: its page's name.
+const warnFeatureName = (feature) => (feature === "tempVoice" ? t("permFeature_tempVoice") : t(`page_${feature}`));
+
+// The (empty) place a page's warnings go, filled once the check answers.
+function permissionSlot(data, pageId) {
+  if (!canManageGuild(data) || pageId === "overview") {
+    return null;
+  }
+  const slot = h("div", { class: "perm-warn-slot", "data-perm-page": pageId });
+  const guildId = data.guild.id;
+  permissionCheck(guildId).then((check) => {
+    if (slot.isConnected || !slot.parentNode) {
+      fillPermissionSlot(slot, check, data, pageId);
+    }
+  });
+  return slot;
+}
+
+function refreshPermissionSlot(check) {
+  const slot = document.querySelector(".perm-warn-slot");
+  if (slot && state.guild) {
+    fillPermissionSlot(slot, check, state.guild, slot.dataset.permPage);
+  }
+}
+
+function fillPermissionSlot(slot, check, data, pageId) {
+  if (!check?.checked) {
+    slot.replaceChildren();
+    return;
+  }
+  const problems = [
+    ...(check.features ?? [])
+      .filter((problem) => problem.feature === pageId)
+      .map((problem) => ({ text: permissionProblemText(problem, data), optional: problem.optional })),
+    ...(check.rolesTooHigh ?? [])
+      .filter((role) => role.page === pageId)
+      .map((role) => ({ text: t("checkupRole", { role: `@${role.name}`, use: t(`checkupUse_${role.use}`) }), optional: false })),
+  ];
+  if (problems.length === 0) {
+    slot.replaceChildren();
+    return;
+  }
+  const recheck = h(
+    "button",
+    {
+      class: "button ghost small",
+      type: "button",
+      onclick: async () => {
+        setBusy(recheck, true);
+        const fresh = await permissionCheck(data.guild.id, { fresh: true });
+        setBusy(recheck, false);
+        fillPermissionSlot(slot, fresh, data, pageId);
+      },
+    },
+    t("permWarnRecheck"),
+  );
+  const required = problems.some((problem) => !problem.optional);
+  slot.replaceChildren(
+    h(
+      "section",
+      { class: `card perm-warn${required ? "" : " soft"}`, role: "status" },
+      h("h2", { class: "card-title" }, iconChip("alert", "amber"), t(required ? "permWarnTitle" : "permWarnTitleSoft")),
+      h("p", { class: "help" }, t("permWarnIntro")),
+      h(
+        "ul",
+        { class: "checkup-list" },
+        problems.map((problem) => h("li", { class: problem.optional ? "optional" : null }, icon("alert"), h("span", { class: "grow" }, problem.text))),
+      ),
+      h("p", { class: "perm-warn-foot" }, h("span", { class: "help" }, t("permWarnHelp")), recheck),
+    ),
+  );
+}
+
 // Things that stop features working: missing permissions, roles above the
 // bot's, channels that were deleted (dashboard/checkup.js).
 function checkupCard(checkup, guildId) {
@@ -10664,6 +10825,18 @@ function checkupCard(checkup, guildId) {
       href: `/g/${guildId}/${role.page}`,
     })),
     ...checkup.missingChannels.map((channel) => ({ text: t("checkupChannel", { setting: channel.label }), href: `/g/${guildId}/${channel.page}` })),
+    // Optional ones (log webhooks, audit log) stay on their own page.
+    ...(checkup.features ?? [])
+      .filter((problem) => !problem.optional)
+      .map((problem) => ({
+        text: t(problem.channelId ? "checkupFeatureChannel" : "checkupFeatureServer", {
+          feature: warnFeatureName(problem.feature),
+          permissions: problem.missing.map(warnPermissionName).join(", "),
+          channel: problem.channelId ? warnChannelName(state.guild ?? { channels: [] }, problem.channelId) : "",
+        }),
+        help: t("permWarnHelp"),
+        href: problem.feature === "tempVoice" ? null : `/g/${guildId}/${problem.feature}`,
+      })),
   ].filter(Boolean);
   if (problems.length === 0) {
     return h("section", { class: "card checkup ok" }, h("p", { class: "checkup-ok" }, iconChip("check", "green", "sm"), h("span", {}, h("strong", {}, t("checkupTitle")), " · ", t("checkupOk"))));

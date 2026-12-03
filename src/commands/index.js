@@ -40,6 +40,7 @@ import { createBirthdayCommand } from "./birthday.js";
 import { createWelcomeCommand } from "./welcome.js";
 import { createTestCommand } from "./test.js";
 import { createServerInfoCommand } from "./serverInfo.js";
+import { createCheckupCommand } from "./checkup.js";
 import { createInfoCommands } from "./infoCommands.js";
 import { createBotInfoCommands } from "./botInfo.js";
 import { createFunCommands } from "./fun.js";
@@ -189,6 +190,7 @@ export function createCommands({
     createStatsCommand({ guildSettings, updater: statsUpdater, forcedLanguage, logger }),
     createAfkCommand({ afk, forcedLanguage }),
     createServerInfoCommand({ guildSettings, forcedLanguage }),
+    createCheckupCommand({ guildSettings, forcedLanguage, dashboardUrl }),
     ...createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones }),
     ...createBotInfoCommands({ guildSettings, forcedLanguage, dashboardUrl, commandCount: () => commands.filter((command) => !command.data.type || command.data.type === 1).length }),
     ...createFunCommands({ forcedLanguage }),

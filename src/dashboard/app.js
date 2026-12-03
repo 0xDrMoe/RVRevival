@@ -1137,9 +1137,30 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     ]);
     return {
       commandUsage: commandUsage.top(guildId, { days: STATS_DAYS }),
-      checkup: serverCheckup({ guildId, guild, channels, me, settings: guildSettings.all(guildId) }),
+      checkup: serverCheckup({ guildId, guild, channels, me, settings: guildSettings.all(guildId), botId: discord.clientId }),
     };
   }
+
+  // What each switched-on feature can't do because the bot lacks a permission
+  // (server-wide or in the channel it uses), for the warning on every page.
+  // Asked again after each save, so a change that needs more shows at once.
+  app.get("/api/guilds/:id/permission-check", async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId } = access;
+    const [guild, channels, me] = await Promise.all([
+      discord.guild(guildId),
+      discord.channels(guildId),
+      discord.botMember(guildId).catch((error) => {
+        logger.debug("Couldn't read the bot's member for the permission check", { guildId, error });
+        return null;
+      }),
+    ]);
+    // { checked, features, rolesTooHigh, missingPermissions, missingChannels }
+    return serverCheckup({ guildId, guild, channels, me, settings: guildSettings.all(guildId), botId: discord.clientId });
+  });
 
   app.get("/api/guilds/:id/stats", async (request, reply) => {
     const access = await requireGuild(request, reply);

@@ -57,6 +57,7 @@ describe("command list", () => {
       "stats",
       "afk",
       "serverinfo",
+      "checkup",
       "userinfo",
       "avatar",
       "roleinfo",

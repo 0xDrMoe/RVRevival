@@ -11,10 +11,12 @@
 //
 // Messages use the "welcome" variables; {members} is the milestone reached.
 
+import { PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Setting } from "../settings/guildSettings.js";
 import { canPost } from "../utils/rateLimits.js";
 import { MAX_MESSAGE_LENGTH, renderTemplate } from "./welcome.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
 
 export const MIN_MILESTONE_EVERY = 10;
 export const MAX_MILESTONE_EVERY = 1_000_000;
@@ -112,6 +114,9 @@ export function createMilestones({ guildSettings, store, logger, forcedLanguage 
         if (!warned.has(guild.id)) {
           warned.add(guild.id);
           logger.warn("Couldn't post a member milestone. Give the bot View Channel and Send Messages in the milestone channel.", { guildId: guild.id });
+        }
+        if (channel?.isTextBased?.()) {
+          reportIfMissing(guild, { feature: "welcome", permissions: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages], channel, logger });
         }
         return;
       }

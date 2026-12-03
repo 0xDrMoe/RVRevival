@@ -2505,5 +2505,24 @@
   "dropTooLate": "Trop tard, quelqu'un l'a déjà réclamé.",
   "dropOwnDrop": "C'est toi qui l'as lâché, tu ne peux pas le réclamer.",
   "dropNeedsRole": "Seuls les membres avec {role} peuvent réclamer ce cadeau.",
-  "dropWon": "🎁 {winner} a réclamé **{prize}** ! Contacte {host} pour le recevoir."
+  "dropWon": "🎁 {winner} a réclamé **{prize}** ! Contacte {host} pour le recevoir.",
+
+  "checkupCommandDescription": "Vois ce que Rabble ne peut pas faire ici faute de permission",
+  "checkupTitle": "Vérification des permissions",
+  "checkupAllGood": "Rabble a toutes les permissions dont les fonctions activées ici ont besoin, et peut donner chaque rôle qu'il doit donner.",
+  "checkupRequiredIntro": "**{count} choses ne fonctionneront pas tant que Rabble n'a pas ces permissions :**",
+  "checkupOptionalIntro": "**Facultatif (fonctionne sans, mais mieux avec) :**",
+  "checkupFooter": "Sur tout le serveur : Paramètres du serveur > Rôles > rôle de Rabble. Dans un salon : Modifier le salon > Permissions.",
+  "checkupUnknown": "Rabble n'a pas pu lire ses propres permissions ici. Réessaie dans une minute.",
+  "checkupOpenDashboard": "Ouvrir le tableau de bord",
+  "checkupMore": "Et {count} de plus sur le tableau de bord.",
+  "checkupLineServer": "**{feature}** : a besoin de {permissions} sur tout le serveur",
+  "checkupLineChannel": "**{feature}** : a besoin de {permissions} dans {channel}",
+  "checkupLineOptionalServer": "**{feature}** : {permissions} sur tout le serveur",
+  "checkupLineOptionalChannel": "**{feature}** : {permissions} dans {channel}",
+  "checkupLineRole": "**{feature}** : {role} est au niveau ou au-dessus du rôle le plus haut de Rabble, donc Rabble ne peut pas le donner",
+  "permissionFollowUp": "⚠️ **Enregistré, mais Rabble ne peut pas encore tout faire :**",
+  "permissionFollowUpHint": "Corrige-le dans Paramètres du serveur > Rôles (ou les permissions du salon), puis lance `/checkup` pour vérifier.",
+  "permissionReportTitle": "⚠️ Rabble a sauté quelque chose : permission manquante",
+  "permissionReportHelp": "Donne la permission au rôle de Rabble dans Paramètres du serveur > Rôles, ou dans Modifier le salon > Permissions. Lance `/checkup` pour voir tout ce qui manque à Rabble."
 }

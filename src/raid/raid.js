@@ -20,6 +20,7 @@ import { LogRoute } from "../logs/logRoutes.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { RaidEvent, RequestAction } from "./raidStore.js";
 import { RecentIds } from "../logs/recentIds.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
 
 export const GateAction = Object.freeze({ KICK: "kick", BAN: "ban", ALERT: "alert" });
 export const GATE_ACTIONS = Object.values(GateAction);
@@ -451,6 +452,7 @@ export function createRaidGuard({ guildSettings, moderation, modLog = noModLog, 
       return true;
     } catch (error) {
       logger.warn("Couldn't kick a raid joiner", { guildId: member.guild.id, error });
+      reportIfMissing(member.guild, { feature: "raid", permissions: [PermissionFlagsBits.KickMembers], logger });
       return false;
     }
   }
@@ -497,6 +499,7 @@ export function createRaidGuard({ guildSettings, moderation, modLog = noModLog, 
         lines.push(`⏸️ Paused invites until <t:${Math.floor(until / 1000)}:t>.`);
       } catch (error) {
         logger.warn("Couldn't pause invites", { guildId: guild.id, error });
+        reportIfMissing(guild, { feature: "raid", permissions: [PermissionFlagsBits.ManageGuild], logger });
         lines.push("⏸️ Couldn't pause invites: the bot needs the Manage Server permission. Use Security Actions in Discord's server menu instead.");
       }
     }
@@ -564,6 +567,7 @@ export function createRaidGuard({ guildSettings, moderation, modLog = noModLog, 
         return;
       } catch (error) {
         logger.warn("The join gate couldn't remove a member", { guildId: member.guild.id, error });
+        reportIfMissing(member.guild, { feature: "raid", permissions: [gate.action === GateAction.BAN ? PermissionFlagsBits.BanMembers : PermissionFlagsBits.KickMembers], logger });
       }
     }
     record(member.guild.id, RaidEvent.FLAGGED, { userId: member.id, detail: { ...detail, action: gate.action === GateAction.ALERT ? "alerted" : "failed" } });

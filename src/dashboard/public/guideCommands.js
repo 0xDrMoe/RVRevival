@@ -2782,6 +2782,25 @@ export const COMMAND_PARTS = [
         tips: ["The card uses the server's embed colour from the dashboard's **Branding** page."],
       },
       {
+        id: "cmdcheckup",
+        command: "/checkup",
+        title: "/checkup",
+        icon: "shield",
+        tone: "amber",
+        related: "checkup",
+        summary: "Shows what Rabble can't do here because it's missing a permission: per feature, server-wide or in a channel, plus roles above its own.",
+        who: "Staff with **Manage Server**.",
+        usages: [
+          {
+            usage: "/checkup",
+            what: "Lists the missing permissions privately, with a button to the dashboard.",
+            options: [],
+          },
+        ],
+        example: ["/checkup"],
+        tips: ["Run it again after fixing a permission in Discord to check it worked."],
+      },
+      {
         id: "cmduserinfo",
         command: "/userinfo",
         title: "/userinfo",

@@ -33,6 +33,7 @@ import {
 import { countMentions, findBannedWord, findBlockedLink, findInvites, isMostlyCaps, repeatKey, textRuleDetail } from "./rules.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { deleteMessage } from "../utils/rateLimits.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
 
 // How far back repeated messages are compared.
 export const REPEAT_WINDOW_MS = 60_000;
@@ -299,6 +300,7 @@ export function createAutomod({
             channelId,
             error,
           });
+          reportIfMissing(message.guild, { feature: "automod", permissions: [PermissionFlagsBits.ManageMessages], channel, logger });
         }
       }
     }

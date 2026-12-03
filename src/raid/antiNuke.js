@@ -17,6 +17,7 @@ import { capList } from "../logs/logEntry.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { sendDm } from "../utils/dms.js";
 import { markLoggedMemberChange } from "../logs/recentIds.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
 
 export const NukeAction = Object.freeze({
   CHANNEL_DELETE: "channelDelete",
@@ -203,6 +204,8 @@ export function createAntiNuke({ guildSettings, moderation, quarantine, modLog =
       outcome = await punish(guild, member, config.punishment, reason);
     } catch (error) {
       logger.warn("Anti-nuke couldn't act", { guildId: guild.id, userId, error });
+      const needed = { [Punishment.STRIP]: PermissionFlagsBits.ManageRoles, [Punishment.KICK]: PermissionFlagsBits.KickMembers, [Punishment.BAN]: PermissionFlagsBits.BanMembers }[config.punishment];
+      reportIfMissing(guild, { feature: "antinuke", permissions: [needed ?? PermissionFlagsBits.ManageRoles], logger });
       outcome = { done: "failed", kept: [] };
     }
     logger.warn("Anti-nuke stepped in", { guildId: guild.id, userId, action, count, outcome: outcome.done });

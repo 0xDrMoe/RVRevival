@@ -33,6 +33,10 @@ import { Setting } from "../settings/guildSettings.js";
 import { fillVariables } from "../dashboard/public/variables.js";
 import { sendDm } from "../utils/dms.js";
 import { canPost, createBatchSender, createRateLimiter } from "../utils/rateLimits.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
+
+// What a welcome or leave message needs in its channel.
+const POST_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 import { defaultEmbedColor, renderWelcomeEmbed, savedEmbed, TEXT_SETTING } from "./welcomeEmbeds.js";
 import { welcomeCardAttachment, welcomeCardBytes, welcomeCardOn, WELCOME_CARDS_PER_MINUTE } from "./welcomeCard.js";
 import { addRoles } from "../utils/memberRoles.js";
@@ -108,6 +112,7 @@ export function createWelcomer({ guildSettings, logger, forcedLanguage, skipAuto
     // Asking anyway would only get a refusal, which Discord counts against the bot.
     if (!canPost(channel)) {
       warnOnce(guild, what, `Couldn't post the ${what} message. Give the bot View Channel and Send Messages there.`);
+      reportIfMissing(guild, { feature: "welcome", permissions: POST_PERMISSIONS, channel, logger });
       return;
     }
     try {
@@ -161,6 +166,7 @@ export function createWelcomer({ guildSettings, logger, forcedLanguage, skipAuto
     }
     if (!me.permissions.has(PermissionFlagsBits.ManageRoles)) {
       warnOnce(guild, "autoroles", "Couldn't give autoroles. Give the bot Manage Roles.");
+      reportIfMissing(guild, { feature: "roles", permissions: [PermissionFlagsBits.ManageRoles], logger });
       return;
     }
     try {

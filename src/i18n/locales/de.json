@@ -2505,5 +2505,24 @@
   "dropTooLate": "Zu langsam, jemand hat ihn schon geholt.",
   "dropOwnDrop": "Du hast ihn gedroppt, also kannst du ihn nicht holen.",
   "dropNeedsRole": "Nur Mitglieder mit {role} können diesen Drop holen.",
-  "dropWon": "🎁 {winner} hat **{prize}** geholt! Melde dich bei {host}, um ihn zu bekommen."
+  "dropWon": "🎁 {winner} hat **{prize}** geholt! Melde dich bei {host}, um ihn zu bekommen.",
+
+  "checkupCommandDescription": "Sieh, was Rabble hier wegen fehlender Berechtigungen nicht kann",
+  "checkupTitle": "Berechtigungs-Check",
+  "checkupAllGood": "Rabble hat alle Berechtigungen, die die eingeschalteten Funktionen hier brauchen, und kann jede Rolle vergeben, die es vergeben soll.",
+  "checkupRequiredIntro": "**{count} Dinge funktionieren nicht, bis Rabble diese Berechtigungen hat:**",
+  "checkupOptionalIntro": "**Optional (geht auch ohne, aber besser mit):**",
+  "checkupFooter": "Serverweit: Servereinstellungen > Rollen > Rabbles Rolle. In einem Kanal: Kanal bearbeiten > Berechtigungen.",
+  "checkupUnknown": "Rabble konnte seine eigenen Berechtigungen hier nicht lesen. Versuch es in einer Minute erneut.",
+  "checkupOpenDashboard": "Dashboard öffnen",
+  "checkupMore": "Und {count} weitere im Dashboard.",
+  "checkupLineServer": "**{feature}**: braucht serverweit {permissions}",
+  "checkupLineChannel": "**{feature}**: braucht {permissions} in {channel}",
+  "checkupLineOptionalServer": "**{feature}**: {permissions} serverweit",
+  "checkupLineOptionalChannel": "**{feature}**: {permissions} in {channel}",
+  "checkupLineRole": "**{feature}**: {role} steht auf oder über Rabbles höchster Rolle, daher kann Rabble sie nicht vergeben",
+  "permissionFollowUp": "⚠️ **Gespeichert, aber Rabble kann noch nicht alles davon:**",
+  "permissionFollowUpHint": "Behebe es unter Servereinstellungen > Rollen (oder in den Kanalberechtigungen) und prüfe es dann mit `/checkup`.",
+  "permissionReportTitle": "⚠️ Rabble hat etwas übersprungen: fehlende Berechtigung",
+  "permissionReportHelp": "Gib Rabbles Rolle die Berechtigung unter Servereinstellungen > Rollen oder unter Kanal bearbeiten > Berechtigungen des Kanals. Mit `/checkup` siehst du alles, was Rabble fehlt."
 }
