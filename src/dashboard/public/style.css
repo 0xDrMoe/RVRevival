@@ -5919,6 +5919,27 @@ th[aria-sort="descending"] .sort-head {
   background: var(--surface);
 }
 
+/* Form feeds: the setup steps and the script to paste into the form. */
+.form-setup {
+  display: grid;
+  gap: 10px;
+}
+
+.form-steps {
+  margin: 0;
+  padding-inline-start: 20px;
+  line-height: 1.6;
+}
+
+.form-script {
+  width: 100%;
+  min-height: 220px;
+  font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  white-space: pre;
+  overflow: auto;
+  resize: vertical;
+}
+
 /* The preview looks like Discord's dark theme whatever the dashboard's theme. */
 .embed-preview {
   background: #313338;

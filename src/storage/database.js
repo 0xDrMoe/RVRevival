@@ -795,6 +795,29 @@ const MIGRATIONS = [
     left_at  INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  // 53: form feeds (forms/): Google Forms (or anything else that can send a
+  // web request) posting each response in a channel. `secret` is the key the
+  // form's script sends; responses themselves are never stored, only how many
+  // came in and when the last one did.
+  `
+  CREATE TABLE form_feeds (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id     TEXT    NOT NULL,
+    name         TEXT    NOT NULL,
+    channel_id   TEXT    NOT NULL,
+    role_id      TEXT,
+    color        INTEGER,
+    show_email   INTEGER NOT NULL DEFAULT 0,
+    secret       TEXT    NOT NULL,
+    form_title   TEXT,
+    posts        INTEGER NOT NULL DEFAULT 0,
+    last_post_at INTEGER,
+    last_error   TEXT,
+    created_by   TEXT    NOT NULL,
+    created_at   INTEGER NOT NULL
+  );
+  CREATE INDEX form_feeds_by_guild ON form_feeds (guild_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

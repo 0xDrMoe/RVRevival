@@ -226,6 +226,7 @@ const NAV = [
       { id: "embeds", icon: "edit", tone: "purple", manage: true },
       { id: "feeds", icon: "rss", tone: "amber", manage: true },
       { id: "sticky", icon: "pin", tone: "pink", manage: true },
+      { id: "forms", icon: "file", tone: "green", manage: true },
       { id: "automation", icon: "zap", tone: "amber", manage: true, on: (s) => automationOn(s.channelAutomation) || s.linkPreviews === true },
     ],
   },
@@ -14774,6 +14775,270 @@ async function showStickies(guildId) {
   await load();
 }
 
+// --- Form feeds --------------------------------------------------------------------
+
+// Google Forms (or anything that can send a web request) posting each
+// response in a channel. Each feed has its own Apps Script to paste into the
+// form, with the feed's address and secret in it.
+const FORM_DEFAULT_COLOR = "#8b5cf6";
+
+// Name, channel, ping, colour and email: the same boxes for adding and editing.
+function formFeedFields(data, guildId, prefix, feed) {
+  const roles = data.roles.filter((role) => role.id !== guildId && !role.managed).map((role) => roleItem(role));
+  const name = h("input", { id: `${prefix}Name`, type: "text", required: true, maxLength: 80, value: feed?.name ?? "", placeholder: t("formsNamePlaceholder") });
+  const channel = picker({ id: `${prefix}Channel`, options: postableChannels(data), value: feed?.channelId ?? null, emptyLabel: t("embedPickChannel") });
+  channel.required = true;
+  const role = picker({ id: `${prefix}Role`, options: roles, value: feed?.roleId ?? null, emptyLabel: t("feedsNoRole") });
+  const color = h("input", { id: `${prefix}Color`, type: "color", value: Number.isInteger(feed?.color) ? hexColor(feed.color) : FORM_DEFAULT_COLOR, "aria-label": t("embedColor") });
+  const email = h("input", { id: `${prefix}Email`, type: "checkbox", checked: feed?.showEmail === true });
+  const element = h(
+    "div",
+    {},
+    h("div", { class: "embed-grid" }, field("formsName", "formsNameHelp", name), field("formsChannel", null, channel)),
+    h("div", { class: "embed-grid" }, field("formsRole", "formsRoleHelp", role), field("formsColor", null, color)),
+    h("label", { class: "check" }, email, h("span", {}, t("formsShowEmail"))),
+    h("p", { class: "help" }, t("formsShowEmailHelp")),
+  );
+  const values = () => ({
+    name: name.value,
+    channelId: channel.value,
+    roleId: role.value || null,
+    color: Number.parseInt(color.value.slice(1), 16),
+    showEmail: email.checked,
+  });
+  return { element, values, focus: () => name.focus() };
+}
+
+// The steps and the script to paste into the form, with Copy and New secret.
+function formSetupBox(guildId, feed, onChanged) {
+  if (!feed.script) {
+    return h("p", { class: "muted" }, t("formsScriptHidden"));
+  }
+  const script = h("textarea", { class: "mono form-script", rows: 12, readonly: true, spellcheck: false, "aria-label": t("formsScript") }, feed.script);
+  script.value = feed.script;
+  const copy = h(
+    "button",
+    {
+      class: "primary small",
+      type: "button",
+      onclick: () =>
+        navigator.clipboard?.writeText(script.value).then(
+          () => toast(t("formsCopied")),
+          () => script.select(),
+        ) ?? script.select(),
+    },
+    icon("copy", "icon small"),
+    t("formsCopy"),
+  );
+  const renew = h(
+    "button",
+    {
+      class: "ghost small",
+      type: "button",
+      onclick: async () => {
+        if (!confirm(t("formsNewSecretConfirm", { name: feed.name }))) {
+          return;
+        }
+        setBusy(renew, true);
+        try {
+          await api(`/api/guilds/${guildId}/forms/${feed.id}/secret`, { method: "POST" });
+          toast(t("formsNewSecretDone"));
+          onChanged();
+        } catch (error) {
+          failed(error);
+          setBusy(renew, false);
+        }
+      },
+    },
+    icon("refresh", "icon small"),
+    t("formsNewSecret"),
+  );
+  return h(
+    "div",
+    { class: "form-setup" },
+    h("ol", { class: "form-steps" }, ["formsStep1", "formsStep2", "formsStep3", "formsStep4"].map((key) => h("li", {}, t(key)))),
+    script,
+    h("div", { class: "toolbar" }, h("span", { class: "help grow" }, t("formsSecretHelp")), renew, copy),
+  );
+}
+
+function formFeedRow(guildId, feed, data, onChanged) {
+  const channel = data.channels.find((item) => item.id === feed.channelId);
+  const panel = h("div", { class: "feed-editor", hidden: true });
+  let open = null;
+  const toggle = (which, build) => {
+    if (open === which) {
+      panel.hidden = true;
+      panel.replaceChildren();
+      open = null;
+      return;
+    }
+    open = which;
+    panel.replaceChildren(build());
+    panel.hidden = false;
+  };
+
+  const editor = () => {
+    const fields = formFeedFields(data, guildId, `formEdit${feed.id}`, feed);
+    const save = h("button", { class: "primary small", type: "submit" }, t("feedsSave"));
+    const form = h(
+      "form",
+      {
+        onsubmit: async (event) => {
+          event.preventDefault();
+          setBusy(save, true);
+          try {
+            await api(`/api/guilds/${guildId}/forms/${feed.id}`, { method: "PATCH", body: fields.values() });
+            toast(t("formsEdited", { name: feed.name }));
+            onChanged();
+          } catch (error) {
+            failed(error);
+            setBusy(save, false);
+          }
+        },
+      },
+      fields.element,
+      h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost small", type: "button", onclick: () => toggle("edit") }, t("cancel")), save),
+    );
+    queueMicrotask(fields.focus);
+    return form;
+  };
+
+  const facts = [
+    channel ? `#${channel.name}` : t("unknownOption", { id: feed.channelId }),
+    t("formsPosts", { count: feed.posts }),
+    feed.lastPostAt ? t("formsLastPost", { date: formatAgo(feed.lastPostAt) }) : t("formsWaiting"),
+  ];
+  const test = h(
+    "button",
+    {
+      class: "ghost small",
+      type: "button",
+      onclick: async () => {
+        setBusy(test, true);
+        try {
+          await api(`/api/guilds/${guildId}/forms/${feed.id}/test`, { method: "POST" });
+          toast(t("formsTestSent"));
+        } catch (error) {
+          failed(error);
+        } finally {
+          setBusy(test, false);
+        }
+      },
+    },
+    t("testSendShort"),
+  );
+
+  return h(
+    "li",
+    { class: "sent-row feed-row" },
+    iconChip("file", "green", "sm"),
+    h(
+      "span",
+      { class: "ticket-main" },
+      h("span", { class: "ticket-subject" }, h("strong", {}, feed.name), feed.formTitle ? [" ", h("span", { class: "badge" }, feed.formTitle)] : null),
+      h("span", { class: "muted" }, facts.join(" · ")),
+      feed.lastError ? h("span", { class: "danger-text small-text" }, t("feedsProblem", { error: feed.lastError })) : null,
+    ),
+    h(
+      "span",
+      { class: "row-actions" },
+      h("button", { class: feed.posts === 0 ? "primary small" : "ghost small", type: "button", onclick: () => toggle("setup", () => formSetupBox(guildId, feed, onChanged)) }, t("formsSetUp")),
+      test,
+      h("button", { class: "ghost small", type: "button", onclick: () => toggle("edit", editor) }, t("embedEdit")),
+      h(
+        "button",
+        {
+          class: "ghost small",
+          type: "button",
+          onclick: async () => {
+            if (!confirm(t("formsRemoveConfirm", { name: feed.name }))) {
+              return;
+            }
+            try {
+              await api(`/api/guilds/${guildId}/forms/${feed.id}`, { method: "DELETE" });
+              toast(t("formsRemoved"));
+              onChanged();
+            } catch (error) {
+              failed(error);
+            }
+          },
+        },
+        t("tagRemove"),
+      ),
+    ),
+    panel,
+  );
+}
+
+async function showForms(guildId) {
+  const data = await loadManagedGuild(guildId);
+  if (!data) {
+    return;
+  }
+  const list = h("ul", { class: "ticket-list" });
+  const empty = h("p", { class: "muted empty" }, t("formsNone"));
+  const countPill = h("span", { class: "count-pill" });
+  const add = h("button", { class: "primary", type: "submit" }, icon("plus", "icon small"), t("formsAdd"));
+  const fields = formFeedFields(data, guildId, "formNew", null);
+  // The feed just added opens on its setup steps.
+  let justAdded = null;
+
+  async function load() {
+    const result = await api(`/api/guilds/${guildId}/forms`);
+    const reload = () => load().catch(failed);
+    const rows = result.forms.map((feed) => formFeedRow(guildId, feed, data, reload));
+    list.replaceChildren(...rows);
+    if (justAdded !== null) {
+      const index = result.forms.findIndex((feed) => feed.id === justAdded);
+      rows[index]?.querySelector(".row-actions button")?.click();
+      rows[index]?.scrollIntoView({ block: "nearest" });
+      justAdded = null;
+    }
+    empty.hidden = result.forms.length > 0;
+    countPill.textContent = t("tagsCount", { count: result.forms.length, max: result.max });
+    add.disabled = result.forms.length >= result.max;
+  }
+
+  const form = h(
+    "form",
+    {
+      onsubmit: async (event) => {
+        event.preventDefault();
+        setBusy(add, true);
+        try {
+          const result = await api(`/api/guilds/${guildId}/forms`, { method: "POST", body: fields.values() });
+          toast(t("formsAdded", { name: result.form.name }));
+          justAdded = result.form.id;
+          form.reset();
+          await load();
+        } catch (error) {
+          failed(error);
+        } finally {
+          setBusy(add, false);
+        }
+      },
+    },
+    fields.element,
+    h("div", { class: "toolbar" }, h("span", { class: "grow" }), add),
+  );
+
+  show(
+    guildLayout(
+      data,
+      "forms",
+      pageHero("forms", t("formsIntro"), data),
+      withGuide(
+        "forms",
+        data,
+        card(t("formsNew"), "plus", "green", form),
+        card(t("page_forms"), "list", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("formsListHelp")), countPill), empty, list),
+      ),
+    ),
+  );
+  await load();
+}
+
 // --- Backup ------------------------------------------------------------------
 
 // Download every setting as a file, or restore one: the file is checked first
@@ -15842,6 +16107,7 @@ const SHOW_PAGE = {
   feeds: showFeeds,
   counters: showCounters,
   sticky: showStickies,
+  forms: showForms,
   automation: showAutomation,
   backup: showBackup,
   branding: showBranding,
