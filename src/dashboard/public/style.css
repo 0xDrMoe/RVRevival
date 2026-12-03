@@ -3064,10 +3064,6 @@ dialog textarea {
   margin-top: 4px;
 }
 
-.appearance h2 {
-  margin-bottom: 4px;
-}
-
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
@@ -3110,13 +3106,6 @@ dialog textarea {
 
 .swatch[aria-pressed="true"] {
   box-shadow: 0 0 0 3px var(--text);
-}
-
-/* The accent picker's swatches are bigger than the embed builder's ones further down. */
-.appearance .swatch {
-  width: 36px;
-  height: 36px;
-  border-width: 3px;
 }
 
 .accent-blurple { --swatch: #5865f2; }
@@ -6940,127 +6929,283 @@ th[aria-sort="descending"] .sort-head {
   }
 }
 
-/* --- Landing page (logged out) ------------------------------------------------------ */
+/* --- Landing page (logged out) ------------------------------------------------------
+   One calm column on a moving background: drifting color clouds, a faint dot
+   grid and a few butterflies (all fixed, aria-hidden and never clickable).
+   Blocks with .reveal fade up as they scroll in, but only under .landing.motion,
+   which app.js sets when motion is allowed, so nothing is ever left hidden.
+   Every animation uses transform or opacity only, and the reduced-motion rules
+   (device setting or Appearance > Motion) stop all of it. */
 
-/* Narrower than the dashboard so lines stay readable on wide screens. */
 .landing {
+  --brand-pink: #d9469f;
+  --brand-gold: #ffd166;
+  position: relative;
+  isolation: isolate;
   display: grid;
-  gap: 56px;
-  max-width: 1240px;
+  gap: 72px;
+  max-width: 1180px;
   margin: 0 auto;
 }
 
-/* A full-color band in the accent gradient, with made-up bot messages on the far side. */
-.landing-hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-  align-items: center;
-  gap: 40px;
-  padding: 56px 52px;
-  border-radius: calc(var(--radius) + 10px);
-  color: #fff;
-  background:
-    radial-gradient(600px 340px at 85% 40%, rgb(255 255 255 / 18%), transparent 70%),
-    linear-gradient(125deg, color-mix(in srgb, var(--accent) 85%, #0b0820), var(--accent) 45%, var(--accent-2));
-  box-shadow: 0 24px 60px color-mix(in srgb, var(--accent) 30%, transparent), 0 4px 12px rgb(16 24 40 / 12%);
-}
-
-.landing-hero::before {
-  content: "";
-  position: absolute;
+/* The background: fixed, so it never adds height or scrollbars. */
+.landing-bg {
+  position: fixed;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(rgb(255 255 255 / 18%) 1.4px, transparent 1.6px) 0 0 / 18px 18px;
-  mask-image: linear-gradient(100deg, transparent 30%, #000 90%);
+  overflow: hidden;
+  pointer-events: none;
 }
 
-.landing-hero::after {
-  content: "";
+.landing-aurora {
   position: absolute;
-  z-index: -1;
-  width: 360px;
-  height: 360px;
-  inset-inline-end: -90px;
-  bottom: -220px;
-  border-radius: 30%;
-  background: #fff;
-  opacity: 0.1;
-  transform: rotate(22deg);
+  width: 70vmax;
+  height: 70vmax;
+  border-radius: 50%;
+  opacity: 0.55;
+  will-change: transform;
+}
+
+.landing-aurora-1 {
+  top: -38vmax;
+  left: -22vmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 42%, transparent), transparent);
+  animation: aurora-a 26s ease-in-out infinite alternate;
+}
+
+.landing-aurora-2 {
+  top: -30vmax;
+  right: -28vmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand-pink) 34%, transparent), transparent);
+  animation: aurora-b 32s ease-in-out infinite alternate;
+}
+
+.landing-aurora-3 {
+  bottom: -46vmax;
+  left: 18vmax;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent-2) 30%, transparent), transparent);
+  animation: aurora-c 38s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-a {
+  to {
+    transform: translate(18vmax, 14vmax) scale(1.15);
+  }
+}
+
+@keyframes aurora-b {
+  to {
+    transform: translate(-16vmax, 20vmax) scale(0.9);
+  }
+}
+
+@keyframes aurora-c {
+  to {
+    transform: translate(10vmax, -22vmax) scale(1.2);
+  }
+}
+
+.landing-dots {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(color-mix(in srgb, var(--text) 13%, transparent) 1px, transparent 1.4px) 0 0 / 22px 22px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 20%, #000, transparent 75%);
+}
+
+/* Butterflies drifting across the background. */
+.landing-bg-fly {
+  position: absolute;
+  --flap: 0.42s;
+  opacity: 0.5;
+  animation: fly-drift var(--drift, 30s) ease-in-out infinite;
+}
+
+.landing-bg-fly .fly {
+  width: 30px;
+  height: 24px;
+}
+
+.landing-bg-fly-1 { top: 14%; left: 6%; --drift: 28s; }
+.landing-bg-fly-2 { top: 9%; right: 9%; --drift: 34s; animation-delay: -9s; }
+.landing-bg-fly-3 { top: 52%; left: 3%; --drift: 31s; animation-delay: -17s; }
+.landing-bg-fly-4 { top: 64%; right: 5%; --drift: 36s; animation-delay: -4s; }
+.landing-bg-fly-5 { top: 36%; left: 48%; --drift: 40s; animation-delay: -22s; opacity: 0.32; }
+.landing-bg-fly-6 { bottom: 8%; left: 30%; --drift: 33s; animation-delay: -13s; opacity: 0.35; }
+
+.landing-bg-fly-2 .fly,
+.landing-bg-fly-5 .fly {
+  width: 22px;
+  height: 18px;
+}
+
+@keyframes fly-drift {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(-6deg);
+  }
+  25% {
+    transform: translate(46px, -34px) rotate(8deg);
+  }
+  50% {
+    transform: translate(90px, 6px) rotate(-4deg);
+  }
+  75% {
+    transform: translate(38px, 30px) rotate(10deg);
+  }
+}
+
+/* Scroll-in: fade and lift, staggered by --reveal-delay. */
+.landing.motion .reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition:
+    opacity 0.6s ease var(--reveal-delay, 0s),
+    transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0s);
+}
+
+.landing.motion .reveal.seen {
+  opacity: 1;
+  transform: none;
+}
+
+/* --- Hero: the words on the left, a little Discord chat on the right. */
+.landing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 48px;
+  padding: 40px 0 8px;
 }
 
 .landing-copy {
   display: grid;
   justify-items: start;
   gap: 18px;
+  animation: hero-in 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
 }
 
 .landing-hero h1 {
   margin: 0;
-  font-size: clamp(2.2rem, 5vw, 3.6rem);
+  font-size: clamp(3rem, 9vw, 5.4rem);
   font-weight: 850;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
-  text-shadow: 0 2px 18px rgb(0 0 0 / 18%);
+  line-height: 1;
+  letter-spacing: -0.045em;
+}
+
+/* The name in a slowly shifting violet-pink-gold gradient. */
+.landing-wordmark {
+  background: linear-gradient(100deg, var(--accent), var(--brand-pink) 40%, var(--brand-gold) 55%, var(--brand-pink) 70%, var(--accent)) 0 0 / 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: wordmark-shift 9s ease-in-out infinite alternate;
+}
+
+@keyframes wordmark-shift {
+  to {
+    background-position: 100% 0;
+  }
+}
+
+.landing-lead {
+  margin: 0;
+  max-width: 24ch;
+  font-size: clamp(1.35rem, 2.6vw, 1.8rem);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
 }
 
 .landing-tagline {
   margin: 0;
-  max-width: 54ch;
-  font-size: 1.12rem;
-  line-height: 1.55;
-  color: rgb(255 255 255 / 88%);
+  max-width: 52ch;
+  font-size: 1.06rem;
+  line-height: 1.6;
+  color: var(--muted);
 }
 
 .landing-error {
   margin: 0;
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  background: rgb(0 0 0 / 22%);
+  background: color-mix(in srgb, #ef4444 14%, var(--surface));
+  color: color-mix(in srgb, #ef4444 70%, var(--text));
   font-weight: 600;
 }
 
 .landing-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 12px;
+  margin-top: 4px;
 }
 
+/* The main button: the brand gradient with a soft shine passing over it. */
 .landing-invite,
 .landing-invite:hover {
-  background: #fff;
-  color: color-mix(in srgb, var(--accent) 80%, #000);
+  position: relative;
+  overflow: hidden;
   border-color: transparent;
-  box-shadow: 0 8px 22px rgb(0 0 0 / 18%);
+  background: linear-gradient(135deg, var(--accent), var(--brand-pink));
+  color: #fff;
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 38%, transparent);
+}
+
+.landing-invite::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 35%) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: shine 4.5s ease-in-out 1.2s infinite;
+  pointer-events: none;
+}
+
+@keyframes shine {
+  0%,
+  65% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
 }
 
 .landing-invite:hover {
-  transform: translateY(-1px);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 32px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .landing-login,
 .landing-login:hover {
-  background: rgb(255 255 255 / 14%);
-  color: #fff;
-  border: 1px solid rgb(255 255 255 / 40%);
+  background: color-mix(in srgb, var(--surface) 75%, transparent);
+  color: var(--text);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(8px);
 }
 
 .landing-login:hover {
-  background: rgb(255 255 255 / 22%);
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
 }
 
 .landing-points {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 20px;
-  margin: 4px 0 0;
+  gap: 8px 18px;
+  margin: 2px 0 0;
   padding: 0;
   list-style: none;
   font-size: 0.9rem;
   font-weight: 600;
-  color: rgb(255 255 255 / 90%);
+  color: var(--muted);
 }
 
 .landing-points li {
@@ -7074,20 +7219,23 @@ th[aria-sort="descending"] .sort-head {
   height: 16px;
   padding: 2px;
   border-radius: 50%;
-  background: rgb(255 255 255 / 22%);
+  background: color-mix(in srgb, #10b981 18%, transparent);
+  color: #10b981;
 }
 
+/* The bot's live badge above the name. */
 .landing-status {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
   border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(8px);
   font-size: 0.82rem;
   font-weight: 650;
-  background: rgb(0 0 0 / 20%);
-  border: 1px solid rgb(255 255 255 / 22%);
-  backdrop-filter: blur(4px);
+  color: var(--text);
 }
 
 .landing-status::before {
@@ -7095,53 +7243,101 @@ th[aria-sort="descending"] .sort-head {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgb(255 255 255 / 60%);
+  background: var(--muted);
 }
 
 .landing-status.on::before {
-  background: #4ade80;
-  box-shadow: 0 0 0 4px rgb(74 222 128 / 25%);
+  background: #10b981;
+  box-shadow: 0 0 0 4px rgb(16 185 129 / 22%);
   animation: pulse 2s ease-in-out infinite;
 }
 
 .landing-status.off::before {
-  background: #fca5a5;
+  background: #ef4444;
+}
+
+.landing-status-uptime {
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--border);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 @keyframes pulse {
   50% {
-    box-shadow: 0 0 0 7px rgb(74 222 128 / 0%);
+    box-shadow: 0 0 0 7px rgb(16 185 129 / 0%);
   }
 }
 
-/* Three Discord-style messages, staggered like a chat. */
+/* A Discord-style window, gently floating, with the bot's messages popping in. */
 .landing-art {
+  position: relative;
+}
+
+.landing-art::before {
+  content: "";
+  position: absolute;
+  inset: 8% -4% -6% 6%;
+  z-index: -1;
+  border-radius: 32px;
+  background: linear-gradient(135deg, var(--accent), var(--brand-pink));
+  opacity: 0.35;
+  transform: rotate(4deg);
+}
+
+.landing-chat {
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 18px;
+  background: #313338;
+  color: #dbdee1;
+  box-shadow: 0 30px 70px rgb(16 12 40 / 30%), 0 6px 18px rgb(16 12 40 / 16%);
+  animation: float 7s ease-in-out infinite;
+}
+
+.landing-chat-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid rgb(0 0 0 / 30%);
+  background: #2b2d31;
+  font-size: 0.88rem;
+  font-weight: 650;
+  color: #f2f3f5;
+}
+
+/* Three window dots. */
+.landing-chat-dots {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #f87171;
+  box-shadow: 16px 0 0 #fbbf24, 32px 0 0 #34d399;
+  margin-inline-end: 34px;
+}
+
+.landing-chat-body {
   display: grid;
-  gap: 14px;
+  gap: 16px;
+  padding: 18px 18px 22px;
 }
 
 .landing-demo {
   display: flex;
   gap: 12px;
-  padding: 14px 16px;
-  border-radius: 14px;
-  background: #313338;
-  color: #dbdee1;
-  box-shadow: 0 18px 40px rgb(0 0 0 / 28%);
-  animation: float 6s ease-in-out infinite;
+  animation: demo-in 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.2) var(--reveal-delay, 0s) both;
 }
 
-.landing-demo:nth-child(2) {
-  margin-inline-start: 36px;
-  animation-delay: -2s;
-}
-
-.landing-demo:nth-child(3) {
-  margin-inline-end: 24px;
-  animation-delay: -4s;
+@keyframes demo-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
 }
 
 .landing-demo img {
+  flex: none;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -7198,30 +7394,27 @@ th[aria-sort="descending"] .sort-head {
 
 @keyframes float {
   50% {
-    transform: translateY(-6px);
+    transform: translateY(-8px);
   }
 }
 
-/* The live numbers: one band, split into cells. */
-.landing-stats-band {
-  margin-top: -28px;
-}
-
+/* --- The live numbers: one frosted band, split into cells. */
 .landing-stats {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  border: 1px solid var(--border);
-  border-radius: calc(var(--radius) + 4px);
-  background: var(--surface);
-  box-shadow: var(--shadow);
   overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 8px);
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: 0 20px 50px color-mix(in srgb, var(--accent) 12%, transparent), var(--shadow);
 }
 
 .landing-stat {
   display: grid;
   justify-items: start;
   gap: 4px;
-  padding: 20px 22px;
+  padding: 22px;
 }
 
 .landing-stat + .landing-stat {
@@ -7233,7 +7426,7 @@ th[aria-sort="descending"] .sort-head {
 }
 
 .landing-stat strong {
-  font-size: 1.7rem;
+  font-size: 1.9rem;
   font-weight: 800;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -7249,14 +7442,18 @@ th[aria-sort="descending"] .sort-head {
   color: var(--tone);
 }
 
-/* The 30-day uptime: one bar a day, along the bottom of the band. */
+.sk-stat {
+  height: 112px;
+  margin: 1px;
+}
+
+/* The 30-day uptime: one bar a day (also on the Status page). */
 .landing-uptime {
   grid-column: 1 / -1;
   display: grid;
   gap: 10px;
   padding: 18px 22px 16px;
   border-top: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 92%, #10b981 8%);
 }
 
 .landing-uptime-head {
@@ -7296,7 +7493,7 @@ th[aria-sort="descending"] .sort-head {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 4px;
-  height: 34px;
+  height: 30px;
 }
 
 .uptime-bar {
@@ -7329,80 +7526,118 @@ th[aria-sort="descending"] .sort-head {
   color: var(--muted);
 }
 
-.landing-status-uptime {
-  padding-inline-start: 8px;
-  border-inline-start: 1px solid rgb(255 255 255 / 30%);
-  font-variant-numeric: tabular-nums;
+/* --- Four promises in a quiet row under the numbers. */
+.landing-promises {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  margin: -32px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.sk-stat {
-  height: 108px;
-  margin: 1px;
+.landing-promise {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
 }
 
+.landing-promise > div {
+  display: grid;
+  gap: 2px;
+}
+
+.landing-promise strong {
+  font-size: 0.95rem;
+}
+
+.landing-promise span:not(.chip-icon) {
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+/* --- Sections. */
 .landing-section {
   display: grid;
+  gap: 24px;
+  scroll-margin-top: 84px;
+}
+
+.landing-section-head {
+  display: grid;
+  justify-items: center;
   gap: 8px;
-  scroll-margin-top: 80px;
+  text-align: center;
 }
 
 .landing-section h2 {
   margin: 0;
-  font-size: clamp(1.4rem, 3vw, 1.85rem);
+  font-size: clamp(1.6rem, 3.4vw, 2.3rem);
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .landing-intro {
-  margin: 0 0 12px;
-  max-width: 70ch;
+  margin: 0;
+  max-width: 60ch;
   color: var(--muted);
-  font-size: 1.02rem;
+  font-size: 1.04rem;
 }
 
+/* Features: small glassy tiles that light up in their color on hover. */
 .landing-features {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--gap);
+  gap: 14px;
 }
 
 .landing-feature {
   position: relative;
   display: grid;
-  grid-template-rows: auto auto 1fr auto;
+  align-content: start;
   gap: 8px;
   margin: 0;
-  background:
-    radial-gradient(200px 120px at 100% 0%, color-mix(in srgb, var(--tone) 11%, transparent), transparent 70%),
-    var(--surface);
-  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.landing-feature,
+.landing.motion .landing-feature.reveal.seen {
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .landing-feature:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-lift);
-  border-color: color-mix(in srgb, var(--tone) 40%, var(--border));
+  transform: translateY(-4px);
+  border-color: color-mix(in srgb, var(--tone) 45%, var(--border));
+  background: color-mix(in srgb, var(--tone) 7%, var(--surface));
+  box-shadow: 0 16px 34px color-mix(in srgb, var(--tone) 20%, transparent);
+}
+
+.landing-feature .chip-icon {
+  transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+
+.landing-feature:hover .chip-icon {
+  transform: rotate(-8deg) scale(1.12);
 }
 
 .landing-feature h3 {
   margin: 4px 0 0;
-  font-size: 1.05rem;
+  font-size: 1.02rem;
 }
 
 .landing-feature p {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
   color: var(--muted);
 }
 
-.landing-commands {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-
-/* The whole feature card opens its guide page; each command opens its own. */
+/* The whole feature card opens its guide page. */
 .landing-feature-link {
   color: inherit;
   text-decoration: none;
@@ -7424,63 +7659,57 @@ th[aria-sort="descending"] .sort-head {
   outline: none;
 }
 
-.landing-command {
-  position: relative;
-  z-index: 1;
-  border-radius: 6px;
-  text-decoration: none;
-}
-
-.landing-command:hover code {
-  background: color-mix(in srgb, var(--tone) 22%, var(--surface-2));
-  text-decoration: underline;
-}
-
-.landing-commands code {
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--tone) 10%, var(--surface-2));
-  color: color-mix(in srgb, var(--tone) 70%, var(--text));
-  font-size: 0.78rem;
-  white-space: nowrap;
-}
-
-/* How it works: three numbered cards. */
+/* How it works: three numbered cards joined by a dashed line. */
 .landing-steps {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--gap);
+  gap: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.landing-steps::before {
+  content: "";
+  position: absolute;
+  top: 42px;
+  inset-inline: 16%;
+  border-top: 2px dashed color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .landing-step {
   position: relative;
   display: grid;
   align-content: start;
-  justify-items: start;
+  justify-items: center;
   gap: 8px;
   margin: 0;
-  padding-top: 26px;
+  padding: 22px 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 4px);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  backdrop-filter: blur(10px);
+  text-align: center;
 }
 
 .landing-step-number {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 42px;
+  height: 42px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: var(--accent-text);
+  background: linear-gradient(135deg, var(--accent), var(--brand-pink));
+  color: #fff;
   font-weight: 800;
+  box-shadow: 0 0 0 6px var(--surface), 0 8px 18px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
 .landing-step h3 {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   font-size: 1.08rem;
 }
 
@@ -7491,68 +7720,40 @@ th[aria-sort="descending"] .sort-head {
 }
 
 .landing-step p {
+  flex: 1;
   margin: 0;
   color: var(--muted);
 }
 
 .landing-step .landing-step-action {
-  margin-top: 6px;
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 65%, var(--accent-2)));
-  color: var(--accent-text);
-  box-shadow: none;
+  margin-top: 8px;
 }
 
-/* The public guide: the guide pages without the server sidebar. */
-.public-guide {
-  display: grid;
-  gap: var(--gap);
-  width: 100%;
-  max-width: 1200px;
-  margin: 0 auto;
+.landing-step .landing-step-action:not(.landing-invite) {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
 }
 
-.public-guide-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-/* What the dashboard gives staff: a plain list, no cards. */
-.landing-dash {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 22px 28px;
-}
-
-.landing-dash-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-.landing-dash-item h3 {
-  margin: 4px 0 2px;
-  font-size: 1rem;
-}
-
-.landing-dash-item p {
-  margin: 0;
-  font-size: 0.92rem;
-  color: var(--muted);
-}
-
-/* Native <details>, so it works without script and stays keyboard friendly. */
+/* Questions: native <details>, so they work without script and by keyboard. */
 .landing-faq {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-  gap: 12px var(--gap);
+  gap: 10px;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
 }
 
 .landing-faq details {
   margin: 0;
-  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 2px);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.landing-faq details[open] {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
 }
 
 .landing-faq summary {
@@ -7575,58 +7776,312 @@ th[aria-sort="descending"] .sort-head {
   flex: none;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: var(--surface-2);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-2));
   color: var(--accent);
   font-weight: 700;
-  transition: transform 0.15s ease;
+  transition: transform 0.2s ease;
 }
 
 .landing-faq details[open] summary::after {
   transform: rotate(45deg);
 }
 
-.landing-faq details p {
+.landing-faq details > p {
   margin: 0;
   padding: 0 20px 18px;
   color: var(--muted);
 }
 
-/* The closing call to action: a tinted band like the page headers. */
-.landing-cta {
+/* What each invite permission is for, inside the last question. */
+.landing-perms {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  padding: 0 20px 20px;
+}
+
+.landing-perm {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.landing-perm h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 0.98rem;
+}
+
+.landing-perm p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.landing-perm-list {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 32px 36px;
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
-  border-radius: calc(var(--radius) + 6px);
-  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), color-mix(in srgb, var(--accent-2) 10%, var(--surface)));
+  gap: 6px;
+}
+
+/* The closing call to action: a full-color band with butterflies passing by. */
+.landing-cta {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+  padding: 56px 32px;
+  border-radius: calc(var(--radius) + 14px);
+  color: #fff;
+  text-align: center;
+  background: linear-gradient(120deg, var(--accent), var(--brand-pink) 60%, color-mix(in srgb, var(--brand-pink) 60%, var(--brand-gold))) 0 0 / 200% 200%;
+  box-shadow: 0 24px 60px color-mix(in srgb, var(--accent) 30%, transparent);
+  animation: cta-shift 12s ease-in-out infinite alternate;
+}
+
+.landing-cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(rgb(255 255 255 / 22%) 1.2px, transparent 1.6px) 0 0 / 20px 20px;
+  mask-image: radial-gradient(ellipse at center, #000 10%, transparent 75%);
+}
+
+@keyframes cta-shift {
+  to {
+    background-position: 100% 100%;
+  }
 }
 
 .landing-cta h2 {
   margin: 0;
-  font-size: 1.45rem;
+  font-size: clamp(1.6rem, 3.6vw, 2.4rem);
   font-weight: 800;
+  letter-spacing: -0.025em;
 }
 
 .landing-cta p {
-  margin: 4px 0 0;
-  color: var(--muted);
+  margin: 6px 0 0;
+  color: rgb(255 255 255 / 88%);
+  font-size: 1.05rem;
 }
 
-.landing-cta .landing-invite {
-  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 65%, var(--accent-2)));
-  color: var(--accent-text);
+.landing-cta .landing-actions {
+  justify-content: center;
 }
 
-.landing-cta .landing-login {
-  background: var(--surface);
-  color: var(--text);
-  border-color: var(--border);
+.landing-cta .landing-invite,
+.landing-cta .landing-invite:hover {
+  background: #fff;
+  color: color-mix(in srgb, var(--accent) 80%, #000);
+  box-shadow: 0 10px 26px rgb(0 0 0 / 20%);
+}
+
+.landing-cta .landing-invite::after {
+  background: linear-gradient(110deg, transparent 30%, color-mix(in srgb, var(--accent) 18%, transparent) 50%, transparent 70%);
+}
+
+.landing-cta .landing-login,
+.landing-cta .landing-login:hover {
+  background: rgb(255 255 255 / 14%);
+  color: #fff;
+  border-color: rgb(255 255 255 / 45%);
+}
+
+.landing-cta-fly {
+  position: absolute;
+  z-index: -1;
+  --flap: 0.36s;
+  opacity: 0.8;
+  pointer-events: none;
+  animation: fly-drift 22s ease-in-out infinite;
+}
+
+.landing-cta-fly .fly {
+  width: 34px;
+  height: 28px;
+}
+
+.landing-cta-fly-1 { top: 18%; left: 7%; }
+.landing-cta-fly-2 { bottom: 14%; right: 12%; animation-delay: -8s; }
+.landing-cta-fly-3 { top: 12%; right: 26%; animation-delay: -15s; opacity: 0.55; }
+
+@media (max-width: 1100px) {
+  .landing-hero {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding-top: 16px;
+    text-align: center;
+  }
+
+  .landing-copy {
+    justify-items: center;
+  }
+
+  .landing-actions,
+  .landing-points {
+    justify-content: center;
+  }
+
+  .landing-art {
+    width: min(100%, 520px);
+    text-align: start;
+  }
+
+  .landing-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .landing-stat:nth-child(3n + 1) {
+    border-inline-start: 0;
+  }
+
+  .landing-stat:nth-child(n + 4) {
+    border-top: 1px solid var(--border);
+  }
+
+  .landing-features,
+  .landing-promises {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .landing {
+    gap: 56px;
+  }
+
+  .landing-lead {
+    max-width: none;
+  }
+
+  /* The tilted glow behind the chat window would poke past the screen's edge. */
+  .landing-hero {
+    overflow-x: clip;
+  }
+
+  .landing-bg-fly-3,
+  .landing-bg-fly-5,
+  .landing-bg-fly-6 {
+    display: none;
+  }
+
+  .landing-chat-body {
+    gap: 12px;
+    padding: 14px;
+  }
+
+  .landing-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .landing-stat:nth-child(n) {
+    border-inline-start: 0;
+    border-top: 0;
+  }
+
+  .landing-stat:nth-child(even) {
+    border-inline-start: 1px solid var(--border);
+  }
+
+  .landing-stat:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+
+  .landing-stat {
+    padding: 16px;
+  }
+
+  .landing-uptime {
+    padding: 16px;
+  }
+
+  .uptime-bars {
+    gap: 2px;
+    height: 26px;
+  }
+
+  .landing-promises {
+    margin-top: -24px;
+    gap: 18px;
+  }
+
+  /* On phones the features become a short list: icon beside the title. */
+  .landing-features,
+  .landing-steps,
+  .landing-promises {
+    grid-template-columns: 1fr;
+  }
+
+  .landing-feature {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 14px;
+    row-gap: 2px;
+    padding: 14px 16px;
+  }
+
+  .landing-feature > .chip-icon {
+    grid-row: span 2;
+  }
+
+  .landing-feature h3 {
+    margin: 0;
+  }
+
+  .landing-steps::before {
+    top: 24px;
+    bottom: 24px;
+    inset-inline: auto;
+    left: 50%;
+    border-top: 0;
+    border-inline-start: 2px dashed color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+
+  .landing-step .landing-step-action {
+    justify-self: stretch;
+  }
+
+  .landing-actions,
+  .landing-actions .button {
+    width: 100%;
+  }
+
+  .landing-perms {
+    padding: 0 14px 14px;
+  }
+
+  .landing-cta {
+    padding: 40px 20px;
+  }
+}
+
+/* The public guide: the guide pages without the server sidebar. */
+.public-guide {
+  display: grid;
+  gap: var(--gap);
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.public-guide-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .landing-footer {
@@ -7701,43 +8156,6 @@ th[aria-sort="descending"] .sort-head {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text);
-}
-
-.landing-dash.landing-why {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-}
-
-/* What each invite permission is for. */
-.landing-perms {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: var(--gap);
-}
-
-.landing-perm {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-}
-
-.landing-perm h3 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 1rem;
-}
-
-.landing-perm p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.92rem;
-}
-
-.landing-perm-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 /* Status and the changelog: public pages with the guide's width. */
@@ -7933,14 +8351,7 @@ details[open] > summary .changelog-titles {
   font-size: 1.15rem;
 }
 
-@media (max-width: 1100px) {
-  .landing-dash.landing-why {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 760px) {
-  .landing-dash.landing-why,
   .site-footer-columns {
     grid-template-columns: 1fr;
   }
@@ -8065,123 +8476,6 @@ details[open] > summary .changelog-titles {
 .legal-footer a:hover,
 .legal-footer a[aria-current] {
   color: var(--accent);
-}
-
-@media (max-width: 1100px) {
-  .landing-hero {
-    grid-template-columns: 1fr;
-  }
-
-  .landing-art {
-    display: none;
-  }
-
-  .landing-stats {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .landing-stat:nth-child(3n + 1) {
-    border-inline-start: 0;
-  }
-
-  .landing-stat:nth-child(n + 4) {
-    border-top: 1px solid var(--border);
-  }
-
-  .landing-features,
-  .landing-dash {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 760px) {
-  .landing {
-    gap: 44px;
-  }
-
-  .landing-hero {
-    padding: 36px 22px;
-  }
-
-  .landing-stats-band {
-    margin-top: -20px;
-  }
-
-  .landing-stats {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .landing-stat:nth-child(n) {
-    border-inline-start: 0;
-    border-top: 0;
-  }
-
-  .landing-stat:nth-child(even) {
-    border-inline-start: 1px solid var(--border);
-  }
-
-  .landing-stat:nth-child(n + 3) {
-    border-top: 1px solid var(--border);
-  }
-
-  .landing-stat {
-    padding: 16px;
-  }
-
-  .landing-uptime {
-    padding: 16px;
-  }
-
-  .uptime-bars {
-    gap: 2px;
-    height: 28px;
-  }
-
-  .landing-features,
-  .landing-steps,
-  .landing-dash,
-  .landing-faq {
-    grid-template-columns: 1fr;
-  }
-
-  /* Icon (or step number) beside the title, to keep the long list short. */
-  .landing-feature,
-  .landing-step {
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: none;
-    align-items: center;
-    column-gap: 12px;
-    padding-top: var(--pad, 18px);
-  }
-
-  .landing-feature > *,
-  .landing-step > * {
-    grid-column: 1 / -1;
-  }
-
-  .landing-feature > .chip-icon,
-  .landing-step > .landing-step-number {
-    grid-column: 1;
-  }
-
-  .landing-feature h3,
-  .landing-step h3 {
-    grid-column: 2;
-    margin: 0;
-  }
-
-  .landing-step .landing-step-action {
-    justify-self: stretch;
-  }
-
-  .landing-actions,
-  .landing-actions .button {
-    width: 100%;
-  }
-
-  .landing-cta {
-    padding: 22px;
-  }
 }
 
 /* --- Landing page links in the top bar ------------------------------------------- */
@@ -9117,7 +9411,7 @@ p.empty[hidden] {
   box-shadow: var(--pop);
 }
 
-[data-style="rumble"] .landing-hero {
+[data-style="rumble"] .landing-chat {
   border: 2px solid var(--outline);
   box-shadow: 6px 6px 0 var(--outline);
 }
@@ -9126,7 +9420,7 @@ p.empty[hidden] {
   font-size: clamp(1.6rem, 3vw, 2.1rem);
 }
 
-[data-style="rumble"] :is(.landing-stats, .landing-demo) {
+[data-style="rumble"] :is(.landing-stats, .landing-feature, .landing-step, .landing-cta) {
   border: 2px solid var(--outline);
   box-shadow: var(--pop);
 }
@@ -10009,11 +10303,20 @@ p.empty[hidden] {
    data-bg, data-headers and data-motion. A custom accent is set as --accent on
    <html> itself. "Style's own" choices set nothing, so each style keeps its look. */
 
-/* The menu: style cards on top, then two columns of choices. */
+/* The menu: a row of small style tiles, then one row per choice (name on the
+   left, buttons on the right), with the rarely changed ones folded away. Sized
+   to fit a laptop or phone screen without scrolling. */
 dialog.appearance {
-  width: min(760px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
+  width: min(600px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  padding: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The form fills the dialog, so clicks on the dialog itself are on the backdrop. */
+dialog.appearance > form {
+  padding: 14px 18px 16px;
 }
 
 dialog.appearance::backdrop {
@@ -10022,61 +10325,104 @@ dialog.appearance::backdrop {
   backdrop-filter: none;
 }
 
-.appearance-section + .appearance-section,
-.appearance-grid {
-  margin-top: 18px;
+.appearance-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
-.appearance-grid {
+.appearance .appearance-top h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.appearance-rows {
   display: grid;
-  gap: 18px 28px;
-}
-
-@media (min-width: 720px) {
-  .appearance-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .appearance-grid > .appearance-section + .appearance-section {
-    margin-top: 0;
-  }
-}
-
-.appearance-heading {
-  margin: 0 0 8px;
-  font-size: 0.74rem;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--accent) 70%, var(--muted));
-}
-
-.appearance-choice + .appearance-choice {
+  gap: 8px;
   margin-top: 12px;
 }
 
-.appearance-choice h3 {
-  margin: 0 0 6px;
-  font-size: 0.9rem;
+.appearance-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
 }
 
-.appearance-choice .help {
-  margin: 4px 0 0;
+.appearance-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.appearance-label[title] {
+  text-decoration: underline dotted color-mix(in srgb, var(--muted) 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.appearance .segmented {
+  justify-self: start;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 10px;
+}
+
+.appearance .segment {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.85rem;
+}
+
+.appearance .swatches {
+  gap: 6px;
+}
+
+.appearance .swatch {
+  width: 28px;
+  height: 28px;
+  border-width: 2px;
+}
+
+.appearance .swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+.appearance-more {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.appearance-more > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: color-mix(in srgb, var(--accent) 75%, var(--muted));
+}
+
+.appearance-more .appearance-rows {
+  margin-top: 10px;
+}
+
+.appearance .actions {
+  margin-top: 14px;
 }
 
 .style-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
 }
 
 .style-card {
   display: grid;
   justify-items: start;
-  align-content: start;
   gap: 4px;
   min-height: 0;
-  padding: 10px;
+  padding: 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -10094,13 +10440,50 @@ dialog.appearance::backdrop {
 }
 
 .style-card strong {
-  font-size: 0.92rem;
+  padding-inline: 2px;
+  font-size: 0.82rem;
 }
 
-.style-about {
-  font-size: 0.76rem;
-  line-height: 1.35;
-  color: var(--muted);
+/* Phones: smaller style tiles, all in one row. */
+@media (max-width: 520px) {
+  dialog.appearance > form {
+    padding: 12px 14px 14px;
+  }
+
+  /* Name and buttons share a line when they fit, else the buttons wrap below. */
+  .appearance-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .appearance-label {
+    min-width: 5.5rem;
+  }
+
+  .appearance-rows {
+    gap: 10px;
+  }
+
+  .style-cards {
+    grid-template-columns: repeat(auto-fit, minmax(50px, 1fr));
+    gap: 5px;
+  }
+
+  .style-card {
+    justify-items: center;
+    padding: 4px;
+  }
+
+  .style-card strong {
+    font-size: 0.72rem;
+  }
+
+  .appearance .style-sample {
+    height: 30px;
+    padding: 3px;
+    gap: 3px;
+  }
 }
 
 /* A tiny drawing of each style: a header bar and two cards. */
@@ -10110,10 +10493,9 @@ dialog.appearance::backdrop {
   grid-template-columns: 1fr 1fr;
   gap: 4px;
   width: 100%;
-  height: 54px;
-  margin-bottom: 4px;
-  padding: 5px;
-  border-radius: 8px;
+  height: 38px;
+  padding: 4px;
+  border-radius: 7px;
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -10429,11 +10811,6 @@ dialog.appearance::backdrop {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;
-}
-
-.appearance .segment {
-  padding: 4px 11px;
-  font-size: 0.9rem;
 }
 
 /* --- Raid protection ------------------------------------------------------------- */
@@ -11101,14 +11478,7 @@ dialog.appearance::backdrop {
   }
 }
 
-/* Appearance menu: secrets found, and a secret style's card. */
-.secrets-found {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 10px 0 0;
-}
-
+/* Appearance menu: a secret style's card. */
 .style-card.style-secret {
   border-style: dashed;
   border-color: #f59e0b;

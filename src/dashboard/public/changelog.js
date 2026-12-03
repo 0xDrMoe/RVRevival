@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "2.15.0",
+    version: "2.16.0",
     date: "2026-12-03",
     changes: [
       {
@@ -28,6 +28,29 @@ export const CHANGELOG = [
           "Setup commands warn privately when a change needs a permission Rabble doesn't have.",
           "Features that have to skip something for a missing permission now warn staff in the logs channel.",
         ],
+      },
+    ],
+  },
+  {
+    version: "2.15.0",
+    date: "2026-12-03",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Refreshed home page: simpler layout, a livelier background and gentle animations.",
+          "Every permission the bot asks for is now explained under Questions on the home page.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "2.14.1",
+    date: "2026-12-03",
+    changes: [
+      {
+        title: "Changed",
+        items: ["Smaller, simpler Appearance menu that fits on one screen and closes when you click outside it."],
       },
     ],
   },
