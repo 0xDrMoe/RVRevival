@@ -1105,21 +1105,24 @@ function segmented(label, options, current, onPick) {
   return h("div", { class: "segmented", role: "group", "aria-label": label }, buttons);
 }
 
-// One choice in the Appearance menu: a heading, the buttons, and an optional hint.
+// One row of the Appearance menu: the name on the left, the buttons on the right.
+// The hint, if any, shows when hovering the name.
 function appearanceChoice(key, values, labelPrefix, helpKey = null) {
   return h(
     "div",
-    { class: "appearance-choice" },
-    h("h3", {}, t(`appearance_${key}`)),
+    { class: "appearance-row" },
+    h("span", { class: "appearance-label", title: helpKey ? t(helpKey) : null }, t(`appearance_${key}`)),
     segmented(
       t(`appearance_${key}`),
       values.map((value) => ({ value, text: t(`${labelPrefix}_${value}`) })),
       state.appearance[key],
       (value) => setAppearance({ [key]: value }),
     ),
-    helpKey ? h("p", { class: "help" }, t(helpKey)) : null,
   );
 }
+
+// The rarely changed choices start folded; the menu remembers if they were opened.
+const APPEARANCE_MORE_KEY = "appearanceMoreOpen";
 
 function openAppearance() {
   const customInput = h("input", {
@@ -1159,12 +1162,14 @@ function openAppearance() {
   customInput.addEventListener("input", pickCustom);
   customInput.addEventListener("click", pickCustom);
 
+  // Small tiles: a drawing of the style and its name. The longer description is the tooltip.
   const styleCards = unlockedStyles().map((value) =>
     h(
       "button",
       {
         type: "button",
         class: `style-card style-${value}${STYLES.includes(value) ? "" : " style-secret"}`,
+        title: t(`styleAbout_${value}`),
         "aria-pressed": String(value === state.appearance.style),
         onclick: (event) => {
           pickOne(styleCards, event.currentTarget);
@@ -1173,43 +1178,57 @@ function openAppearance() {
       },
       h("span", { class: "style-sample", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
       h("strong", {}, t(`style_${value}`)),
-      h("span", { class: "style-about" }, t(`styleAbout_${value}`)),
     ),
   );
 
-  const section = (titleKey, ...children) => h("section", { class: "appearance-section" }, h("h3", { class: "appearance-heading" }, t(titleKey)), ...children);
+  const more = h(
+    "details",
+    { class: "appearance-more", open: recall(APPEARANCE_MORE_KEY) === true },
+    h("summary", {}, t("appearanceMore")),
+    h(
+      "div",
+      { class: "appearance-rows" },
+      appearanceChoice("density", DENSITIES, "density"),
+      appearanceChoice("corners", CORNERS, "corners"),
+      appearanceChoice("background", BACKGROUNDS, "background"),
+      appearanceChoice("headers", HEADERS, "headers", "appearanceHeadersHelp"),
+      appearanceChoice("motion", MOTIONS, "motion", "appearanceMotionHelp"),
+    ),
+  );
+  more.addEventListener("toggle", () => remember(APPEARANCE_MORE_KEY, more.open));
 
   const dialog = h(
     "dialog",
-    { class: "card appearance" },
+    {
+      class: "card appearance",
+      "aria-label": t("appearanceTitle"),
+      // The form fills the dialog, so a click on the dialog itself is a click on the backdrop.
+      onclick: (event) => event.target === dialog && dialog.close(),
+    },
     h(
       "form",
       { method: "dialog" },
-      h("h2", {}, t("appearanceTitle")),
-      h("p", { class: "help" }, t("appearanceHelp")),
-      section("appearanceStyle", h("div", { class: "style-cards", role: "group", "aria-label": t("appearanceStyle") }, styleCards)),
-      foundSecrets().length > 0
-        ? h("p", { class: "help secrets-found" }, icon("sparkles", "icon small"), t("fun_secretsCount", { found: foundSecrets().length, total: SECRETS.length }))
-        : null,
       h(
         "div",
-        { class: "appearance-grid" },
-        section(
-          "appearanceColors",
-          appearanceChoice("theme", THEMES, "theme"),
-          h("div", { class: "appearance-choice" }, h("h3", {}, t("appearanceAccent")), h("div", { class: "swatches" }, swatches, customSwatch)),
-          appearanceChoice("headers", HEADERS, "headers", "appearanceHeadersHelp"),
-          appearanceChoice("background", BACKGROUNDS, "background"),
-        ),
-        section(
-          "appearanceTextAndLayout",
-          appearanceChoice("font", FONTS, "font"),
-          appearanceChoice("textSize", TEXT_SIZES, "textSize"),
-          appearanceChoice("density", DENSITIES, "density"),
-          appearanceChoice("corners", CORNERS, "corners"),
-          appearanceChoice("motion", MOTIONS, "motion", "appearanceMotionHelp"),
-        ),
+        { class: "appearance-top" },
+        h("h2", {}, t("appearanceTitle")),
+        h("button", { class: "ghost small icon-button", value: "close", "aria-label": t("appearanceClose"), title: t("appearanceClose") }, icon("x", "icon small")),
       ),
+      h("div", { class: "style-cards", role: "group", "aria-label": t("appearanceStyle") }, styleCards),
+      h(
+        "div",
+        { class: "appearance-rows" },
+        appearanceChoice("theme", THEMES, "theme"),
+        h(
+          "div",
+          { class: "appearance-row" },
+          h("span", { class: "appearance-label" }, t("appearanceAccent")),
+          h("div", { class: "swatches", role: "group", "aria-label": t("appearanceAccent") }, swatches, customSwatch),
+        ),
+        appearanceChoice("font", FONTS, "font"),
+        appearanceChoice("textSize", TEXT_SIZES, "textSize"),
+      ),
+      more,
       h(
         "div",
         { class: "actions" },

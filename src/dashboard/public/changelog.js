@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "2.14.1",
+    date: "2026-12-03",
+    changes: [
+      {
+        title: "Changed",
+        items: ["Smaller, simpler Appearance menu that fits on one screen and closes when you click outside it."],
+      },
+    ],
+  },
+  {
     version: "2.14.0",
     date: "2026-12-03",
     changes: [

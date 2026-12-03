@@ -3032,10 +3032,6 @@ dialog textarea {
   margin-top: 4px;
 }
 
-.appearance h2 {
-  margin-bottom: 4px;
-}
-
 .segmented {
   display: inline-flex;
   flex-wrap: wrap;
@@ -3078,13 +3074,6 @@ dialog textarea {
 
 .swatch[aria-pressed="true"] {
   box-shadow: 0 0 0 3px var(--text);
-}
-
-/* The accent picker's swatches are bigger than the embed builder's ones further down. */
-.appearance .swatch {
-  width: 36px;
-  height: 36px;
-  border-width: 3px;
 }
 
 .accent-blurple { --swatch: #5865f2; }
@@ -9972,11 +9961,20 @@ p.empty[hidden] {
    data-bg, data-headers and data-motion. A custom accent is set as --accent on
    <html> itself. "Style's own" choices set nothing, so each style keeps its look. */
 
-/* The menu: style cards on top, then two columns of choices. */
+/* The menu: a row of small style tiles, then one row per choice (name on the
+   left, buttons on the right), with the rarely changed ones folded away. Sized
+   to fit a laptop or phone screen without scrolling. */
 dialog.appearance {
-  width: min(760px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
+  width: min(600px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  padding: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The form fills the dialog, so clicks on the dialog itself are on the backdrop. */
+dialog.appearance > form {
+  padding: 14px 18px 16px;
 }
 
 dialog.appearance::backdrop {
@@ -9985,61 +9983,104 @@ dialog.appearance::backdrop {
   backdrop-filter: none;
 }
 
-.appearance-section + .appearance-section,
-.appearance-grid {
-  margin-top: 18px;
+.appearance-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
-.appearance-grid {
+.appearance .appearance-top h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.appearance-rows {
   display: grid;
-  gap: 18px 28px;
-}
-
-@media (min-width: 720px) {
-  .appearance-grid {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .appearance-grid > .appearance-section + .appearance-section {
-    margin-top: 0;
-  }
-}
-
-.appearance-heading {
-  margin: 0 0 8px;
-  font-size: 0.74rem;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: color-mix(in srgb, var(--accent) 70%, var(--muted));
-}
-
-.appearance-choice + .appearance-choice {
+  gap: 8px;
   margin-top: 12px;
 }
 
-.appearance-choice h3 {
-  margin: 0 0 6px;
-  font-size: 0.9rem;
+.appearance-row {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 12px;
 }
 
-.appearance-choice .help {
-  margin: 4px 0 0;
+.appearance-label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.appearance-label[title] {
+  text-decoration: underline dotted color-mix(in srgb, var(--muted) 60%, transparent);
+  text-underline-offset: 3px;
+  cursor: help;
+}
+
+.appearance .segmented {
+  justify-self: start;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 10px;
+}
+
+.appearance .segment {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: 0.85rem;
+}
+
+.appearance .swatches {
+  gap: 6px;
+}
+
+.appearance .swatch {
+  width: 28px;
+  height: 28px;
+  border-width: 2px;
+}
+
+.appearance .swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--text);
+}
+
+.appearance-more {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.appearance-more > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: color-mix(in srgb, var(--accent) 75%, var(--muted));
+}
+
+.appearance-more .appearance-rows {
+  margin-top: 10px;
+}
+
+.appearance .actions {
+  margin-top: 14px;
 }
 
 .style-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
 }
 
 .style-card {
   display: grid;
   justify-items: start;
-  align-content: start;
   gap: 4px;
   min-height: 0;
-  padding: 10px;
+  padding: 6px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -10057,13 +10098,50 @@ dialog.appearance::backdrop {
 }
 
 .style-card strong {
-  font-size: 0.92rem;
+  padding-inline: 2px;
+  font-size: 0.82rem;
 }
 
-.style-about {
-  font-size: 0.76rem;
-  line-height: 1.35;
-  color: var(--muted);
+/* Phones: smaller style tiles, all in one row. */
+@media (max-width: 520px) {
+  dialog.appearance > form {
+    padding: 12px 14px 14px;
+  }
+
+  /* Name and buttons share a line when they fit, else the buttons wrap below. */
+  .appearance-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .appearance-label {
+    min-width: 5.5rem;
+  }
+
+  .appearance-rows {
+    gap: 10px;
+  }
+
+  .style-cards {
+    grid-template-columns: repeat(auto-fit, minmax(50px, 1fr));
+    gap: 5px;
+  }
+
+  .style-card {
+    justify-items: center;
+    padding: 4px;
+  }
+
+  .style-card strong {
+    font-size: 0.72rem;
+  }
+
+  .appearance .style-sample {
+    height: 30px;
+    padding: 3px;
+    gap: 3px;
+  }
 }
 
 /* A tiny drawing of each style: a header bar and two cards. */
@@ -10073,10 +10151,9 @@ dialog.appearance::backdrop {
   grid-template-columns: 1fr 1fr;
   gap: 4px;
   width: 100%;
-  height: 54px;
-  margin-bottom: 4px;
-  padding: 5px;
-  border-radius: 8px;
+  height: 38px;
+  padding: 4px;
+  border-radius: 7px;
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -10392,11 +10469,6 @@ dialog.appearance::backdrop {
   animation: none !important;
   transition: none !important;
   scroll-behavior: auto !important;
-}
-
-.appearance .segment {
-  padding: 4px 11px;
-  font-size: 0.9rem;
 }
 
 /* --- Raid protection ------------------------------------------------------------- */
@@ -11064,14 +11136,7 @@ dialog.appearance::backdrop {
   }
 }
 
-/* Appearance menu: secrets found, and a secret style's card. */
-.secrets-found {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 10px 0 0;
-}
-
+/* Appearance menu: a secret style's card. */
 .style-card.style-secret {
   border-style: dashed;
   border-color: #f59e0b;
