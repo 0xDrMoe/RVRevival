@@ -36,7 +36,7 @@ import {
   matchingPreset as matchingAutomodPreset,
   RECOMMENDED_PRESET as RECOMMENDED_AUTOMOD,
 } from "./automodPresets.js";
-import { foundSecrets, initFun, loader, markLogos, notePage, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
+import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
 import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
@@ -1447,23 +1447,23 @@ function showLogin() {
 
 // --- Landing page ----------------------------------------------------------------
 
-// What the bot does, for the landing page: [icon, tone, string key, commands,
-// guide page]. The guide page is a topic id, or a part id for cards that cover
-// several topics. tests/dashboardGuide.test.js checks every icon, command and
-// guide page is a real one.
+// What the bot does, for the landing page: [icon, tone, string key, guide
+// page]. The guide page is a topic id, or a part id for cards that cover
+// several topics. tests/dashboardGuide.test.js checks every icon and guide
+// page is a real one.
 const LANDING_FEATURES = [
-  ["gavel", "red", "landingModeration", ["/ban", "/timeout", "/warn", "/case"], "moderation"],
-  ["shield", "amber", "landingAutomod", ["/settings automod", "/mediaonly"], "automod"],
-  ["shieldCheck", "purple", "landingProtection", ["/raid", "/antinuke", "/quarantine"], "raid"],
-  ["ticket", "cyan", "landingTickets", ["/tickets"], "tickets"],
-  ["trophy", "green", "landingLeveling", ["/rank", "/leaderboard", "/levels"], "levels"],
-  ["users", "pink", "landingCommunity", ["/welcome", "/rolepanel", "/color", "/country"], "community"],
-  ["list", "blue", "landingLogs", ["/modlogs"], "logs"],
-  ["calendar", "accent", "landingMessages", ["/schedule", "/feed", "/sticky"], "messages"],
-  ["gift", "amber", "landingGiveaways", ["/giveaway", "/starboard"], "giveaways"],
-  ["tag", "purple", "landingTags", ["/tag", "/tags", "/autoresponder"], "tags"],
-  ["volume", "cyan", "landingVoice", ["/voice"], "voice"],
-  ["bell", "pink", "landingTools", ["/remind", "/birthday", "/afk", "/highlight"], "reminders"],
+  ["gavel", "red", "landingModeration", "moderation"],
+  ["shield", "amber", "landingAutomod", "automod"],
+  ["shieldCheck", "purple", "landingProtection", "raid"],
+  ["ticket", "cyan", "landingTickets", "tickets"],
+  ["trophy", "green", "landingLeveling", "levels"],
+  ["users", "pink", "landingCommunity", "community"],
+  ["list", "blue", "landingLogs", "logs"],
+  ["calendar", "accent", "landingMessages", "messages"],
+  ["gift", "amber", "landingGiveaways", "giveaways"],
+  ["tag", "purple", "landingTags", "tags"],
+  ["volume", "cyan", "landingVoice", "voice"],
+  ["bell", "pink", "landingTools", "reminders"],
 ];
 
 // The three steps from invite to a working setup: [icon, string key].
@@ -1473,19 +1473,9 @@ const LANDING_STEPS = [
   ["sliders", "landingStepSetup"],
 ];
 
-// What the dashboard itself gives staff: [icon, tone, string key].
-const LANDING_DASHBOARD = [
-  ["key", "purple", "landingDashPermissions"],
-  ["search", "blue", "landingDashSearch"],
-  ["book", "green", "landingDashGuide"],
-  ["globe", "cyan", "landingDashLanguages"],
-  ["palette", "pink", "landingDashLook"],
-  ["download", "amber", "landingDashBackup"],
-];
-
 const LANDING_FAQ = ["landingFaqNative", "landingFaqAccess", "landingFaqCommands", "landingFaqPermissions"];
 
-// What Rabble stands for, under the features: [icon, tone, string key].
+// What Rabble stands for, in the strip under the numbers: [icon, tone, string key].
 const LANDING_WHY = [
   ["gift", "green", "landingWhyFree"],
   ["sparkles", "accent", "landingWhyNative"],
@@ -1529,24 +1519,72 @@ const formatUptime = (percent) =>
     ? "–"
     : new Intl.NumberFormat(state.language, { style: "percent", maximumFractionDigits: 1 }).format(Math.floor(percent * 10) / 1000);
 
-// Counts a number up from zero when it first shows, unless the person asked
-// for less motion. `format` turns the number into its text.
-function countUp(element, value, format) {
-  element.textContent = format(value);
-  if (typeof value !== "number" || value <= 0 || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+// Runs `run` once, the first time `element` scrolls into view. Without
+// IntersectionObserver (or with less motion asked for) it runs at once.
+function whenSeen(element, run, { threshold = 0.2 } = {}) {
+  if (reducedMotion() || typeof IntersectionObserver !== "function") {
+    run();
     return;
   }
-  const started = performance.now();
-  const step = (now) => {
-    const progress = Math.min(1, (now - started) / 900);
-    // Ease out, so it slows into the real number.
-    const shown = value * (1 - (1 - progress) ** 3);
-    element.textContent = format(progress < 1 ? (Number.isInteger(value) ? Math.floor(shown) : shown) : value);
-    if (progress < 1) {
-      requestAnimationFrame(step);
-    }
-  };
-  requestAnimationFrame(step);
+  const observer = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        observer.disconnect();
+        run();
+      }
+    },
+    { threshold },
+  );
+  observer.observe(element);
+}
+
+// Fades and lifts the landing page's blocks in as they scroll into view.
+// Each element carries .reveal; --reveal-delay staggers cards in a grid.
+// The CSS only hides them under .landing.motion, which is set only when
+// motion is allowed, so nothing stays hidden if this never runs.
+function revealOnScroll(root) {
+  const items = root.querySelectorAll(".reveal");
+  if (reducedMotion() || typeof IntersectionObserver !== "function") {
+    return;
+  }
+  root.classList.add("motion");
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          entry.target.classList.add("seen");
+          observer.unobserve(entry.target);
+        }
+      }
+    },
+    { rootMargin: "0px 0px -8% 0px", threshold: 0.08 },
+  );
+  for (const item of items) {
+    observer.observe(item);
+  }
+}
+
+// Counts a number up from zero when it first scrolls into view, unless the
+// person asked for less motion. `format` turns the number into its text.
+function countUp(element, value, format) {
+  element.textContent = format(value);
+  if (typeof value !== "number" || value <= 0 || reducedMotion()) {
+    return;
+  }
+  element.textContent = format(0);
+  whenSeen(element, () => {
+    const started = performance.now();
+    const step = (now) => {
+      const progress = Math.min(1, (now - started) / 1100);
+      // Ease out, so it slows into the real number.
+      const shown = value * (1 - (1 - progress) ** 3);
+      element.textContent = format(progress < 1 ? (Number.isInteger(value) ? Math.floor(shown) : shown) : value);
+      if (progress < 1) {
+        requestAnimationFrame(step);
+      }
+    };
+    requestAnimationFrame(step);
+  });
 }
 
 function landingStat(iconName, tone, value, label, format = formatCount) {
@@ -1620,11 +1658,12 @@ function landingStatus(stats) {
   );
 }
 
-// A made-up Discord message from the bot, for the hero art.
-function landingDemo(tone, iconName, title, text) {
+// A made-up Discord message from the bot, for the hero's chat window. They
+// pop in one after another (--reveal-delay), like a chat filling up.
+function landingDemo(index, tone, iconName, title, text) {
   return h(
     "div",
-    { class: `landing-demo tone-${tone}` },
+    { class: `landing-demo tone-${tone}`, style: `--reveal-delay: ${0.35 + index * 0.55}s` },
     h("img", { src: "/favicon.svg", alt: "", width: 36, height: 36 }),
     h(
       "div",
@@ -1635,13 +1674,50 @@ function landingDemo(tone, iconName, title, text) {
   );
 }
 
-// A section of the landing page with its heading. The id lets the footer jump to it.
+// The colors the background butterflies are painted in (Rabble's violet,
+// pink and gold, like the logo).
+const LANDING_FLY_COLORS = [
+  ["#7c5cff", "#d9469f"],
+  ["#d9469f", "#ffd166"],
+  ["#a78bfa", "#f472b6"],
+  ["#ff8fcf", "#7c5cff"],
+  ["#60a5fa", "#a78bfa"],
+  ["#ffd166", "#d9469f"],
+];
+
+// A few butterflies drifting about, for the page background and the closing
+// band. Pure decoration: hidden from screen readers, never clickable, and
+// still when the person asked for less motion (the CSS stops them).
+function landingButterflies(count, className) {
+  return Array.from({ length: count }, (_, index) => {
+    const [a, b] = LANDING_FLY_COLORS[index % LANDING_FLY_COLORS.length];
+    const wrap = h("span", { class: `${className} ${className}-${index + 1}`, "aria-hidden": "true" }, butterfly());
+    wrap.style.setProperty("--fly-a", a);
+    wrap.style.setProperty("--fly-b", b);
+    return wrap;
+  });
+}
+
+// The page's background: slow drifting color clouds, a faint dot grid and a
+// few butterflies. Fixed behind everything, so it doesn't add to the layout.
+function landingBackground() {
+  return h(
+    "div",
+    { class: "landing-bg", "aria-hidden": "true" },
+    h("span", { class: "landing-aurora landing-aurora-1" }),
+    h("span", { class: "landing-aurora landing-aurora-2" }),
+    h("span", { class: "landing-aurora landing-aurora-3" }),
+    h("span", { class: "landing-dots" }),
+    ...landingButterflies(6, "landing-bg-fly"),
+  );
+}
+
+// A section of the landing page with its heading. The id lets the top bar jump to it.
 function landingSection(id, title, intro, ...children) {
   return h(
     "section",
     { class: "landing-section", id: `landing-${id}`, "aria-labelledby": `landing-${id}-title` },
-    h("h2", { id: `landing-${id}-title` }, title),
-    intro ? h("p", { class: "landing-intro" }, intro) : null,
+    h("div", { class: "landing-section-head reveal" }, h("h2", { id: `landing-${id}-title` }, title), intro ? h("p", { class: "landing-intro" }, intro) : null),
     ...children,
   );
 }
@@ -1653,7 +1729,7 @@ const landingJump = (id, label) =>
     {
       type: "button",
       class: "link-button",
-      onclick: () => document.getElementById(`landing-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      onclick: () => document.getElementById(`landing-${id}`)?.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" }),
     },
     label,
   );
@@ -1662,17 +1738,6 @@ const landingJump = (id, label) =>
 // guide opens either from ?topic=). The landing page doesn't load the guide, so
 // tests/dashboardGuide.test.js checks every id is real.
 const landingGuideHref = (id) => guideLink(null, id);
-
-// A command's page in the command reference, without loading the guide:
-// "cmd" and the command's name ("/settings automod" is cmdsettings, "/8ball"
-// cmdeightball). tests/dashboardGuide.test.js checks every landing command has one.
-const commandPageId = (command) => `cmd${command.split(" ")[0].slice(1).replace("8", "eight")}`;
-
-// A command on the landing page, linking to its page in the public guide.
-function landingCommand(command) {
-  const code = h("code", { dir: "ltr" }, command);
-  return h("a", { class: "landing-command", href: guideLink(null, commandPageId(command)), title: t("landingCommandGuide", { command }) }, code);
-}
 
 // The footer on every public page: the landing page, the guide, status and
 // the changelog.
@@ -1875,21 +1940,15 @@ async function showChangelog() {
 }
 
 function showLanding(failedLogin = false) {
-  const inviteButton = (extra = "") =>
-    h(
-      "a",
-      { class: `button landing-invite big${extra}`, href: "https://discord.com/oauth2/authorize", target: "_blank", rel: "noopener", hidden: true },
-      icon("plus"),
-      t("landingAdd"),
-    );
-  const invites = [inviteButton(), inviteButton(), inviteButton(" landing-step-action")];
-  const topInvite = h(
-    "a",
-    { class: "button primary small topnav-invite", href: "https://discord.com/oauth2/authorize", target: "_blank", rel: "noopener", hidden: true },
-    icon("plus"),
-    t("landingAdd"),
-  );
-  invites.push(topInvite);
+  const inviteLink = (className, ...content) =>
+    h("a", { class: className, href: "https://discord.com/oauth2/authorize", target: "_blank", rel: "noopener", hidden: true }, ...content);
+  // Hidden until the stats call returns the real invite address.
+  const invites = [
+    inviteLink("button landing-invite big", icon("plus"), t("landingAdd")),
+    inviteLink("button landing-invite big", icon("plus"), t("landingAdd")),
+    inviteLink("button landing-invite big landing-step-action", icon("plus"), t("landingAdd")),
+    inviteLink("button primary small topnav-invite", icon("plus"), t("landingAdd")),
+  ];
   topnav.setAttribute("aria-label", t("landingFooterNav"));
   topnav.replaceChildren(
     h(
@@ -1897,13 +1956,12 @@ function showLanding(failedLogin = false) {
       { class: "topnav-links" },
       landingJump("features", t("landingNavFeatures")),
       landingJump("steps", t("landingNavSteps")),
-      landingJump("dashboard", t("landingNavDashboard")),
       landingJump("faq", t("landingNavFaq")),
       h("a", { class: "link-button topnav-guide", href: "/guide" }, t("page_guide")),
       h("a", { class: "link-button topnav-guide", href: "/status" }, t("navStatus")),
       h("a", { class: "link-button topnav-guide", href: "/changelog" }, t("navChangelog")),
     ),
-    topInvite,
+    invites[3],
     // replaceChildren would print a null as "null", so only add the button when logged in.
     ...(state.me ? [h("a", { class: "button ghost small topnav-dashboard", href: "/servers" }, icon("layers"), t("landingDashboard"))] : []),
   );
@@ -1918,148 +1976,141 @@ function showLanding(failedLogin = false) {
   ];
   const status = h("span", { class: "landing-status" }, t("loading"));
   const stats = h("div", { class: "landing-stats", "aria-busy": "true" }, Array.from({ length: 6 }, () => h("span", { class: "sk sk-stat" })));
-  const statsBand = h("section", { class: "landing-stats-band", "aria-label": t("landingStatsTitle") }, stats);
+  const statsBand = h("section", { class: "landing-stats-band reveal", "aria-label": t("landingStatsTitle") }, stats);
+  // Cards in a grid come in one after another, a beat apart.
+  const stagger = (index) => `--reveal-delay: ${(index % 4) * 0.07}s`;
 
-  show(
+  const page = h(
+    "div",
+    { class: "landing" },
+    landingBackground(),
     h(
-      "div",
-      { class: "landing" },
+      "header",
+      { class: "landing-hero" },
       h(
-        "header",
-        { class: "landing-hero" },
+        "div",
+        { class: "landing-copy" },
+        status,
+        h("h1", {}, h("span", { class: "landing-wordmark" }, "Rabble")),
+        h("p", { class: "landing-lead" }, t("landingLead")),
+        h("p", { class: "landing-tagline" }, t("landingTagline")),
+        failedLogin ? h("p", { class: "landing-error", role: "alert" }, t("loginFailed")) : null,
+        h("div", { class: "landing-actions" }, invites[0], login()),
+        h(
+          "ul",
+          { class: "landing-points" },
+          ["landingPointCommands", "landingPointPick", "landingPointLanguages"].map((key) => h("li", {}, icon("check"), t(key))),
+        ),
+      ),
+      h(
+        "div",
+        { class: "landing-art", "aria-hidden": "true" },
         h(
           "div",
-          { class: "landing-copy" },
-          status,
-          h("h1", {}, "Rabble"),
-          h("p", { class: "landing-tagline" }, t("landingTagline")),
-          failedLogin ? h("p", { class: "landing-error", role: "alert" }, t("loginFailed")) : null,
-          h("div", { class: "landing-actions" }, invites[0], login()),
+          { class: "landing-chat" },
+          h("div", { class: "landing-chat-bar" }, h("span", { class: "landing-chat-dots" }), h("span", {}, "# general")),
           h(
-            "ul",
-            { class: "landing-points" },
-            ["landingPointCommands", "landingPointPick", "landingPointLanguages"].map((key) => h("li", {}, icon("check"), t(key))),
-          ),
-        ),
-        h(
-          "div",
-          { class: "landing-art", "aria-hidden": "true" },
-          landingDemo("red", "gavel", t("landingDemoCase_title"), t("landingDemoCase_text")),
-          landingDemo("green", "trophy", t("landingDemoLevel_title"), t("landingDemoLevel_text")),
-          landingDemo("cyan", "ticket", t("landingDemoTicket_title"), t("landingDemoTicket_text")),
-        ),
-      ),
-      statsBand,
-      landingSection(
-        "features",
-        t("landingFeaturesTitle"),
-        t("landingFeaturesIntro"),
-        h(
-          "div",
-          { class: "landing-features" },
-          LANDING_FEATURES.map(([iconName, tone, key, commands, guidePage]) =>
-            h(
-              "article",
-              { class: `landing-feature card tone-${tone}` },
-              iconChip(iconName, tone),
-              // The title's link covers the whole card; the commands sit above it.
-              h("h3", {}, h("a", { class: "landing-feature-link", href: landingGuideHref(guidePage) }, t(`${key}_title`))),
-              h("p", {}, t(`${key}_text`)),
-              h("div", { class: "landing-commands" }, commands.map(landingCommand)),
-            ),
+            "div",
+            { class: "landing-chat-body" },
+            landingDemo(0, "red", "gavel", t("landingDemoCase_title"), t("landingDemoCase_text")),
+            landingDemo(1, "green", "trophy", t("landingDemoLevel_title"), t("landingDemoLevel_text")),
+            landingDemo(2, "cyan", "ticket", t("landingDemoTicket_title"), t("landingDemoTicket_text")),
           ),
         ),
       ),
-      landingSection(
-        "why",
-        t("landingWhyTitle"),
-        t("landingWhyIntro"),
-        h(
-          "div",
-          { class: "landing-dash landing-why" },
-          LANDING_WHY.map(([iconName, tone, key]) =>
-            h(
-              "div",
-              { class: "landing-dash-item" },
-              iconChip(iconName, tone),
-              h("div", {}, h("h3", {}, t(`${key}_title`)), h("p", {}, t(`${key}_text`))),
-            ),
-          ),
-        ),
-      ),
-      landingSection(
-        "steps",
-        t("landingStepsTitle"),
-        t("landingStepsIntro"),
-        h(
-          "ol",
-          { class: "landing-steps" },
-          LANDING_STEPS.map(([iconName, key], index) =>
-            h(
-              "li",
-              { class: "landing-step card" },
-              h("span", { class: "landing-step-number" }, formatNumber(index + 1)),
-              h("h3", {}, icon(iconName), t(`${key}_title`)),
-              h("p", {}, t(`${key}_text`)),
-              stepActions[index],
-            ),
-          ),
-        ),
-      ),
-      landingSection(
-        "dashboard",
-        t("landingDashTitle"),
-        t("landingDashIntro"),
-        h(
-          "div",
-          { class: "landing-dash" },
-          LANDING_DASHBOARD.map(([iconName, tone, key]) =>
-            h(
-              "div",
-              { class: "landing-dash-item" },
-              iconChip(iconName, tone),
-              h("div", {}, h("h3", {}, t(`${key}_title`)), h("p", {}, t(`${key}_text`))),
-            ),
-          ),
-        ),
-      ),
-      landingSection(
-        "permissions",
-        t("landingPermsTitle"),
-        t("landingPermsIntro"),
-        h(
-          "div",
-          { class: "landing-perms" },
-          LANDING_PERMISSIONS.map(([iconName, tone, key, permissions]) =>
-            h(
-              "article",
-              { class: `landing-perm card tone-${tone}` },
-              h("h3", {}, iconChip(iconName, tone, "sm"), t(`${key}_title`)),
-              h("p", {}, t(`${key}_text`)),
-              h("div", { class: "landing-perm-list" }, permissions.map((name) => h("span", { class: "badge" }, t(`permBit_${name}`)))),
-            ),
-          ),
-        ),
-      ),
-      landingSection(
-        "faq",
-        t("landingFaqTitle"),
-        null,
-        h(
-          "div",
-          { class: "landing-faq" },
-          LANDING_FAQ.map((key) => h("details", { class: "card" }, h("summary", {}, t(`${key}_q`)), h("p", {}, t(`${key}_a`)))),
-        ),
-      ),
-      h(
-        "section",
-        { class: "landing-cta" },
-        h("div", {}, h("h2", {}, t("landingCtaTitle")), h("p", {}, t("landingCtaText"))),
-        h("div", { class: "landing-actions" }, invites[1], login()),
-      ),
-      siteFooter(),
     ),
+    statsBand,
+    h(
+      "ul",
+      { class: "landing-promises" },
+      LANDING_WHY.map(([iconName, tone, key], index) =>
+        h(
+          "li",
+          { class: "landing-promise reveal", style: stagger(index) },
+          iconChip(iconName, tone, "sm"),
+          h("div", {}, h("strong", {}, t(`${key}_title`)), h("span", {}, t(`${key}_text`))),
+        ),
+      ),
+    ),
+    landingSection(
+      "features",
+      t("landingFeaturesTitle"),
+      t("landingFeaturesIntro"),
+      h(
+        "div",
+        { class: "landing-features" },
+        LANDING_FEATURES.map(([iconName, tone, key, guidePage], index) =>
+          h(
+            "article",
+            { class: `landing-feature tone-${tone} reveal`, style: stagger(index) },
+            iconChip(iconName, tone),
+            // The title's link covers the whole card.
+            h("h3", {}, h("a", { class: "landing-feature-link", href: landingGuideHref(guidePage) }, t(`${key}_title`))),
+            h("p", {}, t(`${key}_text`)),
+          ),
+        ),
+      ),
+    ),
+    landingSection(
+      "steps",
+      t("landingStepsTitle"),
+      t("landingStepsIntro"),
+      h(
+        "ol",
+        { class: "landing-steps" },
+        LANDING_STEPS.map(([iconName, key], index) =>
+          h(
+            "li",
+            { class: "landing-step reveal", style: stagger(index) },
+            h("span", { class: "landing-step-number" }, formatNumber(index + 1)),
+            h("h3", {}, icon(iconName), t(`${key}_title`)),
+            h("p", {}, t(`${key}_text`)),
+            stepActions[index],
+          ),
+        ),
+      ),
+    ),
+    landingSection(
+      "faq",
+      t("landingFaqTitle"),
+      null,
+      h(
+        "div",
+        { class: "landing-faq" },
+        LANDING_FAQ.map((key) => h("details", { class: "reveal" }, h("summary", {}, t(`${key}_q`)), h("p", {}, t(`${key}_a`)))),
+        // Every permission the invite asks for, folded so the page stays short.
+        h(
+          "details",
+          { class: "landing-faq-perms reveal" },
+          h("summary", {}, t("landingPermsTitle")),
+          h("p", {}, t("landingPermsIntro")),
+          h(
+            "div",
+            { class: "landing-perms" },
+            LANDING_PERMISSIONS.map(([iconName, tone, key, permissions]) =>
+              h(
+                "article",
+                { class: `landing-perm tone-${tone}` },
+                h("h3", {}, iconChip(iconName, tone, "sm"), t(`${key}_title`)),
+                h("p", {}, t(`${key}_text`)),
+                h("div", { class: "landing-perm-list" }, permissions.map((name) => h("span", { class: "badge" }, t(`permBit_${name}`)))),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+    h(
+      "section",
+      { class: "landing-cta reveal" },
+      ...landingButterflies(3, "landing-cta-fly"),
+      h("div", {}, h("h2", {}, t("landingCtaTitle")), h("p", {}, t("landingCtaText"))),
+      h("div", { class: "landing-actions" }, invites[1], login()),
+    ),
+    siteFooter(),
   );
+  show(page);
+  revealOnScroll(page);
 
   loadPublicStats()
     .then((data) => {
