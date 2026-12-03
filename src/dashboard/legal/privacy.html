@@ -187,7 +187,9 @@
             avatar changes, boosts, voice channel activity (who joined, left or moved, and for how long) and changes
             staff make to the server to that server’s own log channel in Discord, with who did what when Discord’s audit
             log says so and, for joins, which invite was used. Those posts are kept by Discord, in that server, under the
-            control of its staff. To work these out the bot keeps, in memory only and never on disk, when each member
+            control of its staff. When a message with files is deleted, or an edit removes a file, the bot copies its
+            pictures and files into that log post, because Discord deletes the originals with the message; the copy goes
+            straight from Discord to the log channel and the bot does not keep it. To work these out the bot keeps, in memory only and never on disk, when each member
             joined their current voice channel, how many times each of the server’s invites has been used, and the last
             few seconds of the audit log.
           </li>

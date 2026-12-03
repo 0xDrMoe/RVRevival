@@ -14,6 +14,7 @@ import { Outcome } from "../roles/countryRoles.js";
 import { Setting } from "../settings/guildSettings.js";
 import { createLogChannelPoster } from "./logChannel.js";
 import { LogRoute } from "./logRoutes.js";
+import { stickersOf } from "./messageMedia.js";
 
 // How a command ended. Commands return { status, key?, values?, note? } from
 // execute(): `key` and `values` name the reply the user got (logged in English),
@@ -286,12 +287,15 @@ export function buildDeletedMessageLogEmbed(message, outcome, saved = [], { text
     lines.push(asQuote(outcome.note));
   }
 
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(style.color)
     .setAuthor(authorOf(message.author))
     .setDescription(lines.join("\n").slice(0, MAX_DESCRIPTION))
     .setFooter({ text: `User ID ${message.author.id} · Message ID ${message.id}` })
     .setTimestamp(message.createdTimestamp ?? Date.now());
+  // Saved files show below on their own; a sticker is shown in the corner.
+  const sticker = stickersOf(message).find((item) => item.url);
+  return sticker ? embed.setThumbnail(sticker.url) : embed;
 }
 
 // message.txt with a deleted message's full text, when it's too long for the
