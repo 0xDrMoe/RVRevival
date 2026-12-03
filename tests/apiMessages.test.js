@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { apiMessage } from "../src/dashboard/apiMessages.js";
 
@@ -6,7 +6,12 @@ const LANGUAGES = ["en", "es", "de", "fr", "pt", "it", "ar"];
 const strings = Object.fromEntries(
   LANGUAGES.map((language) => [language, JSON.parse(readFileSync(new URL(`../src/dashboard/public/locales/${language}.json`, import.meta.url), "utf8"))]),
 );
-const server = readFileSync(new URL("../src/dashboard/app.js", import.meta.url), "utf8");
+// The API: app.js and the route groups split out of it (src/dashboard/routes/).
+const routes = new URL("../src/dashboard/routes/", import.meta.url);
+const server = [
+  readFileSync(new URL("../src/dashboard/app.js", import.meta.url), "utf8"),
+  ...readdirSync(routes).filter((file) => file.endsWith(".js")).map((file) => readFileSync(new URL(file, routes), "utf8")),
+].join("\n");
 const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
 const used = [...new Set([...server.matchAll(/apiMessage\("(\w+)"/g)].map((match) => match[1]))];
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
@@ -32,6 +37,7 @@ describe("API error messages", () => {
 
   it("no longer writes plain English messages in the API", () => {
     expect(server).not.toMatch(/message: "[A-Z][^"]*\."/);
+    expect(server).not.toMatch(/refuse\(["`][A-Z]/);
   });
 
   it("is shown in the reader's language by the page", () => {
