@@ -119,6 +119,7 @@ describe("test messages", () => {
     expect(build(TestKind.FEED, settings, { feed })[0]).toMatchObject({
       channelId: CHANNEL_ID,
       payload: { content: `${LABEL}\n<@&700000000000000001> News: Sample post to show how this feed looks https://example.com/feed.xml`, allowedMentions: { parse: [] } },
+      pingRoles: ["700000000000000001"],
     });
 
     expect(build(TestKind.SCHEDULED, settings, { scheduled: { channelId: OTHER_ID, content: "@everyone news" } })[0]).toEqual({

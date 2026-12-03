@@ -217,7 +217,8 @@ function starboardTest({ guildSettings, guild, member, language, now }) {
 
 // --- Feeds and scheduled messages (dashboard only) --------------------------------
 
-// The feed's message for a made-up post. The roles are shown but not pinged.
+// The feed's message for a made-up post. Its roles are pinged, so staff can
+// check the ping works (Moe, 2026-12-03); @everyone is shown but not pinged.
 function feedTest({ language, feed }) {
   if (!feed) {
     throw new TestUnavailable(TestReason.NOT_FOUND);
@@ -228,8 +229,8 @@ function feedTest({ language, feed }) {
     author: feed.name,
     game: translate(language, "testFeedGame"),
   };
-  const { content } = buildFeedPost(feed, item, language);
-  return [{ channelId: feed.channelId, payload: { content } }];
+  const { content, allowedMentions } = buildFeedPost(feed, item, language);
+  return [{ channelId: feed.channelId, payload: { content }, pingRoles: allowedMentions?.roles ?? [] }];
 }
 
 function scheduledTest({ scheduled }) {

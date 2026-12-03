@@ -110,7 +110,8 @@ function responseFile(feed, submission, number, showEmail) {
 
 // Options: number (this response's number for the feed), color (the
 // fallback colour when the feed has none), test (a made-up response from the
-// dashboard's Test button: it says so, and pings nobody). Returns { payload, files,
+// dashboard's Test button: it says so, and still pings the roles so the ping
+// can be checked). Returns { payload, files,
 // allowedRoles }: post with the feed's role allowed to ping, and nothing else.
 export function buildFormPost(feed, submission, { number, color = 0x8b5cf6, test = false }) {
   const showEmail = feed.showEmail && Boolean(submission.email);
@@ -167,7 +168,7 @@ export function buildFormPost(feed, submission, { number, color = 0x8b5cf6, test
   if (ping.text) {
     payload.content = ping.text;
   }
-  return { payload, files, allowedRoles: test ? [] : ping.allowedMentions.roles };
+  return { payload, files, allowedRoles: ping.allowedMentions.roles };
 }
 
 // A made-up response for the dashboard's Test button.
