@@ -30,6 +30,7 @@ import { DEFAULT_LOG_OPTIONS, LogEvent, logOptionsOf } from "./logEvents.js";
 import { noInviteTracker } from "./inviteTracker.js";
 import { loggedMemberChanges as defaultLoggedMemberChanges, memberChangeKey } from "./recentIds.js";
 import { buildServerChangeEmbed, channelOfAuditEntry, eventOfAuditEntry } from "./serverChanges.js";
+import { applyMedia, embedPicturesOf, isImage, mediaForEntry, safeFileName, saveAttachments, stickersOf } from "./messageMedia.js";
 import { describeEdit } from "./textDiff.js";
 import { deletedMessagesPage } from "../transcripts/deletedPage.js";
 
@@ -96,20 +97,12 @@ const jumpLink = (guildId, channelId, messageId) => `https://discord.com/channel
 
 // `deletedBy` is the audit log entry saying who deleted it, if someone else did.
 // `textAttached`: the full text is in an attached file (deletedMessageFile).
-export function buildMessageDeletedEmbed(message, options = DEFAULT_LOG_OPTIONS, deletedBy = undefined, { textAttached = false } = {}) {
-  const lines = [messageText(message, { max: MAX_CONTENT_LENGTH, attached: textAttached })];
+// `media`: what mediaForEntry() made of its pictures, stickers and files;
+// without it they're listed by name.
+export function buildMessageDeletedEmbed(message, options = DEFAULT_LOG_OPTIONS, deletedBy = undefined, { textAttached = false, media } = {}) {
+  const shown = media ?? listedMedia(message, [...(message.attachments?.values() ?? [])]);
+  const lines = [messageText(message, { max: MAX_CONTENT_LENGTH, attached: textAttached }), ...shown.lines];
   const details = [];
-  const attachments = [...(message.attachments?.values() ?? [])];
-  if (attachments.length > 0) {
-    lines.push(`**Attachments (${attachments.length})**`);
-    for (const attachment of attachments) {
-      lines.push(`- ${attachment.name} · ${formatBytes(attachment.size ?? 0)}`);
-    }
-  }
-  const stickers = [...(message.stickers?.values() ?? [])];
-  if (stickers.length > 0) {
-    lines.push(`**Stickers:** ${stickers.map((sticker) => quote(sticker.name)).join(", ")}`);
-  }
   if (deletedBy) {
     lines.push(byLine(deletedBy));
   }
@@ -119,10 +112,11 @@ export function buildMessageDeletedEmbed(message, options = DEFAULT_LOG_OPTIONS,
   if (message.reference?.messageId && message.guildId) {
     details.push(`**Reply to:** [this message](${jumpLink(message.guildId, message.reference.channelId ?? message.channelId, message.reference.messageId)})`);
   }
-  if ((message.embeds?.length ?? 0) > 0) {
-    details.push(`**Embeds:** ${message.embeds.length}`);
+  const otherEmbeds = (message.embeds?.length ?? 0) - embedPicturesOf(message).length;
+  if (otherEmbeds > 0) {
+    details.push(`**Embeds:** ${otherEmbeds}`);
   }
-  return buildLogEntry(
+  const embed = buildLogEntry(
     {
       color: LogColor.deleted,
       title: `**Message deleted** in <#${message.channelId}>${message.author ? ` · <@${message.author.id}>` : ""}`,
@@ -133,10 +127,12 @@ export function buildMessageDeletedEmbed(message, options = DEFAULT_LOG_OPTIONS,
     },
     options,
   );
+  return applyMedia(embed, shown, galleryUrlOf(message));
 }
 
 // `textAttached`: both versions are in an attached file (editedMessageFile).
-export function buildMessageEditedEmbed(oldMessage, newMessage, options = DEFAULT_LOG_OPTIONS, { textAttached = false } = {}) {
+// `media`: what mediaForEntry() made of the attachments the edit removed.
+export function buildMessageEditedEmbed(oldMessage, newMessage, options = DEFAULT_LOG_OPTIONS, { textAttached = false, media } = {}) {
   const shown = { attached: textAttached };
   const lines = ["**Before**", messageText(oldMessage, shown), "**After**", messageText(newMessage, shown)];
   const details = [];
@@ -146,17 +142,12 @@ export function buildMessageEditedEmbed(oldMessage, newMessage, options = DEFAUL
       lines.push(`**Changes:** ${changes}`);
     }
   }
-  if (!oldMessage.partial) {
-    const kept = new Set(newMessage.attachments?.keys?.() ?? []);
-    const removed = [...(oldMessage.attachments?.values() ?? [])].filter((attachment) => !kept.has(attachment.id));
-    if (removed.length > 0) {
-      lines.push(`**Attachments removed:** ${removed.map((attachment) => quote(attachment.name)).join(", ")}`);
-    }
-  }
+  const removed = media ?? listedMedia(newMessage, removedAttachments(oldMessage, newMessage), { heading: "Attachments removed", stickers: false });
+  lines.push(...removed.lines);
   if (newMessage.createdTimestamp) {
     details.push(`**Sent:** ${relative(newMessage.createdTimestamp)}`);
   }
-  return buildLogEntry(
+  const embed = buildLogEntry(
     {
       color: LogColor.edited,
       title: `**Message edited** in <#${newMessage.channelId}> · <@${newMessage.author.id}> · [Jump to message](${newMessage.url})`,
@@ -167,6 +158,33 @@ export function buildMessageEditedEmbed(oldMessage, newMessage, options = DEFAUL
     },
     options,
   );
+  return applyMedia(embed, removed, galleryUrlOf(newMessage));
+}
+
+// The attachments an edit took off a message (none if the old version isn't known).
+export function removedAttachments(oldMessage, newMessage) {
+  if (oldMessage.partial) {
+    return [];
+  }
+  const kept = new Set(newMessage.attachments?.keys?.() ?? []);
+  return [...(oldMessage.attachments?.values() ?? [])].filter((attachment) => !kept.has(attachment.id));
+}
+
+// A link unique to the entry about `message`, so its gallery embeds group together.
+const galleryUrlOf = (message) => jumpLink(message.guildId ?? message.guild?.id ?? "0", message.channelId, message.id);
+
+// Pictures and files of `message` without downloads: shown by link while it works.
+function listedMedia(message, attachments, { heading, stickers = true } = {}) {
+  const saved = attachments.map((attachment, index) => ({ attachment, image: isImage(attachment), spoiler: Boolean(attachment.spoiler), name: safeFileName(attachment.name, index) }));
+  return mediaForEntry({
+    saved,
+    stickers: stickers ? stickersOf(message) : [],
+    pictures: stickers ? embedPicturesOf(message) : [],
+    canAttach: false,
+    galleryUrl: galleryUrlOf(message),
+    color: stickers ? LogColor.deleted : LogColor.edited,
+    heading,
+  });
 }
 
 export function buildBulkDeleteEmbed(channelId, count, logged, options = DEFAULT_LOG_OPTIONS, deletedBy = undefined) {
@@ -420,6 +438,8 @@ export function createServerLog({
   inviteTracker = noInviteTracker,
   loggedMemberChanges = defaultLoggedMemberChanges,
   now = Date.now,
+  // Downloads deleted messages' files to re-upload them (replaceable in tests).
+  fetchFile = fetch,
 }) {
   // Each event can have its own channel (log routes), named after the event.
   const post = (guild, event, build) => poster.post(guild, SERVER_LOG_SETTINGS, build, { route: event });
@@ -469,6 +489,8 @@ export function createServerLog({
       if (botDeletions?.has(message.id) || isMe(guild, message.author?.id) || (isFromBot(message) && skipsBots(guild))) {
         return;
       }
+      // The files go with the message, so they're fetched before anything else.
+      const saving = saveAttachments(message.attachments?.values(), { guild, fetchFile });
       const deletedBy = message.author
         ? await findWho(
             guild,
@@ -476,10 +498,23 @@ export function createServerLog({
               entry.action === AuditLogEvent.MessageDelete && entry.targetId === message.author.id && entry.extra?.channel?.id === message.channelId,
           )
         : undefined;
+      const saved = await saving;
       const options = optionsOf(guild);
       await post(guild, LogEvent.MESSAGE_DELETE, ({ canAttach }) => {
         const file = canAttach ? deletedMessageFile(message) : null;
-        return { embed: buildMessageDeletedEmbed(message, options, deletedBy, { textAttached: Boolean(file) }), files: file ? [file] : [] };
+        const media = mediaForEntry({
+          saved,
+          stickers: stickersOf(message),
+          pictures: embedPicturesOf(message),
+          canAttach,
+          galleryUrl: galleryUrlOf(message),
+          color: LogColor.deleted,
+        });
+        return {
+          embed: buildMessageDeletedEmbed(message, options, deletedBy, { textAttached: Boolean(file), media }),
+          embeds: media.extraEmbeds,
+          files: [...(file ? [file] : []), ...media.files],
+        };
       });
     },
 
@@ -519,10 +554,16 @@ export function createServerLog({
       if (!newMessage.editedTimestamp || (!oldMessage.partial && oldMessage.content === newMessage.content && oldMessage.attachments?.size === newMessage.attachments?.size)) {
         return;
       }
+      const saved = await saveAttachments(removedAttachments(oldMessage, newMessage), { guild, fetchFile });
       const options = optionsOf(guild);
       await post(guild, LogEvent.MESSAGE_EDIT, ({ canAttach }) => {
         const file = canAttach ? editedMessageFile(oldMessage, newMessage) : null;
-        return { embed: buildMessageEditedEmbed(oldMessage, newMessage, options, { textAttached: Boolean(file) }), files: file ? [file] : [] };
+        const media = mediaForEntry({ saved, canAttach, galleryUrl: galleryUrlOf(newMessage), color: LogColor.edited, heading: "Attachments removed" });
+        return {
+          embed: buildMessageEditedEmbed(oldMessage, newMessage, options, { textAttached: Boolean(file), media }),
+          embeds: media.extraEmbeds,
+          files: [...(file ? [file] : []), ...media.files],
+        };
       });
     },
 
