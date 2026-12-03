@@ -1304,6 +1304,62 @@ form.settings > * + * {
   color: var(--muted);
 }
 
+/* Sidebar groups fold open and shut from their heading. */
+.nav-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% - 8px);
+  min-height: 28px;
+  margin: 0 4px 2px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  box-shadow: none;
+  text-align: start;
+  cursor: pointer;
+}
+
+.nav-group-toggle:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.nav-count {
+  min-width: 1.6em;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-size: 0.68rem;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.nav-chevron {
+  transition: transform 0.15s ease;
+}
+
+.collapsible-nav.collapsed .nav-chevron {
+  transform: rotate(-90deg);
+}
+
+[dir="rtl"] .collapsible-nav.collapsed .nav-chevron {
+  transform: rotate(90deg);
+}
+
+.collapsible-nav:not(.collapsed) .nav-count {
+  visibility: hidden;
+}
+
+.collapsible-nav.collapsed > .nav-link {
+  display: none;
+}
+
+.nav:has(.collapsible-nav) {
+  gap: 6px;
+}
+
 .nav-link {
   display: flex;
   align-items: center;
@@ -10198,7 +10254,7 @@ dialog.appearance::backdrop {
   border-color: transparent;
 }
 
-[data-style="soft"] :is(button, .button):not(.segment, .swatch, .style-card, .icon-button, .nav-toggle) {
+[data-style="soft"] :is(button, .button):not(.segment, .swatch, .style-card, .icon-button, .nav-toggle, .nav-group-toggle, .chip-link) {
   border-radius: 999px;
 }
 
@@ -11313,4 +11369,62 @@ dialog.appearance::backdrop {
     transform: translate(-60px, -120px) rotate(-30deg);
     opacity: 0;
   }
+}
+
+/* --- Basic and Advanced views (pageViews in app.js) ----------------------------- */
+
+.content[data-view="basic"] .only-advanced,
+.content[data-view="advanced"] .only-basic,
+.content[data-view="list"] .only-setup,
+.content[data-view="setup"] .only-list {
+  display: none !important;
+}
+
+.page-view-switch .segment {
+  min-width: 5.5em;
+}
+
+.advanced-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  border-style: dashed;
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+}
+
+.advanced-hint-text {
+  display: grid;
+  flex: 1 1 320px;
+  gap: 8px;
+  min-width: 0;
+}
+
+.advanced-hint-text > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.advanced-hint-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip-link {
+  min-height: 28px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: none;
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 550;
+}
+
+.chip-link:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  color: var(--accent);
 }

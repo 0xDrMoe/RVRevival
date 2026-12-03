@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "2.14.0",
+    date: "2026-12-03",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Tidier dashboard sidebar: clearer groups that fold away.",
+          "Busy pages open on Basic settings, with everything else one click away under Advanced.",
+          "Tickets page split into Tickets and Setup.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.13.0",
     date: "2026-12-03",
     changes: [

@@ -397,9 +397,6 @@
   "amMaster": "الإشراف التلقائي",
   "amMasterHelp": "المفتاح الرئيسي. القواعد أدناه لا تعمل إلا عندما يكون مفعّلًا.",
   "amAlwaysExempt": "لا يتم فحص البوتات والمشرفين (إدارة الرسائل أو رتبة المشرف) وقناة /country أبدًا.",
-  "amViewLabel": "عرض الإشراف التلقائي",
-  "amView_simple": "بسيط",
-  "amView_advanced": "متقدم",
   "amQuickTitle": "إعداد سريع",
   "amQuickHelp": "اختر نقطة بداية. تشغّل الإشراف التلقائي وتضبط كل قاعدة ورقم وعقوبة. قائمة الكلمات والمواقع المسموحة والاستثناءات تبقى كما هي. احفظ للإبقاء عليها.",
   "amPreset_light": "خفيف",
@@ -918,7 +915,7 @@
   "navGroup_general": "عام",
   "navGroup_moderation": "الإشراف",
   "navGroup_protection": "الحماية",
-  "navGroup_community": "المجتمع",
+  "navGroup_community": "الأعضاء والرتب",
   "navGroup_messages": "الرسائل",
   "navGroup_settings": "الإعدادات",
   "page_activity": "النشاط",
@@ -2719,7 +2716,6 @@
   "aiTryMemberQuiet": "لا يطابق أي مقال هذا، لذا سيبقى المساعد صامتًا ويتركه للطاقم.",
   "aiPrompt_memberSystem": "التعليمات عند الرد على الأعضاء",
   "aiPrompt_memberReply": "الرد على العضو",
-
   "pageFactsLabel": "نظرة سريعة",
   "factWelcomeChannel": "قناة الترحيب",
   "factWelcomeDm": "رسالة ترحيب خاصة",
@@ -2766,7 +2762,6 @@
   "guideCardCommands": "في ديسكورد",
   "guideCardTips": "نصائح",
   "guideCardMore": "اقرأ الدليل كاملًا",
-
   "style_glass": "زجاجي",
   "style_soft": "ناعم",
   "style_neon": "نيون",
@@ -2808,7 +2803,6 @@
   "motion_auto": "مثل جهازي",
   "motion_reduce": "مخففة",
   "appearanceMotionHelp": "المخففة توقف حركات الصفحة وتأثيرات التمرير.",
-
   "devMenu": "المطوّر",
   "devTitle": "المطوّر",
   "devTabOverview": "اللوحة الرئيسية",
@@ -2912,13 +2906,11 @@
   "devViewBanner": "عرض المطوّر لـ {server}: قراءة فقط. لا يُحفظ أي شيء تفعله هنا.",
   "devBackToServers": "كل الخوادم",
   "devReadOnly": "عرض المطوّر للقراءة فقط. اطلب من طاقم الخادم إجراء التغييرات.",
-
   "linkPreviewsTitle": "معاينات روابط الرسائل",
   "linkPreviewsOn": "معاينة روابط الرسائل",
   "linkPreviewsHelp": "عندما ينشر أحد رابطًا لرسالة في هذا الخادم، يرد Rabble بمحتواها وكاتبها وزر للانتقال إليها. فقط الرسائل من قنوات يراها الجميع (أو من القناة نفسها)، ويجب أن يتمكن الناشر من قراءتها.",
   "landingPermExpressions_title": "الإيموجي",
   "landingPermExpressions_text": "يضيف الإيموجي والملصقات التي يختارها طاقمك عبر تطبيق إضافة إيموجي أو /emoji add. لا يفعل ذلك من تلقاء نفسه.",
-
   "pinPage": "تثبيت",
   "unpinPage": "إلغاء التثبيت",
   "pagePinned": "تم التثبيت أعلى الشريط الجانبي.",
@@ -2939,7 +2931,6 @@
   "aiComingSoon_members": "إذا أردت، يرد على الأعضاء من قاعدة المعرفة حتى يتدخل الطاقم.",
   "aiComingSoon_rules": "يذكر دائمًا أنه ذكاء اصطناعي، ويتبع قواعد ديسكورد، ولا يشير إلى أحد أبدًا.",
   "aiComingSoonOff": "حتى ذلك الحين هو متوقف في كل الخوادم، ولا يُرسل أي نص من التذاكر إلى ذكاء اصطناعي.",
-
   "fun_loadingStill": "لا يزال التحميل جارٍ…",
   "fun_loadingSlow": "يستغرق هذا وقتًا أطول من المعتاد. قد يكون Discord أو اتصالك بطيئًا، وسنواصل المحاولة.",
   "fun_tip1": "نجمع الفراشات…",
@@ -2975,7 +2966,6 @@
   "fun_secret_bookworm": "عشر صفحات من الدليل دفعة واحدة. دودة كتب معتمدة.",
   "fun_secret_explorer": "زرت خمس عشرة صفحة من لوحة التحكم. رأيت الحديقة كلها.",
   "fun_secret_sleepy": "أوه! أيقظت الفراشة النائمة.",
-
   "welcomeCardOn": "إضافة بطاقة ترحيب",
   "welcomeCardHelp": "صورة تحت رسالة الترحيب بها صورة العضو الجديد واسمه ورقمه، بلون سيرفرك (صفحة الهوية).",
   "rankCardOn": "عرض /rank كصورة",
@@ -3050,5 +3040,21 @@
   "api_scheduledLength": "اكتب رسالة من 1 إلى {max} حرفًا.",
   "api_scheduledTime": "اختر وقتًا في المستقبل، خلال سنة.",
   "api_scheduledRepeat": "كرّر مرة كل ساعة على الأكثر ومرة كل سنة على الأقل.",
-  "api_scheduledFull": "لدى هذا الخادم {max} رسائل مجدولة بالفعل. احذف واحدة أولًا."
+  "api_scheduledFull": "لدى هذا الخادم {max} رسائل مجدولة بالفعل. احذف واحدة أولًا.",
+  "navGroup_tickets": "الدعم",
+  "navGroup_fun": "ترفيه",
+  "navGroup_feeds": "الخلاصات والنماذج",
+  "pageViewLabel": "ما يُعرض",
+  "pageView_basic": "أساسي",
+  "pageView_advanced": "متقدم",
+  "advancedHintTitle": "{count} أقسام إضافية في متقدم",
+  "advancedHintShow": "عرض المتقدم",
+  "logWhereTitle": "أين تذهب السجلات",
+  "logQuickTitle": "ما يتم تسجيله",
+  "logQuickHelp": "شغّل أو أوقف أنواع السجلات كاملة. في متقدم: الأحداث واحدًا واحدًا، وقناة لكل نوع، والخيارات، وما يتم تجاهله.",
+  "logQuickTicketsHelp": "التذاكر المفتوحة والمغلقة والمستلمة وغيرها، في سجل التذاكر.",
+  "logQuickSome": "{on} من {total}",
+  "ticketsViewLabel": "التذاكر أو الإعداد",
+  "ticketsView_list": "التذاكر",
+  "ticketsView_setup": "الإعداد"
 }

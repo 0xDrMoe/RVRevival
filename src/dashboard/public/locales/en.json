@@ -397,9 +397,6 @@
   "amMaster": "Automod",
   "amMasterHelp": "The main switch. The rules below only work while this is on.",
   "amAlwaysExempt": "Bots, moderators (Manage Messages or the mod role) and the /country channel are never checked.",
-  "amViewLabel": "Automod view",
-  "amView_simple": "Simple",
-  "amView_advanced": "Advanced",
   "amQuickTitle": "Quick setup",
   "amQuickHelp": "Pick a starting point. It switches automod on and sets every rule, number and punishment. Your word list, allowed websites and exemptions stay as they are. Save to keep it.",
   "amPreset_light": "Light",
@@ -918,7 +915,7 @@
   "navGroup_general": "General",
   "navGroup_moderation": "Moderation",
   "navGroup_protection": "Protection",
-  "navGroup_community": "Community",
+  "navGroup_community": "Members & roles",
   "navGroup_messages": "Messages",
   "navGroup_settings": "Settings",
   "page_activity": "Activity",
@@ -2719,7 +2716,6 @@
   "aiTryMemberQuiet": "No article matches this, so the assistant would stay quiet and leave it to staff.",
   "aiPrompt_memberSystem": "Instructions when answering members",
   "aiPrompt_memberReply": "Answer to the member",
-
   "pageFactsLabel": "At a glance",
   "factWelcomeChannel": "Welcome channel",
   "factWelcomeDm": "Welcome DM",
@@ -2766,7 +2762,6 @@
   "guideCardCommands": "In Discord",
   "guideCardTips": "Tips",
   "guideCardMore": "Read the full guide",
-
   "style_glass": "Glass",
   "style_soft": "Soft",
   "style_neon": "Neon",
@@ -2808,7 +2803,6 @@
   "motion_auto": "Match my device",
   "motion_reduce": "Reduced",
   "appearanceMotionHelp": "Reduced turns off page animations and hover effects.",
-
   "devMenu": "Developer",
   "devTitle": "Developer",
   "devTabOverview": "Master dashboard",
@@ -2912,13 +2906,11 @@
   "devViewBanner": "Developer view of {server}: read only. Nothing you do here is saved.",
   "devBackToServers": "All servers",
   "devReadOnly": "Developer view is read only. Ask the server's staff to make changes.",
-
   "linkPreviewsTitle": "Message link previews",
   "linkPreviewsOn": "Preview links to messages",
   "linkPreviewsHelp": "When someone posts a link to a message in this server, Rabble replies with what it says, who wrote it and a Go to message button. Only messages from channels everyone can see (or the same channel), and the poster must be able to read it.",
   "landingPermExpressions_title": "Emoji",
   "landingPermExpressions_text": "Adds the emoji and stickers your staff pick with the Add emoji app or /emoji add. Never on its own.",
-
   "pinPage": "Pin",
   "unpinPage": "Unpin",
   "pagePinned": "Pinned to the top of the sidebar.",
@@ -2939,7 +2931,6 @@
   "aiComingSoon_members": "If you choose, answers members from your knowledge base until staff step in.",
   "aiComingSoon_rules": "Always says it's an AI, follows Discord's rules and never pings anyone.",
   "aiComingSoonOff": "Until then it's off for every server, and no ticket text is sent to an AI.",
-
   "fun_loadingStill": "Still loading…",
   "fun_loadingSlow": "This is taking longer than usual. Discord or your connection may be slow, so we'll keep trying.",
   "fun_tip1": "Herding butterflies…",
@@ -2975,7 +2966,6 @@
   "fun_secret_bookworm": "Ten guide pages in one go. Certified bookworm.",
   "fun_secret_explorer": "Fifteen dashboard pages visited. You've seen the whole garden.",
   "fun_secret_sleepy": "Oh! You woke the napping butterfly.",
-
   "welcomeCardOn": "Add a welcome card",
   "welcomeCardHelp": "A picture under the welcome message with the new member's avatar, name and member number, in your server's colour (Branding page).",
   "rankCardOn": "Show /rank as a picture",
@@ -3050,5 +3040,21 @@
   "api_scheduledLength": "Write a message of 1 to {max} characters.",
   "api_scheduledTime": "Pick a time in the future, within a year.",
   "api_scheduledRepeat": "Repeat at most once an hour and at least once a year.",
-  "api_scheduledFull": "This server already has {max} scheduled messages. Delete one first."
+  "api_scheduledFull": "This server already has {max} scheduled messages. Delete one first.",
+  "navGroup_tickets": "Support",
+  "navGroup_fun": "Fun",
+  "navGroup_feeds": "Feeds & forms",
+  "pageViewLabel": "How much to show",
+  "pageView_basic": "Basic",
+  "pageView_advanced": "Advanced",
+  "advancedHintTitle": "{count} more sections in Advanced",
+  "advancedHintShow": "Show advanced",
+  "logWhereTitle": "Where logs go",
+  "logQuickTitle": "What gets logged",
+  "logQuickHelp": "Switch whole kinds of logs on or off. Advanced has single events, a channel for each log type, log options and what to ignore.",
+  "logQuickTicketsHelp": "Tickets opened, closed, claimed and the rest, in the ticket log.",
+  "logQuickSome": "{on} of {total} on",
+  "ticketsViewLabel": "Tickets or setup",
+  "ticketsView_list": "Tickets",
+  "ticketsView_setup": "Setup"
 }
