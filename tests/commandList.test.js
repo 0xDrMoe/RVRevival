@@ -12,6 +12,7 @@ describe("command list", () => {
       "country-help",
       "settings",
       "guide",
+      "help",
       "dashboard",
       "ban",
       "unban",

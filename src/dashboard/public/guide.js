@@ -94,7 +94,7 @@ const FEATURE_PARTS = [
         table: {
           head: ["Who", "Can use"],
           rows: [
-            ["**Everyone**", "`/guide`, `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` `/avatar` `/roleinfo`, `/botinfo` `/ping`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
+            ["**Everyone**", "`/guide` (or `/help`), `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` `/avatar` `/roleinfo`, `/botinfo` `/ping`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
             ["**Mod role**", "`/warn` `/note` `/timeout` `/untimeout` `/kick` `/softban` `/ban` `/unban` `/purge`, `/massban` `/nuke`, `/modlogs` `/modstats` `/case view` `/case reason`, `/lock` `/unlock` `/slowmode` `/role` `/nick` `/massrole`, `/temprole`, `/quarantine add` `release` `list`, `/tags`, `/giveaway`, `/raid lockdown` `end` `status` `history`."],
             ["**Staff role**", "`/country-staff`."],
             ["**Ticket staff**", "`/tickets close` `add` `remove` `list`. That's the staff roles of the ticket's panel or type, the mod role, or anyone with Manage Threads."],
@@ -122,6 +122,7 @@ const FEATURE_PARTS = [
         summary: "Things that are the same for every command. The **Commands** parts of this guide have a page for each command, with every option.",
         commands: [
           ["/guide [topic]", "This guide in Discord, just for you. Page through it with the buttons, or pick a part or topic from the menus."],
+          ["/help [topic]", "The same as `/guide`."],
           ["/dashboard", "A private link to this server's page on the dashboard. Anyone can ask for it; the dashboard checks what they may see."],
         ],
         table: {
@@ -266,7 +267,7 @@ const FEATURE_PARTS = [
         tone: "red",
         page: "moderation",
         summary: "After too many warnings, the bot times out, kicks or bans the member for you, from any warning: a moderator's or automod's.",
-        who: "Admins (**Manage Server**), on the **Moderation** page or with `/settings warn-step`.",
+        who: "Admins (**Manage Server**), on the dashboard's **Moderation** page.",
         table: {
           head: ["Counts as a warning", "Doesn't count"],
           rows: [
@@ -275,14 +276,8 @@ const FEATURE_PARTS = [
           ],
         },
         commands: [
-          ["/settings warn-step warnings action [days] [timeout]", "Adds or changes the step for that many warnings. Action *Remove this step* deletes it."],
           ["/settings show", "Lists the steps with the other settings."],
           ["/settings clear setting", "Pick *Automatic punishments for warnings* to remove every step."],
-        ],
-        example: [
-          "/settings warn-step warnings:3 action:Time out days:1 timeout:1h",
-          "/settings warn-step warnings:5 action:Time out days:30 timeout:1d",
-          "/settings warn-step warnings:8 action:Ban days:90",
         ],
         steps: [
           "**A warning is given**, by a moderator or by automod. It's saved as a Warn case on the member's record.",
@@ -702,10 +697,6 @@ const FEATURE_PARTS = [
           ["/settings logs-channel channel", "Sets the logs channel."],
           ["/settings mod-log-channel channel", "Sets the mod log."],
           ["/settings server-log-channel channel", "Sets the server log."],
-          ["/settings log-event event enabled", "Switches one server-log event off or on."],
-          ["/settings log-ignore channel", "Stops (or resumes) logging a channel or category: its messages, voice activity and changes."],
-          ["/settings log-ignore-role role", "Stops (or resumes) logging members with a role, and the changes they make."],
-          ["/settings log-option option enabled", "Switches one of the log options below on or off."],
         ],
         legend: {
           head: ["Colour", "Meaning"],

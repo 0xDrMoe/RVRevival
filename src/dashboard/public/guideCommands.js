@@ -48,7 +48,7 @@ export const COMMAND_PARTS = [
         example: ["/warn member:@Player reason:Spamming emotes in #general after a verbal warning"],
         tips: [
           "A warning doesn't stop the member chatting. Use `/timeout` for that.",
-          "Every warning counts toward the server's **automatic punishments for warnings** (Moderation page, or `/settings warn-step`), like *3 warnings within 7 days → time out for 1 hour*. Warnings from automod count too.",
+          "Every warning counts toward the server's **automatic punishments for warnings** (on the dashboard's **Moderation** page), like *3 warnings within 7 days → time out for 1 hour*. Warnings from automod count too.",
           "The reason box suggests the reasons your staff use most, so similar cases read the same.",
           "Not worth a warning, but worth remembering? Use `/note` instead.",
           "Gave it to the wrong person? An admin can delete it with `/case delete`. To remove every warning, an admin runs `/clearwarns`.",
@@ -942,49 +942,13 @@ export const COMMAND_PARTS = [
             options: [["channel", "A staff-only channel. Nothing is logged until it's set."]],
           },
           {
-            usage: "/settings log-event event enabled",
-            what: "Switches one kind of server-log event off, or back on.",
-            options: [
-              ["event", "Start typing to pick one of the 27 events, like *Deleted messages*, *Joining voice* or *Roles changed*. Suggestions show the group and say which are off."],
-              ["enabled", "`True` to log it, `False` to stop."],
-            ],
-          },
-          {
-            usage: "/settings log-ignore channel",
-            what: "Stops logging a channel or category (its messages, voice activity and changes), or starts again if it's already ignored.",
-            options: [["channel", "A channel or a whole category, like a bot-commands or spam channel."]],
-          },
-          {
-            usage: "/settings log-ignore-role role",
-            what: "Stops logging members with a role, and the changes they make, or starts again if it's already ignored. Joins and leaves are always logged.",
-            options: [["role", "A role, like other bots' roles. Can't be `@everyone`."]],
-          },
-          {
-            usage: "/settings log-option option enabled",
-            what: "Switches one server-log option on or off.",
-            options: [
-              ["option", "*Compact entries* (no avatar, author line or extras), *Show IDs*, *Log bots too*, *Highlight edits* (changed words struck through or bold), *Say who did it* (from the audit log) or *Show the invite used* (needs Manage Server)."],
-              ["enabled", "`True` for on, `False` for off."],
-            ],
-          },
-          {
-            usage: "/settings warn-step warnings action [days] [timeout]",
-            what: "Adds or changes one **automatic punishment for warnings**: once a member has that many warnings within that many days, the bot times them out, kicks or bans them, and it goes on their record as a case. Warnings from `/warn`, the Warn app and automod all count.",
-            options: [
-              ["warnings", "How many warnings, 1 to 20. Each number can have one step; using it again replaces that step."],
-              ["action", "*Time out*, *Kick*, *Ban*, or *Remove this step* to delete the step for that number of warnings."],
-              ["days", "Count warnings from this many days back, 1 to 365. Default 30, or the step's current days when you change one."],
-              ["timeout", "For a timeout: how long, like `10m`, `1h` or `2d`, up to 28 days. Default `1h`."],
-            ],
-          },
-          {
             usage: "/settings clear setting",
             what: "Resets one setting, as if it was never set.",
             options: [["setting", "The staff role, country channel, logs channel, mod-log channel, server-log channel, mod role, switched-off log events, ignored log channels, ignored log roles, log options, automod (every automod setting at once), or the automatic punishments for warnings."]],
           },
           {
             usage: "/settings show",
-            what: "Lists the current settings.",
+            what: "Lists the current settings, with a link to this server on the dashboard for everything else.",
             options: [],
           },
           {
@@ -1038,16 +1002,14 @@ export const COMMAND_PARTS = [
         example: [
           "/settings mod-role role:@Mods",
           "/settings server-log-channel channel:#server-log",
-          "/settings log-event event:Voice: Joining voice enabled:False",
-          "/settings log-option option:Compact entries enabled:True",
           "/settings automod rule rule:Invite links enabled:True action:Delete and warn",
-          "/settings warn-step warnings:3 action:Time out days:1 timeout:1h",
         ],
         tips: [
           "The bot warns you when it's missing permissions in a channel you pick.",
           "Deleted roles and channels are forgotten automatically.",
           "Never checked by automod: bots, the mod role, anyone with Manage Messages, exempt roles and channels, and the country channel.",
-          "Automod has no punishment ladder of its own: rules set to *Delete and warn* add warnings, and `/settings warn-step` decides what happens after too many.",
+          "Automod has no punishment ladder of its own: rules set to *Delete and warn* add warnings, and the automatic punishments for warnings (**Moderation** page) decide what happens after too many.",
+          "Which log events are on, ignored channels and roles, log options and the automatic punishments for warnings are set on the dashboard (**Logging** and **Moderation** pages), not here.",
           "The **Permissions**, **Logging** and **Automod** pages do all of this with a preview, and more.",
         ],
       },
@@ -1236,6 +1198,26 @@ export const COMMAND_PARTS = [
         ],
         example: ["/guide", "/guide topic:ban"],
         tips: ["The guide is in English; the buttons and menus follow your Discord language.", "Only you see it, so it's safe to use in any channel."],
+      },
+      {
+        id: "cmdhelp",
+        command: "/help",
+        title: "/help",
+        icon: "book",
+        tone: "green",
+        page: "guide",
+        related: "cmdguide",
+        summary: "The same as `/guide`, under the name most people try first.",
+        who: "Everyone.",
+        usages: [
+          {
+            usage: "/help [topic]",
+            what: "Opens this guide as a private message, exactly like `/guide`.",
+            options: [["topic", "Jump straight to a part, topic or command. Start typing to see suggestions."]],
+          },
+        ],
+        example: ["/help", "/help topic:tickets"],
+        tips: ["Only you see it, so it's safe to use in any channel."],
       },
       {
         id: "cmddashboard",

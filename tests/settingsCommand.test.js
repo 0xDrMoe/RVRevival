@@ -68,11 +68,6 @@ describe("/settings definition", () => {
       "mod-log-channel",
       "server-log-channel",
       "mod-role",
-      "log-event",
-      "log-ignore",
-      "log-ignore-role",
-      "log-option",
-      "warn-step",
       "clear",
       "show",
       "automod",
@@ -89,22 +84,7 @@ describe("/settings definition", () => {
     expect(logsChannelOption).toMatchObject({ name: "channel", type: ApplicationCommandOptionType.Channel, required: true });
     expect(logsChannelOption.channel_types).toEqual([ChannelType.GuildText, ChannelType.GuildAnnouncement]);
 
-    // More events than Discord allows as choices, so they're suggested as you type.
-    const [eventOption, enabledOption] = data.options[6].options;
-    expect(eventOption).toMatchObject({ name: "event", autocomplete: true, required: true });
-    expect(enabledOption).toMatchObject({ name: "enabled", type: ApplicationCommandOptionType.Boolean, required: true });
-
-    const [optionOption] = data.options[9].options;
-    expect(optionOption.choices.map((choice) => choice.value)).toEqual(LOG_OPTIONS);
-    expect(optionOption.choices[0].name).toBe("Compact entries");
-
-    const [warningsOption, actionOption, daysOption, timeoutOption] = data.options[10].options;
-    expect(warningsOption).toMatchObject({ name: "warnings", type: ApplicationCommandOptionType.Integer, required: true, min_value: 1, max_value: 20 });
-    expect(actionOption.choices.map((choice) => choice.value)).toEqual(["timeout", "kick", "ban", "remove"]);
-    expect(daysOption).toMatchObject({ name: "days", max_value: 365 });
-    expect(timeoutOption).toMatchObject({ name: "timeout", type: ApplicationCommandOptionType.String });
-
-    const [settingOption] = data.options[11].options;
+    const [settingOption] = data.options[6].options;
     expect(settingOption.choices.map((choice) => choice.value)).toEqual([
       Setting.STAFF_ROLE,
       Setting.COUNTRY_CHANNEL,
@@ -245,8 +225,9 @@ describe("/settings", () => {
           "Mod role: not set (the staff role is used)\nServer-log events: all on\nIgnored by the server log: none\n" +
           "Roles ignored by the server log: none\n" +
           "Server-log options: ❌ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ✅ Say who did it · ✅ Show the invite used\n" +
-          "Automatic punishments for warnings: none (add one with `/settings warn-step`)\n" +
-          "Automod: off (details: `/settings automod show`)",
+          "Automatic punishments for warnings: none (add one on the dashboard's Moderation page)\n" +
+          "Automod: off (details: `/settings automod show`)\n" +
+          "Everything else (log events, ignored channels and roles, log options, punishments for warnings) is on the dashboard: `/dashboard`",
       }),
     );
 
@@ -272,59 +253,10 @@ describe("/settings", () => {
         `Roles ignored by the server log: <@&${ROLE_ID}>\n` +
         "Server-log options: ✅ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ❌ Say who did it · ✅ Show the invite used\n" +
         "Automatic punishments for warnings:\n• 3 warnings within 24 hours → time out for 1h\n• 6 warnings within 30 days → ban\n" +
-        "Automod: on (details: `/settings automod show`)",
+        "Automod: on (details: `/settings automod show`)\n" +
+        "Everything else (log events, ignored channels and roles, log options, punishments for warnings) is on the dashboard: `/dashboard`",
       flags: MessageFlags.Ephemeral,
       allowedMentions: { parse: [] },
-    });
-  });
-
-  describe("warn-step", () => {
-    const stepInteraction = ({ warnings, action, days = null, timeout = null }) =>
-      fakeInteraction("warn-step", {
-        options: {
-          getSubcommandGroup: () => null,
-          getSubcommand: () => "warn-step",
-          getInteger: (name) => ({ warnings, days })[name] ?? null,
-          getString: (name) => ({ action, timeout })[name] ?? null,
-        },
-      });
-    const steps = () => guildSettings.get(GUILD_ID, Setting.WARN_THRESHOLDS);
-    const content = (interaction) => interaction.reply.mock.calls.at(-1)[0].content;
-
-    it("adds a timeout step with defaults, then replaces it", async () => {
-      const first = stepInteraction({ warnings: 3, action: "timeout" });
-      await command.execute(first);
-      expect(steps()).toEqual([{ count: 3, days: 30, action: "timeout", minutes: 60 }]);
-      expect(content(first)).toContain("✅ Saved: 3 warnings within 30 days → time out for 1h.");
-      expect(content(first)).toContain(translate("en", "settingsWarnStepCounts"));
-
-      // Same count: replaced, and the days are kept when not given.
-      await command.execute(stepInteraction({ warnings: 3, action: "timeout", timeout: "2d" }));
-      expect(steps()).toEqual([{ count: 3, days: 30, action: "timeout", minutes: 2880 }]);
-      await command.execute(stepInteraction({ warnings: 1, days: 1, action: "kick" }));
-      expect(steps().map((step) => step.count)).toEqual([1, 3]);
-    });
-
-    it("refuses a bad timeout and a sixth step", async () => {
-      const bad = stepInteraction({ warnings: 3, action: "timeout", timeout: "forever" });
-      expect(await command.execute(bad)).toMatchObject({ status: Status.REFUSED, key: "settingsWarnStepBadTimeout" });
-      expect(await command.execute(stepInteraction({ warnings: 3, action: "timeout", timeout: "29d" }))).toMatchObject({ key: "settingsWarnStepBadTimeout" });
-      for (const warnings of [2, 4, 6, 8, 10]) {
-        await command.execute(stepInteraction({ warnings, action: "kick" }));
-      }
-      expect(await command.execute(stepInteraction({ warnings: 12, action: "ban" }))).toMatchObject({ status: Status.REFUSED, key: "settingsWarnStepFull" });
-      // Replacing one is still fine when the list is full.
-      await command.execute(stepInteraction({ warnings: 10, action: "ban" }));
-      expect(steps().at(-1)).toEqual({ count: 10, days: 30, action: "ban" });
-    });
-
-    it("removes a step, and clears the setting with the last one", async () => {
-      await command.execute(stepInteraction({ warnings: 2, action: "ban" }));
-      expect(await command.execute(stepInteraction({ warnings: 5, action: "remove" }))).toMatchObject({ key: "settingsWarnStepMissing" });
-      const removed = stepInteraction({ warnings: 2, action: "remove" });
-      await command.execute(removed);
-      expect(steps()).toBeUndefined();
-      expect(content(removed)).toContain(translate("en", "settingsShowNoWarnSteps"));
     });
   });
 
@@ -342,80 +274,13 @@ describe("/settings", () => {
     expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLE)).toBe(ROLE_ID);
   });
 
-  it("switches a server-log event off and back on, without duplicates", async () => {
-    const off = fakeInteraction("log-event", { setting: LogEvent.MESSAGE_EDIT, enabled: false });
-    await command.execute(off);
-    await command.execute(fakeInteraction("log-event", { setting: LogEvent.MESSAGE_EDIT, enabled: false }));
-    expect(guildSettings.getList(GUILD_ID, Setting.DISABLED_LOG_EVENTS)).toEqual([LogEvent.MESSAGE_EDIT]);
-    expect(off.reply).toHaveBeenCalledWith(privateReply("Edited messages will no longer be logged in the server log."));
-
-    const on = fakeInteraction("log-event", { setting: LogEvent.MESSAGE_EDIT, enabled: true });
-    const outcome = await command.execute(on);
-    expect(guildSettings.getList(GUILD_ID, Setting.DISABLED_LOG_EVENTS)).toEqual([]);
-    expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "settingsLogEventOn" });
-  });
-
-  it("rejects an unknown server-log event", async () => {
-    const outcome = await command.execute(fakeInteraction("log-event", { setting: "nope", enabled: false }));
-    expect(outcome).toMatchObject({ status: Status.REFUSED, key: "settingsLogEventUnknown" });
-    expect(guildSettings.getList(GUILD_ID, Setting.DISABLED_LOG_EVENTS)).toEqual([]);
-  });
-
-  it("switches one of the many newer server-log events, named in the member's language", async () => {
-    const off = fakeInteraction("log-event", { setting: LogEvent.VOICE_JOIN, enabled: false });
-    await command.execute(off);
-    expect(guildSettings.getList(GUILD_ID, Setting.DISABLED_LOG_EVENTS)).toEqual([LogEvent.VOICE_JOIN]);
-    expect(off.reply).toHaveBeenCalledWith(privateReply("Joining voice will no longer be logged in the server log."));
-  });
-
-  it("suggests server-log events as you type, by name or group, marking the ones switched off", async () => {
-    await guildSettings.set(GUILD_ID, Setting.DISABLED_LOG_EVENTS, [LogEvent.VOICE_LEAVE]);
-    const respond = vi.fn(async () => {});
-    const typing = (text, locale = "en-US") => ({ guildId: GUILD_ID, locale, options: { getFocused: () => text }, respond });
-    await command.autocomplete(typing("voice"));
-    const voice = respond.mock.calls[0][0];
-    expect(voice.map((choice) => choice.value)).toEqual([LogEvent.VOICE_JOIN, LogEvent.VOICE_LEAVE, LogEvent.VOICE_MOVE, LogEvent.VOICE_MODERATION]);
-    expect(voice[1].name).toBe("Voice: Leaving voice (off)");
-    await command.autocomplete(typing(""));
-    expect(respond.mock.calls[1][0]).toHaveLength(25);
-    await command.autocomplete(typing("erstellte", "de"));
-    expect(respond.mock.calls[2][0]).toEqual([
-      { name: "Server-Änderungen: Erstellte Kanäle", value: LogEvent.CHANNEL_CREATE },
-      { name: "Server-Änderungen: Erstellte Rollen", value: LogEvent.ROLE_CREATE },
-    ]);
-  });
-
-  it("ignores members with a role in the server log, but never @everyone", async () => {
-    const first = await command.execute(fakeInteraction("log-ignore-role"));
-    expect(first).toMatchObject({ status: Status.SUCCESS, key: "settingsLogIgnoreRoleAdded" });
-    expect(guildSettings.getList(GUILD_ID, Setting.LOG_IGNORED_ROLES)).toEqual([ROLE_ID]);
-    const second = await command.execute(fakeInteraction("log-ignore-role"));
-    expect(second).toMatchObject({ key: "settingsLogIgnoreRoleRemoved" });
-    expect(guildSettings.get(GUILD_ID, Setting.LOG_IGNORED_ROLES)).toBeUndefined();
-    const everyone = await command.execute(fakeInteraction("log-ignore-role", { roleId: GUILD_ID }));
-    expect(everyone).toMatchObject({ status: Status.REFUSED, key: "settingsLogIgnoreRoleEveryone" });
-  });
-
-  it("saves only the log options that differ from the defaults", async () => {
-    await command.execute(fakeInteraction("log-option", { setting: "compact", enabled: true }));
-    await command.execute(fakeInteraction("log-option", { setting: "showIds", enabled: false }));
-    expect(guildSettings.get(GUILD_ID, Setting.LOG_OPTIONS)).toEqual({ compact: true, showIds: false });
-    await command.execute(fakeInteraction("log-option", { setting: "compact", enabled: false }));
-    const back = fakeInteraction("log-option", { setting: "showIds", enabled: true });
-    const outcome = await command.execute(back);
-    expect(guildSettings.get(GUILD_ID, Setting.LOG_OPTIONS)).toBeUndefined();
-    expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "settingsLogOptionOn" });
-    expect(back.reply).toHaveBeenCalledWith(privateReply("Show IDs: on."));
-  });
-
-  it("ignores a channel in the server log, then stops ignoring it", async () => {
-    const first = await command.execute(fakeInteraction("log-ignore"));
-    expect(first).toMatchObject({ key: "settingsLogIgnoreAdded" });
-    expect(guildSettings.getList(GUILD_ID, Setting.LOG_IGNORED_CHANNELS)).toEqual([CHANNEL_ID]);
-
-    const second = await command.execute(fakeInteraction("log-ignore"));
-    expect(second).toMatchObject({ key: "settingsLogIgnoreRemoved" });
-    expect(guildSettings.getList(GUILD_ID, Setting.LOG_IGNORED_CHANNELS)).toEqual([]);
+  it("links the dashboard for everything it no longer sets", async () => {
+    const linked = createSettingsCommand({ guildSettings, dashboardUrl: "https://rabble.example.com" });
+    const show = fakeInteraction("show");
+    await linked.execute(show);
+    expect(show.reply.mock.calls[0][0].content).toContain(`is on the dashboard: https://rabble.example.com/g/${GUILD_ID}`);
+    // A subcommand Discord still lists until the commands are synced again.
+    expect(await linked.execute(fakeInteraction("warn-step"))).toMatchObject({ status: Status.FAILED });
   });
 
   it("refuses members without Manage Server", async () => {

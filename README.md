@@ -10,7 +10,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Logs channel](#logs-channel) | `/settings logs-channel` | Manage Server |
 | [Moderation](#moderation) | `/ban`, `/unban`, `/softban`, `/kick`, `/timeout`, `/untimeout`, `/warn`, `/note`, `/purge`, `/case`, `/modlogs`, `/clearwarns` | The matching Discord permission, or the mod role |
 | [Channel and member tools](#channel-and-member-tools) | `/lock`, `/unlock`, `/slowmode`, `/role`, `/nick` | The matching Discord permission, or the mod role |
-| [Server log](#server-log) | `/settings server-log-channel`, `/settings log-event`, `/settings log-ignore` | Manage Server |
+| [Server log](#server-log) | `/settings server-log-channel` (events and ignored channels on the dashboard) | Manage Server |
 | [Automod](#automod) | `/settings automod …`, or the dashboard's Automod page | Manage Server |
 | [Welcome and leave messages](#welcome-and-leave-messages) | `/welcome`, or the dashboard's Welcome & leave page | Manage Server |
 | [Role panels](#role-panels) | `/rolepanel` | Manage Roles (members click the buttons) |
@@ -53,7 +53,7 @@ Every reply is translated into English, Spanish, German, French, Portuguese, Ita
 
 ### Settings
 
-**`/settings`** (Manage Server only) holds every per-server setting. Replies are only visible to the admin.
+**`/settings`** (Manage Server only) sets the basics from Discord: the roles, the bot's channels and automod. Everything else (which server-log events are on, ignored channels and roles, log options, automatic punishments for warnings) is set on the dashboard's **Logging** and **Moderation** pages, and `/settings show` links there. Replies are only visible to the admin.
 
 - **`/settings staff-role role:<role>`** chooses the staff role. Only members with it can use `/country-staff`. `@everyone` is refused.
 - **`/settings country-channel channel:<channel>`** limits `/country` to one channel (threads inside it work too) and keeps that channel clean: every message posted in it is deleted right away, including staff's and admins', so it only holds `/country` and the bot's own posts (like the `/country-help` guide). Threads inside it are not cleaned. The bot needs **View Channel** and **Manage Messages** there; `/settings` warns the admin if it doesn't have them. Messages already in the channel before it was set are left alone.
@@ -61,12 +61,9 @@ Every reply is translated into English, Spanish, German, French, Portuguese, Ita
 - **`/settings mod-log-channel channel:<channel>`** chooses where moderation cases are posted (see [Moderation](#moderation)). Without one, cases go to the logs channel.
 - **`/settings server-log-channel channel:<channel>`** chooses where server events are logged (see [Server log](#server-log)). Nothing is logged until it's set.
 - **`/settings mod-role role:<role>`** chooses the role that can use the moderation, channel and member commands without the Discord permission. Until one is set, the staff role does. `@everyone` is refused.
-- **`/settings log-event event:<event> enabled:<true | false>`** switches one kind of server-log event off or back on: edited messages, deleted messages, bulk deletions, members joining, members leaving, or nickname, role and timeout changes.
-- **`/settings log-ignore channel:<channel or category>`** stops logging edited and deleted messages from a channel (and its threads), or every channel in a category. Run it again on the same channel to log it again.
 - **`/settings automod …`** sets up automod (see [Automod](#automod)).
-- **`/settings clear setting:<Staff role | /country channel | Logs channel | Mod-log channel | Server-log channel | Mod role | Switched-off log events | Ignored log channels | Automod | Automatic punishments for warnings>`** resets one setting. Clearing Automod switches it off and resets every automod setting. Clearing the logs channel stops logging; clearing the log events switches them all back on.
-- **`/settings warn-step warnings:<1-20> action:<Time out | Kick | Ban | Remove this step> [days:<1-365>] [timeout:<10m, 1h, 2d…>]`** adds, changes or removes one automatic punishment for warnings (default 30 days and 1 hour).
-- **`/settings show`** lists the current settings.
+- **`/settings clear setting:<Staff role | /country channel | Logs channel | Mod-log channel | Server-log channel | Mod role | Switched-off log events | Ignored log channels | Ignored log roles | Log options | Automod | Automatic punishments for warnings>`** resets one setting, including the ones only the dashboard changes. Clearing Automod switches it off and resets every automod setting. Clearing the logs channel stops logging; clearing the log events switches them all back on.
+- **`/settings show`** lists the current settings, with a link to the server on the dashboard (`DASHBOARD_URL`) for the rest.
 
 Settings are saved in `data/bot.db` (see [Operational notes](#operational-notes)). If the staff role, the mod role or any of these channels is deleted, the bot forgets it automatically. The log channels need **View Channel**, **Send Messages**, **Embed Links** and **Attach Files**; `/settings` warns the admin if any is missing.
 
@@ -120,7 +117,7 @@ Dyno-style moderation. Every action gets a numbered case (per server, never reus
 - **Actions done outside the bot** (right-click > Ban, Kick or Timeout in Discord, or another bot) still get a case, with the moderator and reason read from the audit log. This needs **View Audit Log**; without it the moderator shows as unknown, and kicks can't be told apart from members leaving, so they aren't recorded.
 - **Storage.** Cases live in `data/bot.db`, an SQLite database using Node's built-in `node:sqlite` (no extra install). Node prints an "SQLite is an experimental feature" warning at startup; that's expected.
 - **Reason suggestions.** The `reason` box on `/ban`, `/kick`, `/timeout`, `/warn` and the others suggests the reasons this server's moderators use most, matching what's typed. Automod and threshold reasons are left out. Only moderators see suggestions.
-- **Automatic punishments for warnings** (warning steps). On the dashboard's Moderation page or with `/settings warn-step`, up to 5 steps like *3 warnings within 7 days → time out for 1 hour*. They apply after **every** warning: `/warn`, the Warn app and automod rules set to *Delete and warn*. When a warning makes the member's count of warnings in that many days reach a step exactly, the bot times out, kicks or bans them, and that becomes its own case (moderator: the bot, reason `Automatic punishment: …`). The step with the most warnings wins. If the member's role is above the bot's, the moderator is told it couldn't act. Automod used to have its own 24-hour escalation; on startup it's moved into the steps as a step within 1 day (`src/moderation/warnStepsMigration.js`), and older backups are converted the same way when restored.
+- **Automatic punishments for warnings** (warning steps). On the dashboard's Moderation page, up to 5 steps like *3 warnings within 7 days → time out for 1 hour*. They apply after **every** warning: `/warn`, the Warn app and automod rules set to *Delete and warn*. When a warning makes the member's count of warnings in that many days reach a step exactly, the bot times out, kicks or bans them, and that becomes its own case (moderator: the bot, reason `Automatic punishment: …`). The step with the most warnings wins. If the member's role is above the bot's, the moderator is told it couldn't act. Automod used to have its own 24-hour escalation; on startup it's moved into the steps as a step within 1 day (`src/moderation/warnStepsMigration.js`), and older backups are converted the same way when restored.
 - **Right-click apps.** *Report message* (anyone, on a message) asks for a reason and posts the report in the mod-log channel (else the logs channel) with **Delete message**, **Time out 10 min** and **Dismiss** buttons; each message can only be reported once while open, a member can send 5 reports per 10 minutes, and each report shows how often the author was reported in 30 days. *User info* (anyone) and *Moderation history* (moderators) on a member show the same card as `/userinfo` and `/modlogs`, only to you.
 - **Banned look-alikes.** When someone is banned the bot remembers their avatar and a letters-only form of their name (newest 1,000 bans per server, forgotten on unban). The server log's join entry says *Looks like banned @user (same avatar / similar name)* when a new member matches. It's only a hint: nothing is done to the member.
 
@@ -160,7 +157,7 @@ Once an admin runs `/settings server-log-channel`, the bot posts there when:
 - **A member joins** (account age, flagged if under 7 days old, and member count) or **leaves** (when they joined and the roles they had).
 - **A member's nickname or roles change.**
 
-Admins can switch any of these off with `/settings log-event`, and stop logging messages from noisy channels or whole categories with `/settings log-ignore`. Messages from bots and webhooks, and messages the bot deletes itself (the `/country` channel and `/purge`, which are already logged), are skipped. Message text needs the **Message Content** intent; joins, leaves and member changes need the **Server Members** intent (see [Setup](#setup), step 1). If either is off, the bot still starts and logs what it can. Entries are in English and never ping anyone. Make this channel visible to staff only.
+Admins can switch any of these off on the dashboard's Logging page, and stop logging messages from noisy channels or whole categories there too. Messages from bots and webhooks, and messages the bot deletes itself (the `/country` channel and `/purge`, which are already logged), are skipped. Message text needs the **Message Content** intent; joins, leaves and member changes need the **Server Members** intent (see [Setup](#setup), step 1). If either is off, the bot still starts and logs what it can. Entries are in English and never ping anyone. Make this channel visible to staff only.
 
 ### Automod
 
@@ -194,7 +191,7 @@ Admins set it up on the dashboard's **Automod** page, or with:
 - `/settings automod word word:<word>` adds a banned word, or removes it if it's already listed (up to 200).
 - `/settings automod allow-site site:<website>` allows links to a website and its subdomains, or stops allowing it.
 - `/settings automod exempt-role role:<role>` and `exempt-channel channel:<channel or category>` add or remove an exemption.
-- What happens after too many warnings is `/settings warn-step` (see Automatic punishments for warnings); automod's warnings count toward it.
+- What happens after too many warnings is set on the dashboard's Moderation page (see Automatic punishments for warnings); automod's warnings count toward it.
 - `/settings automod show` lists everything (banned words as spoilers).
 
 Reading messages needs the **Message Content** intent; without it only spam and mention counts work. Deleting needs **Manage Messages**, timeouts **Moderate Members**, which the invite link already includes.
@@ -659,7 +656,7 @@ Needs **Manage Roles** or the mod role, with the same role rules as `/role` (not
 
 ### Guide
 
-**`/guide [topic]`** shows the dashboard's Guide in Discord, privately, so members can read it without logging in. It opens on the contents (a line per part); **Previous** and **Next** page through every part and topic in order, and two menus jump to a part or to a topic in it. `topic` (with suggestions as you type) opens a part or topic straight away. When `DASHBOARD_URL` is set, **Open on the dashboard** links to the same page there. The text is the same English as on the dashboard (it comes from `src/dashboard/public/guide.js`); the buttons and menus follow the user's language. Paging isn't logged; running `/guide` is, like every command.
+**`/guide [topic]`** (or **`/help [topic]`**, the same command under the name new members try first) shows the dashboard's Guide in Discord, privately, so members can read it without logging in. It opens on the contents (a line per part); **Previous** and **Next** page through every part and topic in order, and two menus jump to a part or to a topic in it. `topic` (with suggestions as you type) opens a part or topic straight away. When `DASHBOARD_URL` is set, **Open on the dashboard** links to the same page there. The text is the same English as on the dashboard (it comes from `src/dashboard/public/guide.js`); the buttons and menus follow the user's language. Paging isn't logged; running `/guide` is, like every command.
 
 **`/dashboard`** replies privately with an **Open dashboard** button that links to the server's page (`DASHBOARD_URL/g/<server id>`). Anyone can run it; the dashboard still decides what they may open (owner, Manage Server, or a dashboard role). Without `DASHBOARD_URL` it says the dashboard isn't set up.
 
@@ -1061,6 +1058,18 @@ Set `LOG_LEVEL=debug` for more detail.
   - any command, button or menu that hasn't answered after 2 seconds (because Discord made it wait) is acknowledged for it (`src/utils/ackWatchdog.js`), so it never shows "This interaction failed"; its answer lands in the same place when the work is done;
   - `/raid lockdown` and `/raid end` run one at a time per server and show progress every 10 seconds, like `/massrole`;
   - the bot process uses up to 40 requests a second and the dashboard 10, sharing Discord's 50; the dashboard's server-list Refresh asks Discord at most every 15 seconds.
+- **Log files.** pm2 keeps each app's console output in `~/.pm2/logs/` and never trims it, so over months the files grow until the disk fills. Install pm2's log rotation once on the VPS:
+
+  ```sh
+  pm2 install pm2-logrotate
+  pm2 set pm2-logrotate:max_size 10M         # start a new file at 10 MB
+  pm2 set pm2-logrotate:retain 14            # keep 14 old files per app
+  pm2 set pm2-logrotate:compress true        # gzip the old files
+  pm2 set pm2-logrotate:rotateInterval '0 0 * * *'   # and a new file every midnight anyway
+  pm2 conf pm2-logrotate                     # check the settings
+  ```
+
+  It runs as its own pm2 module (`pm2 ls` lists it) and keeps working after restarts. `pm2 logs rv-bot` and reference-code searches (`pm2 logs rv-bot | grep E-…`) work as before; older lines are in the rotated files (`zgrep E-7F3A9C ~/.pm2/logs/*.gz`). To shrink big logs right away, `pm2 flush` empties them. So the apps (and the module) come back after the VPS reboots, run `pm2 startup` once, then the `sudo …` line it prints, then `pm2 save`.
 - **Upgrading from older versions.** Settings saved in `data/settings.json` (or the even older `data/country-channels.json`) are copied into the database the first time the new version starts, and `settings.json` is renamed to `settings.json.migrated` as a backup. The database is upgraded in place; existing cases are kept.
 
 ## Security

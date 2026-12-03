@@ -166,8 +166,27 @@ describe("dashboard guide", () => {
           `${key} command ${command}`,
         ).toBe(true);
         expect(commandPages.has(command.split(" ")[0]), `${key} command page ${command}`).toBe(true);
+        // The landing page builds the page's id itself, without loading the guide (commandPageId).
+        const pageId = `cmd${command.split(" ")[0].slice(1).replace("8", "eight")}`;
+        expect(topics.find((topic) => topic.id === pageId)?.command, `${key} command page id ${pageId}`).toBe(command.split(" ")[0]);
       }
     }
+  });
+
+  it("loads the guide and the changelog only when a page needs them", () => {
+    const meta = readFileSync(new URL("../src/dashboard/public/pageMeta.js", import.meta.url), "utf8");
+    const html = readFileSync(new URL("../src/dashboard/public/index.html", import.meta.url), "utf8");
+    for (const file of ["guide.js", "guideCommands.js", "changelog.js"]) {
+      for (const source of [page, meta]) {
+        expect(source).not.toMatch(new RegExp(`^import [^;]*"\\./${file.replace(".", "\\.")}";`, "m"));
+      }
+      expect(html).not.toContain(`href="/${file}"`);
+    }
+    expect(page).toContain('import("./guide.js")');
+    expect(page).toContain('import("./changelog.js")');
+    // The landing page's own code never reads the guide.
+    const landing = page.slice(page.indexOf("function showLanding("), page.indexOf("\n}\n", page.indexOf("function showLanding(")));
+    expect(landing).not.toMatch(/GUIDE|COMMAND_PAGES|commandPageOf/);
   });
 
   it("explains exactly the permissions the invite link asks for", async () => {

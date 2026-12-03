@@ -1,4 +1,5 @@
-// /guide [topic]: the dashboard's Guide (dashboard/public/guide.js) in Discord,
+// /guide [topic] (and /help [topic], the same thing under the name new users
+// try first): the dashboard's Guide (dashboard/public/guide.js) in Discord,
 // as a private message you page through with buttons and menus. The text is
 // the same English as on the dashboard; only the buttons are translated.
 //
@@ -358,14 +359,20 @@ const searchText = (page) =>
     .join(" ")
     .toLowerCase();
 
-export function buildGuideCommandData() {
-  return withDescription(new SlashCommandBuilder().setName(COMMAND_NAME).setContexts(InteractionContextType.Guild), "guideCommandDescription")
+// /help opens the same guide as /guide.
+const HELP_COMMAND_NAME = "help";
+
+export function buildGuideCommandData(name = COMMAND_NAME) {
+  const descriptionKey = name === HELP_COMMAND_NAME ? "helpAliasCommandDescription" : "guideCommandDescription";
+  return withDescription(new SlashCommandBuilder().setName(name).setContexts(InteractionContextType.Guild), descriptionKey)
     .addStringOption((option) => withDescription(option.setName("topic"), "guideTopicOptionDescription").setAutocomplete(true).setMaxLength(100))
     .toJSON();
 }
 
-// Options: forcedLanguage, dashboardUrl (adds a link to the same page on the dashboard)
-export function createGuideCommand({ forcedLanguage, dashboardUrl } = {}) {
+// Options: forcedLanguage, dashboardUrl (adds a link to the same page on the dashboard),
+// name ("guide", or "help" for the alias; only /guide registers the buttons and
+// menus, which both share).
+export function createGuideCommand({ forcedLanguage, dashboardUrl, name = COMMAND_NAME } = {}) {
   const render = (interaction, index) =>
     renderGuidePage(index, {
       language: pickLanguage(interaction.locale, forcedLanguage),
@@ -397,11 +404,9 @@ export function createGuideCommand({ forcedLanguage, dashboardUrl } = {}) {
     return null;
   }
 
-  return {
-    name: COMMAND_NAME,
-    data: buildGuideCommandData(),
-    execute,
-    autocomplete,
-    componentPrefixes: { [PREFIX]: { label: "Guide page", handle } },
-  };
+  const command = { name, data: buildGuideCommandData(name), execute, autocomplete };
+  return name === COMMAND_NAME ? { ...command, componentPrefixes: { [PREFIX]: { label: "Guide page", handle } } } : command;
 }
+
+// /help: the guide under the name new members type first.
+export const createHelpCommand = (options = {}) => createGuideCommand({ ...options, name: HELP_COMMAND_NAME });

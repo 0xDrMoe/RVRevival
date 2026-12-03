@@ -1,4 +1,6 @@
-// The /settings command: server admins choose how the bot behaves in their server.
+// The /settings command: server admins set the basics from Discord. Everything
+// else (log events, ignored channels and roles, log options, automatic
+// punishments for warnings) is on the dashboard, which /settings show links to.
 //
 //   /settings staff-role role:@Staff             members with this role can use /country-staff
 //   /settings country-channel channel:#roles     only allow /country in #roles; other messages there are deleted
@@ -6,16 +8,9 @@
 //   /settings mod-log-channel channel:#mod-log   post moderation cases in #mod-log (otherwise the logs channel)
 //   /settings server-log-channel channel:#server-log   log edits, deletions, joins, leaves and role changes
 //   /settings mod-role role:@Mods                members with this role can use the moderation commands
-//   /settings log-event event:<…> enabled:false  switch one kind of server-log event off (or back on)
-//   /settings log-ignore channel:#spam           stop (or start again) logging messages from #spam
-//   /settings log-ignore-role role:@Bots         stop (or start again) logging members with a role
-//   /settings log-option option:<…> enabled:…    choose how server-log entries look and what they include
-//   /settings warn-step warnings:3 days:30 action:<…> timeout:1h
-//                                                after that many warnings (from anyone, automod included)
-//                                                in that many days, time out, kick or ban; action "remove" deletes the step
 //   /settings automod …                          set up automod (see automodSettings.js)
-//   /settings clear setting:<any of the above>
-//   /settings show                               list the current settings
+//   /settings clear setting:<any setting>
+//   /settings show                               list the current settings, with a link to the dashboard
 //
 // Only members with the Manage Server permission can see or use it.
 
@@ -23,31 +18,17 @@ import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits,
 import { normalizeAutomod } from "../automod/config.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
-import { checkLogOptions, LOG_EVENT_GROUPS, LOG_EVENTS, LOG_OPTIONS, logOptionsOf } from "../logs/logEvents.js";
-import { logEventName, logGroupName, logOptionName, nameLocalizations } from "../logs/logEventNames.js";
-import {
-  describeWarnStep,
-  describeWarnSteps,
-  InvalidWarnThresholds,
-  LIMITS as WARN_STEP_LIMITS,
-  MAX_THRESHOLDS,
-  normalizeWarnThresholds,
-  THRESHOLD_ACTIONS,
-  withoutStep,
-  withStep,
-} from "../moderation/warnThresholds.js";
+import { LOG_EVENTS, LOG_OPTIONS, logOptionsOf } from "../logs/logEvents.js";
+import { logEventName, logOptionName } from "../logs/logEventNames.js";
+import { describeWarnSteps, normalizeWarnThresholds } from "../moderation/warnThresholds.js";
 import { Setting } from "../settings/guildSettings.js";
-import { parseDuration } from "../utils/duration.js";
 import { addAutomodGroup, AUTOMOD_GROUP, automodLimitSuggestions, runAutomodSubcommand } from "./automodSettings.js";
 
 const COMMAND_NAME = "settings";
 const ROLE_OPTION = "role";
 const CHANNEL_OPTION = "channel";
 const SETTING_OPTION = "setting";
-const EVENT_OPTION = "event";
-const ENABLED_OPTION = "enabled";
 
-const OPTION_OPTION = "option";
 // Discord shows at most this many autocomplete suggestions.
 const MAX_SUGGESTIONS = 25;
 
@@ -70,13 +51,6 @@ const CLEARABLE = [
   { value: Setting.AUTOMOD, nameKey: "settingsAutomodName", clearedKey: "settingsAutomodCleared" },
   { value: Setting.WARN_THRESHOLDS, nameKey: "settingsWarnStepsName", clearedKey: "settingsWarnStepsCleared" },
 ];
-
-// /settings warn-step: the actions, plus "remove" to delete the step.
-const WARN_STEP_REMOVE = "remove";
-const WARN_STEP_CHOICES = [...THRESHOLD_ACTIONS, WARN_STEP_REMOVE].map((value) => ({ value, nameKey: `settingsWarnStepAction_${value}` }));
-const DEFAULT_STEP_DAYS = 30;
-const DEFAULT_STEP_TIMEOUT_MINUTES = 60;
-
 
 // Discord choices for `entries` ({ value, nameKey }), named in every language.
 const choicesOf = (entries) =>
@@ -146,71 +120,6 @@ export function buildSettingsCommandData() {
       ),
     )
     .addSubcommand((sub) =>
-      withDescription(sub.setName("log-event"), "settingsLogEventDescription")
-        .addStringOption((option) =>
-          // 27 events: more than Discord allows as fixed choices, so it suggests them as you type.
-          withDescription(option.setName(EVENT_OPTION), "settingsLogEventOptionDescription").setRequired(true).setAutocomplete(true),
-        )
-        .addBooleanOption((option) =>
-          withDescription(option.setName(ENABLED_OPTION), "settingsLogEventEnabledDescription").setRequired(true),
-        ),
-    )
-    .addSubcommand((sub) =>
-      withDescription(sub.setName("log-ignore"), "settingsLogIgnoreDescription").addChannelOption((option) =>
-        withDescription(option.setName(CHANNEL_OPTION), "settingsLogIgnoreOptionDescription")
-          .setRequired(true)
-          .addChannelTypes(
-            ChannelType.GuildText,
-            ChannelType.GuildAnnouncement,
-            ChannelType.GuildForum,
-            ChannelType.GuildVoice,
-            ChannelType.GuildCategory,
-          ),
-      ),
-    )
-    .addSubcommand((sub) =>
-      withDescription(sub.setName("log-ignore-role"), "settingsLogIgnoreRoleDescription").addRoleOption((option) =>
-        withDescription(option.setName(ROLE_OPTION), "settingsLogIgnoreRoleOptionDescription").setRequired(true),
-      ),
-    )
-    .addSubcommand((sub) =>
-      withDescription(sub.setName("log-option"), "settingsLogOptionDescription")
-        .addStringOption((option) =>
-          withDescription(option.setName(OPTION_OPTION), "settingsLogOptionOptionDescription")
-            .setRequired(true)
-            .addChoices(
-              ...LOG_OPTIONS.map((value) => ({
-                name: logOptionName(value).slice(0, 100),
-                name_localizations: nameLocalizations((language) => logOptionName(value, language)),
-                value,
-              })),
-            ),
-        )
-        .addBooleanOption((option) =>
-          withDescription(option.setName(ENABLED_OPTION), "settingsLogOptionEnabledDescription").setRequired(true),
-        ),
-    )
-    .addSubcommand((sub) =>
-      withDescription(sub.setName("warn-step"), "settingsWarnStepDescription")
-        .addIntegerOption((option) =>
-          withDescription(option.setName("warnings"), "settingsWarnStepWarningsDescription")
-            .setRequired(true)
-            .setMinValue(WARN_STEP_LIMITS.minCount)
-            .setMaxValue(WARN_STEP_LIMITS.maxCount),
-        )
-        .addStringOption((option) =>
-          withDescription(option.setName("action"), "settingsWarnStepActionDescription")
-            .setRequired(true)
-            .addChoices(...choicesOf(WARN_STEP_CHOICES)),
-        )
-        .addIntegerOption((option) =>
-          withDescription(option.setName("days"), "settingsWarnStepDaysDescription").setMinValue(1).setMaxValue(WARN_STEP_LIMITS.maxDays),
-        )
-        .addStringOption((option) =>
-          withDescription(option.setName("timeout"), "settingsWarnStepTimeoutDescription").setMaxLength(20),
-        ),
-    )
-    .addSubcommand((sub) =>
       withDescription(sub.setName("clear"), "settingsClearDescription").addStringOption((option) =>
         withDescription(option.setName(SETTING_OPTION), "settingsSettingOptionDescription")
           .setRequired(true)
@@ -224,7 +133,8 @@ export function buildSettingsCommandData() {
 // Options:
 //   guildSettings    where the settings are stored (GuildSettings)
 //   forcedLanguage   reply in this language for everyone (BOT_LANGUAGE)
-export function createSettingsCommand({ guildSettings, forcedLanguage }) {
+//   dashboardUrl     the dashboard's address, linked from /settings show
+export function createSettingsCommand({ guildSettings, forcedLanguage, dashboardUrl }) {
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
@@ -322,114 +232,6 @@ export function createSettingsCommand({ guildSettings, forcedLanguage }) {
         await guildSettings.set(guildId, Setting.MOD_ROLE, role.id);
         return reply(Status.SUCCESS, "settingsModRoleSet", { role: `<@&${role.id}>` });
       }
-      case "log-event": {
-        const event = interaction.options.getString(EVENT_OPTION, true);
-        if (!LOG_EVENTS.includes(event)) {
-          return reply(Status.REFUSED, "settingsLogEventUnknown");
-        }
-        const enabled = interaction.options.getBoolean(ENABLED_OPTION, true);
-        const disabled = guildSettings.getList(guildId, Setting.DISABLED_LOG_EVENTS);
-        if (disabled.includes(event) === enabled) {
-          await guildSettings.toggleInList(guildId, Setting.DISABLED_LOG_EVENTS, event);
-        }
-        return reply(Status.SUCCESS, enabled ? "settingsLogEventOn" : "settingsLogEventOff", {
-          event: logEventName(event, language),
-        });
-      }
-      case "log-ignore": {
-        const channel = interaction.options.getChannel(CHANNEL_OPTION, true);
-        const added = await guildSettings.toggleInList(guildId, Setting.LOG_IGNORED_CHANNELS, channel.id);
-        return reply(Status.SUCCESS, added ? "settingsLogIgnoreAdded" : "settingsLogIgnoreRemoved", {
-          channel: `<#${channel.id}>`,
-        });
-      }
-      case "log-ignore-role": {
-        const role = interaction.options.getRole(ROLE_OPTION, true);
-        // Everyone has @everyone, so ignoring it would switch the server log off.
-        if (role.id === guildId) {
-          return reply(Status.REFUSED, "settingsLogIgnoreRoleEveryone");
-        }
-        const added = await guildSettings.toggleInList(guildId, Setting.LOG_IGNORED_ROLES, role.id);
-        return reply(Status.SUCCESS, added ? "settingsLogIgnoreRoleAdded" : "settingsLogIgnoreRoleRemoved", {
-          role: `<@&${role.id}>`,
-        });
-      }
-      case "log-option": {
-        const option = interaction.options.getString(OPTION_OPTION, true);
-        if (!LOG_OPTIONS.includes(option)) {
-          return reply(Status.FAILED, "unexpected");
-        }
-        const enabled = interaction.options.getBoolean(ENABLED_OPTION, true);
-        const saved = guildSettings.get(guildId, Setting.LOG_OPTIONS) ?? {};
-        const next = checkLogOptions({ ...saved, [option]: enabled });
-        if (next) {
-          await guildSettings.set(guildId, Setting.LOG_OPTIONS, next);
-        } else {
-          await guildSettings.clear(guildId, Setting.LOG_OPTIONS);
-        }
-        return reply(Status.SUCCESS, enabled ? "settingsLogOptionOn" : "settingsLogOptionOff", {
-          option: logOptionName(option, language),
-        });
-      }
-      case "warn-step": {
-        const count = interaction.options.getInteger("warnings", true);
-        const action = interaction.options.getString("action", true);
-        const steps = normalizeWarnThresholds(guildSettings.get(guildId, Setting.WARN_THRESHOLDS));
-        const answer = async (status, lines) => {
-          await interaction.reply({ content: lines.join("\n").slice(0, 2000), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
-          return { status, note: lines[0] };
-        };
-        const save = async (next) => {
-          if (next.length > 0) {
-            await guildSettings.set(guildId, Setting.WARN_THRESHOLDS, next);
-          } else {
-            await guildSettings.clear(guildId, Setting.WARN_THRESHOLDS);
-          }
-        };
-        if (action === WARN_STEP_REMOVE) {
-          if (!steps.some((step) => step.count === count)) {
-            return reply(Status.REFUSED, "settingsWarnStepMissing", { count });
-          }
-          const next = withoutStep(steps, count);
-          await save(next);
-          return answer(Status.SUCCESS, [
-            text("settingsWarnStepRemoved", { count }),
-            next.length > 0 ? text("settingsWarnStepList", { steps: describeWarnSteps(next, text) }) : text("settingsShowNoWarnSteps"),
-          ]);
-        }
-        if (!THRESHOLD_ACTIONS.includes(action)) {
-          return reply(Status.FAILED, "unexpected");
-        }
-        const days = interaction.options.getInteger("days") ?? steps.find((step) => step.count === count)?.days ?? DEFAULT_STEP_DAYS;
-        const step = { count, days, action };
-        if (action === "timeout") {
-          const typed = interaction.options.getString("timeout");
-          const ms = typed ? parseDuration(typed) : DEFAULT_STEP_TIMEOUT_MINUTES * 60_000;
-          const minutes = ms === undefined ? NaN : Math.round(ms / 60_000);
-          if (!Number.isInteger(minutes) || minutes < 1 || minutes > WARN_STEP_LIMITS.maxMinutes) {
-            return reply(Status.REFUSED, "settingsWarnStepBadTimeout");
-          }
-          step.minutes = minutes;
-        }
-        if (steps.length >= MAX_THRESHOLDS && !steps.some((entry) => entry.count === count)) {
-          return reply(Status.REFUSED, "settingsWarnStepFull", { max: MAX_THRESHOLDS });
-        }
-        let next;
-        try {
-          next = withStep(steps, step);
-        } catch (error) {
-          if (error instanceof InvalidWarnThresholds) {
-            return reply(Status.REFUSED, "unexpected");
-          }
-          throw error;
-        }
-        await save(next);
-        return answer(Status.SUCCESS, [
-          text("settingsWarnStepSaved", { step: describeWarnStep(next.find((entry) => entry.count === count), text) }),
-          text("settingsWarnStepList", { steps: describeWarnSteps(next, text) }),
-          text("settingsWarnStepCounts"),
-        ]);
-      }
       case "clear": {
         const choice = CLEARABLE.find(({ value }) => value === interaction.options.getString(SETTING_OPTION, true));
         if (!choice) {
@@ -477,6 +279,7 @@ export function createSettingsCommand({ guildSettings, forcedLanguage }) {
           text("settingsShowAutomod", {
             status: text(normalizeAutomod(guildSettings.get(guildId, Setting.AUTOMOD)).enabled ? "automodStatusOn" : "automodStatusOff"),
           }),
+          text("settingsShowDashboard", { url: dashboardUrl ? `${dashboardUrl}/g/${guildId}` : "`/dashboard`" }),
         ];
         // Mentions in an ephemeral reply never ping, but say so explicitly anyway.
         await interaction.reply({ content: lines.join("\n"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
@@ -486,23 +289,10 @@ export function createSettingsCommand({ guildSettings, forcedLanguage }) {
     return reply(Status.FAILED, "unexpected");
   }
 
-  // Suggests server-log events for /settings log-event, by name or group, in
-  // the member's language.
+  // Suggestions for /settings automod limit, in the member's language.
   async function autocomplete(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    if (interaction.options.getSubcommandGroup?.(false) === AUTOMOD_GROUP) {
-      await interaction.respond(automodLimitSuggestions(interaction.options.getFocused(), language).slice(0, MAX_SUGGESTIONS));
-      return;
-    }
-    const typed = String(interaction.options.getFocused() ?? "").toLowerCase().trim();
-    const disabled = interaction.guildId ? guildSettings.getList(interaction.guildId, Setting.DISABLED_LOG_EVENTS) : [];
-    const suggestions = LOG_EVENT_GROUPS.flatMap((group) =>
-      group.events.map((event) => {
-        const name = `${logGroupName(group.id, language)}: ${logEventName(event, language)}${disabled.includes(event) ? ` (${translate(language, "settingsLogEventSuggestOff")})` : ""}`;
-        return { name: name.slice(0, 100), value: event };
-      }),
-    ).filter((choice) => !typed || choice.name.toLowerCase().includes(typed) || choice.value.toLowerCase().includes(typed));
-    await interaction.respond(suggestions.slice(0, MAX_SUGGESTIONS));
+    await interaction.respond(automodLimitSuggestions(interaction.options.getFocused(), language).slice(0, MAX_SUGGESTIONS));
   }
 
   return { name: COMMAND_NAME, data: buildSettingsCommandData(), execute, autocomplete };

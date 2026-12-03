@@ -10,7 +10,7 @@
 //   /settings automod exempt-channel channel:#memes          switch automod off in a channel, or back on
 //   /settings automod show
 //
-// What happens after too many warnings is set with /settings warn-step (the
+// What happens after too many warnings is set on the dashboard Moderation page (the
 // server's warning steps), and automod's warnings count toward it.
 
 import { ChannelType } from "discord.js";
