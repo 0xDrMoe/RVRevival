@@ -2,7 +2,7 @@
 // warnings": after a set number of warnings in a set number of days, the bot
 // times out, kicks or bans the member on its own. They run after EVERY warning,
 // whoever gives it: /warn, the Warn app and automod rules set to "Delete and
-// warn". Set on the dashboard's Moderation page or with /settings warn-step.
+// warn". Set on the dashboard's Moderation page.
 // Saved as up to MAX_THRESHOLDS [{ count, days, action, minutes }] (minutes
 // only for timeouts).
 //

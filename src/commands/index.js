@@ -8,7 +8,7 @@ import { createCountryCommand } from "./country.js";
 import { createCountryHelpCommand } from "./countryHelp.js";
 import { createCountryStaffCommand } from "./countryStaff.js";
 import { createGiveawayCommand } from "./giveaway.js";
-import { createGuideCommand } from "./guide.js";
+import { createGuideCommand, createHelpCommand } from "./guide.js";
 import { createDashboardCommand } from "./dashboard.js";
 import { createLevelCommands } from "./levels.js";
 import { createMemberToolCommands } from "./memberTools.js";
@@ -154,8 +154,9 @@ export function createCommands({
     createCountryCommand({ logger, guildSettings, forcedLanguage, roleService, confirmations: roleConfirmations }),
     createCountryStaffCommand({ logger, guildSettings, forcedLanguage, roleService }),
     createCountryHelpCommand({ guildSettings, forcedLanguage }),
-    createSettingsCommand({ guildSettings, forcedLanguage }),
+    createSettingsCommand({ guildSettings, forcedLanguage, dashboardUrl }),
     createGuideCommand({ forcedLanguage, dashboardUrl }),
+    createHelpCommand({ forcedLanguage, dashboardUrl }),
     createDashboardCommand({ forcedLanguage, dashboardUrl }),
     ...createModerationCommands(moderationOptions),
     createPurgeCommand({ guildSettings, forcedLanguage, modLog, botDeletions }),

@@ -1,5 +1,5 @@
 // The kinds of events the server log posts, the groups they're shown in, and
-// the server's log options (the dashboard's Logging page, /settings log-option).
+// the server's log options (the dashboard's Logging page).
 //
 // Every event can be switched off on its own (Setting.DISABLED_LOG_EVENTS) and
 // sent to its own channel (logRoutes.js). The values are stored in the

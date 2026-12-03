@@ -36,10 +36,8 @@ import {
   matchingPreset as matchingAutomodPreset,
   RECOMMENDED_PRESET as RECOMMENDED_AUTOMOD,
 } from "./automodPresets.js";
-import { CHANGELOG } from "./changelog.js";
 import { foundSecrets, initFun, loader, markLogos, notePage, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
-import { GUIDE } from "./guide.js";
-import { PAGE_ALIASES, pageMeta } from "./pageMeta.js";
+import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
 import { contextsUsing, exampleValues, fillVariables, findVariableProblems, variablesFor } from "./variables.js";
@@ -824,6 +822,34 @@ function field(labelKey, helpKey, control) {
     helpKey ? h("span", { class: "help" }, t(helpKey)) : null,
   );
 }
+// Options written "Name: what it does" or "Name (detail)" show just the name, so
+// a phone doesn't cut the chosen one off mid-word. The whole text stays in the
+// tooltip and, with `hint`, in that element under the box for the chosen option.
+function shortOptions(select, hint) {
+  for (const option of select.options) {
+    const full = option.textContent;
+    const parts = full.match(/^(.+?)(?:\s?:\s|\s\()/s);
+    if (parts) {
+      option.textContent = parts[1];
+      option.title = full;
+      option.dataset.full = full;
+    }
+  }
+  const sync = () => {
+    const full = select.selectedOptions[0]?.dataset.full ?? "";
+    select.title = full;
+    if (hint) {
+      hint.textContent = full;
+      hint.hidden = !full;
+    }
+  };
+  // "input" too, which code that sets the value can send without acting as a pick.
+  select.addEventListener("change", sync);
+  select.addEventListener("input", sync);
+  sync();
+  return select;
+}
+
 // --- Emoji picker --------------------------------------------------------------------
 
 // A custom emoji as Discord writes it: <:name:id>, or <a:name:id> when animated.
@@ -1335,6 +1361,9 @@ async function api(path, { method = "GET", body } = {}) {
     credentials: "same-origin",
   });
   const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    translateApiMessage(data);
+  }
   if (response.status === 401) {
     state.me = null;
     state.shell = null;
@@ -1346,6 +1375,16 @@ async function api(path, { method = "GET", body } = {}) {
     throw new ApiError(response.status, data);
   }
   return data;
+}
+
+// An API error names its message by key ("api_ownerOnly", with values) next to
+// the English text (src/dashboard/apiMessages.js): show it in the reader's
+// language when these strings have it, otherwise keep the English.
+function translateApiMessage(data) {
+  if (data && typeof data.key === "string" && data.key.startsWith("api_") && Object.hasOwn(state.strings, data.key)) {
+    const values = data.values && typeof data.values === "object" ? data.values : {};
+    data.message = t(data.key, values);
+  }
 }
 
 // Shows a friendly message for anything that went wrong, except a logged-out session.
@@ -1705,15 +1744,20 @@ const landingJump = (id, label) =>
     label,
   );
 
-// A feature card's page in the public guide: a topic, or else a whole part.
-const landingGuideHref = (id) => (GUIDE_TOPICS.some((topic) => topic.id === id) ? guideLink(null, id) : guidePartLink(null, id));
+// A feature card's page in the public guide: a topic, or a whole part (the
+// guide opens either from ?topic=). The landing page doesn't load the guide, so
+// tests/dashboardGuide.test.js checks every id is real.
+const landingGuideHref = (id) => guideLink(null, id);
 
-// A command on the landing page, linking to its page in the public guide
-// ("/settings automod" opens the /settings page).
+// A command's page in the command reference, without loading the guide:
+// "cmd" and the command's name ("/settings automod" is cmdsettings, "/8ball"
+// cmdeightball). tests/dashboardGuide.test.js checks every landing command has one.
+const commandPageId = (command) => `cmd${command.split(" ")[0].slice(1).replace("8", "eight")}`;
+
+// A command on the landing page, linking to its page in the public guide.
 function landingCommand(command) {
-  const page = commandPageOf(command);
   const code = h("code", { dir: "ltr" }, command);
-  return page ? h("a", { class: "landing-command", href: guideLink(null, page.id), title: t("landingCommandGuide", { command }) }, code) : code;
+  return h("a", { class: "landing-command", href: guideLink(null, commandPageId(command)), title: t("landingCommandGuide", { command }) }, code);
 }
 
 // The footer on every public page: the landing page, the guide, status and
@@ -1841,7 +1885,9 @@ function statusContent(data) {
 // /changelog: what changed lately, newest first. The entries live in
 // public/changelog.js, in English like the guide.
 async function showChangelog() {
-  await loadMeQuietly();
+  // changelog.js only matters here, so it loads with the page.
+  const [, { CHANGELOG }] = await Promise.all([loadMeQuietly(), import("./changelog.js")]);
+  usePageContent({ changelog: CHANGELOG });
   const dateFormat = new Intl.DateTimeFormat(state.language, { dateStyle: "long", timeZone: "UTC" });
   show(
     h(
@@ -2670,10 +2716,12 @@ async function loadGuild(guildId, { fresh = false } = {}) {
   }
   const cached = state.cache;
   if (!fresh && cached?.guildId === guildId && Date.now() - cached.at < GUILD_CACHE_MS) {
+    await loadGuide();
     state.guild = cached.data;
     return cached.data;
   }
-  state.guild = await api(`/api/guilds/${guildId}`);
+  // Every server page links to its guide topic, so the guide loads alongside.
+  [state.guild] = await Promise.all([api(`/api/guilds/${guildId}`), loadGuide()]);
   state.cache = { guildId, data: state.guild, at: Date.now() };
   return state.guild;
 }
@@ -4294,17 +4342,27 @@ function logRoutesCard(data, settings) {
       defaults.get(section).textContent = fallback
         ? t("logRouteGoesTo", { channel: channelName(fallback) })
         : t("logRouteNowhereShort");
+      // The first option says only "Default" (or "Same as group"), so it fits on a
+      // phone; the section's summary names the channel, and so does the tooltip.
+      const setDefault = (select, short, full) => {
+        select.options[0].textContent = short;
+        select.options[0].title = full;
+        select.title = select.value ? "" : full;
+      };
       const label = (channel) => (channel ? t("logRouteDefault", { channel: channelName(channel) }) : t("logRouteNowhere"));
+      const short = (channel) => (channel ? t("logRouteDefaultShort") : t("logRouteNowhere"));
       let own = 0;
       for (const item of items) {
         const group = pickers.get(item.route);
-        group.options[0].textContent = label(fallback);
+        setDefault(group, short(fallback), label(fallback));
         own += group.value ? 1 : 0;
         for (const route of item.children ?? []) {
           const child = pickers.get(route);
-          child.options[0].textContent = group.value
-            ? t("logRouteSameAs", { channel: channelName(group.value) })
-            : label(fallback);
+          if (group.value) {
+            setDefault(child, t("logRouteSameAsShort"), t("logRouteSameAs", { channel: channelName(group.value) }));
+          } else {
+            setDefault(child, short(fallback), label(fallback));
+          }
           own += child.value ? 1 : 0;
         }
       }
@@ -7790,7 +7848,7 @@ function colorManager(guildId, data) {
     }
   }
 
-  const sortPicker = h("select", { "aria-label": t("colorSortBy") }, COLOR_SORTS.map((kind) => h("option", { value: kind }, t(`colorSort_${kind}`))));
+  const sortPicker = shortOptions(h("select", { "aria-label": t("colorSortBy") }, COLOR_SORTS.map((kind) => h("option", { value: kind }, t(`colorSort_${kind}`)))));
   const sortButton = h("button", { class: "ghost small", type: "button" }, t("colorSortApply"));
   sortButton.addEventListener("click", async () => {
     setBusy(sortButton, true);
@@ -8582,6 +8640,7 @@ function levelCurveCards(config) {
       h("option", { value: id, selected: id === presetOf(formula.value) }, t(`levelsCurve_${id}`)),
     ),
   );
+  const presetHint = h("span", { class: "help" });
   const status = h("p", { id: "levelsFormulaStatus", class: "help", role: "status" });
   const advanced = h(
     "details",
@@ -8722,6 +8781,7 @@ function levelCurveCards(config) {
   });
   formula.addEventListener("input", () => {
     preset.value = presetOf(formula.value);
+    preset.dispatchEvent(new Event("input"));
     redraw();
   });
   [xpMin, xpMax, cooldown, perDay].forEach((input) => input.addEventListener("input", redraw));
@@ -8736,7 +8796,7 @@ function levelCurveCards(config) {
     "chart",
     "green",
     h("p", { class: "help" }, t("levelsCurveHelp")),
-    field("levelsCurvePreset", null, preset),
+    h("label", { class: "field" }, h("span", { class: "field-label" }, t("levelsCurvePreset")), shortOptions(preset, presetHint), presetHint),
     advanced,
     h(
       "div",
@@ -15506,13 +15566,33 @@ async function showActivity(guildId) {
 
 // --- Guide -------------------------------------------------------------------
 
+// The guide (guide.js and guideCommands.js, about 300 KB) is loaded the first
+// time a page needs it: a server page (its "How to" link and Good to know
+// card), the guide itself or the search box. Visitors of the landing page
+// never download it.
+let GUIDE = [];
 // Every topic in guide.js, in order, with the part it's in.
-const GUIDE_TOPICS = GUIDE.flatMap(({ id, part, sections }) => sections.map((section) => ({ ...section, part, partId: id })));
+let GUIDE_TOPICS = [];
+// The command reference's page for each slash command, by name ("/ban").
+let COMMAND_PAGES = new Map();
+let guideLoad;
+function loadGuide() {
+  guideLoad ??= import("./guide.js")
+    .then((module) => {
+      GUIDE = module.GUIDE;
+      GUIDE_TOPICS = GUIDE.flatMap(({ id, part, sections }) => sections.map((section) => ({ ...section, part, partId: id })));
+      COMMAND_PAGES = new Map(GUIDE_TOPICS.filter((topic) => topic.command).map((topic) => [topic.command, topic]));
+      usePageContent({ guide: GUIDE });
+    })
+    .catch((error) => {
+      guideLoad = undefined;
+      throw error;
+    });
+  return guideLoad;
+}
 // Inside a server (/g/<id>/guide) or the public guide (/guide) when guildId is null.
 const guideRoot = (guildId) => (guildId ? `/g/${guildId}/guide` : "/guide");
 const guideLink = (guildId, topicId) => `${guideRoot(guildId)}${topicId ? `?topic=${topicId}` : ""}`;
-// The command reference's page for each slash command, by name ("/ban").
-const COMMAND_PAGES = new Map(GUIDE_TOPICS.filter((topic) => topic.command).map((topic) => [topic.command, topic]));
 // The command page a usage line ("/case view number") belongs to.
 const commandPageOf = (usage) => COMMAND_PAGES.get(usage.split(" ")[0]);
 const guidePartLink = (guildId, partId) => `${guideRoot(guildId)}?part=${partId}`;
@@ -15785,7 +15865,12 @@ function guideTopicPage(data, topic) {
 function guideContent(data) {
   const query = new URLSearchParams(location.search);
   const topic = GUIDE_TOPICS.find((entry) => entry.id === query.get("topic"));
-  const part = !topic && GUIDE.find((entry) => entry.id === query.get("part"));
+  // The landing page links every feature as ?topic=, a part's id included.
+  const part = !topic && GUIDE.find((entry) => entry.id === (query.get("part") ?? query.get("topic")));
+  if (part && !query.has("part")) {
+    history.replaceState(null, "", guidePartLink(data?.guild?.id ?? null, part.id));
+    state.lastUrl = currentUrl();
+  }
   return topic ? guideTopicPage(data, topic) : part ? guidePart(data, part) : guideHome(data);
 }
 
@@ -15798,7 +15883,7 @@ async function showGuide(guildId) {
 // The public guide: /guide, readable without logging in. Its links stay in
 // the public guide; logged in, the top bar still has the account menu.
 async function showPublicGuide() {
-  await loadMeQuietly();
+  await Promise.all([loadMeQuietly(), loadGuide()]);
   if (!state.me && state.publicAiReady === undefined) {
     const stats = await fetch("/api/public/stats", { credentials: "same-origin" })
       .then((response) => (response.ok ? response.json() : null))
@@ -15999,6 +16084,8 @@ async function route() {
       show(h("p", { class: "muted empty" }, t("errorNotFound")), h("a", { class: "button ghost", href: "/servers" }, t("backToServers")));
     }
   }
+  // Again, now that a guide or changelog page has loaded what names it.
+  updatePageMeta();
   // A special day's badge on logos the page just drew (the landing page footer),
   // and the pages counted by a few easter eggs.
   markLogos();

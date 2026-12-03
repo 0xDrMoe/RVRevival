@@ -6,7 +6,11 @@
 // title in step as the reader moves around.
 
 import { readFileSync } from "node:fs";
-import { SITE_NAME, pageMeta, publicPaths } from "./public/pageMeta.js";
+import { CHANGELOG } from "./public/changelog.js";
+import { GUIDE } from "./public/guide.js";
+import { SITE_NAME, pageMeta, publicPaths, usePageContent } from "./public/pageMeta.js";
+
+usePageContent({ guide: GUIDE, changelog: CHANGELOG });
 
 // The link preview image. The size must match the file, or Discord crops it.
 const IMAGE = { path: "/og-image.jpg", width: 1200, height: 630, alt: "Rabble: the all-in-one Discord bot" };

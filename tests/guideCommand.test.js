@@ -1,6 +1,6 @@
 import { MessageFlags } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { buildGuideCommandData, buildGuidePages, createGuideCommand, findGuidePage, renderGuidePage } from "../src/commands/guide.js";
+import { buildGuideCommandData, buildGuidePages, createGuideCommand, createHelpCommand, findGuidePage, renderGuidePage } from "../src/commands/guide.js";
 import { GUIDE } from "../src/dashboard/public/guide.js";
 import { SUPPORTED_LANGUAGES } from "../src/i18n/i18n.js";
 
@@ -191,6 +191,19 @@ describe("/guide command", () => {
     const topic = fakeInteraction({ topic: "t.tickets.0" });
     await command.execute(topic);
     expect(titleOf(json(topic.reply.mock.calls[0][0]))).toContain("Support tickets");
+  });
+
+  it("opens the same guide as /help, which leaves the buttons to /guide", async () => {
+    const help = createHelpCommand({ dashboardUrl: DASHBOARD });
+    expect(help.name).toBe("help");
+    expect(help.data).toMatchObject({ name: "help", options: [{ name: "topic", required: false, autocomplete: true }] });
+    expect(help.data.description).not.toBe(command.data.description);
+    expect(help.componentPrefixes).toBeUndefined();
+    const asked = fakeInteraction({ topic: "t.tickets.0" });
+    await expect(help.execute(asked)).resolves.toMatchObject({ status: "success" });
+    const viaGuide = fakeInteraction({ topic: "t.tickets.0" });
+    await command.execute(viaGuide);
+    expect(json(asked.reply.mock.calls[0][0])).toEqual(json(viaGuide.reply.mock.calls[0][0]));
   });
 
   it("pages with the buttons and jumps with the menus", async () => {

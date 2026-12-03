@@ -103,6 +103,7 @@ import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeMusic } from "../music/config.js";
 import { checkPanelInput, InvalidPanel, MAX_PANELS, panelMessage, panelsOf } from "../community/rolePanels.js";
 import { KeyedLock } from "../utils/keyedLock.js";
+import { apiMessage } from "./apiMessages.js";
 import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel } from "./backup.js";
 import { MAX_STICKIES, MAX_STICKY_LENGTH, StickyStore } from "../sticky/stickyStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
@@ -323,10 +324,10 @@ const emojiJson = ({ id, name, animated, available }) => ({
 export function parseCaseFilters(query = {}) {
   const { user, moderator, action, from, to, q } = query;
   if (user && !DISCORD_ID.test(user)) {
-    return { error: "bad-user", message: "Paste a user ID (17 to 20 digits)." };
+    return { error: "bad-user", ...apiMessage("userIdNeeded") };
   }
   if (moderator && !DISCORD_ID.test(moderator)) {
-    return { error: "bad-moderator", message: "Paste a moderator's user ID (17 to 20 digits)." };
+    return { error: "bad-moderator", ...apiMessage("moderatorIdNeeded") };
   }
   const actions = action ? [...new Set(String(action).split(","))] : [];
   if (!actions.every((name) => CASE_ACTIONS.includes(name))) {
@@ -339,7 +340,7 @@ export function parseCaseFilters(query = {}) {
   }
   const text = typeof q === "string" ? q.trim() : "";
   if (text.length > MAX_SEARCH_LENGTH) {
-    return { error: "bad-search", message: `Search for at most ${MAX_SEARCH_LENGTH} characters.` };
+    return { error: "bad-search", ...apiMessage("searchTooLong", { max: MAX_SEARCH_LENGTH }) };
   }
   return {
     filters: {
@@ -825,11 +826,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const changed = (setting) => !sameValue(savedValue(guildId, setting), changes[setting]);
     const ownerOnly = Object.keys(changes).filter((setting) => SETTING_RULES[setting].ownerOnly && changed(setting));
     if (ownerOnly.length > 0 && guild.owner_id !== session.userId) {
-      return { error: "owner-only", setting: ownerOnly[0], message: "Only the server owner can change this." };
+      return { error: "owner-only", setting: ownerOnly[0], ...apiMessage("ownerOnly") };
     }
     const permissionsOnly = Object.keys(changes).filter((setting) => SETTING_RULES[setting].permissionsOnly && changed(setting));
     if (permissionsOnly.length > 0 && !(await canManagePermissions(guild, session.userId))) {
-      return { error: "permissions-only", setting: permissionsOnly[0], message: "Only the server owner or whoever added the bot can change this." };
+      return { error: "permissions-only", setting: permissionsOnly[0], ...apiMessage("ownerOrAdderOnly") };
     }
     return null;
   }
@@ -1289,7 +1290,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     const reason = request.body?.reason;
     if (typeof reason !== "string" || reason.trim().length > MAX_REASON_LENGTH) {
-      return reply.code(400).send({ error: "bad-reason", message: `Reasons are at most ${MAX_REASON_LENGTH} characters.` });
+      return reply.code(400).send({ error: "bad-reason", ...apiMessage("reasonTooLong", { max: MAX_REASON_LENGTH }) });
     }
     const { guildId, session } = access;
     const updated = store.updateReason(guildId, number, reason.trim() || undefined);
@@ -1332,7 +1333,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     const query = typeof request.query?.q === "string" ? request.query.q.trim() : "";
     if (query.length === 0 || query.length > MAX_MEMBER_QUERY) {
-      return reply.code(400).send({ error: "bad-search", message: `Search for 1 to ${MAX_MEMBER_QUERY} characters.` });
+      return reply.code(400).send({ error: "bad-search", ...apiMessage("searchLength", { max: MAX_MEMBER_QUERY }) });
     }
     const { guildId } = access;
     if (DISCORD_ID.test(query)) {
@@ -1543,7 +1544,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const status = TICKET_STATUSES.includes(query.status) ? query.status : "all";
     const userId = typeof query.user === "string" && query.user !== "" ? query.user : null;
     if (userId !== null && !DISCORD_ID.test(userId)) {
-      return reply.code(400).send({ error: "bad-user", message: "Use a Discord user ID." });
+      return reply.code(400).send({ error: "bad-user", ...apiMessage("useUserId") });
     }
     const before = Number.parseInt(query.before ?? "", 10);
     const found = tickets.search(guildId, {
@@ -1578,7 +1579,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId } = access;
     const days = Number.parseInt(request.query?.days ?? String(STATS_DAYS), 10);
     if (!STAFF_STATS_DAYS.includes(days)) {
-      return reply.code(400).send({ error: "bad-days", message: `Use one of ${STAFF_STATS_DAYS.join(", ")} days.` });
+      return reply.code(400).send({ error: "bad-days", ...apiMessage("pickDays", { days: STAFF_STATS_DAYS.join(", ") }) });
     }
     const tz = Number(request.query?.tz ?? 0);
     if (!Number.isInteger(tz) || Math.abs(tz) > 14 * 60) {
@@ -2217,7 +2218,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     const { text, config: draft } = request.body ?? {};
     if (typeof text !== "string" || !text.trim() || text.length > MAX_AUTOMOD_TEST_LENGTH) {
-      return reply.code(400).send({ error: "bad-text", message: `Type a message of 1 to ${MAX_AUTOMOD_TEST_LENGTH} characters.` });
+      return reply.code(400).send({ error: "bad-text", ...apiMessage("testTextLength", { max: MAX_AUTOMOD_TEST_LENGTH }) });
     }
     const usable = draft && typeof draft === "object" && !Array.isArray(draft);
     return checkAutomodText(usable ? draft : guildSettings.get(access.guildId, Setting.AUTOMOD), text);
@@ -2319,7 +2320,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const answers = Array.isArray(request.body?.answers) ? request.body.answers : [];
     const cleaned = answers.map((answer) => (typeof answer === "string" ? answer.replace(/\r\n?/g, "\n").trim() : ""));
     if (cleaned.length !== questions.length || cleaned.some((answer) => !answer || answer.length > MAX_ANSWER_LENGTH)) {
-      return reply.code(400).send({ error: "bad-answers", message: `Answer every question (up to ${MAX_ANSWER_LENGTH} characters each).` });
+      return reply.code(400).send({ error: "bad-answers", ...apiMessage("answerEvery", { max: MAX_ANSWER_LENGTH }) });
     }
     const appeal = appeals.add({
       guildId: guild.id,
@@ -2437,7 +2438,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return reply.code(409).send({ error: "already-decided" });
     }
     if (outcome.error === "unban-failed") {
-      return reply.code(502).send({ error: "unban-failed", message: "Discord refused to lift the ban. Does the bot have Ban Members?" });
+      return reply.code(502).send({ error: "unban-failed", ...apiMessage("unbanFailed") });
     }
     const decided = outcome.appeal;
     await logAction(guildId, session, `**Ban appeal #${number} ${decision === "accept" ? "accepted" : "denied"}** for <@${decided.userId}>`, reason ? [reason] : []);
@@ -2466,13 +2467,13 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   // Discord's refusals, in words.
   function discordRefused(reply, error) {
     if (error.status === 403) {
-      return reply.code(403).send({ error: "bot-forbidden", message: "The bot can't post there. It needs View Channel, Send Messages and Embed Links in that channel." });
+      return reply.code(403).send({ error: "bot-forbidden", ...apiMessage("cantPostThere") });
     }
     if (error.status === 404) {
-      return reply.code(404).send({ error: "not-found", message: "That message or channel is gone." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("messageGone") });
     }
     if (error.status === 400) {
-      return reply.code(400).send({ error: "discord-refused", message: "Discord refused the message. Check the image and icon links." });
+      return reply.code(400).send({ error: "discord-refused", ...apiMessage("messageRefused") });
     }
     throw error;
   }
@@ -2498,7 +2499,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const channelId = request.body?.channelId;
     const channels = await discord.channels(guildId);
     if (!channels.some((channel) => channel.id === channelId && POSTABLE.has(channel.type))) {
-      return reply.code(400).send({ error: "bad-channel", message: "Pick a text or announcement channel." });
+      return reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
     }
     const body = messageBody(request, reply);
     if (!body) {
@@ -2523,11 +2524,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     const link = parseMessageLink(request.query?.link);
     if (!link || link.guildId !== access.guildId) {
-      return reply.code(400).send({ error: "bad-link", message: "Paste a message link from this server (right-click the message → Copy Message Link)." });
+      return reply.code(400).send({ error: "bad-link", ...apiMessage("pasteMessageLink") });
     }
     const channels = await discord.channels(access.guildId);
     if (!channels.some((channel) => channel.id === link.channelId)) {
-      return reply.code(404).send({ error: "not-found", message: "That message or channel is gone." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("messageGone") });
     }
     let message;
     try {
@@ -2536,10 +2537,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return discordRefused(reply, error);
     }
     if (!message) {
-      return reply.code(404).send({ error: "not-found", message: "That message or channel is gone." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("messageGone") });
     }
     if (message.author?.id !== discord.clientId) {
-      return reply.code(400).send({ error: "not-bot-message", message: "The bot can only edit its own messages." });
+      return reply.code(400).send({ error: "not-bot-message", ...apiMessage("notBotMessage") });
     }
     return { channelId: link.channelId, messageId: link.messageId, message: editableMessage(message) };
   });
@@ -2556,7 +2557,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     const channels = await discord.channels(guildId);
     if (!channels.some((channel) => channel.id === channelId)) {
-      return reply.code(404).send({ error: "not-found", message: "That message or channel is gone." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("messageGone") });
     }
     const body = messageBody(request, reply);
     if (!body) {
@@ -2566,10 +2567,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       const current = await discord.message(channelId, messageId);
       if (!current) {
         sentMessages.delete(guildId, messageId);
-        return reply.code(404).send({ error: "not-found", message: "That message or channel is gone." });
+        return reply.code(404).send({ error: "not-found", ...apiMessage("messageGone") });
       }
       if (current.author?.id !== discord.clientId) {
-        return reply.code(400).send({ error: "not-bot-message", message: "The bot can only edit its own messages." });
+        return reply.code(400).send({ error: "not-bot-message", ...apiMessage("notBotMessage") });
       }
       await discord.editMessage(channelId, messageId, body);
     } catch (error) {
@@ -2663,13 +2664,13 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   function profileRefused(reply, error) {
     if (error?.name?.startsWith("RateLimitError")) {
       const seconds = Math.max(1, Math.ceil((error.retryAfter ?? 0) / 1000));
-      return reply.code(429).send({ error: "rate-limited", message: `Discord limits how often the bot's profile can change. Try again in ${seconds} seconds.` });
+      return reply.code(429).send({ error: "rate-limited", ...apiMessage("profileRateLimited", { seconds }) });
     }
     if (error.status === 403) {
-      return reply.code(403).send({ error: "bot-forbidden", message: "The bot needs the Change Nickname permission to set its nickname here." });
+      return reply.code(403).send({ error: "bot-forbidden", ...apiMessage("needsChangeNickname") });
     }
     if (error.status === 400) {
-      return reply.code(400).send({ error: "discord-refused", message: "Discord refused that. Check the nickname and images, then try again." });
+      return reply.code(400).send({ error: "discord-refused", ...apiMessage("profileRefused") });
     }
     throw error;
   }
@@ -2687,7 +2688,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const channelId = request.body?.channelId;
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     if (!channels.some((channel) => channel.id === channelId && POSTABLE.has(channel.type))) {
-      return reply.code(400).send({ error: "bad-channel", message: "Pick a text or announcement channel." });
+      return reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
     }
     let posted;
     try {
@@ -2727,19 +2728,19 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   async function refuseFeedSettings(reply, guildId, session, { channelId, roleId, message }) {
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     if (typeof channelId !== "string" || !channels.some((channel) => channel.id === channelId && POSTABLE.has(channel.type))) {
-      reply.code(400).send({ error: "bad-channel", message: "Pick a text or announcement channel." });
+      reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
       return true;
     }
     if (roleId !== null && (typeof roleId !== "string" || !guild.roles.some((role) => role.id === roleId))) {
-      reply.code(400).send({ error: "bad-role", message: "Pick a role from this server." });
+      reply.code(400).send({ error: "bad-role", ...apiMessage("pickRole") });
       return true;
     }
     if (roleId === guildId && !(await canMentionEveryone(guild, session.userId))) {
-      reply.code(403).send({ error: "no-everyone", message: "Only people who can ping @everyone in this server can pick it." });
+      reply.code(403).send({ error: "no-everyone", ...apiMessage("noEveryone") });
       return true;
     }
     if (message !== null && (typeof message !== "string" || message.length > MAX_FEED_MESSAGE_LENGTH)) {
-      reply.code(400).send({ error: "bad-message", message: `The message is at most ${MAX_FEED_MESSAGE_LENGTH} characters.` });
+      reply.code(400).send({ error: "bad-message", ...apiMessage("feedMessageTooLong", { max: MAX_FEED_MESSAGE_LENGTH }) });
       return true;
     }
     const variableProblem = message !== null && variableError(message, "feed");
@@ -2770,11 +2771,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const { kind, source, channelId, roleId = null, message = null, types = Object.keys(YOUTUBE_TYPES), messages = {} } = request.body ?? {};
     if (!FEED_KINDS.includes(kind) || typeof source !== "string") {
-      return reply.code(400).send({ error: "bad-feed", message: "Pick what kind of feed it is and type what to follow." });
+      return reply.code(400).send({ error: "bad-feed", ...apiMessage("pickFeed") });
     }
     const youtube = kind === "youtube";
     if (youtube && (!Array.isArray(types) || types.length === 0 || types.length > 3 || !types.every((type) => Object.hasOwn(YOUTUBE_TYPES, type)))) {
-      return reply.code(400).send({ error: "no-types", message: "Pick at least one of videos, Shorts or live streams." });
+      return reply.code(400).send({ error: "no-types", ...apiMessage("pickFeedTypes") });
     }
     const typeMessages = youtube && messages && typeof messages === "object" && !Array.isArray(messages) ? Object.fromEntries(types.map((type) => [type, messages[type] ?? message])) : {};
     if (await refuseFeedSettings(reply, guildId, session, { channelId, roleId, message })) {
@@ -2831,7 +2832,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return reply;
     }
     if (channelId !== feed.channelId && feeds.find(guildId, feed.url, channelId)) {
-      return reply.code(409).send({ error: "feed-refused", message: "That feed already posts in that channel." });
+      return reply.code(409).send({ error: "feed-refused", ...apiMessage("feedExists") });
     }
     const updated = feeds.update(guildId, id, { channelId, roleId, message });
     const changes = [
@@ -2886,7 +2887,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     const categoryId = request.body?.categoryId ?? null;
     if (categoryId !== null && !(await discord.channels(guildId)).some((channel) => channel.id === categoryId && channel.type === 4 /* category */)) {
-      reply.code(400).send({ error: "bad-category", message: "Pick a category from this server." });
+      reply.code(400).send({ error: "bad-category", ...apiMessage("pickCategory") });
       return null;
     }
     return { template, categoryId };
@@ -2900,7 +2901,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const counters = statsCounters(guildId);
     if (counters.length >= MAX_COUNTERS) {
-      return reply.code(409).send({ error: "stats-full", message: `A server can have up to ${MAX_COUNTERS} counters.` });
+      return reply.code(409).send({ error: "stats-full", ...apiMessage("countersFull", { max: MAX_COUNTERS }) });
     }
     const body = await counterBody(request, reply, guildId);
     if (!body) {
@@ -2991,18 +2992,18 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { channelId } = request.params;
     const content = typeof request.body?.content === "string" ? request.body.content.trim() : "";
     if (!content || content.length > MAX_STICKY_LENGTH) {
-      return reply.code(400).send({ error: "bad-content", message: `A sticky message is 1 to ${MAX_STICKY_LENGTH} characters.` });
+      return reply.code(400).send({ error: "bad-content", ...apiMessage("stickyLength", { max: MAX_STICKY_LENGTH }) });
     }
     const channels = await discord.channels(guildId);
     if (!channels.some((channel) => channel.id === channelId && POSTABLE.has(channel.type))) {
-      return reply.code(400).send({ error: "bad-channel", message: "Pick a text or announcement channel." });
+      return reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
     }
     const existing = stickies.get(channelId);
     if (existing && existing.guildId !== guildId) {
-      return reply.code(400).send({ error: "bad-channel", message: "Pick a text or announcement channel." });
+      return reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
     }
     if (!existing && stickies.count(guildId) >= MAX_STICKIES) {
-      return reply.code(409).send({ error: "stickies-full", message: `A server can have up to ${MAX_STICKIES} sticky messages.` });
+      return reply.code(409).send({ error: "stickies-full", ...apiMessage("stickiesFull", { max: MAX_STICKIES }) });
     }
     let posted;
     try {
@@ -3096,7 +3097,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
 
   function panelRefused(reply, error) {
     if (error.status === 400) {
-      return reply.code(400).send({ error: "discord-refused", message: "Discord refused the panel. Check the emojis: a server emoji must be one the bot can use." });
+      return reply.code(400).send({ error: "discord-refused", ...apiMessage("panelRefused") });
     }
     return discordRefused(reply, error);
   }
@@ -3124,10 +3125,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       const panels = panelsOf(guildSettings, guildId);
       const current = panelId === null ? undefined : panels.find((panel) => panel.id === panelId);
       if (panelId !== null && !current) {
-        return reply.code(404).send({ error: "not-found", message: "That role panel was deleted. Reload the page." });
+        return reply.code(404).send({ error: "not-found", ...apiMessage("rolePanelGone") });
       }
       if (!current && panels.length >= MAX_PANELS) {
-        return reply.code(409).send({ error: "panels-full", message: `A server can have up to ${MAX_PANELS} role panels.` });
+        return reply.code(409).send({ error: "panels-full", ...apiMessage("rolePanelsFull", { max: MAX_PANELS }) });
       }
       const draft = { id: current?.id ?? Math.max(0, ...panels.map((panel) => panel.id)) + 1, ...content, messageId: current?.messageId ?? null };
       let posted;
@@ -3163,7 +3164,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       const panels = panelsOf(guildSettings, guildId);
       const panel = panels.find((entry) => entry.id === panelId);
       if (!panel) {
-        return reply.code(404).send({ error: "not-found", message: "That role panel was already deleted." });
+        return reply.code(404).send({ error: "not-found", ...apiMessage("rolePanelAlreadyGone") });
       }
       if (panel.messageId) {
         await discord.deleteMessage(panel.channelId, panel.messageId).catch(() => {});
@@ -3194,13 +3195,13 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
 
   function colorRefused(reply, error) {
     if (error.status === 403) {
-      return reply.code(403).send({ error: "bot-forbidden", message: "The bot can't change these roles. Give it Manage Roles and move its role above the color roles." });
+      return reply.code(403).send({ error: "bot-forbidden", ...apiMessage("cantChangeColorRoles") });
     }
     if (error.status === 400) {
-      return reply.code(400).send({ error: "discord-refused", message: "Discord refused the change. A server can have 250 roles at most." });
+      return reply.code(400).send({ error: "discord-refused", ...apiMessage("tooManyRoles") });
     }
     if (error.status === 404) {
-      return reply.code(404).send({ error: "not-found", message: "That role is gone. Run /color sync in Discord to make it again." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("colorRoleGone") });
     }
     throw error;
   }
@@ -3335,7 +3336,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const { entries, position } = readDrafts(request.body);
     if (entries.length !== 1) {
-      return reply.code(400).send({ error: "invalid-color", message: "Add one color here; several go through /colors/batch." });
+      return reply.code(400).send({ error: "invalid-color", ...apiMessage("oneColorOnly") });
     }
     const guild = await discord.guild(guildId);
     return colorLocks.run(guildId, async () => {
@@ -3364,10 +3365,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const { entries, position } = readDrafts(request.body);
     if (!Array.isArray(request.body?.colors) || entries.length === 0 || entries.length > MAX_DRAFTS) {
-      return reply.code(400).send({ error: "invalid-colors", message: `Send 1 to ${MAX_DRAFTS} colors.` });
+      return reply.code(400).send({ error: "invalid-colors", ...apiMessage("colorsCount", { max: MAX_DRAFTS }) });
     }
     if (packsRunning.has(guildId)) {
-      return reply.code(409).send({ error: "pack-running", message: "Colors are still being added. Wait a moment." });
+      return reply.code(409).send({ error: "pack-running", ...apiMessage("colorsBusy") });
     }
     const guild = await discord.guild(guildId);
     guildSettings.reloadIfChanged();
@@ -3400,10 +3401,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       const list = colorsOf(guildSettings, guildId);
       const color = ROLE_ID.test(roleId) ? list.find((entry) => entry.roleId === roleId) : undefined;
       if (!color) {
-        return reply.code(404).send({ error: "not-found", message: "That color was deleted. Reload the page." });
+        return reply.code(404).send({ error: "not-found", ...apiMessage("colorGone") });
       }
       if (nameTaken(list, input.name, roleId)) {
-        return reply.code(409).send({ error: "name-taken", message: `There's already a color called ${input.name}.` });
+        return reply.code(409).send({ error: "name-taken", ...apiMessage("colorNameTaken", { name: input.name }) });
       }
       const body = { name: input.name, ...roleColorBody(input.hex, input.hex2, Boolean(color.hex2)) };
       try {
@@ -3430,7 +3431,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       const list = colorsOf(guildSettings, guildId);
       const color = ROLE_ID.test(roleId) ? list.find((entry) => entry.roleId === roleId) : undefined;
       if (!color) {
-        return reply.code(404).send({ error: "not-found", message: "That color was already deleted." });
+        return reply.code(404).send({ error: "not-found", ...apiMessage("colorAlreadyGone") });
       }
       if (color.made) {
         try {
@@ -3469,7 +3470,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     if (aiOpen) {
       return false;
     }
-    reply.code(404).send({ error: "coming-soon", message: "The AI assistant is coming soon." });
+    reply.code(404).send({ error: "coming-soon", ...apiMessage("aiComingSoon") });
     return true;
   };
 
@@ -3513,7 +3514,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       throw error;
     }
     if (!article) {
-      return reply.code(409).send({ error: "too-many", message: `A server can have up to ${MAX_ARTICLES} articles.` });
+      return reply.code(409).send({ error: "too-many", ...apiMessage("articlesFull", { max: MAX_ARTICLES }) });
     }
     await logAction(guildId, session, `**AI knowledge base: article added** (${article.title})`, [article.body]);
     return { article: articleJson(article) };
@@ -3530,7 +3531,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const before = ARTICLE_ID.test(request.params.article) ? knowledge.get(guildId, Number(request.params.article)) : undefined;
     if (!before) {
-      return reply.code(404).send({ error: "not-found", message: "That article was deleted." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("articleGone") });
     }
     let article;
     try {
@@ -3562,7 +3563,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const article = ARTICLE_ID.test(request.params.article) ? knowledge.delete(guildId, Number(request.params.article)) : undefined;
     if (!article) {
-      return reply.code(404).send({ error: "not-found", message: "That article was already deleted." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("articleAlreadyGone") });
     }
     await logAction(guildId, session, `**AI knowledge base: article deleted** (${article.title})`, [article.body]);
     return { deleted: article.id };
@@ -3748,7 +3749,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     const quote = QUOTE_NUMBER.test(request.params.number) ? quotes.get(access.guildId, Number(request.params.number)) : undefined;
     if (!quote) {
-      return reply.code(404).send({ error: "not-found", message: "That quote was deleted." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("quoteGone") });
     }
     const options = normalizeQuoteOptions(guildSettings.get(access.guildId, Setting.QUOTES));
     try {
@@ -3759,7 +3760,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return reply.header("Cache-Control", "private, no-store").type("image/png").send(png);
     } catch (error) {
       logger.warn("Couldn't draw a quote card for the dashboard", { guildId: access.guildId, error });
-      return reply.code(500).send({ error: "render-failed", message: "The card couldn't be drawn." });
+      return reply.code(500).send({ error: "render-failed", ...apiMessage("renderFailed") });
     }
   });
 
@@ -3778,7 +3779,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return reply.header("Cache-Control", "private, no-store").type("image/png").send(png);
     } catch (error) {
       logger.warn("Couldn't draw the quote card preview", { guildId: access.guildId, error });
-      return reply.code(500).send({ error: "render-failed", message: "The card couldn't be drawn." });
+      return reply.code(500).send({ error: "render-failed", ...apiMessage("renderFailed") });
     }
   });
 
@@ -3792,11 +3793,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const quote = QUOTE_NUMBER.test(request.params.number) ? quotes.get(guildId, Number(request.params.number)) : undefined;
     if (!quote) {
-      return reply.code(404).send({ error: "not-found", message: "That quote was deleted." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("quoteGone") });
     }
     const content = typeof request.body?.content === "string" ? request.body.content.replace(/\r\n/g, "\n").trim() : "";
     if (!content || content.length > MAX_QUOTE_LENGTH) {
-      return reply.code(400).send({ error: "invalid-quote", message: `A quote is 1 to ${MAX_QUOTE_LENGTH} characters.` });
+      return reply.code(400).send({ error: "invalid-quote", ...apiMessage("quoteLength", { max: MAX_QUOTE_LENGTH }) });
     }
     if (content === quote.content) {
       return { quote: quoteJson(quote) };
@@ -3814,7 +3815,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const quote = QUOTE_NUMBER.test(request.params.number) ? quotes.delete(guildId, Number(request.params.number)) : undefined;
     if (!quote) {
-      return reply.code(404).send({ error: "not-found", message: "That quote was already deleted." });
+      return reply.code(404).send({ error: "not-found", ...apiMessage("quoteAlreadyGone") });
     }
     if (quote.cardChannelId && quote.cardMessageId) {
       await discord.deleteMessage(quote.cardChannelId, quote.cardMessageId).catch(() => {});
@@ -3833,10 +3834,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const pack = PACKS[request.body?.pack] ? request.body.pack : undefined;
     if (!pack) {
-      return reply.code(400).send({ error: "invalid-pack", message: "Pick one of the color packs." });
+      return reply.code(400).send({ error: "invalid-pack", ...apiMessage("pickPack") });
     }
     if (packsRunning.has(guildId)) {
-      return reply.code(409).send({ error: "pack-running", message: "A pack is still being added. Wait a moment." });
+      return reply.code(409).send({ error: "pack-running", ...apiMessage("packBusy") });
     }
     guildSettings.reloadIfChanged();
     const list = colorsOf(guildSettings, guildId);
@@ -3860,7 +3861,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const kind = Object.values(SortKind).includes(request.body?.by) ? request.body.by : undefined;
     if (!kind) {
-      return reply.code(400).send({ error: "invalid-sort", message: "Pick how to sort the colors." });
+      return reply.code(400).send({ error: "invalid-sort", ...apiMessage("pickColorSort") });
     }
     return colorLocks.run(guildId, async () => {
       guildSettings.reloadIfChanged();
@@ -4017,10 +4018,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       const extras = extraPanels(guildSettings, guildId);
       const current = panelId === MAIN_PANEL ? mainPanel(guildSettings, guildId) : panelId === null ? undefined : extras.find((panel) => panel.id === panelId);
       if (panelId !== null && !current) {
-        return reply.code(404).send({ error: "not-found", message: "That ticket panel was deleted. Reload the page." });
+        return reply.code(404).send({ error: "not-found", ...apiMessage("ticketPanelGone") });
       }
       if (!current && extras.length + 1 >= MAX_TICKET_PANELS) {
-        return reply.code(409).send({ error: "panels-full", message: `A server can have up to ${MAX_TICKET_PANELS} ticket panels.` });
+        return reply.code(409).send({ error: "panels-full", ...apiMessage("ticketPanelsFull", { max: MAX_TICKET_PANELS }) });
       }
       const draft = { id: current?.id ?? newPanelId(extras), ...content };
       let messageId = null;
@@ -4088,7 +4089,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       const extras = extraPanels(guildSettings, guildId);
       const panel = panelId === MAIN_PANEL ? mainPanel(guildSettings, guildId) : extras.find((entry) => entry.id === panelId);
       if (!panel || (panel.id === MAIN_PANEL && !isPosted(panel))) {
-        return reply.code(404).send({ error: "not-found", message: "That ticket panel was already deleted." });
+        return reply.code(404).send({ error: "not-found", ...apiMessage("ticketPanelAlreadyGone") });
       }
       if (panel.messageId) {
         await discord.deleteMessage(panel.channelId, panel.messageId).catch(() => {});
@@ -4137,7 +4138,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const body = request.body;
     const fields = body && typeof body === "object" && !Array.isArray(body) ? Object.keys(body) : null;
     if (!fields || fields.some((key) => !["file", "fileName", "dryRun"].includes(key)) || (body.dryRun !== undefined && typeof body.dryRun !== "boolean")) {
-      return reply.code(400).send({ error: "invalid-backup", message: "Pick the .json file the Backup page downloaded." });
+      return reply.code(400).send({ error: "invalid-backup", ...apiMessage("pickBackupFile") });
     }
     let backup;
     try {
@@ -4205,7 +4206,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const { guildId, session } = access;
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     if (!(await canManagePermissions(guild, session.userId))) {
-      return reply.code(403).send({ error: "permissions-only", message: "Only the server owner or whoever added the bot can change this." });
+      return reply.code(403).send({ error: "permissions-only", ...apiMessage("ownerOrAdderOnly") });
     }
     const roles = request.body?.roles && typeof request.body.roles === "object" ? request.body.roles : {};
     const isRole = (id) => typeof id === "string" && id !== guildId && guild.roles.some((role) => role.id === id && !role.managed);
@@ -4262,7 +4263,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const entryId = Number.parseInt(request.params.entry, 10);
     const entry = Number.isSafeInteger(entryId) ? activity.get(guildId, entryId) : undefined;
     if (!entry?.undo) {
-      return reply.code(404).send({ error: "cannot-undo", message: "This change can't be undone (it was already undone, or it wasn't a settings change)." });
+      return reply.code(404).send({ error: "cannot-undo", ...apiMessage("cannotUndo") });
     }
     const restore = {};
     const skipped = [];
@@ -4277,7 +4278,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       }
     }
     if (Object.keys(restore).length === 0) {
-      return reply.code(409).send({ error: "changed-since", message: "Every setting in this change was changed again since, so there's nothing to undo.", skipped });
+      return reply.code(409).send({ error: "changed-since", ...apiMessage("nothingToUndo"), skipped });
     }
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     let changes;
@@ -4294,7 +4295,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return reply.code(403).send(refused);
     }
     if (!activity.markUndone(guildId, entryId)) {
-      return reply.code(404).send({ error: "cannot-undo", message: "This change was already undone." });
+      return reply.code(404).send({ error: "cannot-undo", ...apiMessage("alreadyUndone") });
     }
     const { lines, sections, notes, undo } = await saveSettings(guildId, guild, changes, channels);
     if (skipped.length > 0) {

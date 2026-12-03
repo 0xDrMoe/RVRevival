@@ -54,6 +54,7 @@ describe("page titles and descriptions", () => {
     expect(pageMeta("/guide", "?topic=cmdwarn").description).toMatch(/^\/warn: Gives a member a formal warning\./);
     expect(pageMeta("/guide", "?topic=automod").title).toBe("Automod · Rabble Guide");
     expect(pageMeta("/guide", "?part=protection")).toMatchObject({ title: "Protection · Rabble Guide", path: "/guide?part=protection" });
+    expect(pageMeta("/guide", "?topic=protection").path).toBe("/guide?part=protection");
     expect(pageMeta("/guide", "?part=protection").crumbs.map((crumb) => crumb.name)).toEqual(["Guide", "Protection"]);
   });
 

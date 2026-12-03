@@ -3,6 +3,17 @@
 
 export const CHANGELOG = [
   {
+    date: "2026-12-03",
+    title: "/help, a lighter /settings and translated errors",
+    items: [
+      "/help opens the guide, the same as /guide, for everyone who types /help first.",
+      "/settings keeps the basics: the staff and mod roles, the bot's channels and automod. Log events, ignored channels and roles, log options and automatic punishments for warnings are set on the dashboard's Logging and Moderation pages, and /settings show links there.",
+      "Dashboard error messages now follow your language.",
+      "The home page loads faster: the guide and this page's history load only when you open them.",
+      "Dropdowns no longer cut off their text on phones (log channels, level curves, color sorting).",
+    ],
+  },
+  {
     date: "2026-12-02",
     title: "Save message, giveaway drops and /firstmessage",
     items: [

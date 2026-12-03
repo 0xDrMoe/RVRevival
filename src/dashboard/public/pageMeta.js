@@ -16,9 +16,23 @@
 //
 // pageLabel(pageId) names a dashboard page ("cases" is "Cases"); it returns
 // nothing for a page it doesn't know.
+//
+// The guide and the changelog are big, so this file doesn't import them: the
+// server hands them over at startup (seo.js), and the browser as soon as it has
+// loaded them (app.js loads them only when a page needs them). Until then, guide
+// addresses are named like the guide's first page.
 
-import { CHANGELOG } from "./changelog.js";
-import { GUIDE } from "./guide.js";
+// Hands over the guide (guide.js GUIDE) and/or the changelog (changelog.js CHANGELOG).
+export function usePageContent({ guide, changelog } = {}) {
+  if (guide) {
+    PARTS = new Map(guide.map((part) => [part.id, part]));
+    TOPICS = new Map(guide.flatMap((part) => part.sections.map((section) => [section.id, { section, part }])));
+  }
+  if (changelog) {
+    [latest] = changelog;
+    PUBLIC_PAGES["/changelog"].description = changelogDescription();
+  }
+}
 
 export const SITE_NAME = "Rabble";
 export const SITE_DESCRIPTION =
@@ -80,8 +94,8 @@ const GUIDE_HOME = {
   crumbs: [{ name: "Guide", path: "/guide" }],
 };
 
-const PARTS = new Map(GUIDE.map((part) => [part.id, part]));
-const TOPICS = new Map(GUIDE.flatMap((part) => part.sections.map((section) => [section.id, { section, part }])));
+let PARTS = new Map();
+let TOPICS = new Map();
 
 const partPath = (part) => `/guide?part=${encodeURIComponent(part.id)}`;
 const topicPath = (section) => `/guide?topic=${encodeURIComponent(section.id)}`;
@@ -123,13 +137,20 @@ function guideMeta(search) {
   if (topic) {
     return guideTopicMeta(topic);
   }
-  const part = PARTS.get(query.get("part"));
+  // The landing page links a part as ?topic=<part id> too (app.js landingGuideHref).
+  const part = PARTS.get(query.get("part") ?? query.get("topic"));
   return part ? guidePartMeta(part) : GUIDE_HOME;
 }
 
 // --- The other public pages ---------------------------------------------------
 
-const [latest] = CHANGELOG;
+let latest;
+const changelogDescription = () =>
+  describe(
+    latest
+      ? `Every update to the Rabble bot and dashboard, newest first. Latest, ${longDate(latest.date)}: ${latest.title}.`
+      : "Every update to the Rabble bot and dashboard, newest first.",
+  );
 const PUBLIC_PAGES = {
   "/": {
     title: `${SITE_NAME}: Discord bot and dashboard`,
@@ -145,11 +166,7 @@ const PUBLIC_PAGES = {
   "/changelog": {
     title: `What's new · ${SITE_NAME}`,
     heading: `What's new in ${SITE_NAME}`,
-    description: describe(
-      latest
-        ? `Every update to the Rabble bot and dashboard, newest first. Latest, ${longDate(latest.date)}: ${latest.title}.`
-        : "Every update to the Rabble bot and dashboard, newest first.",
-    ),
+    description: changelogDescription(),
   },
   "/terms": {
     title: `Terms of Service · ${SITE_NAME}`,
