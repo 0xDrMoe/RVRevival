@@ -8,7 +8,7 @@
 // with requests on their behalf. Forms (modals) aren't counted: they follow a
 // button that already was.
 
-import { MessageFlags } from "discord.js";
+import { MessageFlags, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "./i18n/i18n.js";
 import { noActionLog, result, Status } from "./logs/actionLog.js";
 import { commandVerdict, withGrant } from "./permissions/commandRules.js";
@@ -16,9 +16,15 @@ import { isExpiredInteractionError } from "./utils/discordErrors.js";
 import { errorReference } from "./utils/errorReference.js";
 import { guardAcknowledgement } from "./utils/ackWatchdog.js";
 import { createRateLimiter } from "./utils/rateLimits.js";
+import { addedProblems, problemLines, serverProblems } from "./permissions/botAccess.js";
 
 export const ACTIONS_PER_WINDOW = 10;
 export const ACTIONS_WINDOW_MS = 10_000;
+
+// People who can set features up: after their commands, buttons and forms the
+// bot checks whether the change switched on something it lacks a permission
+// for, and tells them privately (permissions/botAccess.js).
+const SETUP_PERMISSIONS = PermissionFlagsBits.Administrator | PermissionFlagsBits.ManageGuild | PermissionFlagsBits.ManageRoles | PermissionFlagsBits.ManageChannels;
 
 // `guildSettings` holds each server's command rules (permissions/commandRules.js);
 // without it every command runs as Discord allows.
@@ -47,6 +53,41 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
   const prefixed = [...commands.values()].flatMap((command) => Object.entries(command.componentPrefixes ?? {}));
   const componentFor = (customId) =>
     components.get(customId) ?? prefixed.find(([prefix]) => customId.startsWith(prefix))?.[1];
+
+  // The server's permission problems before a staff member's action, or null
+  // when it isn't one or the bot can't tell.
+  function problemsBefore(interaction) {
+    if (!guildSettings || !interaction.inCachedGuild?.() || (BigInt(interaction.memberPermissions?.bitfield ?? 0n) & SETUP_PERMISSIONS) === 0n) {
+      return null;
+    }
+    try {
+      const problems = serverProblems(interaction.guild, guildSettings);
+      return problems.checked ? problems : null;
+    } catch (error) {
+      logger.debug("Couldn't check the bot's permissions", { error });
+      return null;
+    }
+  }
+
+  // After the action: a private note listing what it switched on that the bot
+  // can't do yet. Never throws, and never holds up the answer itself.
+  async function warnAboutNewProblems(interaction, before) {
+    if (!before || !(interaction.replied || interaction.deferred)) {
+      return;
+    }
+    try {
+      const added = addedProblems(before, serverProblems(interaction.guild, guildSettings));
+      const lines = problemLines(pickLanguage(interaction.locale, forcedLanguage), interaction.guild, added);
+      if (lines.length === 0) {
+        return;
+      }
+      const language = pickLanguage(interaction.locale, forcedLanguage);
+      const content = [translate(language, "permissionFollowUp"), ...lines.slice(0, 10).map((line) => `• ${line}`), translate(language, "permissionFollowUpHint")].join("\n");
+      await interaction.followUp({ content: content.slice(0, 2000), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    } catch (error) {
+      logger.debug("Couldn't warn about missing permissions after a change", { error });
+    }
+  }
 
   async function handleAutocomplete(interaction) {
     const command = commands.get(interaction.commandName);
@@ -94,6 +135,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
       interaction.memberPermissions = withGrant(0n, verdict.only);
     }
 
+    const before = problemsBefore(interaction);
     let outcome;
     try {
       outcome = await command.execute(interaction);
@@ -122,6 +164,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
       return;
     }
     await actionLog.logCommand(interaction, outcome ?? { status: Status.SUCCESS });
+    await warnAboutNewProblems(interaction, before);
   }
 
   async function handleComponent(interaction) {
@@ -133,6 +176,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
       return;
     }
     const action = { label: component.label };
+    const before = problemsBefore(interaction);
 
     let outcome;
     try {
@@ -167,6 +211,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
     if (outcome) {
       await actionLog.logCommand(interaction, { action, ...outcome });
     }
+    await warnAboutNewProblems(interaction, before);
   }
 
   // Shows the generic "something went wrong" message, never error details.

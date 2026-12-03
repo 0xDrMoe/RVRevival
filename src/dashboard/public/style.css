@@ -1689,6 +1689,38 @@ a.stat:hover {
   padding-block: 12px;
 }
 
+/* A page's permission warning (permissionSlot in app.js). */
+.perm-warn {
+  border-color: color-mix(in srgb, var(--amber, #f59e0b) 45%, var(--border));
+}
+
+.perm-warn.soft {
+  border-color: var(--border);
+}
+
+.perm-warn .checkup-list li.optional {
+  border-style: dashed;
+  background: var(--surface);
+}
+
+.perm-warn .checkup-list li.optional > svg {
+  color: var(--muted, currentColor);
+}
+
+.perm-warn-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 10px 0 0;
+}
+
+.perm-warn-foot .help {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
 .checkup-ok {
   display: flex;
   align-items: center;
@@ -3114,6 +3146,11 @@ dialog textarea {
 .toast.error {
   background: var(--danger);
   color: #fff;
+}
+
+.toast.warn {
+  background: var(--amber, #f59e0b);
+  color: #1f1300;
 }
 
 /* --- Small screens ------------------------------------------------------------------ */

@@ -36,6 +36,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Highlights](#highlights) | `/highlight` | Everyone |
 | [AFK](#afk) | `/afk` | Everyone |
 | [Server info](#server-info) | `/serverinfo` | Everyone |
+| [Permission checkup](#permission-checkup) | `/checkup`, the dashboard's Overview and every page's warning | Manage Server |
 | [Member and role info](#member-and-role-info) | `/userinfo`, `/avatar`, `/roleinfo` | Everyone |
 | [Bot info](#bot-info) | `/botinfo`, `/ping` | Everyone |
 | [Fun commands](#fun-commands) | `/coinflip`, `/roll`, `/choose`, `/8ball` | Everyone |
@@ -619,6 +620,12 @@ If the bot may change your nickname (it has **Manage Nicknames** and a higher ro
 
 **`/serverinfo [private]`** posts a card about the server: its name, icon, banner and description, the owner, when it was created, members (split into people and bots once the bot has loaded the member list), text and voice channels and categories, roles, emojis and stickers, boosts and boost level, the verification level, and notable Discord features such as Community, Partnered or a custom invite link. `private:True` shows it only to you. The card uses the server's embed colour from the dashboard's Branding page. To turn it off, hide it in **Server Settings → Integrations**.
 
+### Permission checkup
+
+**`/checkup`** (Manage Server, private) lists what Rabble can't do in the server because it lacks a Discord permission: for each feature that's switched on, the permissions missing server-wide or in the channel it uses, and roles it's set to give that sit at or above its own. Optional ones (Manage Webhooks for faster logs, View Audit Log for "who did it") are listed apart. The list of what each feature needs is in `src/permissions/featureNeeds.js`; add a feature's needs there when it gets new settings.
+
+The same check shows on the dashboard: in the Overview's Server checkup and at the top of each page, and saving a change that needs a permission Rabble lacks shows a warning straight away. After a setup command, button or form that switches on something Rabble can't do yet, the person gets a private note. When a feature has to skip something at run time (a welcome message, a level reward, an auto-thread, a raid kick) because of a missing permission, it posts a warning in the logs channel (else the mod-log), at most once a day for the same thing, besides the console line.
+
 ### Member and role info
 
 Everyone can use these. Each posts a card in the channel, or only to you with `private:True`. Mentions on the cards never ping.
@@ -950,6 +957,7 @@ src/
     stats.js             Server stats: /stats
     afk.js               AFK: /afk
     serverInfo.js        Server info: /serverinfo
+    checkup.js           Permission checkup: /checkup
     infoCommands.js      Member and role info: /userinfo, /avatar, /roleinfo
     botInfo.js           Bot info: /botinfo, /ping
     fun.js               Fun: /coinflip, /roll, /choose, /8ball
@@ -967,7 +975,7 @@ src/
   giveaways/             Giveaways: saved in SQLite (giveawayStore.js), drawing winners (giveaways.js), ended on time (giveawayScheduler.js)
   tickets/               Support tickets: saved in SQLite (ticketStore.js), the panel, staff and messages (tickets.js), the panel's look and templates (panel.js), ticket types (categories.js), transcripts (transcript.js), the ticket log and history (ticketLog.js)
   raid/                  Raid protection: lockdown planning and restoring, the new-account gate and join alerts (raid.js), anti-nuke (antiNuke.js)
-  permissions/           Who can use what: per-command rules (commandRules.js), the premade setups (presets.js), the command list for the dashboard (catalog.js)
+  permissions/           Who can use what: per-command rules (commandRules.js), the premade setups (presets.js), the command list for the dashboard (catalog.js), what each feature needs from the bot and the checks for it (featureNeeds.js, apiPermissions.js for the dashboard, botAccess.js for the bot)
   tempRoles/             Temporary roles: saved in SQLite (tempRoleStore.js), taken away when due (tempRoleScheduler.js)
   messages/              Embed builder: checking messages against Discord's limits (embedMessage.js), messages posted from the dashboard (sentMessageStore.js)
   feeds/                 Feeds: reading RSS and Atom (parseFeed.js), safe fetching and finding YouTube, Bluesky, Mastodon, Reddit and GitHub feeds (fetchFeed.js), saved in SQLite (feedStore.js), adding feeds and posts (feeds.js), checked on time (feedPoller.js); YouTube live pages (youtubeLive.js); Twitch and Kick APIs (twitch.js, kick.js, appToken.js, liveApis.js) and live checks (livePoller.js)

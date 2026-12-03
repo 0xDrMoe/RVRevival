@@ -4,11 +4,16 @@
 //     edited the bot's role later);
 //   - roles the bot is set to give (autoroles, role panels, rewards...) that
 //     sit at or above the bot's highest role, so Discord refuses;
-//   - channels a setting points at that no longer exist.
+//   - channels a setting points at that no longer exist;
+//   - per feature that's switched on, permissions the bot lacks server-wide or
+//     in the channels it uses (permissions/featureNeeds.js), which every
+//     dashboard page also shows next to its settings.
 // Built from Discord's API answers, so the dashboard needs no bot process.
 
 import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { INVITE_PERMISSIONS } from "../guilds/invite.js";
+import { apiPermissionReader } from "../permissions/apiPermissions.js";
+import { evaluateNeeds, featureNeeds, givenRoles } from "../permissions/featureNeeds.js";
 import { Setting } from "../settings/guildSettings.js";
 import { SETTING_RULES } from "./settingsRules.js";
 
@@ -26,33 +31,10 @@ const CHANNEL_PAGES = {
 
 const isId = (value) => typeof value === "string" && /^\d{17,20}$/.test(value);
 
-// [{ roleId, use, page }] for every role a feature hands out.
-function givenRoles(settings) {
-  const list = [];
-  const add = (roleId, use, page) => isId(roleId) && list.push({ roleId, use, page });
-  for (const roleId of settings[Setting.AUTOROLES] ?? []) {
-    add(roleId, "autorole", "roles");
-  }
-  for (const roleId of settings[Setting.BOT_AUTOROLES] ?? []) {
-    add(roleId, "autorole", "roles");
-  }
-  for (const panel of Array.isArray(settings[Setting.ROLE_PANELS]) ? settings[Setting.ROLE_PANELS] : []) {
-    for (const entry of panel?.roles ?? []) {
-      add(entry?.roleId, "rolePanel", "roles");
-    }
-  }
-  for (const reward of settings[Setting.LEVELING]?.rewards ?? []) {
-    add(reward?.roleId, "levelReward", "levels");
-  }
-  add(settings[Setting.WEEKLY_BOARD_ROLE], "weeklyBoard", "levels");
-  add(settings[Setting.QUARANTINE_ROLE], "quarantine", "moderation");
-  add(settings[Setting.BIRTHDAYS]?.roleId, "birthday", "birthdays");
-  return list;
-}
-
 // `guild` and `channels` as Discord's API gives them, `me` the bot's member
 // (or null if Discord didn't say), `settings` the server's saved settings.
-export function serverCheckup({ guildId, guild, channels, me, settings }) {
+// `botId` is the bot's user ID, for an overwrite made for the bot itself.
+export function serverCheckup({ guildId, guild, channels, me, settings, botId }) {
   const roles = new Map((guild.roles ?? []).map((role) => [role.id, role]));
   const myRoles = [guildId, ...(me?.roles ?? [])].map((id) => roles.get(id)).filter(Boolean);
   const permissions = myRoles.reduce((bits, role) => bits | BigInt(role.permissions ?? 0), 0n);
@@ -85,5 +67,13 @@ export function serverCheckup({ guildId, guild, channels, me, settings }) {
     missingPermissions,
     rolesTooHigh,
     missingChannels,
+    features: featureProblems({ guildId, guild, channels, me, settings, botId }),
   };
+}
+
+// What each switched-on feature can't do for lack of a permission:
+// [{ feature, channelId, missing, optional }] (see featureNeeds.js).
+export function featureProblems({ guildId, guild, channels, me, settings, botId }) {
+  const reader = apiPermissionReader({ guildId, guild, channels, me, botId });
+  return reader ? evaluateNeeds(featureNeeds(settings), reader) : [];
 }

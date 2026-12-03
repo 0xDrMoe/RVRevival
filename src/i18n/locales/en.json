@@ -2505,5 +2505,24 @@
   "dropTooLate": "Too slow, someone already claimed this one.",
   "dropOwnDrop": "You dropped this one, so you can't claim it.",
   "dropNeedsRole": "Only members with {role} can claim this drop.",
-  "dropWon": "🎁 {winner} claimed **{prize}**! Contact {host} to get it."
+  "dropWon": "🎁 {winner} claimed **{prize}**! Contact {host} to get it.",
+
+  "checkupCommandDescription": "See what Rabble can't do here because it's missing a permission",
+  "checkupTitle": "Permission checkup",
+  "checkupAllGood": "Rabble has every permission the features switched on here need, and can give every role it's set to give.",
+  "checkupRequiredIntro": "**{count} things won't work until Rabble gets these permissions:**",
+  "checkupOptionalIntro": "**Optional (works without, but better with):**",
+  "checkupFooter": "Server-wide: Server Settings > Roles > Rabble's role. In a channel: Edit Channel > Permissions.",
+  "checkupUnknown": "Rabble couldn't read its own permissions here. Try again in a minute.",
+  "checkupOpenDashboard": "Open the dashboard",
+  "checkupMore": "And {count} more on the dashboard.",
+  "checkupLineServer": "**{feature}**: needs {permissions} server-wide",
+  "checkupLineChannel": "**{feature}**: needs {permissions} in {channel}",
+  "checkupLineOptionalServer": "**{feature}**: {permissions} server-wide",
+  "checkupLineOptionalChannel": "**{feature}**: {permissions} in {channel}",
+  "checkupLineRole": "**{feature}**: {role} is at or above Rabble's highest role, so Rabble can't give it",
+  "permissionFollowUp": "⚠️ **Saved, but Rabble can't do all of this yet:**",
+  "permissionFollowUpHint": "Fix it in Server Settings > Roles (or the channel's permissions), then run `/checkup` to check.",
+  "permissionReportTitle": "⚠️ Rabble skipped something: missing permission",
+  "permissionReportHelp": "Give the permission to Rabble's role in Server Settings > Roles, or in that channel's Edit Channel > Permissions. Run `/checkup` to see everything Rabble is missing."
 }

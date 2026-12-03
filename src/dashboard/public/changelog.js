@@ -17,6 +17,21 @@
 
 export const CHANGELOG = [
   {
+    version: "2.15.0",
+    date: "2026-12-03",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Permission warnings on every dashboard page and on save when a feature is missing a Discord permission.",
+          "/checkup lists what Rabble can't do in your server and why.",
+          "Setup commands warn privately when a change needs a permission Rabble doesn't have.",
+          "Features that have to skip something for a missing permission now warn staff in the logs channel.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.14.0",
     date: "2026-12-03",
     changes: [

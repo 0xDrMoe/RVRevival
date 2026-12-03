@@ -19,6 +19,7 @@ import {
 import { sendDm } from "../utils/dms.js";
 import { createBatchSender } from "../utils/rateLimits.js";
 import { addRoles, removeRoles } from "../utils/memberRoles.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
 
 const ANNOUNCE_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 const VOICE_TICK_MS = 60 * 1000;
@@ -79,6 +80,10 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
       return { added: [], removed: [] };
     }
     const wanted = new Set(rewardRolesFor(config, level));
+    // Without Manage Roles no role is editable: staff hear about it once a day.
+    if (wanted.size > 0 && member.guild.members?.me && !member.guild.members.me.permissions?.has?.(PermissionFlagsBits.ManageRoles)) {
+      reportIfMissing(member.guild, { feature: "levels", permissions: [PermissionFlagsBits.ManageRoles], logger });
+    }
     const manageable = (roleId) => member.guild.roles.cache.get(roleId)?.editable;
     const has = (roleId) => member.roles.cache.has(roleId);
     // A reward role that has since been given moderator permissions isn't handed out.
@@ -115,6 +120,10 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
     const channel = config.announce === Announce.CHANNEL ? guild.channels.cache.get(config.announceChannelId) : here;
     const me = guild.members.me;
     if (!channel?.isTextBased?.() || !me || !channel.permissionsFor(me)?.has(ANNOUNCE_PERMISSIONS)) {
+      // The chosen channel is staff's choice, so they hear about it; "here" is wherever members talk.
+      if (config.announce === Announce.CHANNEL && channel?.isTextBased?.() && me) {
+        reportIfMissing(guild, { feature: "levels", permissions: ANNOUNCE_PERMISSIONS, channel, logger });
+      }
       return;
     }
     // Level-ups that pile up while one is being posted go out together.

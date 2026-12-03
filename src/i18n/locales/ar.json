@@ -2505,5 +2505,24 @@
   "dropTooLate": "تأخرت، أخذها شخص آخر بالفعل.",
   "dropOwnDrop": "أنت من أسقطها، لذا لا يمكنك أخذها.",
   "dropNeedsRole": "فقط الأعضاء الذين لديهم {role} يمكنهم أخذ هذه الجائزة.",
-  "dropWon": "🎁 أخذ {winner} **{prize}**! تواصل مع {host} لاستلامها."
+  "dropWon": "🎁 أخذ {winner} **{prize}**! تواصل مع {host} لاستلامها.",
+
+  "checkupCommandDescription": "اعرف ما لا يستطيع Rabble فعله هنا بسبب صلاحية ناقصة",
+  "checkupTitle": "فحص الصلاحيات",
+  "checkupAllGood": "لدى Rabble كل الصلاحيات التي تحتاجها الميزات المفعّلة هنا، ويستطيع منح كل دور مطلوب منه.",
+  "checkupRequiredIntro": "**{count} أشياء لن تعمل حتى يحصل Rabble على هذه الصلاحيات:**",
+  "checkupOptionalIntro": "**اختياري (يعمل بدونها، لكن أفضل معها):**",
+  "checkupFooter": "على مستوى الخادم: إعدادات الخادم > الأدوار > دور Rabble. في قناة: تعديل القناة > الصلاحيات.",
+  "checkupUnknown": "لم يتمكن Rabble من قراءة صلاحياته هنا. حاول مجددًا بعد دقيقة.",
+  "checkupOpenDashboard": "فتح لوحة التحكم",
+  "checkupMore": "و{count} أخرى في لوحة التحكم.",
+  "checkupLineServer": "**{feature}**: يحتاج {permissions} على مستوى الخادم",
+  "checkupLineChannel": "**{feature}**: يحتاج {permissions} في {channel}",
+  "checkupLineOptionalServer": "**{feature}**: {permissions} على مستوى الخادم",
+  "checkupLineOptionalChannel": "**{feature}**: {permissions} في {channel}",
+  "checkupLineRole": "**{feature}**: {role} في مستوى أعلى دور لـ Rabble أو فوقه، لذا لا يستطيع Rabble منحه",
+  "permissionFollowUp": "⚠️ **تم الحفظ، لكن Rabble لا يستطيع فعل كل هذا بعد:**",
+  "permissionFollowUpHint": "أصلح ذلك من إعدادات الخادم > الأدوار (أو صلاحيات القناة)، ثم استخدم `/checkup` للتحقق.",
+  "permissionReportTitle": "⚠️ تخطى Rabble شيئًا: صلاحية ناقصة",
+  "permissionReportHelp": "امنح الصلاحية لدور Rabble من إعدادات الخادم > الأدوار، أو من تعديل القناة > الصلاحيات. استخدم `/checkup` لرؤية كل ما ينقص Rabble."
 }

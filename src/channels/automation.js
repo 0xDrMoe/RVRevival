@@ -19,6 +19,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
 import { MAX_PING_ROLES, pingMentions, pingRoleIds, requestedPingRoles } from "../utils/pingRoles.js";
 import { deleteMessage } from "../utils/rateLimits.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
 
 export const AUTOMATION_LIMITS = Object.freeze({
   channels: 10, // per list (publish, threads, auto-delete, slowmode, reactions)
@@ -281,6 +282,7 @@ export function createChannelAutomation({ guildSettings, store, logger, forcedLa
     }
     if (!canIn(message.channel, [PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.SendMessagesInThreads])) {
       logger.warn("Couldn't start an auto-thread. Give the bot Create Public Threads there.", { guildId: message.guildId, channelId: message.channelId });
+      reportIfMissing(message.guild, { feature: "automation", permissions: [PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.SendMessagesInThreads], channel: message.channel });
       return;
     }
     try {

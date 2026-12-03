@@ -7,9 +7,11 @@
 // on when a channel or a role is set. Members born on 29 February are
 // celebrated on the 28th in other years.
 
+import { PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Setting } from "../settings/guildSettings.js";
 import { fillVariables } from "../dashboard/public/variables.js";
+import { reportIfMissing } from "../permissions/botAccess.js";
 
 export const MAX_BIRTHDAY_MESSAGE_LENGTH = 1000;
 export const DEFAULT_TIMEZONE = "UTC";
@@ -136,6 +138,7 @@ export function createBirthdays({ client, guildSettings, store, logger, forcedLa
           store.markRole(guild.id, member.id, today.key);
         } catch (error) {
           logger.warn("Couldn't give the birthday role; check it's below the bot's role", { guildId: guild.id, error });
+          reportIfMissing(guild, { feature: "birthdays", permissions: [PermissionFlagsBits.ManageRoles], logger });
         }
       }
     }
@@ -149,9 +152,10 @@ export function createBirthdays({ client, guildSettings, store, logger, forcedLa
     const language = pickLanguage(guild.preferredLocale, forcedLanguage);
     const template = config.message ?? translate(language, "birthdayDefaultMessage");
     const content = fillVariables(template, "birthday", { user: mentionList(language, celebrated), server: guild.name }).slice(0, 2000);
-    await channel.send({ content, allowedMentions: { users: celebrated } }).catch((error) =>
-      logger.warn("Couldn't post the birthday message; check the bot's permissions in that channel", { guildId: guild.id, error }),
-    );
+    await channel.send({ content, allowedMentions: { users: celebrated } }).catch((error) => {
+      logger.warn("Couldn't post the birthday message; check the bot's permissions in that channel", { guildId: guild.id, error });
+      reportIfMissing(guild, { feature: "birthdays", permissions: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages], channel, logger });
+    });
   }
 
   // Checks every server for a new day. Never runs twice at once.

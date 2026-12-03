@@ -2505,5 +2505,24 @@
   "dropTooLate": "Tarde demais, alguém já resgatou.",
   "dropOwnDrop": "Você soltou este, então não pode resgatar.",
   "dropNeedsRole": "Só membros com {role} podem resgatar este prêmio.",
-  "dropWon": "🎁 {winner} resgatou **{prize}**! Fale com {host} para receber."
+  "dropWon": "🎁 {winner} resgatou **{prize}**! Fale com {host} para receber.",
+
+  "checkupCommandDescription": "Veja o que o Rabble não consegue fazer aqui por falta de permissão",
+  "checkupTitle": "Verificação de permissões",
+  "checkupAllGood": "O Rabble tem todas as permissões que as funções ativadas aqui precisam e consegue dar todos os cargos que deve dar.",
+  "checkupRequiredIntro": "**{count} coisas não vão funcionar até o Rabble ter estas permissões:**",
+  "checkupOptionalIntro": "**Opcional (funciona sem, mas melhor com):**",
+  "checkupFooter": "No servidor todo: Configurações do servidor > Cargos > cargo do Rabble. Num canal: Editar canal > Permissões.",
+  "checkupUnknown": "O Rabble não conseguiu ler as próprias permissões aqui. Tente de novo em um minuto.",
+  "checkupOpenDashboard": "Abrir o painel",
+  "checkupMore": "E mais {count} no painel.",
+  "checkupLineServer": "**{feature}**: precisa de {permissions} no servidor todo",
+  "checkupLineChannel": "**{feature}**: precisa de {permissions} em {channel}",
+  "checkupLineOptionalServer": "**{feature}**: {permissions} no servidor todo",
+  "checkupLineOptionalChannel": "**{feature}**: {permissions} em {channel}",
+  "checkupLineRole": "**{feature}**: {role} está no nível ou acima do cargo mais alto do Rabble, então o Rabble não pode dá-lo",
+  "permissionFollowUp": "⚠️ **Salvo, mas o Rabble ainda não consegue fazer tudo isso:**",
+  "permissionFollowUpHint": "Corrija em Configurações do servidor > Cargos (ou nas permissões do canal) e use `/checkup` para verificar.",
+  "permissionReportTitle": "⚠️ O Rabble pulou algo: falta uma permissão",
+  "permissionReportHelp": "Dê a permissão ao cargo do Rabble em Configurações do servidor > Cargos, ou em Editar canal > Permissões. Use `/checkup` para ver tudo o que falta ao Rabble."
 }
