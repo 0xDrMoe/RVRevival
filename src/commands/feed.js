@@ -3,6 +3,7 @@
 // RSS items in a channel.
 //
 //   /feed add type source channel [role] [message] [videos] [shorts] [live]
+//                                                     (one role here; the dashboard pings several)
 //                                                     follow something (up to 20 per server);
 //                                                     YouTube posts videos, Shorts and live
 //                                                     streams unless one is turned off
@@ -21,6 +22,7 @@ import { variableRefusal } from "./commandHelpers.js";
 import { addFeed, addYoutubeFeeds, countFeeds, FeedDuplicate, FeedError, FeedLimit, feedGroupKey, MAX_FEED_MESSAGE_LENGTH, YOUTUBE_TYPE_OF_KIND, YOUTUBE_TYPES } from "../feeds/feeds.js";
 import { FEED_KINDS, FeedKind } from "../feeds/fetchFeed.js";
 import { MAX_FEEDS } from "../feeds/feedStore.js";
+import { describePing } from "../utils/pingRoles.js";
 import { withDescription } from "./moderation.js";
 
 const COMMAND_NAME = "feed";
@@ -118,7 +120,7 @@ export function createFeedCommand({ store, live = {}, forcedLanguage, fetchOptio
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     let added;
     try {
-      const options = { store, guildId: guild.id, source, channelId: channel.id, roleId: role?.id ?? null, message, createdBy: interaction.user.id, fetchOptions, live, now };
+      const options = { store, guildId: guild.id, source, channelId: channel.id, roleIds: role ? [role.id] : [], message, createdBy: interaction.user.id, fetchOptions, live, now };
       added = youtube ? await addYoutubeFeeds({ ...options, types }) : [await addFeed({ ...options, kind })];
     } catch (error) {
       if (error instanceof FeedLimit) {
@@ -186,7 +188,7 @@ export function createFeedCommand({ store, live = {}, forcedLanguage, fetchOptio
           const [feed] = group;
           const youtube = group.length > 1 || feed.kind in YOUTUBE_TYPE_OF_KIND;
           const ids = youtube ? group.map((item) => `${text(`feedYoutubeType_${YOUTUBE_TYPE_OF_KIND[item.kind]}`)} \`${item.id}\``).join(", ") : `\`${feed.id}\``;
-          const ping = feed.roleId ? ` · ${feed.roleId === interaction.guildId ? "@everyone" : `<@&${feed.roleId}>`}` : "";
+          const ping = feed.roleIds.length > 0 ? ` · ${describePing(feed.roleIds, interaction.guildId)}` : "";
           const problems = group.filter((item) => item.lastError).map((item) => ` · ⚠️ ${item.lastError.slice(0, 80)}`).join("");
           return youtube
             ? `📺 **${feed.name}** → <#${feed.channelId}>${ping} · ${ids}${problems}`

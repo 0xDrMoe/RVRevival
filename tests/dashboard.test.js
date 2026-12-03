@@ -1878,6 +1878,11 @@ describe("dashboard", () => {
     expect((await edit(1, { roleId: GUILD_ID })).json().feed.roleId).toBe(GUILD_ID);
     discord.guild.mockImplementation(base);
     expect((await edit(1, { message: "Live: {title}" })).json().feed).toMatchObject({ roleId: GUILD_ID, message: "Live: {title}" });
+    // Several roles: a manager who can't ping @everyone may keep it and add another, not add it anew.
+    expect((await edit(1, { roleIds: [GUILD_ID, ROLE_ID] })).json().feed).toMatchObject({ roleIds: [ROLE_ID, GUILD_ID], roleId: ROLE_ID });
+    expect((await edit(1, { roleIds: [ROLE_ID] })).json().feed.roleIds).toEqual([ROLE_ID]);
+    expect((await edit(1, { roleIds: [ROLE_ID, GUILD_ID] })).statusCode).toBe(403);
+    expect((await edit(1, { roleIds: ROLE_ID })).statusCode).toBe(400);
 
     // Moving it next to the same feed in another channel is refused.
     expect((await add({})).statusCode).toBe(200);

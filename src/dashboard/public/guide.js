@@ -1452,7 +1452,7 @@ const FEATURE_PARTS = [
         },
         steps: [
           "On the **Feeds** page (or with `/feed add`), pick the type, paste the source and pick the channel. For YouTube, tick **Videos**, **Shorts** and/or **Live streams** (all three are on to start).",
-          "Optionally pick a role to ping, and write your own message with `{title}`, `{link}`, `{author}`, `{feed}` and, for Twitch and Kick, `{game}`. Leave it empty to post the default message for the type: it shows in grey in the box, **Edit the default** copies it in to change, and **Reset to default** goes back to it.",
+          "Optionally pick roles to ping (up to 10; `/feed add` takes one, the Feeds page any number), and write your own message with `{title}`, `{link}`, `{author}`, `{feed}` and, for Twitch and Kick, `{game}`. Leave it empty to post the default message for the type: it shows in grey in the box, **Edit the default** copies it in to change, and **Reset to default** goes back to it.",
           "Only things posted after you add it are announced, so nothing old floods the channel.",
           "To change where it posts, who it pings or its message, press **Edit** next to it on the Feeds page. A YouTube channel is one row: tick or untick Videos, Shorts and Live streams there at any time, and Edit has a message box for each.",
         ],
@@ -1503,7 +1503,7 @@ const FEATURE_PARTS = [
         who: "Admins (Manage Server), on the **Form feeds** page.",
         native: "For **ban appeals**, Rabble's own appeal form (the **Appeals** page) already does this, with Accept and Deny buttons. Use a form feed for everything else.",
         steps: [
-          "On the **Form feeds** page, give the form a name (it's the title of each post), pick the channel, and optionally a role to ping and a colour. Press **Add form**.",
+          "On the **Form feeds** page, give the form a name (it's the title of each post), pick the channel, and optionally up to 10 roles to ping and a colour. Press **Add form**.",
           "Its setup steps open. In Google Forms, open the form, then the **⋮** menu (or **Extensions**) > **Apps Script**. Delete what's there, paste the script from **Copy script** and save.",
           "Pick **setup** in the function list at the top, press **Run** and allow access. Google asks once, for reading the form and sending responses to Rabble.",
           "Send a test response: it shows up in the channel within seconds. For more forms, add one feed per form, each with its own script.",
@@ -1537,7 +1537,7 @@ const FEATURE_PARTS = [
             ["Auto-slowmode", "When a channel gets N messages in 10 seconds, slowmode switches on and goes back to what it was once things calm down (at least 5 minutes)."],
             ["Auto-reactions", "Reacts to every new post with up to 5 emoji, like 👍 👎 for feedback or ⭐ for art."],
             ["Counting", "Members count up from 1, one person at a time. A wrong number or counting twice in a row starts again from 1, and the best run is kept."],
-            ["Bump reminders", "After someone uses DISBOARD's `/bump`, the bot reacts ⏰ and reminds the server 2 hours later, pinging a role if you want."],
+            ["Bump reminders", "After someone uses DISBOARD's `/bump`, the bot reacts ⏰ and reminds the server 2 hours later, pinging up to 10 roles if you want (`/automate bump role:` sets one; pick more on the page)."],
             ["Message link previews", "When someone posts a link to a message in this server, the bot replies with what it says, who wrote it, its first picture and a **Go to message** button. Server-wide, off by default. Only for messages in channels everyone can see (or the same channel), never from age-restricted channels into normal ones, and only when the poster can read the message. Up to 2 per message."],
           ],
         },

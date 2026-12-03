@@ -6,6 +6,7 @@
 
 import { randomBytes } from "node:crypto";
 import { openDatabase } from "../storage/database.js";
+import { parseRoleIds, pingRoleIds, roleColumn } from "../utils/pingRoles.js";
 
 export const MAX_FORM_FEEDS = 10;
 export const MAX_FORM_NAME_LENGTH = 80;
@@ -20,7 +21,8 @@ const toFormFeed = (row) =>
         guildId: row.guild_id,
         name: row.name,
         channelId: row.channel_id,
-        roleId: row.role_id ?? null,
+        // The roles each response pings (saved before lists: the one role).
+        roleIds: parseRoleIds(row.role_ids, row.role_id),
         color: row.color ?? null,
         showEmail: row.show_email === 1,
         secret: row.secret,
@@ -41,13 +43,13 @@ export class FormFeedStore {
     this.#db = typeof database === "string" ? openDatabase(database) : database;
     this.#statements = {
       insert: this.#db.prepare(`
-        INSERT INTO form_feeds (guild_id, name, channel_id, role_id, color, show_email, secret, created_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`),
+        INSERT INTO form_feeds (guild_id, name, channel_id, role_id, role_ids, color, show_email, secret, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`),
       get: this.#db.prepare("SELECT * FROM form_feeds WHERE id = ?"),
       list: this.#db.prepare("SELECT * FROM form_feeds WHERE guild_id = ? ORDER BY id"),
       count: this.#db.prepare("SELECT COUNT(*) AS total FROM form_feeds WHERE guild_id = ?"),
       update: this.#db.prepare(`
-        UPDATE form_feeds SET name = ?, channel_id = ?, role_id = ?, color = ?, show_email = ?
+        UPDATE form_feeds SET name = ?, channel_id = ?, role_id = ?, role_ids = ?, color = ?, show_email = ?
         WHERE guild_id = ? AND id = ? RETURNING *`),
       secret: this.#db.prepare("UPDATE form_feeds SET secret = ? WHERE guild_id = ? AND id = ? RETURNING *"),
       posted: this.#db.prepare("UPDATE form_feeds SET posts = posts + 1, last_post_at = ?, last_error = NULL, form_title = COALESCE(?, form_title) WHERE id = ? RETURNING posts"),
@@ -56,8 +58,10 @@ export class FormFeedStore {
     };
   }
 
-  add({ guildId, name, channelId, roleId = null, color = null, showEmail = false, createdBy, createdAt = Date.now(), secret = newFormSecret() }) {
-    return toFormFeed(this.#statements.insert.get(guildId, name, channelId, roleId, color, showEmail ? 1 : 0, secret, createdBy, createdAt));
+  // `roleIds` (or the older `roleId`): the roles each response pings.
+  add({ guildId, name, channelId, roleIds, roleId, color = null, showEmail = false, createdBy, createdAt = Date.now(), secret = newFormSecret() }) {
+    const roles = pingRoleIds({ roleIds, roleId });
+    return toFormFeed(this.#statements.insert.get(guildId, name, channelId, roles[0] ?? null, roleColumn(roles), color, showEmail ? 1 : 0, secret, createdBy, createdAt));
   }
 
   get(id) {
@@ -73,8 +77,9 @@ export class FormFeedStore {
   }
 
   // Returns the changed feed, or undefined when it isn't this server's.
-  update(guildId, id, { name, channelId, roleId = null, color = null, showEmail = false }) {
-    return toFormFeed(this.#statements.update.get(name, channelId, roleId, color, showEmail ? 1 : 0, guildId, id));
+  update(guildId, id, { name, channelId, roleIds, roleId, color = null, showEmail = false }) {
+    const roles = pingRoleIds({ roleIds, roleId });
+    return toFormFeed(this.#statements.update.get(name, channelId, roles[0] ?? null, roleColumn(roles), color, showEmail ? 1 : 0, guildId, id));
   }
 
   // A new key: the old one stops working at once.

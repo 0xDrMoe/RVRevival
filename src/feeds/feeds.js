@@ -5,6 +5,7 @@
 
 import { fillVariables } from "../dashboard/public/variables.js";
 import { translate } from "../i18n/i18n.js";
+import { pingMentions, pingRoleIds } from "../utils/pingRoles.js";
 import { FeedError, FeedKind, fetchFeed, resolveSource } from "./fetchFeed.js";
 import { MAX_FEEDS } from "./feedStore.js";
 import { fetchChannelPage } from "./youtubePages.js";
@@ -133,7 +134,7 @@ export function countFeeds(store, guildId) {
 // counted as seen (only later items are posted). `live` holds the Twitch and
 // Kick APIs (feeds/twitch.js, feeds/kick.js); a platform without keys is left
 // out. Throws FeedLimit, FeedDuplicate or FeedError.
-export async function addFeed({ store, guildId, kind, source, channelId, roleId = null, message = null, createdBy, fetchOptions, live = {}, now = Date.now }) {
+export async function addFeed({ store, guildId, kind, source, channelId, roleIds, roleId, message = null, createdBy, fetchOptions, live = {}, now = Date.now }) {
   const groups = new Set(store.list(guildId).map(feedGroupKey));
   const full = groups.size >= MAX_FEEDS;
   if (full && !YOUTUBE_KINDS.has(kind)) {
@@ -166,7 +167,7 @@ export async function addFeed({ store, guildId, kind, source, channelId, roleId 
     url,
     name: name.replace(/\s+/g, " ").slice(0, 100),
     channelId,
-    roleId,
+    roleIds: pingRoleIds({ roleIds, roleId }),
     message: message?.trim().slice(0, MAX_FEED_MESSAGE_LENGTH) || null,
     seen: feed.items.map((item) => item.id),
     createdBy,
@@ -213,7 +214,7 @@ export async function addYoutubeFeeds({ types, messages = {}, message = null, so
 }
 
 // The message posted for a new item: the feed's own message or the default
-// for its kind, with the role ping in front.
+// for its kind, with the role pings in front.
 export function buildFeedPost(feed, item, language) {
   const values = {
     title: item.title,
@@ -224,13 +225,9 @@ export function buildFeedPost(feed, item, language) {
   };
   const template = feed.message || translate(language, DEFAULT_MESSAGE_KEYS[feed.kind] ?? DEFAULT_MESSAGE_KEYS.rss);
   const text = fillVariables(template, "feed", values).trim();
-  // The @everyone role has the server's ID, and Discord only pings it as
-  // plain "@everyone" (a <@&id> mention of it shows but pings no one).
-  if (feed.roleId && feed.roleId === feed.guildId) {
-    return { content: `@everyone ${text}`.slice(0, 2000), allowedMentions: { parse: ["everyone"], roles: [] } };
-  }
-  const content = `${feed.roleId ? `<@&${feed.roleId}> ` : ""}${text}`.slice(0, 2000);
-  return { content, allowedMentions: { parse: [], roles: feed.roleId ? [feed.roleId] : [] } };
+  // Every role the feed pings, @everyone as plain "@everyone".
+  const ping = pingMentions(pingRoleIds(feed), feed.guildId);
+  return { content: `${ping.text ? `${ping.text} ` : ""}${text}`.slice(0, 2000), allowedMentions: ping.allowedMentions };
 }
 
 export { FeedError, FeedKind };

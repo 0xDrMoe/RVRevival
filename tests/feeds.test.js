@@ -215,7 +215,7 @@ describe("FeedStore", () => {
   it("saves, finds, checks and deletes feeds", () => {
     const store = new FeedStore();
     const feed = store.add(sample({ seen: ["a", "b"] }));
-    expect(feed).toMatchObject({ id: 1, seen: ["a", "b"], checkedAt: 1000, failures: 0, roleId: null });
+    expect(feed).toMatchObject({ id: 1, seen: ["a", "b"], checkedAt: 1000, failures: 0, roleIds: [] });
     expect(store.count(GUILD_ID)).toBe(1);
     expect(store.find(GUILD_ID, feed.url, CHANNEL_ID)?.id).toBe(1);
     expect(store.find(GUILD_ID, feed.url, "800000000000000009")).toBeUndefined();
@@ -284,6 +284,25 @@ describe("adding feeds", () => {
   it("pings @everyone as plain text, since Discord won't ping it as a role mention", () => {
     const item = { id: "1", title: "Season 2", link: "https://example.com/s2", author: "" };
     expect(buildFeedPost(sample({ roleId: GUILD_ID, message: "{title}" }), item, "en")).toEqual({ content: "@everyone Season 2", allowedMentions: { parse: ["everyone"], roles: [] } });
+  });
+
+  it("pings every role in the feed's list", () => {
+    const item = { id: "1", title: "Season 2", link: "https://example.com/s2", author: "" };
+    const other = "700000000000000002";
+    expect(buildFeedPost(sample({ roleIds: [ROLE_ID, other, GUILD_ID], message: "{title}" }), item, "en")).toEqual({
+      content: `@everyone <@&${ROLE_ID}> <@&${other}> Season 2`,
+      allowedMentions: { parse: ["everyone"], roles: [ROLE_ID, other] },
+    });
+  });
+
+  it("saves a list of roles, and reads feeds saved with one", () => {
+    const store = new FeedStore();
+    const other = "700000000000000002";
+    const feed = store.add(sample({ roleIds: [ROLE_ID, other] }));
+    expect(feed.roleIds).toEqual([ROLE_ID, other]);
+    expect(store.update(GUILD_ID, feed.id, { channelId: CHANNEL_ID, roleIds: [other] }).roleIds).toEqual([other]);
+    expect(store.update(GUILD_ID, feed.id, { channelId: CHANNEL_ID, roleId: ROLE_ID }).roleIds).toEqual([ROLE_ID]);
+    expect(store.update(GUILD_ID, feed.id, { channelId: CHANNEL_ID }).roleIds).toEqual([]);
   });
 });
 
@@ -420,7 +439,7 @@ describe("/feed", () => {
     const added = interaction("add", everyone, { botEveryone: false });
     expect(await command.execute(added)).toMatchObject({ status: Status.SUCCESS, key: "feedAdded" });
     expect(added.editReply.mock.calls[0][0].content).toContain("Mention @everyone");
-    expect(store.list(GUILD_ID)[0].roleId).toBe(GUILD_ID);
+    expect(store.list(GUILD_ID)[0].roleIds).toEqual([GUILD_ID]);
 
     const list = interaction("list");
     await command.execute(list);

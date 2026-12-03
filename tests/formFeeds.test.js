@@ -13,6 +13,7 @@ const GUILD_ID = "900000000000000001";
 const USER_ID = "300000000000000001";
 const CHANNEL_ID = "500000000000000001";
 const ROLE_ID = "700000000000000011";
+const HIGH_ROLE_ID = "700000000000000012";
 const MANAGE_GUILD = String(1 << 5);
 
 const config = {
@@ -42,6 +43,7 @@ function fakeDiscord() {
       roles: [
         { id: GUILD_ID, name: "@everyone", color: 0, position: 0, managed: false },
         { id: ROLE_ID, name: "Staff", color: 0, position: 1, managed: false },
+        { id: HIGH_ROLE_ID, name: "Admins", color: 0, position: 2, managed: false },
       ],
       emojis: [],
     })),
@@ -119,6 +121,11 @@ describe("form posts", () => {
     expect(everyone.payload.content).toBeUndefined();
     expect(everyone.allowedRoles).toEqual([]);
     expect(buildFormPost(feedLike({ roleId: ROLE_ID }), submission([]), { number: 1, test: true }).allowedRoles).toEqual([]);
+  });
+
+  it("pings every role in the feed's list, still never @everyone", () => {
+    const post = buildFormPost(feedLike({ roleIds: [HIGH_ROLE_ID, GUILD_ID, ROLE_ID] }), submission([]), { number: 1 });
+    expect(post).toMatchObject({ payload: { content: `<@&${HIGH_ROLE_ID}> <@&${ROLE_ID}>` }, allowedRoles: [HIGH_ROLE_ID, ROLE_ID] });
   });
 
   it("shows the email only when the feed allows it", () => {
@@ -235,7 +242,13 @@ describe("dashboard form feeds", () => {
     expect((await send(cookies, "GET", base)).json()).toMatchObject({ max: MAX_FORM_FEEDS, forms: [{ id: form.id }] });
 
     const edited = await send(cookies, "PATCH", `${base}/${form.id}`, { name: "Apps", roleId: null });
-    expect(edited.json().form).toMatchObject({ name: "Apps", roleId: null, color: 0x22aa88, showEmail: true });
+    expect(edited.json().form).toMatchObject({ name: "Apps", roleId: null, roleIds: [], color: 0x22aa88, showEmail: true });
+
+    // Several roles, saved in the server's order (highest first).
+    const several = await send(cookies, "PATCH", `${base}/${form.id}`, { roleIds: [ROLE_ID, HIGH_ROLE_ID] });
+    expect(several.json().form).toMatchObject({ roleIds: [HIGH_ROLE_ID, ROLE_ID], roleId: HIGH_ROLE_ID });
+    // Leaving the roles out keeps them.
+    expect((await send(cookies, "PATCH", `${base}/${form.id}`, { name: "Apps 2" })).json().form.roleIds).toEqual([HIGH_ROLE_ID, ROLE_ID]);
 
     const renewed = await send(cookies, "POST", `${base}/${form.id}/secret`);
     expect(renewed.json().form.secret).not.toBe(form.secret);
@@ -249,6 +262,9 @@ describe("dashboard form feeds", () => {
     expect((await send(cookies, "POST", base, { name: "", channelId: CHANNEL_ID })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: "1" })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, roleId: GUILD_ID })).statusCode).toBe(400);
+    expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, roleIds: [ROLE_ID, GUILD_ID] })).statusCode).toBe(400);
+    expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, roleIds: ["700000000000000099"] })).statusCode).toBe(400);
+    expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, roleIds: ROLE_ID })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, color: -1 })).statusCode).toBe(400);
     for (let index = 0; index < MAX_FORM_FEEDS; index += 1) {
       store.add({ guildId: GUILD_ID, name: `F${index}`, channelId: CHANNEL_ID, createdBy: USER_ID });

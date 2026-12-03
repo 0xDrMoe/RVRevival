@@ -2596,7 +2596,7 @@ export const COMMAND_PARTS = [
                 "The YouTube link (`youtube.com/@name`), Twitch or Kick channel (`twitch.tv/name`, `kick.com/name`), Bluesky handle (`name.bsky.social`), Mastodon account (`@name@mastodon.social`), subreddit (`r/name`), GitHub repository (`owner/name`) or feed link, up to 500 characters.",
               ],
               ["channel", "Where new posts go."],
-              ["role", "A role to ping with each post, or @everyone (needs Mention @everyone, for you and Rabble)."],
+              ["role", "A role to ping with each post, or @everyone (needs Mention @everyone, for you and Rabble). To ping several, pick them on the Feeds page."],
               ["message", "Your own message, up to 500 characters. Use `{title}`, `{link}`, `{author}`, `{feed}` and, for Twitch and Kick, `{game}`. For YouTube it's used for every type you add; give each its own on the **Feeds** page."],
               ["videos", "YouTube only: post new videos. On unless you pick False."],
               ["shorts", "YouTube only: post new Shorts. On unless you pick False."],
@@ -2734,7 +2734,7 @@ export const COMMAND_PARTS = [
             options: [
               ["enabled", "`True` or `False`."],
               ["channel", "Where reminders go. Leave it out for the channel where `/bump` was used."],
-              ["role", "A role to ping with the reminder."],
+              ["role", "A role to ping with the reminder; it replaces the roles picked before. To ping several, pick them on the Channel automation page."],
               ["message", "Your own reminder text."],
             ],
           },
