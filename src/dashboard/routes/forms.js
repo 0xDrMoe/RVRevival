@@ -218,9 +218,9 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
     if (waitMs > 0) {
       return reply.code(429).send({ error: "test-cooldown", retryAfterMs: waitMs });
     }
-    const { payload, files } = buildFormPost(feed, sampleSubmission(feed), { number: feed.posts + 1, test: true });
+    const { payload, files, allowedRoles } = buildFormPost(feed, sampleSubmission(feed), { number: feed.posts + 1, test: true });
     try {
-      await discord.postMessage(feed.channelId, payload, files);
+      await discord.postMessage(feed.channelId, payload, files, { pingRoles: allowedRoles });
     } catch (error) {
       return discordRefused(reply, error);
     }

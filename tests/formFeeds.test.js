@@ -120,7 +120,8 @@ describe("form posts", () => {
     const everyone = buildFormPost(feedLike({ roleId: GUILD_ID }), submission([]), { number: 1 });
     expect(everyone.payload.content).toBeUndefined();
     expect(everyone.allowedRoles).toEqual([]);
-    expect(buildFormPost(feedLike({ roleId: ROLE_ID }), submission([]), { number: 1, test: true }).allowedRoles).toEqual([]);
+    // Tests ping too, so staff can check the ping works.
+    expect(buildFormPost(feedLike({ roleId: ROLE_ID }), submission([]), { number: 1, test: true }).allowedRoles).toEqual([ROLE_ID]);
   });
 
   it("pings every role in the feed's list, still never @everyone", () => {
@@ -272,7 +273,7 @@ describe("dashboard form feeds", () => {
     expect((await send(cookies, "POST", base, { name: "One more", channelId: CHANNEL_ID })).statusCode).toBe(409);
   });
 
-  it("posts a test response without pinging", async () => {
+  it("posts a test response that pings the feed's role", async () => {
     const cookies = await login();
     const feed = store.add({ guildId: GUILD_ID, name: "Reports", channelId: CHANNEL_ID, roleId: ROLE_ID, createdBy: USER_ID });
     expect((await send(cookies, "POST", `${base}/${feed.id}/test`)).statusCode).toBe(200);
@@ -280,7 +281,8 @@ describe("dashboard form feeds", () => {
     expect(channelId).toBe(CHANNEL_ID);
     expect(payload.embeds[0].description).toMatch(/test/i);
     expect(files).toEqual([]);
-    expect(options).toBeUndefined();
+    expect(options).toEqual({ pingRoles: [ROLE_ID] });
+    expect(payload.content).toBe(`<@&${ROLE_ID}>`);
     expect(store.get(feed.id).posts).toBe(0);
   });
 

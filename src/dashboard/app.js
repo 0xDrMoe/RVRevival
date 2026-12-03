@@ -1926,7 +1926,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
           await discord.dm(session.userId, payload);
         } else {
           const card = message.welcomeCard ? await welcomeCardBytes(guildSettings, testGuild, tester, { forcedLanguage: config.forcedLanguage, logger }) : null;
-          await discord.postMessage(message.channelId, payload, card ? [{ name: WELCOME_CARD_NAME, data: card }] : undefined);
+          // Only a feed's test pings: its own roles (message.pingRoles).
+          await discord.postMessage(message.channelId, payload, card ? [{ name: WELCOME_CARD_NAME, data: card }] : undefined, { pingRoles: message.pingRoles ?? [] });
         }
         sent.push(where);
       } catch (error) {
