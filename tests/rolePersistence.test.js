@@ -56,7 +56,7 @@ describe("role persistence", () => {
 
     const rejoined = fakeMember(guild, [GUILD_ID]);
     expect(await persistence.memberJoined(rejoined)).toEqual([REGULAR, MUTED]);
-    expect(rejoined.roles.add).toHaveBeenCalledWith([REGULAR, MUTED], "Role persistence: rejoined");
+    expect(rejoined.roles.add.mock.calls).toEqual([[REGULAR, "Role persistence: rejoined"], [MUTED, "Role persistence: rejoined"]]);
     // Used once.
     expect(store.get(GUILD_ID, MEMBER_ID, SavedRoles.LEFT)).toBeUndefined();
   });

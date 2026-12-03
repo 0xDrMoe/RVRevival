@@ -2623,6 +2623,9 @@ async function loadGuild(guildId, { fresh = false } = {}) {
 }
 
 const canManageGuild = (data) => data.access === "manage";
+// Changing or deleting a case needs Manage Server, like /case delete. Viewers
+// with a dashboard role only, and developers looking in, can't.
+const canEditCases = () => Boolean(state.guild && canManageGuild(state.guild) && !state.guild.devView);
 
 // The server for a settings page, or undefined (after moving on to the
 // overview) for someone who only has a dashboard role. Settings pages always
@@ -10846,8 +10849,8 @@ async function openCaseWindow(guildId, number, onChange = () => {}) {
       h("a", { class: "button ghost small", href: `/g/${guildId}/cases?user=${entry.userId}` }, t("caseMemberCases")),
       copyButton,
       h("span", { class: "grow" }),
-      editButton,
-      deleteButton,
+      canEditCases() ? editButton : null,
+      canEditCases() ? deleteButton : null,
     ),
   );
   closeButton.addEventListener("click", () => dialog.close());
@@ -10959,12 +10962,14 @@ function caseRow(guildId, entry, filters, apply, onChange) {
     h(
       "td",
       { class: "actions-cell" },
-      h(
-        "div",
-        { class: "row-actions" },
-        h("button", { class: "ghost small", type: "button", onclick: () => editReason(guildId, entry, () => onChange(entry, false)) }, t("editReason")),
-        h("button", { class: "danger small", type: "button", onclick: () => deleteCase(guildId, entry, () => onChange(entry, true)) }, t("delete")),
-      ),
+      canEditCases()
+        ? h(
+            "div",
+            { class: "row-actions" },
+            h("button", { class: "ghost small", type: "button", onclick: () => editReason(guildId, entry, () => onChange(entry, false)) }, t("editReason")),
+            h("button", { class: "danger small", type: "button", onclick: () => deleteCase(guildId, entry, () => onChange(entry, true)) }, t("delete")),
+          )
+        : null,
     ),
   );
   return row;

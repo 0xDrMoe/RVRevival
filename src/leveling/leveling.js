@@ -18,6 +18,7 @@ import {
 } from "./config.js";
 import { sendDm } from "../utils/dms.js";
 import { createBatchSender } from "../utils/rateLimits.js";
+import { addRoles, removeRoles } from "../utils/memberRoles.js";
 
 const ANNOUNCE_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 const VOICE_TICK_MS = 60 * 1000;
@@ -88,10 +89,10 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
       .filter((roleId) => !wanted.has(roleId) && has(roleId) && manageable(roleId));
     try {
       if (added.length > 0) {
-        await member.roles.add(added, `Level ${level} reward`);
+        await addRoles(member, added, `Level ${level} reward`);
       }
       if (removed.length > 0) {
-        await member.roles.remove(removed, `Level ${level} reward replaced`);
+        await removeRoles(member, removed, `Level ${level} reward replaced`);
       }
     } catch (error) {
       logger.warn("Couldn't update a member's level reward roles", { guildId: member.guild.id, userId: member.id, error });

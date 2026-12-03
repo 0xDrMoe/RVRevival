@@ -361,7 +361,7 @@ describe("the color service", () => {
     const blue = service.colors(GUILD_ID)[1];
     expect(await service.applyColor(guild, member, blue)).toMatchObject({ changed: true, previous: { roleId: RED } });
     expect(member.roles.add).toHaveBeenCalledWith(BLUE, "Color roles");
-    expect(member.roles.remove).toHaveBeenCalledWith([RED], "Color roles");
+    expect(member.roles.remove).toHaveBeenCalledWith(RED, "Color roles");
     expect(await service.applyColor(guild, member, blue)).toMatchObject({ changed: false });
     expect(await service.applyColor(guild, member, null)).toMatchObject({ changed: true });
     expect(member.roles.cache.has(BLUE)).toBe(false);

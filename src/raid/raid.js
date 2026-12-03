@@ -19,6 +19,7 @@ import { Setting } from "../settings/guildSettings.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { RaidEvent, RequestAction } from "./raidStore.js";
+import { RecentIds } from "../logs/recentIds.js";
 
 export const GateAction = Object.freeze({ KICK: "kick", BAN: "ban", ALERT: "alert" });
 export const GATE_ACTIONS = Object.values(GateAction);
@@ -407,6 +408,22 @@ export function createRaidGuard({ guildSettings, moderation, modLog = noModLog, 
   const lastAlert = new Map();
   // Servers in raid mode: { until, kicked } (kicked counts toward MAX_RAID_KICKS).
   const raids = new Map();
+  // "<server>:<member>" for members the gate just removed, so their join isn't
+  // welcomed and their leave isn't announced. Marked before the kick or ban,
+  // since Discord can report the leave before the request finishes.
+  const removedMembers = new RecentIds({ ttlMs: 5 * 60_000, now });
+  const removedKey = (guildId, userId) => `${guildId}:${userId}`;
+  const removedByGate = (guildId, userId) => removedMembers.has(removedKey(guildId, userId));
+  async function removeWith(member, work) {
+    const key = removedKey(member.guild.id, member.id);
+    removedMembers.add(key);
+    try {
+      await work();
+    } catch (error) {
+      removedMembers.delete(key);
+      throw error;
+    }
+  }
 
   async function alert(guild, summary, lines = []) {
     await modLog.post(guild, () => ({
@@ -428,7 +445,9 @@ export function createRaidGuard({ guildSettings, moderation, modLog = noModLog, 
     }
     raid.kicked += 1;
     try {
-      await moderation.kick({ guild: member.guild, member, moderator: member.client.user, reason: "Raid protection: joined during a join raid" });
+      await removeWith(member, () =>
+        moderation.kick({ guild: member.guild, member, moderator: member.client.user, reason: "Raid protection: joined during a join raid" }),
+      );
       return true;
     } catch (error) {
       logger.warn("Couldn't kick a raid joiner", { guildId: member.guild.id, error });
@@ -536,11 +555,11 @@ export function createRaidGuard({ guildSettings, moderation, modLog = noModLog, 
     const punishable = gate.action !== GateAction.ALERT && member.kickable !== false && (gate.action !== GateAction.BAN || member.bannable !== false);
     if (punishable) {
       try {
-        if (gate.action === GateAction.BAN) {
-          await moderation.ban({ guild: member.guild, user: member.user, member, moderator: member.client.user, reason });
-        } else {
-          await moderation.kick({ guild: member.guild, member, moderator: member.client.user, reason });
-        }
+        await removeWith(member, () =>
+          gate.action === GateAction.BAN
+            ? moderation.ban({ guild: member.guild, user: member.user, member, moderator: member.client.user, reason })
+            : moderation.kick({ guild: member.guild, member, moderator: member.client.user, reason }),
+        );
         record(member.guild.id, RaidEvent.FLAGGED, { userId: member.id, detail: { ...detail, action: gate.action === GateAction.BAN ? "banned" : "kicked" } });
         return;
       } catch (error) {
@@ -557,12 +576,18 @@ export function createRaidGuard({ guildSettings, moderation, modLog = noModLog, 
   }
 
   return {
+    // Checks a new member. Returns true when the gate removed them (or is
+    // removing them), so nothing else should greet them.
     async memberJoined(member) {
       const gate = normalizeJoinGate(guildSettings.get(member.guild.id, Setting.JOIN_GATE));
-      const removed = await checkJoinRate(member, gate);
-      if (!removed) {
+      await checkJoinRate(member, gate);
+      if (!removedByGate(member.guild.id, member.id)) {
         await checkNewAccount(member, gate);
       }
+      return removedByGate(member.guild.id, member.id);
     },
+
+    // Whether the gate removed this member in the last few minutes.
+    removedByGate,
   };
 }

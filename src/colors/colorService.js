@@ -39,6 +39,7 @@ import {
 } from "./colors.js";
 import { renderColorList } from "./listImage.js";
 import { normalizeColorOptions, RANDOM_JOIN_COLOR } from "./options.js";
+import { removeRoles } from "../utils/memberRoles.js";
 
 export const LIST_FILE = "colors.png";
 export const MAX_PANELS = 5;
@@ -171,7 +172,7 @@ export function createColorService({ guildSettings, logger, forcedLanguage, now 
       await member.roles.add(color.roleId, reason);
     }
     if (remove.length > 0) {
-      await member.roles.remove(remove, reason);
+      await removeRoles(member, remove, reason);
     }
     return { changed: true, previous };
   }

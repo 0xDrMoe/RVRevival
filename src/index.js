@@ -653,18 +653,46 @@ async function start() {
     client.on(Events.GuildCreate, (guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
     client.on(Events.GuildUpdate, (_old, guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
     client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));
-    client.on(Events.GuildMemberAdd, safely("the join gate", (member) => raidGuard.memberJoined(member)));
+    // The join log and invite records happen for everyone, raiders included.
     client.on(Events.GuildMemberAdd, safely("a member joining", (member) => serverLog.memberJoined(member)));
-    client.on(Events.GuildMemberAdd, safely("welcoming a member", (member) => welcomer.memberJoined(member)));
-    client.on(Events.GuildMemberAdd, safely("a member milestone", (member) => milestones.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("saving who invited a member", (member) => inviteStats.memberJoined(member)));
-    client.on(Events.GuildMemberAdd, safely("dehoisting a member", (member) => dehoist.memberJoined(member)));
-    client.on(Events.GuildMemberAdd, safely("a quarantined member rejoining", (member) => quarantine.memberJoined(member)));
-    client.on(Events.GuildMemberAdd, safely("giving roles back", (member) => rolePersistence.memberJoined(member)));
-    client.on(Events.GuildMemberAdd, safely("a join color", (member) => colors.memberJoined(member)));
+    // The join gate goes first: someone it removes isn't welcomed, counted for
+    // a milestone or given roles. A quarantined member who rejoins gets the
+    // quarantine role back and nothing else.
+    client.on(
+      Events.GuildMemberAdd,
+      safely("a member joining", async (member) => {
+        const removed = await raidGuard.memberJoined(member).catch((error) => {
+          logger.error("Couldn't handle the join gate", { guildId: member.guild.id, error });
+          return false;
+        });
+        if (removed) {
+          return;
+        }
+        const quarantined = await quarantine.memberJoined(member).catch((error) => {
+          logger.error("Couldn't handle a quarantined member rejoining", { guildId: member.guild.id, error });
+          return false;
+        });
+        const steps = [
+          ["dehoisting a member", () => dehoist.memberJoined(member)],
+          ...(quarantined
+            ? []
+            : [
+                ["welcoming a member", () => welcomer.memberJoined(member)],
+                ["a member milestone", () => milestones.memberJoined(member)],
+                ["giving roles back", () => rolePersistence.memberJoined(member)],
+                ["a join color", () => colors.memberJoined(member)],
+              ]),
+        ];
+        await Promise.all(steps.map(([what, step]) => Promise.resolve().then(step).catch((error) => logger.error(`Couldn't handle ${what}`, { guildId: member.guild.id, error }))));
+      }),
+    );
     client.on(Events.GuildMemberUpdate, safely("a join color after screening", (before, after) => colors.memberUpdated(before, after)));
     client.on(Events.GuildMemberRemove, safely("saving roles", (member) => rolePersistence.memberLeft(member)));
-    client.on(Events.GuildMemberRemove, safely("a leave message", (member) => welcomer.memberLeft(member)));
+    client.on(
+      Events.GuildMemberRemove,
+      safely("a leave message", (member) => (raidGuard.removedByGate(member.guild.id, member.id) ? undefined : welcomer.memberLeft(member))),
+    );
     client.on(Events.GuildMemberRemove, safely("an invited member leaving", (member) => inviteStats.memberLeft(member)));
     client.on(Events.GuildMemberRemove, safely("forgetting a birthday", (member) => birthdayStore.remove(member.guild.id, member.id)));
     client.on(Events.GuildMemberRemove, safely("forgetting an AFK", (member) => afk.memberLeft(member)));

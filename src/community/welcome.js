@@ -35,6 +35,7 @@ import { sendDm } from "../utils/dms.js";
 import { canPost, createBatchSender, createRateLimiter } from "../utils/rateLimits.js";
 import { defaultEmbedColor, renderWelcomeEmbed, savedEmbed, TEXT_SETTING } from "./welcomeEmbeds.js";
 import { welcomeCardAttachment, welcomeCardBytes, welcomeCardOn, WELCOME_CARDS_PER_MINUTE } from "./welcomeCard.js";
+import { addRoles } from "../utils/memberRoles.js";
 
 export const MAX_MESSAGE_LENGTH = 1000;
 export const MAX_AUTOROLES = 10;
@@ -163,7 +164,7 @@ export function createWelcomer({ guildSettings, logger, forcedLanguage, skipAuto
       return;
     }
     try {
-      await member.roles.add(ids, "Autorole");
+      await addRoles(member, ids, "Autorole");
       warned.delete(`${guild.id}:autoroles`);
       if (skipped.length === 0) {
         warned.delete(`${guild.id}:autoroles-skipped`);

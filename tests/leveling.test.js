@@ -173,8 +173,8 @@ function setup({ config = {}, roles = [fakeRole(ROLE_5), fakeRole(ROLE_10)] } = 
     user: { id: MEMBER_ID, username: "champ", bot: false },
     roles: {
       cache: memberRoles,
-      add: vi.fn(async (ids) => ids.forEach((id) => memberRoles.set(id, {}))),
-      remove: vi.fn(async (ids) => ids.forEach((id) => memberRoles.delete(id))),
+      add: vi.fn(async (ids) => [ids].flat().forEach((id) => memberRoles.set(id, {}))),
+      remove: vi.fn(async (ids) => [ids].flat().forEach((id) => memberRoles.delete(id))),
     },
     send: vi.fn(async (payload) => sent.push({ channel: "dm", ...payload })),
   };

@@ -113,7 +113,7 @@ describe("welcomer", () => {
     });
     expect(member.send).toHaveBeenCalledWith({ content: "Read the rules of Rumbleverse \\*Revival\\*", allowedMentions: { parse: [] } });
     // The role above the bot is skipped.
-    expect(member.roles.add).toHaveBeenCalledWith([MEMBER_ROLE_ID], "Autorole");
+    expect(member.roles.add).toHaveBeenCalledWith(MEMBER_ROLE_ID, "Autorole");
   });
 
   it("adds a welcome card when it's on, and sends the text alone when it can't be drawn", async () => {
@@ -173,7 +173,7 @@ describe("welcomer", () => {
     guild.roles.cache.set(HIGH_ROLE_ID.replace(/2$/, "3"), { id: HIGH_ROLE_ID.replace(/2$/, "3"), position: 4, managed: false, permissions: { has: () => false } });
     const bot = fakeMember(guild, { bot: true });
     await createWelcomer({ guildSettings, logger: fakeLogger() }).memberJoined(bot);
-    expect(bot.roles.add).toHaveBeenCalledWith([HIGH_ROLE_ID.replace(/2$/, "3")], "Autorole");
+    expect(bot.roles.add).toHaveBeenCalledWith(HIGH_ROLE_ID.replace(/2$/, "3"), "Autorole");
   });
 
   it("waits until pending members accept the rules before giving autoroles", async () => {
@@ -186,7 +186,7 @@ describe("welcomer", () => {
 
     const accepted = { ...pending, pending: false };
     await welcomer.memberUpdated(pending, accepted);
-    expect(accepted.roles.add).toHaveBeenCalledWith([MEMBER_ROLE_ID], "Autorole");
+    expect(accepted.roles.add).toHaveBeenCalledWith(MEMBER_ROLE_ID, "Autorole");
   });
 
   it("gives pending members their autoroles on join when the server switched that on", async () => {
@@ -194,7 +194,7 @@ describe("welcomer", () => {
     const guildSettings = await settingsWith({ [Setting.AUTOROLES]: [MEMBER_ROLE_ID], [Setting.AUTOROLES_ON_JOIN]: true });
     const pending = fakeMember(guild, { pending: true });
     await createWelcomer({ guildSettings, logger: fakeLogger() }).memberJoined(pending);
-    expect(pending.roles.add).toHaveBeenCalledWith([MEMBER_ROLE_ID], "Autorole");
+    expect(pending.roles.add).toHaveBeenCalledWith(MEMBER_ROLE_ID, "Autorole");
   });
 
   it("warns once when it can't give roles", async () => {
@@ -213,7 +213,7 @@ describe("welcomer", () => {
     const guildSettings = await settingsWith({ [Setting.AUTOROLES]: [MEMBER_ROLE_ID], [Setting.WELCOME_CHANNEL]: WELCOME_CHANNEL_ID });
     const member = fakeMember(guild);
     createWelcomer({ guildSettings, logger: fakeLogger() }).memberJoined(member);
-    await vi.waitFor(() => expect(member.roles.add).toHaveBeenCalledWith([MEMBER_ROLE_ID], "Autorole"));
+    await vi.waitFor(() => expect(member.roles.add).toHaveBeenCalledWith(MEMBER_ROLE_ID, "Autorole"));
   });
 
   it("gives autoroles after the rules even when the bot didn't have the old member cached", async () => {
@@ -225,7 +225,7 @@ describe("welcomer", () => {
 
     const recent = { ...fakeMember(guild), joinedTimestamp: time - 60_000 };
     await welcomer.memberUpdated(partialOld, recent);
-    expect(recent.roles.add).toHaveBeenCalledWith([MEMBER_ROLE_ID], "Autorole");
+    expect(recent.roles.add).toHaveBeenCalledWith(MEMBER_ROLE_ID, "Autorole");
 
     // Someone who joined long ago only changed something else; their roles stay as staff left them.
     const longAgo = { ...fakeMember(guild), joinedTimestamp: time - 30 * 24 * 60 * 60 * 1000 };
@@ -245,7 +245,7 @@ describe("welcomer", () => {
     const logger = fakeLogger();
     const member = fakeMember(guild);
     await createWelcomer({ guildSettings, logger }).memberJoined(member);
-    expect(member.roles.add).toHaveBeenCalledWith([MEMBER_ROLE_ID], "Autorole");
+    expect(member.roles.add).toHaveBeenCalledWith(MEMBER_ROLE_ID, "Autorole");
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("VIP (at or above the bot's highest role)"), expect.anything());
   });
 
