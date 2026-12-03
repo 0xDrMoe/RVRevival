@@ -17,6 +17,7 @@ import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { cleanEmoji } from "../community/rolePanels.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
+import { MAX_PING_ROLES, pingMentions, pingRoleIds, requestedPingRoles } from "../utils/pingRoles.js";
 import { deleteMessage } from "../utils/rateLimits.js";
 
 export const AUTOMATION_LIMITS = Object.freeze({
@@ -91,7 +92,8 @@ const cleanBump = (bump) =>
   isObject(bump) && bump.enabled !== false
     ? {
         channelId: isId(bump.channelId) ? bump.channelId : null,
-        roleId: isId(bump.roleId) ? bump.roleId : null,
+        // The roles to ping (saved before lists: the one roleId).
+        roleIds: pingRoleIds(bump).slice(0, MAX_PING_ROLES),
         message: typeof bump.message === "string" && bump.message.trim() ? bump.message.trim().slice(0, AUTOMATION_LIMITS.bumpMessage) : null,
       }
     : null;
@@ -167,13 +169,17 @@ export function checkAutomation(value, { isChannel, isRole }) {
   const bump = value.bump ?? null;
   if (bump !== null) {
     if (!isObject(bump)) {
-      throw new InvalidAutomation("Bump reminders are { channelId, roleId, message }.");
+      throw new InvalidAutomation("Bump reminders are { channelId, roleIds, message }.");
     }
     if (bump.channelId != null && !isChannel(bump.channelId, "bump")) {
       throw new InvalidAutomation("Pick a text channel from this server for bump reminders.");
     }
-    if (bump.roleId != null && !isRole(bump.roleId)) {
-      throw new InvalidAutomation("Pick a role from this server to ping for bumps.");
+    const roleIds = requestedPingRoles(bump);
+    if (roleIds === null) {
+      throw new InvalidAutomation(`Pick up to ${MAX_PING_ROLES} roles to ping for bumps.`);
+    }
+    if (!(roleIds ?? []).every((id) => isRole(id))) {
+      throw new InvalidAutomation("Pick roles from this server to ping for bumps.");
     }
     if (bump.message != null && (typeof bump.message !== "string" || bump.message.length > AUTOMATION_LIMITS.bumpMessage)) {
       throw new InvalidAutomation(`The bump reminder is up to ${AUTOMATION_LIMITS.bumpMessage} characters.`);
@@ -198,7 +204,7 @@ export function describeAutomation(value) {
   if (config.slowmode.length > 0) parts.push(`auto-slowmode ${config.slowmode.map((entry) => `<#${entry.channelId}> ${entry.seconds}s at ${entry.messages} msgs/10s`).join(", ")}`);
   if (config.reactions.length > 0) parts.push(`reactions ${config.reactions.map((entry) => `<#${entry.channelId}> ${entry.emojis.join(" ")}`).join(", ")}`);
   if (config.countingChannelId) parts.push(`counting <#${config.countingChannelId}>`);
-  if (config.bump) parts.push(`bump reminders${config.bump.channelId ? ` in <#${config.bump.channelId}>` : ""}${config.bump.roleId ? ` pinging <@&${config.bump.roleId}>` : ""}`);
+  if (config.bump) parts.push(`bump reminders${config.bump.channelId ? ` in <#${config.bump.channelId}>` : ""}${config.bump.roleIds.length > 0 ? ` pinging ${config.bump.roleIds.map((id) => `<@&${id}>`).join(", ")}` : ""}`);
   return parts.length > 0 ? parts.join(" · ") : "all off";
 }
 
@@ -383,7 +389,7 @@ export function createChannelAutomation({ guildSettings, store, logger, forcedLa
       if (!channel?.isTextBased?.()) {
         continue;
       }
-      await channel.send(bumpReminderPayload(bump, languageOf(guild))).catch((error) => logger.warn("Couldn't post a bump reminder. Give the bot Send Messages there.", { guildId: guild.id, channelId: channel.id, error }));
+      await channel.send(bumpReminderPayload(bump, languageOf(guild), guild.id)).catch((error) => logger.warn("Couldn't post a bump reminder. Give the bot Send Messages there.", { guildId: guild.id, channelId: channel.id, error }));
     }
   }
 
@@ -516,9 +522,9 @@ export function createChannelAutomation({ guildSettings, store, logger, forcedLa
   };
 }
 
-// The bump reminder message, with the role pinged.
-export function bumpReminderPayload(bump, language) {
+// The bump reminder message, with its roles pinged (never @everyone).
+export function bumpReminderPayload(bump, language, guildId = null) {
   const text = bump.message ?? translate(language, "bumpReminderDefault");
-  const ping = bump.roleId ? `<@&${bump.roleId}> ` : "";
-  return { content: `${ping}${text}`.slice(0, 2000), allowedMentions: { roles: bump.roleId ? [bump.roleId] : [] } };
+  const ping = pingMentions(pingRoleIds(bump), guildId, { everyone: false });
+  return { content: `${ping.text ? `${ping.text} ` : ""}${text}`.slice(0, 2000), allowedMentions: ping.allowedMentions };
 }

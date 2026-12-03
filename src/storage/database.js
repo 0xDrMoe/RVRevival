@@ -818,6 +818,15 @@ const MIGRATIONS = [
   );
   CREATE INDEX form_feeds_by_guild ON form_feeds (guild_id);
   `,
+  // 54: feeds and form feeds ping a list of roles (role_ids, a JSON array of
+  // role IDs) instead of one. Each saved role moves into its list. role_id
+  // stays, kept as the first role, so an older bot still pings that one.
+  `
+  ALTER TABLE feeds ADD COLUMN role_ids TEXT;
+  UPDATE feeds SET role_ids = json_array(role_id) WHERE role_id IS NOT NULL;
+  ALTER TABLE form_feeds ADD COLUMN role_ids TEXT;
+  UPDATE form_feeds SET role_ids = json_array(role_id) WHERE role_id IS NOT NULL;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

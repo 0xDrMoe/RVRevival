@@ -217,7 +217,7 @@ function starboardTest({ guildSettings, guild, member, language, now }) {
 
 // --- Feeds and scheduled messages (dashboard only) --------------------------------
 
-// The feed's message for a made-up post. The role is shown but not pinged.
+// The feed's message for a made-up post. The roles are shown but not pinged.
 function feedTest({ language, feed }) {
   if (!feed) {
     throw new TestUnavailable(TestReason.NOT_FOUND);
@@ -251,7 +251,7 @@ function bumpTest({ guildSettings, guild, language, hereChannelId }) {
   if (!channelId) {
     throw new TestUnavailable(TestReason.NO_CHANNEL);
   }
-  return [{ channelId, payload: { content: bumpReminderPayload(bump, language).content } }];
+  return [{ channelId, payload: { content: bumpReminderPayload(bump, language, guild.id).content } }];
 }
 
 // --- Member milestone -------------------------------------------------------------

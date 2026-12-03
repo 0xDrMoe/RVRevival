@@ -11789,7 +11789,7 @@ function readTicketQuestions(container) {
 // Read the choice back with readRoleChooser().
 const MAX_TICKET_ROLES = 10;
 
-function roleChooser({ className, roles, value = [], emptyKey, labelKey }) {
+function roleChooser({ className, roles, value = [], emptyKey, labelKey, max = MAX_TICKET_ROLES }) {
   const chosen = [...new Set(value)];
   const chips = h("div", { class: "role-chips" });
   const empty = h("span", { class: "muted small-text" }, t(emptyKey));
@@ -11827,14 +11827,14 @@ function roleChooser({ className, roles, value = [], emptyKey, labelKey }) {
     );
     const left = roles.filter((role) => !chosen.includes(role.id));
     add.replaceChildren(
-      h("option", { value: "" }, chosen.length >= MAX_TICKET_ROLES ? t("ticketRolesFull", { max: MAX_TICKET_ROLES }) : t("ticketRolesAdd")),
+      h("option", { value: "" }, chosen.length >= max ? t("ticketRolesFull", { max }) : t("ticketRolesAdd")),
       ...left.map((role) => h("option", { value: role.id }, role.label)),
     );
-    add.disabled = chosen.length >= MAX_TICKET_ROLES || left.length === 0;
+    add.disabled = chosen.length >= max || left.length === 0;
   }
   add.addEventListener("change", (event) => {
     event.stopPropagation();
-    if (add.value && chosen.length < MAX_TICKET_ROLES) {
+    if (add.value && chosen.length < max) {
       chosen.push(add.value);
       draw();
       changed();
@@ -11845,6 +11845,29 @@ function roleChooser({ className, roles, value = [], emptyKey, labelKey }) {
 }
 
 const readRoleChooser = (element) => [...element.querySelectorAll(":scope > .role-chips > .role-chip")].map((chip) => chip.dataset.id);
+
+// Up to this many roles in a "Role to ping" setting (feeds, form feeds, bump
+// reminders); the server checks the same limit.
+const MAX_PING_ROLES = 10;
+
+// The roles a saved feed or setting pings: its list, or the one role saved
+// before lists.
+const pingRolesOf = (value) => value?.roleIds ?? (value?.roleId ? [value.roleId] : []);
+
+// A "Role to ping" setting: the chosen roles as chips in the server's order,
+// and a menu to add more. A div, not a label: a label would pass its clicks
+// to the first chip's remove button. Read it with readRoleChooser(chooser).
+function pingRolesField({ labelKey, helpKey, roles, value = [], emptyKey }) {
+  const chooser = roleChooser({ className: "ping-roles", roles, value, emptyKey, labelKey, max: MAX_PING_ROLES });
+  const element = h(
+    "div",
+    { class: "field" },
+    h("span", { class: "field-label" }, t(labelKey)),
+    chooser,
+    helpKey ? h("span", { class: "help" }, t(helpKey)) : null,
+  );
+  return { chooser, element };
+}
 
 // A category's saved staff roles: the list, or the one role saved before lists.
 const categoryStaff = (category) => category.staffRoleIds ?? (category.staffRoleId ? [category.staffRoleId] : []);
@@ -13966,16 +13989,21 @@ const FEED_ICONS = {
 // Kinds that need keys on the bot's server; the message shown without them.
 const FEED_KEYS_OFF = { twitch: "feedsTwitchOff", kick: "feedsKickOff" };
 
-// "@everyone" when a feed pings everyone (the role with the server's ID).
-const feedPingLabel = (guildId, roleId, data) => {
-  if (!roleId) {
+// Who a feed pings: "@everyone, @Fans", in the server's role order, or null
+// for nobody. @everyone is the role with the server's ID.
+const feedPingLabel = (guildId, roleIds, data) => {
+  if (roleIds.length === 0) {
     return null;
   }
-  if (roleId === guildId) {
-    return "@everyone";
-  }
-  const role = data.roles.find((item) => item.id === roleId);
-  return role ? `@${role.name}` : t("unknownOption", { id: roleId });
+  return inRoleOrder(roleIds, data.roles)
+    .map((roleId) => {
+      if (roleId === guildId) {
+        return "@everyone";
+      }
+      const role = data.roles.find((item) => item.id === roleId);
+      return role ? `@${role.name}` : t("unknownOption", { id: roleId });
+    })
+    .join(", ");
 };
 
 // A feed's message box. Its placeholder is what the feed posts while the box is
@@ -14033,7 +14061,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
   const channel = data.channels.find((item) => item.id === feed.channelId);
   const facts = [
     channel ? `#${channel.name}` : t("unknownOption", { id: feed.channelId }),
-    feedPingLabel(guildId, feed.roleId, data),
+    feedPingLabel(guildId, pingRolesOf(feed), data),
     feed.postedAt ? t("feedsLastPost", { date: formatAgo(feed.postedAt) }) : t("feedsNoPostYet"),
     t(feed.message ? "feedsCustomMessage" : "feedsDefaultMessage"),
   ].filter(Boolean);
@@ -14049,7 +14077,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
   const openEditor = () => {
     const channelPicker = picker({ id: `feedChannel-${feed.id}`, options: postableChannels(data), value: feed.channelId, emptyLabel: t("embedPickChannel") });
     channelPicker.required = true;
-    const rolePicker = picker({ id: `feedRole-${feed.id}`, options: roles, value: feed.roleId, emptyLabel: t("feedsNoRole") });
+    const ping = pingRolesField({ labelKey: "feedsRole", helpKey: "feedsRoleHelp", roles, value: pingRolesOf(feed), emptyKey: "feedsNoRole" });
     const message = feedMessageField(data, { id: `feedMessage-${feed.id}`, kind: feed.kind, value: feed.message });
     const messageInput = message.box;
     const save = h("button", { class: "primary small", type: "submit" }, t("feedsSave"));
@@ -14062,7 +14090,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
           try {
             await api(`/api/guilds/${guildId}/feeds/${feed.id}`, {
               method: "PATCH",
-              body: { channelId: channelPicker.value, roleId: rolePicker.value || null, message: messageInput.value.trim() || null },
+              body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: messageInput.value.trim() || null },
             });
             toast(t("feedsEdited", { name: feed.name }));
             onChanged();
@@ -14076,7 +14104,7 @@ function feedRow(guildId, feed, data, roles, onChanged) {
         "div",
         { class: "embed-grid" },
         field("feedsChannel", null, channelPicker),
-        field("feedsRole", "feedsRoleHelp", rolePicker),
+        ping.element,
       ),
       message.element,
       h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost small", type: "button", onclick: closeEditor }, t("cancel")), save),
@@ -14141,7 +14169,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
   const postedAt = Math.max(0, ...group.map((feed) => feed.postedAt ?? 0));
   const facts = [
     channel ? `#${channel.name}` : t("unknownOption", { id: first.channelId }),
-    feedPingLabel(guildId, first.roleId, data),
+    feedPingLabel(guildId, pingRolesOf(first), data),
     postedAt ? t("feedsLastPost", { date: formatAgo(postedAt) }) : t("feedsNoPostYet"),
   ].filter(Boolean);
   const editor = h("div", { class: "feed-editor", hidden: true });
@@ -14162,7 +14190,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
         if (input.checked) {
           await api(`/api/guilds/${guildId}/feeds`, {
             method: "POST",
-            body: { kind: "youtube", types: [type], source: first.youtubeChannel, channelId: first.channelId, roleId: first.roleId, message: null },
+            body: { kind: "youtube", types: [type], source: first.youtubeChannel, channelId: first.channelId, roleIds: pingRolesOf(first), message: null },
           });
           toast(t("feedsYoutubeTypeOn", { type: t(`feedsYoutubeType_${type}`), name: first.name }));
         } else if (group.length === 1) {
@@ -14196,7 +14224,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
   const openEditor = () => {
     const channelPicker = picker({ id: `feedChannel-yt-${first.id}`, options: postableChannels(data), value: first.channelId, emptyLabel: t("embedPickChannel") });
     channelPicker.required = true;
-    const rolePicker = picker({ id: `feedRole-yt-${first.id}`, options: roles, value: first.roleId, emptyLabel: t("feedsNoRole") });
+    const ping = pingRolesField({ labelKey: "feedsRole", helpKey: "feedsRoleHelp", roles, value: pingRolesOf(first), emptyKey: "feedsNoRole" });
     const messages = group.map((feed) => ({
       feed,
       field: feedMessageField(data, {
@@ -14217,7 +14245,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
             for (const { feed, field: message } of messages) {
               await api(`/api/guilds/${guildId}/feeds/${feed.id}`, {
                 method: "PATCH",
-                body: { channelId: channelPicker.value, roleId: rolePicker.value || null, message: message.box.value.trim() || null },
+                body: { channelId: channelPicker.value, roleIds: readRoleChooser(ping.chooser), message: message.box.value.trim() || null },
               });
             }
             toast(t("feedsEdited", { name: first.name }));
@@ -14230,7 +14258,7 @@ function youtubeGroupRow(guildId, group, data, roles, onChanged) {
           }
         },
       },
-      h("div", { class: "embed-grid" }, field("feedsChannel", null, channelPicker), field("feedsRole", "feedsRoleHelp", rolePicker)),
+      h("div", { class: "embed-grid" }, field("feedsChannel", null, channelPicker), ping.element),
       ...messages.map(({ field: message }) => message.element),
       h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost small", type: "button", onclick: closeEditor }, t("cancel")), save),
     );
@@ -14337,6 +14365,7 @@ async function showFeeds(guildId) {
   };
   // @everyone is the role with the server's ID; listed first.
   const roles = [{ id: guildId, label: t("feedsEveryone") }, ...data.roles.filter((role) => role.id !== guildId && !role.managed).map((role) => roleItem(role))];
+  const newPing = pingRolesField({ labelKey: "feedsRole", helpKey: "feedsRoleHelp", roles, value: [], emptyKey: "feedsNoRole" });
   const add = h("button", { class: "primary", type: "submit" }, icon("plus", "icon small"), t("feedsAdd"));
   const message = feedMessageField(data, { id: "feedMessage", kind, value: null });
   const messageInput = message.box;
@@ -14389,7 +14418,7 @@ async function showFeeds(guildId) {
           kind,
           source: sourceInput.value.trim(),
           channelId: form.querySelector("#feedChannel").value || null,
-          roleId: form.querySelector("#feedRole").value || null,
+          roleIds: readRoleChooser(newPing.chooser),
           message: messageInput.value.trim() || null,
         };
         try {
@@ -14439,7 +14468,7 @@ async function showFeeds(guildId) {
       "div",
       { class: "embed-grid" },
       field("feedsChannel", null, picker({ id: "feedChannel", options: postableChannels(data), value: null, emptyLabel: t("embedPickChannel") })),
-      field("feedsRole", "feedsRoleHelp", picker({ id: "feedRole", options: roles, value: null, emptyLabel: t("feedsNoRole") })),
+      newPing.element,
     ),
     youtubeBox,
     message.element,
@@ -14557,7 +14586,7 @@ function readAutomation(form) {
     bump: bumpOn
       ? {
           channelId: form.querySelector("#bumpChannel").value || null,
-          roleId: form.querySelector("#bumpRole").value || null,
+          roleIds: readRoleChooser(form.querySelector("#bumpRoles")),
           message: form.querySelector("#bumpMessage").value.trim() || null,
         }
       : null,
@@ -14580,7 +14609,10 @@ async function showAutomation(guildId) {
   const threadIds = list("keepAlive").filter((id) => !knownIds.has(id));
   const bump = saved.bump ?? null;
   const bumpOn = h("input", { id: "bumpOn", type: "checkbox", role: "switch", checked: Boolean(bump), "aria-label": t("bumpOn") });
-  const roles = data.roles.filter((role) => !role.managed).map((role) => roleItem(role));
+  // Never @everyone (the role with the server's ID): Discord wouldn't ping it.
+  const roles = data.roles.filter((role) => !role.managed && role.id !== guildId).map((role) => roleItem(role));
+  const bumpPing = pingRolesField({ labelKey: "bumpRole", helpKey: "bumpRoleHelp", roles, value: pingRolesOf(bump), emptyKey: "bumpNoRole" });
+  bumpPing.chooser.id = "bumpRoles";
   settingsPage({
     data,
     pageId: "automation",
@@ -14639,7 +14671,7 @@ async function showAutomation(guildId) {
           "div",
           { class: "rule-body" },
           field("bumpChannel", "bumpChannelHelp", picker({ id: "bumpChannel", options: textChannels, value: bump?.channelId ?? null, emptyLabel: t("bumpSameChannel") })),
-          field("bumpRole", "bumpRoleHelp", picker({ id: "bumpRole", options: roles, value: bump?.roleId ?? null, emptyLabel: t("bumpNoRole") })),
+          bumpPing.element,
           field("bumpMessage", "bumpMessageHelp", messageBox("bumpMessage", bump?.message ?? "", t("bumpMessagePlaceholder"), AUTOMATION.bumpMessage)),
         ),
         testRow(guildId, data, "bump", "testBumpHelp"),
@@ -14788,21 +14820,21 @@ function formFeedFields(data, guildId, prefix, feed) {
   const name = h("input", { id: `${prefix}Name`, type: "text", required: true, maxLength: 80, value: feed?.name ?? "", placeholder: t("formsNamePlaceholder") });
   const channel = picker({ id: `${prefix}Channel`, options: postableChannels(data), value: feed?.channelId ?? null, emptyLabel: t("embedPickChannel") });
   channel.required = true;
-  const role = picker({ id: `${prefix}Role`, options: roles, value: feed?.roleId ?? null, emptyLabel: t("feedsNoRole") });
+  const ping = pingRolesField({ labelKey: "formsRole", helpKey: "formsRoleHelp", roles, value: pingRolesOf(feed), emptyKey: "feedsNoRole" });
   const color = h("input", { id: `${prefix}Color`, type: "color", value: Number.isInteger(feed?.color) ? hexColor(feed.color) : FORM_DEFAULT_COLOR, "aria-label": t("embedColor") });
   const email = h("input", { id: `${prefix}Email`, type: "checkbox", checked: feed?.showEmail === true });
   const element = h(
     "div",
     {},
     h("div", { class: "embed-grid" }, field("formsName", "formsNameHelp", name), field("formsChannel", null, channel)),
-    h("div", { class: "embed-grid" }, field("formsRole", "formsRoleHelp", role), field("formsColor", null, color)),
+    h("div", { class: "embed-grid" }, ping.element, field("formsColor", null, color)),
     h("label", { class: "check" }, email, h("span", {}, t("formsShowEmail"))),
     h("p", { class: "help" }, t("formsShowEmailHelp")),
   );
   const values = () => ({
     name: name.value,
     channelId: channel.value,
-    roleId: role.value || null,
+    roleIds: readRoleChooser(ping.chooser),
     color: Number.parseInt(color.value.slice(1), 16),
     showEmail: email.checked,
   });

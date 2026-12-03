@@ -4,6 +4,13 @@
 export const CHANGELOG = [
   {
     date: "2026-12-03",
+    title: "Ping several roles",
+    items: [
+      "Feeds, form feeds and bump reminders can ping up to 10 roles each instead of one. Pick them on the Feeds, Form feeds and Channel automation pages; the role each one pinged before is kept.",
+    ],
+  },
+  {
+    date: "2026-12-03",
     title: "/help, a lighter /settings and translated errors",
     items: [
       "/help opens the guide, the same as /guide, for everyone who types /help first.",

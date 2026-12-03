@@ -103,7 +103,7 @@ export function describeAutomationLines(config, text, countingState) {
     lines.push(
       text("automateShowBump", {
         channel: config.bump.channelId ? `<#${config.bump.channelId}>` : text("automateBumpSameChannel"),
-        role: config.bump.roleId ? `<@&${config.bump.roleId}>` : text("automateBumpNoRole"),
+        role: config.bump.roleIds.length > 0 ? config.bump.roleIds.map((id) => `<@&${id}>`).join(" ") : text("automateBumpNoRole"),
       }),
     );
   }
@@ -236,7 +236,8 @@ export function createAutomateCommand({ guildSettings, forcedLanguage, automatio
         next.bump = enabled
           ? {
               channelId: picked?.id ?? next.bump?.channelId ?? null,
-              roleId: role?.id ?? next.bump?.roleId ?? null,
+              // A role here replaces the list; several are picked on the dashboard.
+              roleIds: role ? [role.id] : (next.bump?.roleIds ?? []),
               message: interaction.options.getString("message") ?? next.bump?.message ?? null,
             }
           : null;

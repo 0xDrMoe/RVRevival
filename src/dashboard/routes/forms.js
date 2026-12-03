@@ -14,6 +14,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { appsScript, formHookUrl } from "../../forms/appsScript.js";
 import { MAX_FORM_FEEDS, MAX_FORM_NAME_LENGTH } from "../../forms/formFeedStore.js";
 import { buildFormPost, FORM_BODY_LIMIT, parseSubmission, sampleSubmission } from "../../forms/formPost.js";
+import { describePing, inServerOrder, MAX_PING_ROLES, requestedPingRoles, samePingRoles } from "../../utils/pingRoles.js";
 import { createRateLimiter } from "../../utils/rateLimits.js";
 import { apiMessage } from "../apiMessages.js";
 
@@ -59,7 +60,9 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
     id: feed.id,
     name: feed.name,
     channelId: feed.channelId,
-    roleId: feed.roleId,
+    roleIds: feed.roleIds,
+    // The first role, for pages made before lists.
+    roleId: feed.roleIds[0] ?? null,
     color: feed.color,
     showEmail: feed.showEmail,
     formTitle: feed.formTitle,
@@ -73,8 +76,9 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
   });
 
   // Checks a feed's settings from the page. Returns them tidied up, or sends
-  // a 400 and returns null.
-  async function readSettings(reply, guildId, body) {
+  // a 400 and returns null. Roles come as `roleIds` (or one `roleId`); left
+  // out, `current`'s stay.
+  async function readSettings(reply, guildId, body, current = null) {
     const name = typeof body.name === "string" ? body.name.trim().replace(/\s+/g, " ") : "";
     if (!name || name.length > MAX_FORM_NAME_LENGTH) {
       reply.code(400).send({ error: "bad-name", ...apiMessage("formName", { max: MAX_FORM_NAME_LENGTH }) });
@@ -86,9 +90,17 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
       reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
       return null;
     }
-    const roleId = body.roleId ?? null;
+    const requested = requestedPingRoles(body);
+    if (requested === null) {
+      reply.code(400).send({ error: "bad-role", ...apiMessage("pickRoles", { max: MAX_PING_ROLES }) });
+      return null;
+    }
+    const kept = requested === undefined;
+    const roleIds = kept ? (current?.roleIds ?? []) : inServerOrder(requested, guild.roles);
     // Never @everyone (the role with the server's ID): anyone can fill a form.
-    if (roleId !== null && (typeof roleId !== "string" || roleId === guildId || !guild.roles.some((role) => role.id === roleId))) {
+    // Roles already saved may stay even if they've been deleted since.
+    const allowed = (id) => id !== guildId && (guild.roles.some((role) => role.id === id) || (current?.roleIds ?? []).includes(id));
+    if (!kept && !roleIds.every(allowed)) {
       reply.code(400).send({ error: "bad-role", ...apiMessage("pickRole") });
       return null;
     }
@@ -97,7 +109,7 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
       reply.code(400).send({ error: "bad-color", ...apiMessage("formColor") });
       return null;
     }
-    return { name, channelId, roleId, color, showEmail: body.showEmail === true };
+    return { name, channelId, roleIds, color, showEmail: body.showEmail === true };
   }
 
   const feedOf = (guildId, param) => {
@@ -107,7 +119,7 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
   };
 
   const describe = (guildId, settings) =>
-    [`Channel: <#${settings.channelId}>`, `Ping: ${settings.roleId ? `<@&${settings.roleId}>` : "nobody"}`, `Email shown: ${settings.showEmail ? "yes" : "no"}`];
+    [`Channel: <#${settings.channelId}>`, `Ping: ${describePing(settings.roleIds, guildId)}`, `Email shown: ${settings.showEmail ? "yes" : "no"}`];
 
   app.get("/api/guilds/:id/forms", async (request, reply) => {
     const access = await requireGuild(request, reply, { manage: true });
@@ -145,7 +157,8 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
     if (!feed) {
       return reply.code(404).send({ error: "not-found" });
     }
-    const settings = await readSettings(reply, guildId, { ...feed, ...(request.body ?? {}) });
+    const saved = { name: feed.name, channelId: feed.channelId, color: feed.color, showEmail: feed.showEmail };
+    const settings = await readSettings(reply, guildId, { ...saved, ...(request.body ?? {}) }, feed);
     if (!settings) {
       return reply;
     }
@@ -153,7 +166,7 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
     const changes = [
       settings.name !== feed.name ? `Name: ${feed.name} → ${settings.name}` : null,
       settings.channelId !== feed.channelId ? `Channel: <#${feed.channelId}> → <#${settings.channelId}>` : null,
-      settings.roleId !== feed.roleId ? `Ping: ${feed.roleId ? `<@&${feed.roleId}>` : "nobody"} → ${settings.roleId ? `<@&${settings.roleId}>` : "nobody"}` : null,
+      !samePingRoles(settings.roleIds, feed.roleIds) ? `Ping: ${describePing(feed.roleIds, guildId)} → ${describePing(settings.roleIds, guildId)}` : null,
       settings.color !== feed.color ? "Colour changed" : null,
       settings.showEmail !== feed.showEmail ? `Email shown: ${settings.showEmail ? "yes" : "no"}` : null,
     ].filter(Boolean);

@@ -4,6 +4,7 @@
 // and Kick the IDs are broadcasts, and `source` is the channel's login.
 
 import { openDatabase } from "../storage/database.js";
+import { parseRoleIds, pingRoleIds, roleColumn } from "../utils/pingRoles.js";
 
 export const MAX_FEEDS = 20;
 export const SEEN_KEEP = 100;
@@ -32,7 +33,8 @@ const toFeed = (row) =>
         url: row.url,
         name: row.name,
         channelId: row.channel_id,
-        roleId: row.role_id ?? null,
+        // The roles it pings (feeds saved before lists: their one role).
+        roleIds: parseRoleIds(row.role_ids, row.role_id),
         message: row.message ?? null,
         seen: parseSeen(row.seen),
         createdBy: row.created_by,
@@ -52,8 +54,8 @@ export class FeedStore {
     this.#db = typeof database === "string" ? openDatabase(database) : database;
     this.#statements = {
       insert: this.#db.prepare(`
-        INSERT INTO feeds (guild_id, kind, source, url, name, channel_id, role_id, message, seen, created_by, created_at, checked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`),
+        INSERT INTO feeds (guild_id, kind, source, url, name, channel_id, role_id, role_ids, message, seen, created_by, created_at, checked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`),
       get: this.#db.prepare("SELECT * FROM feeds WHERE id = ?"),
       list: this.#db.prepare("SELECT * FROM feeds WHERE guild_id = ? ORDER BY id"),
       count: this.#db.prepare("SELECT COUNT(*) AS total FROM feeds WHERE guild_id = ?"),
@@ -68,15 +70,17 @@ export class FeedStore {
       byKind: this.#db.prepare("SELECT * FROM feeds WHERE kind = ? ORDER BY id"),
       checked: this.#db.prepare("UPDATE feeds SET seen = ?, checked_at = ?, posted_at = COALESCE(?, posted_at), last_error = NULL, failures = 0 WHERE id = ?"),
       failed: this.#db.prepare("UPDATE feeds SET checked_at = ?, last_error = ?, failures = failures + 1 WHERE id = ?"),
-      update: this.#db.prepare("UPDATE feeds SET channel_id = ?, role_id = ?, message = ? WHERE guild_id = ? AND id = ? RETURNING *"),
+      update: this.#db.prepare("UPDATE feeds SET channel_id = ?, role_id = ?, role_ids = ?, message = ? WHERE guild_id = ? AND id = ? RETURNING *"),
       delete: this.#db.prepare("DELETE FROM feeds WHERE guild_id = ? AND id = ?"),
       deleteGuild: this.#db.prepare("DELETE FROM feeds WHERE guild_id = ?"),
     };
   }
 
-  add({ guildId, kind, source, url, name, channelId, roleId = null, message = null, seen = [], createdBy, createdAt = Date.now() }) {
+  // `roleIds` (or the older `roleId`): the roles each post pings.
+  add({ guildId, kind, source, url, name, channelId, roleIds, roleId, message = null, seen = [], createdBy, createdAt = Date.now() }) {
+    const roles = pingRoleIds({ roleIds, roleId });
     return toFeed(
-      this.#statements.insert.get(guildId, kind, source, url, name, channelId, roleId, message, JSON.stringify(seen.slice(0, SEEN_KEEP)), createdBy, createdAt, createdAt),
+      this.#statements.insert.get(guildId, kind, source, url, name, channelId, roles[0] ?? null, roleColumn(roles), message, JSON.stringify(seen.slice(0, SEEN_KEEP)), createdBy, createdAt, createdAt),
     );
   }
 
@@ -118,8 +122,9 @@ export class FeedStore {
 
   // Changes where a feed posts, who it pings and what it says. What it
   // follows stays: that's a new feed. Returns the feed, or undefined.
-  update(guildId, id, { channelId, roleId = null, message = null }) {
-    return toFeed(this.#statements.update.get(channelId, roleId, message, guildId, id));
+  update(guildId, id, { channelId, roleIds, roleId, message = null }) {
+    const roles = pingRoleIds({ roleIds, roleId });
+    return toFeed(this.#statements.update.get(channelId, roles[0] ?? null, roleColumn(roles), message, guildId, id));
   }
 
   delete(guildId, id) {

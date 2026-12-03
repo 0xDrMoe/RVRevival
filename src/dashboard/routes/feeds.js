@@ -8,21 +8,22 @@ import { MAX_FEEDS } from "../../feeds/feedStore.js";
 import { FEED_KINDS } from "../../feeds/fetchFeed.js";
 import { apiMessage } from "../apiMessages.js";
 import { variableError } from "../public/variables.js";
+import { describePing, inServerOrder, MAX_PING_ROLES, requestedPingRoles, samePingRoles } from "../../utils/pingRoles.js";
 
 // Options: discord, feeds (FeedStore), feedFetchOptions and live (the Twitch and
 // Kick APIs) for checking a new feed, and from buildDashboard requireGuild,
 // logAction, POSTABLE (the channel types a message can go to) and
 // canMentionEveryone (guild, userId).
 export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live, requireGuild, logAction, POSTABLE, canMentionEveryone }) {
-  const mentionText = (guildId, roleId) => (!roleId ? "nobody" : roleId === guildId ? "@everyone" : `<@&${roleId}>`);
-
   const feedJson = (feed) => ({
     id: feed.id,
     kind: feed.kind,
     source: feed.source,
     name: feed.name,
     channelId: feed.channelId,
-    roleId: feed.roleId,
+    roleIds: feed.roleIds,
+    // The first role, for pages made before lists.
+    roleId: feed.roleIds[0] ?? null,
     message: feed.message,
     createdAt: feed.createdAt,
     checkedAt: feed.checkedAt,
@@ -32,20 +33,36 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
     youtubeChannel: youtubeChannelOf(feed),
   });
 
+  // The roles a request asks a feed to ping (`roleIds`, or one `roleId`), in
+  // the server's order; `saved` when it names none. null after answering 400.
+  async function readPingRoles(reply, guildId, body, saved = []) {
+    const requested = requestedPingRoles(body);
+    if (requested === undefined) {
+      return saved;
+    }
+    if (requested === null) {
+      reply.code(400).send({ error: "bad-role", ...apiMessage("pickRoles", { max: MAX_PING_ROLES }) });
+      return null;
+    }
+    return inServerOrder(requested, (await discord.guild(guildId)).roles);
+  }
+
   // Checks where a feed posts, who it pings and its message, and answers 400
   // when one is wrong. @everyone (the role with the server's ID) only for
-  // people who may ping it themselves.
-  async function refuseFeedSettings(reply, guildId, session, { channelId, roleId, message }) {
+  // people who may ping it themselves. Roles in `saved` (what the feed already
+  // pings) may stay, even deleted ones or @everyone.
+  async function refuseFeedSettings(reply, guildId, session, { channelId, roleIds, message, saved = [] }) {
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     if (typeof channelId !== "string" || !channels.some((channel) => channel.id === channelId && POSTABLE.has(channel.type))) {
       reply.code(400).send({ error: "bad-channel", ...apiMessage("pickTextChannel") });
       return true;
     }
-    if (roleId !== null && (typeof roleId !== "string" || !guild.roles.some((role) => role.id === roleId))) {
+    const added = roleIds.filter((id) => !saved.includes(id));
+    if (!added.every((id) => guild.roles.some((role) => role.id === id))) {
       reply.code(400).send({ error: "bad-role", ...apiMessage("pickRole") });
       return true;
     }
-    if (roleId === guildId && !(await canMentionEveryone(guild, session.userId))) {
+    if (added.includes(guildId) && !(await canMentionEveryone(guild, session.userId))) {
       reply.code(403).send({ error: "no-everyone", ...apiMessage("noEveryone") });
       return true;
     }
@@ -79,7 +96,8 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
       return reply;
     }
     const { guildId, session } = access;
-    const { kind, source, channelId, roleId = null, message = null, types = Object.keys(YOUTUBE_TYPES), messages = {} } = request.body ?? {};
+    const body = request.body ?? {};
+    const { kind, source, channelId, message = null, types = Object.keys(YOUTUBE_TYPES), messages = {} } = body;
     if (!FEED_KINDS.includes(kind) || typeof source !== "string") {
       return reply.code(400).send({ error: "bad-feed", ...apiMessage("pickFeed") });
     }
@@ -88,17 +106,18 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
       return reply.code(400).send({ error: "no-types", ...apiMessage("pickFeedTypes") });
     }
     const typeMessages = youtube && messages && typeof messages === "object" && !Array.isArray(messages) ? Object.fromEntries(types.map((type) => [type, messages[type] ?? message])) : {};
-    if (await refuseFeedSettings(reply, guildId, session, { channelId, roleId, message })) {
+    const roleIds = await readPingRoles(reply, guildId, body);
+    if (roleIds === null || (await refuseFeedSettings(reply, guildId, session, { channelId, roleIds, message }))) {
       return reply;
     }
     for (const typeMessage of Object.values(typeMessages)) {
-      if (await refuseFeedSettings(reply, guildId, session, { channelId, roleId, message: typeMessage })) {
+      if (await refuseFeedSettings(reply, guildId, session, { channelId, roleIds, message: typeMessage })) {
         return reply;
       }
     }
     let added;
     try {
-      const options = { store: feeds, guildId, source, channelId, roleId, message, createdBy: session.userId, fetchOptions: feedFetchOptions, live };
+      const options = { store: feeds, guildId, source, channelId, roleIds, message, createdBy: session.userId, fetchOptions: feedFetchOptions, live };
       added = youtube ? await addYoutubeFeeds({ ...options, types, messages: typeMessages }) : [await addFeed({ ...options, kind })];
     } catch (error) {
       if (error instanceof FeedLimit || error instanceof FeedDuplicate) {
@@ -134,20 +153,22 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
     }
     const body = request.body ?? {};
     const channelId = body.channelId ?? feed.channelId;
-    const roleId = body.roleId === undefined ? feed.roleId : body.roleId;
+    const roleIds = await readPingRoles(reply, guildId, body, feed.roleIds);
+    if (roleIds === null) {
+      return reply;
+    }
     const message = body.message === undefined ? feed.message : typeof body.message === "string" ? body.message.trim() || null : body.message;
     // Someone who can't ping @everyone may still edit a feed that already does.
-    const pingsEveryoneAlready = roleId === guildId && feed.roleId === guildId;
-    if (await refuseFeedSettings(reply, guildId, session, { channelId, roleId: pingsEveryoneAlready ? null : roleId, message })) {
+    if (await refuseFeedSettings(reply, guildId, session, { channelId, roleIds, message, saved: feed.roleIds })) {
       return reply;
     }
     if (channelId !== feed.channelId && feeds.find(guildId, feed.url, channelId)) {
       return reply.code(409).send({ error: "feed-refused", ...apiMessage("feedExists") });
     }
-    const updated = feeds.update(guildId, id, { channelId, roleId, message });
+    const updated = feeds.update(guildId, id, { channelId, roleIds, message });
     const changes = [
       channelId !== feed.channelId ? `Channel: <#${feed.channelId}> → <#${channelId}>` : null,
-      roleId !== feed.roleId ? `Ping: ${mentionText(guildId, feed.roleId)} → ${mentionText(guildId, roleId)}` : null,
+      !samePingRoles(roleIds, feed.roleIds) ? `Ping: ${describePing(feed.roleIds, guildId)} → ${describePing(roleIds, guildId)}` : null,
       message !== feed.message ? "Message changed" : null,
     ].filter(Boolean);
     await logAction(guildId, session, `**Feed edited:** ${feed.name}`, changes.length ? changes : ["No changes"]);

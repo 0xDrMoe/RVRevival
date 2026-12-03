@@ -2,6 +2,7 @@ import { ChannelType } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import {
   BUMP_COOLDOWN_MS,
+  bumpReminderPayload,
   checkAutomation,
   countedNumber,
   createChannelAutomation,
@@ -44,7 +45,8 @@ describe("channel automation settings", () => {
     expect(config.publish).toEqual([NEWS_ID]);
     expect(config.autoDelete).toEqual([{ channelId: OTHER_ID, minutes: 30 }]);
     expect(config.reactions).toEqual([{ channelId: TEXT_ID, emojis: ["👍", "👎"] }]);
-    expect(config.bump).toEqual({ channelId: null, roleId: ROLE_ID, message: null });
+    // Saved before lists: the one role moves into the list.
+    expect(config.bump).toEqual({ channelId: null, roleIds: [ROLE_ID], message: null });
     expect(normalizeAutomation("junk").publish).toEqual([]);
   });
 
@@ -56,7 +58,10 @@ describe("channel automation settings", () => {
     expect(() => checkAutomation({ bump: { roleId: "700000000000000999" } }, server)).toThrow(/role/);
     expect(() => checkAutomation({ countingChannelId: TEXT_ID, threads: [TEXT_ID] }, server)).toThrow(/counting/);
     const saved = checkAutomation({ publish: [NEWS_ID], countingChannelId: OTHER_ID, bump: { channelId: TEXT_ID, roleId: ROLE_ID, message: " Bump! " } }, server);
-    expect(saved).toMatchObject({ publish: [NEWS_ID], countingChannelId: OTHER_ID, bump: { channelId: TEXT_ID, roleId: ROLE_ID, message: "Bump!" } });
+    expect(saved).toMatchObject({ publish: [NEWS_ID], countingChannelId: OTHER_ID, bump: { channelId: TEXT_ID, roleIds: [ROLE_ID], message: "Bump!" } });
+    expect(() => checkAutomation({ bump: { roleIds: [ROLE_ID, "700000000000000999"] } }, server)).toThrow(/roles/);
+    expect(() => checkAutomation({ bump: { roleIds: Array.from({ length: 11 }, () => ROLE_ID).map((id, index) => `${id.slice(0, -2)}${String(index).padStart(2, "0")}`) } }, server)).toThrow(/up to 10/);
+    expect(checkAutomation({ bump: { roleIds: [ROLE_ID, ROLE_ID] } }, server).bump.roleIds).toEqual([ROLE_ID]);
     expect(describeAutomation(saved)).toContain("counting");
   });
 
@@ -213,7 +218,7 @@ describe("channel automation at work", () => {
     expect(sent).toHaveLength(0);
     advance(BUMP_COOLDOWN_MS);
     await automation.sweep();
-    expect(sent).toEqual([expect.objectContaining({ channelId: OTHER_ID, content: expect.stringContaining(`<@&${ROLE_ID}>`), allowedMentions: { roles: [ROLE_ID] } })]);
+    expect(sent).toEqual([expect.objectContaining({ channelId: OTHER_ID, content: expect.stringContaining(`<@&${ROLE_ID}>`), allowedMentions: { parse: [], roles: [ROLE_ID] } })]);
     expect(store.bump(GUILD_ID)).toBeUndefined();
   });
 
@@ -225,6 +230,12 @@ describe("channel automation at work", () => {
     const [test] = buildTestMessages(TestKind.BUMP, context);
     expect(test.channelId).toBe(TEXT_ID);
     expect(test.payload.allowedMentions).toEqual({ parse: [] });
+  });
+
+  it("pings every bump role, and never @everyone", () => {
+    const other = "700000000000000002";
+    const payload = bumpReminderPayload({ roleIds: [ROLE_ID, GUILD_ID, other], message: "Bump!" }, "en", GUILD_ID);
+    expect(payload).toEqual({ content: `<@&${ROLE_ID}> <@&${other}> Bump!`, allowedMentions: { parse: [], roles: [ROLE_ID, other] } });
   });
 });
 

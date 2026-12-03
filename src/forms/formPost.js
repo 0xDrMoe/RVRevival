@@ -15,6 +15,8 @@
 // all), and nothing is ever cut short with "…": answers that don't fit are
 // left out of the embed and every answer goes in an attached response.txt.
 
+import { pingMentions, pingRoleIds } from "../utils/pingRoles.js";
+
 export const MAX_ANSWERS = 200;
 export const MAX_QUESTION_LENGTH = 2000;
 export const MAX_ANSWER_LENGTH = 20_000;
@@ -159,13 +161,13 @@ export function buildFormPost(feed, submission, { number, color = 0x8b5cf6, test
   if (fields.length > 0) {
     embed.fields = fields;
   }
-  // @everyone (the role with the server's ID) is never pinged.
-  const role = feed.roleId && feed.roleId !== feed.guildId ? feed.roleId : null;
+  // Every role the feed pings; @everyone (the role with the server's ID) never.
+  const ping = pingMentions(pingRoleIds(feed), feed.guildId, { everyone: false });
   const payload = { embeds: [embed] };
-  if (role) {
-    payload.content = `<@&${role}>`;
+  if (ping.text) {
+    payload.content = ping.text;
   }
-  return { payload, files, allowedRoles: role && !test ? [role] : [] };
+  return { payload, files, allowedRoles: test ? [] : ping.allowedMentions.roles };
 }
 
 // A made-up response for the dashboard's Test button.
