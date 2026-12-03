@@ -243,6 +243,16 @@ export class GuildSettings {
     return value;
   }
 
+  // Re-reads one server's settings after its rows were changed or deleted
+  // outside this class (guilds/departedGuilds.js deleting a server's data).
+  refreshGuild(guildId) {
+    if (this.#statements) {
+      this.#readGuild(guildId);
+    } else {
+      this.#guilds.delete(guildId);
+    }
+  }
+
   // The servers that have at least one setting.
   guildIds() {
     return [...this.#guilds.keys()];

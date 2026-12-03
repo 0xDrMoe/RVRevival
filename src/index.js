@@ -97,6 +97,9 @@ import { KnowledgeStore } from "./ai/knowledgeStore.js";
 import { createTicketAssistant } from "./ai/ticketAssistant.js";
 import { AiUsageStore } from "./ai/usageStore.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } from "./storage/database.js";
+import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
+import { autoRegisterOn, registrationPayload, syncCommands } from "./commands/registration.js";
+import { createDepartedGuildCleanup, DepartedGuilds } from "./guilds/departedGuilds.js";
 import { logger, onProblem, registerSecret } from "./utils/logger.js";
 import { BotHealthStore, createProblemCounter, GUILD_SYNC_MS, guildRow, healthReport } from "./stats/botHealth.js";
 import { isRenameLimited } from "./utils/rateLimits.js";
@@ -245,6 +248,21 @@ async function start() {
     countSafely("command usage cleanup", () => commandUsage.prune());
   }, 6 * 60 * 60 * 1000);
   dbHousekeeping.unref();
+  // A copy of data/bot.db every day, kept 14 days (storage/backups.js).
+  let backupOptions = { dir: DEFAULT_BACKUP_DIR, keepDays: DEFAULT_KEEP_DAYS };
+  try {
+    backupOptions = backupSettings();
+  } catch (error) {
+    logger.error(`${error.message} Using ${DEFAULT_KEEP_DAYS} days.`);
+  }
+  const backups = createBackupScheduler({ db, health: botHealth, logger, ...backupOptions });
+  backups.start();
+  // Data of servers that removed the bot is deleted after 30 days (guilds/departedGuilds.js).
+  const departedGuilds = createDepartedGuildCleanup({
+    store: new DepartedGuilds(db),
+    logger,
+    onPurged: (guildId) => guildSettings.refreshGuild(guildId),
+  });
   const forcedLanguage = config.forcedLanguage;
 
   // What the bot did itself, so the events Discord sends back aren't logged twice.
@@ -572,6 +590,12 @@ async function start() {
       guildListSync = setInterval(() => syncGuildList(readyClient), GUILD_SYNC_MS);
       guildListSync.unref();
       inviteTracker.primeAll([...readyClient.guilds.cache.values()]).catch((error) => logger.error("Couldn't load invites", { error }));
+      departedGuilds.start(readyClient);
+      // Registers the slash commands again when they changed since the last
+      // registration (commands/registration.js).
+      syncCommands({ application: readyClient.application, health: botHealth, logger, payload: registrationPayload(logger), auto: autoRegisterOn() }).catch((error) =>
+        logger.error("Couldn't check the slash command registration", { error }),
+      );
     });
 
     client.on(Events.InteractionCreate, (interaction) => {
@@ -653,6 +677,8 @@ async function start() {
     client.on(Events.GuildCreate, (guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
     client.on(Events.GuildUpdate, (_old, guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
     client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));
+    client.on(Events.GuildCreate, (guild) => countSafely("returning server", () => departedGuilds.guildJoined(guild)));
+    client.on(Events.GuildDelete, (guild) => countSafely("departed server", () => departedGuilds.guildLeft(guild)));
     // The join log and invite records happen for everyone, raiders included.
     client.on(Events.GuildMemberAdd, safely("a member joining", (member) => serverLog.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("saving who invited a member", (member) => inviteStats.memberJoined(member)));
@@ -881,6 +907,8 @@ async function start() {
       clearInterval(heartbeat);
       clearInterval(guildListSync);
       clearInterval(dbHousekeeping);
+      backups.stop();
+      departedGuilds.stop();
       await client?.destroy().catch(() => {});
       closeDatabase(db);
       process.exit(0);

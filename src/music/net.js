@@ -5,7 +5,7 @@
 
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { FeedError, isPrivateAddress, safeFetchText } from "../feeds/fetchFeed.js";
+import { FeedError, isPrivateAddress, publicFetch, safeFetchText } from "../feeds/fetchFeed.js";
 
 const TIMEOUT_MS = 10_000;
 const MAX_REDIRECTS = 5;
@@ -76,7 +76,7 @@ async function checkHost(url, lookup) {
 // body still unread, and a function that stops the download. The time limit
 // covers only the wait for the headers, so radio streams can play for hours.
 // `method: "HEAD"` only follows the redirects (short links).
-export async function openUrl(link, { method = "GET", headers = {}, fetchImpl = fetch, lookup = dnsLookup, timeoutMs = TIMEOUT_MS } = {}) {
+export async function openUrl(link, { method = "GET", headers = {}, fetchImpl = publicFetch, lookup = dnsLookup, timeoutMs = TIMEOUT_MS } = {}) {
   let url;
   try {
     url = new URL(link);

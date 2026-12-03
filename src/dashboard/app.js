@@ -2328,6 +2328,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       banReason: ban?.reason ?? null,
       answers: questions.map((question, index) => ({ question, answer: cleaned[index] })),
     });
+    if (!appeal) {
+      // Another send from this person got in first (double click, two tabs).
+      return reply.code(409).send({ error: "pending" });
+    }
     logger.info("Ban appeal sent", { guildId: guild.id, number: appeal.number });
 
     // Tell staff where they asked, or in the mod-log or logs channel, with

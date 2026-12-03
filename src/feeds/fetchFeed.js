@@ -1,10 +1,12 @@
 // Fetches feeds safely. Server managers type the addresses, and the bot runs
 // on a VPS, so nothing on the VPS's own network may be reached: every address
-// (and every redirect) must resolve to a public IP. Responses are capped in
-// size and time.
+// (and every redirect) must resolve to a public IP, checked again on the
+// connection itself (publicLookup). Responses are capped in size and time.
 
+import { lookup as nodeLookup } from "node:dns";
 import { lookup as dnsLookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { Agent, fetch as undiciFetch } from "undici";
 import { parseFeed } from "./parseFeed.js";
 
 export const FeedKind = Object.freeze({
@@ -39,25 +41,128 @@ export class FeedError extends Error {
   }
 }
 
-// Loopback, private, link-local, carrier-grade NAT, multicast and other
-// addresses that aren't on the public internet.
+// IPv6 text → its eight 16-bit groups, or null. Handles "::" and a dotted
+// IPv4 tail (::ffff:1.2.3.4).
+function ipv6Groups(address) {
+  let text = address.toLowerCase().replace(/%.*$/, "");
+  const tail = text.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (tail) {
+    const [a, b, c, d] = tail[1].split(".").map(Number);
+    text = `${text.slice(0, -tail[1].length)}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = text.split("::");
+  if (halves.length > 2) {
+    return null;
+  }
+  const head = halves[0] ? halves[0].split(":") : [];
+  const rest = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - rest.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) {
+    return null;
+  }
+  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...rest].map((group) => Number.parseInt(group, 16));
+  return groups.length === 8 && groups.every((group) => Number.isInteger(group) && group >= 0 && group <= 0xffff) ? groups : null;
+}
+
+const ipv4From = (high, low) => `${high >> 8}.${high & 0xff}.${low >> 8}.${low & 0xff}`;
+
+// Loopback, private, link-local, carrier-grade NAT, multicast, documentation
+// and other addresses that aren't on the public internet. IPv6 forms that
+// carry an IPv4 address inside (mapped, NAT64 64:ff9b::/96, 6to4 2002::/16)
+// are judged by that IPv4 address.
 export function isPrivateAddress(address) {
   const version = isIP(address);
   if (version === 4) {
-    const [a, b] = address.split(".").map(Number);
+    const [a, b, c] = address.split(".").map(Number);
     return (
-      a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 198 && (b === 18 || b === 19))
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      a >= 224 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) ||
+      (a === 192 && b === 0 && (c === 0 || c === 2)) ||
+      (a === 192 && b === 88 && c === 99) ||
+      (a === 198 && (b === 18 || b === 19)) ||
+      (a === 198 && b === 51 && c === 100) ||
+      (a === 203 && b === 0 && c === 113)
     );
   }
   if (version === 6) {
-    const lower = address.toLowerCase();
-    const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) {
-      return isPrivateAddress(mapped[1]);
+    const groups = ipv6Groups(address);
+    if (!groups) {
+      return true;
     }
-    return lower === "::" || lower === "::1" || /^f[cd]/.test(lower) || /^fe[89ab]/.test(lower) || lower.startsWith("ff");
+    const [g0, g1, g2, g3, g4, g5, g6, g7] = groups;
+    const zeroTo = (end) => groups.slice(0, end).every((group) => group === 0);
+    // ::ffff:a.b.c.d (mapped) and ::a.b.c.d (the old "compatible" form, which
+    // also covers :: and ::1).
+    if (zeroTo(5) && (g5 === 0xffff || g5 === 0)) {
+      return g5 === 0 && g6 === 0 ? true : isPrivateAddress(ipv4From(g6, g7));
+    }
+    // NAT64 (64:ff9b::/96, and the local-use 64:ff9b:1::/48).
+    if (g0 === 0x64 && g1 === 0xff9b) {
+      return g2 !== 0 || g3 !== 0 || g4 !== 0 || g5 !== 0 ? true : isPrivateAddress(ipv4From(g6, g7));
+    }
+    // 6to4: 2002:AABB:CCDD::/48 carries a.b.c.d.
+    if (g0 === 0x2002) {
+      return isPrivateAddress(ipv4From(g1, g2));
+    }
+    return (
+      (g0 & 0xfe00) === 0xfc00 || // unique local fc00::/7
+      (g0 & 0xffc0) === 0xfe80 || // link-local fe80::/10
+      (g0 & 0xffc0) === 0xfec0 || // old site-local fec0::/10
+      (g0 & 0xff00) === 0xff00 || // multicast
+      (g0 === 0x2001 && g1 === 0x0db8) || // documentation
+      (g0 === 0x2001 && g1 === 0) || // Teredo, which tunnels to any IPv4
+      (g0 === 0x0100 && g1 === 0 && g2 === 0 && g3 === 0) // discard
+    );
   }
   return true;
+}
+
+// dns.lookup for sockets, refusing private addresses. Checking a host
+// before fetching isn't enough: the fetch looks the name up again, and a
+// hostile DNS server can answer a public address the first time and a private
+// one the second (DNS rebinding). With this lookup on the connection itself,
+// the address that is checked is the address that is used.
+// `lookupImpl` is for tests.
+export function createPublicLookup(lookupImpl = nodeLookup) {
+  return (hostname, options, callback) => publicLookupWith(lookupImpl, hostname, options, callback);
+}
+
+function publicLookupWith(lookupImpl, hostname, options, callback) {
+  const done = typeof options === "function" ? options : callback;
+  const settings = typeof options === "object" && options !== null ? options : {};
+  lookupImpl(hostname, { ...settings, all: true }, (error, addresses) => {
+    if (error) {
+      done(error);
+      return;
+    }
+    const list = Array.isArray(addresses) ? addresses : [];
+    if (list.length === 0 || list.some(({ address }) => isPrivateAddress(address))) {
+      const refused = new Error(`${hostname} points to a private network.`);
+      refused.code = "EPRIVATEADDRESS";
+      done(refused);
+      return;
+    }
+    if (settings.all) {
+      done(null, list);
+    } else {
+      done(null, list[0].address, list[0].family);
+    }
+  });
+}
+
+// One connection pool for every fetch of a link someone typed (feeds, music).
+export const publicLookup = createPublicLookup();
+const publicAgent = new Agent({ connect: { lookup: publicLookup } });
+
+// fetch() that can only reach public addresses (see publicLookup).
+export function publicFetch(url, init = {}) {
+  return undiciFetch(url, { ...init, dispatcher: publicAgent });
 }
 
 async function checkHost(url, lookup) {
@@ -80,7 +185,7 @@ async function checkHost(url, lookup) {
 // GETs a public URL and returns its text. `headers` are added to the request;
 // `maxBytes` raises the size cap (YouTube pages run over 1 MB); fetchImpl and
 // lookup are for tests.
-export async function safeFetchText(link, { fetchImpl = fetch, lookup = dnsLookup, headers = {}, maxBytes = MAX_BYTES } = {}) {
+export async function safeFetchText(link, { fetchImpl = publicFetch, lookup = dnsLookup, headers = {}, maxBytes = MAX_BYTES } = {}) {
   let url;
   try {
     url = new URL(link);

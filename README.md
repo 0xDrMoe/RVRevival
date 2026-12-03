@@ -515,7 +515,7 @@ From Discord, **`/embed post [channel]`** opens a quick form (title, description
   `role` is pinged with each post; it can be @everyone for people with **Mention @everyone**, and Rabble needs that permission in the channel too or the post goes out without the ping. On the dashboard's **Feeds** page, **Edit** changes a feed's channel, ping and message. `message` replaces the default text and can use `{title}`, `{link}`, `{author}`, `{feed}` and, for Twitch and Kick, `{game}`. Bluesky and Mastodon posts have no title, so `{title}` is the start of the post's text.
 - **`/feed remove id`** stops following it. **`/feed list`** shows what the server follows, with the problem next to any feed that can't be read or posted.
 
-The bot checks each feed every 10 minutes (YouTube live every 3, Twitch and Kick every 2) and posts only items that appear after the feed was added, at most three at a time (oldest first), so a feed never floods a channel. A server can follow up to 20 feeds. Feed links must point to the public internet: addresses on private networks (like the VPS itself) are refused, also after redirects. Needs **Manage Server**. The bot needs View Channel and Send Messages in the channel. YouTube feeds added before the Shorts and live types keep posting every upload.
+The bot checks each feed every 10 minutes (YouTube live every 3, Twitch and Kick every 2) and posts only items that appear after the feed was added, at most three at a time (oldest first), so a feed never floods a channel. A server can follow up to 20 feeds. Feed links must point to the public internet: addresses on private networks (like the VPS itself) are refused, also after redirects, and checked again on the connection itself so a name that changes its answer between the check and the download (DNS rebinding) can't slip through. IPv6 addresses that carry an IPv4 one (`::ffff:`, NAT64 `64:ff9b::`, 6to4 `2002:`) are judged by that IPv4 address. Needs **Manage Server**. The bot needs View Channel and Send Messages in the channel. YouTube feeds added before the Shorts and live types keep posting every upload.
 
 **Twitch and Kick keys.** Both only answer apps they know, so each stays off until its keys are in `.env`, and `/feed add` and the Feeds page say it isn't switched on. Both are free, and the bot uses app tokens, so nobody logs in:
 - **Twitch**: `TWITCH_CLIENT_ID` and `TWITCH_CLIENT_SECRET` from an application at [dev.twitch.tv/console/apps](https://dev.twitch.tv/console/apps) (Client Type Confidential, any redirect such as `http://localhost`).
@@ -894,6 +894,8 @@ After that, updates are the usual `git pull && npm ci`, then `pm2 restart rv-bot
 
    **Public bot (many servers):** register globally with `npm run register -- --global` instead, then run `npm run register -- --clear-guild` once so your test server doesn't show every command twice. Global changes can take up to an hour to show up.
 
+   After that, the bot keeps the global commands up to date itself: `register -- --global` saves a fingerprint of the commands in `data/bot.db`, and when the bot starts with commands that differ from it (an update added or changed one), it registers them globally again and says so in the console and on the dashboard's Developer page. Set `AUTO_REGISTER_COMMANDS=off` to only get the warning. With it on, `--clear-global` lasts only until the bot's next start.
+
 ## Scripts
 
 | Script | What it does |
@@ -904,7 +906,7 @@ After that, updates are the usual `git pull && npm ci`, then `pm2 restart rv-bot
 | `npm run register -- --clear-guild` | Remove this bot's commands from `DISCORD_GUILD_ID`. |
 | `npm run register -- --clear-global` | Remove this bot's global commands. |
 | `npm run dashboard` | Run the web dashboard (see [Web dashboard](#web-dashboard)). |
-| `npm test` | Run the unit tests (no Discord connection needed). |
+| `npm test` | Run the unit tests (no Discord connection needed). GitHub runs them on every push and pull request (`.github/workflows/test.yml`). |
 
 If a command shows up twice, you have both guild and global copies; clear one of them.
 
@@ -1042,7 +1044,11 @@ Set `LOG_LEVEL=debug` for more detail.
 ## Operational notes
 
 - **Run one instance.** Some safeguards (like the duplicate-role guard) are in memory, so two instances could race.
-- **Settings and moderation cases** are stored in `data/bot.db` (plus `bot.db-wal` and `bot.db-shm` while running). Back up the whole `data/` folder, and keep it when moving or updating the bot; to copy the database safely while the bot runs, use `sqlite3 data/bot.db ".backup backup.db"`.
+- **Settings and moderation cases** are stored in `data/bot.db` (plus `bot.db-wal` and `bot.db-shm` while running). Keep the `data/` folder when moving or updating the bot.
+- **Backups.** Once a day the bot copies `data/bot.db` to `data/backups/bot-YYYY-MM-DD.db` (SQLite's online backup, so it runs while the bot works), checks the copy and keeps the last 14 days (`BACKUP_DIR` and `BACKUP_KEEP_DAYS` in `.env`). The Developer page shows the latest one and warns if a backup failed or the newest is more than two days old. These copies are on the same disk as the database, so they help after a bad update or a mistaken delete but not if the server itself is lost: also copy them off the server now and then, for example from your PC with `scp moe@your-server:/home/moe/RVRevival/data/backups/bot-*.db .` (or WinSCP), or with a nightly `rclone copy` to cloud storage. To restore: stop the bot and dashboard (`pm2 stop rv-bot rv-dashboard`), move `data/bot.db`, `bot.db-wal` and `bot.db-shm` aside, copy the backup to `data/bot.db` and start them again. For a copy right now, use `sqlite3 data/bot.db ".backup backup.db"`.
+- **Servers that remove the bot.** The bot notes when it's removed from a server (or finds out at start that it was removed while offline). If it isn't added back within 30 days, everything stored for that server is deleted: settings, cases, levels, tickets and transcripts, and every other table with the server's ID (`src/guilds/departedGuilds.js`). If most of the known servers seem gone at once (a different bot token pointed at this database, say), nothing is marked and the console says why.
+- **Sharding.** Discord requires a bot in 2,500 or more servers to connect as several shards. The bot runs as one process today and shards inside it are fine (discord.js's `shards: "auto"`), but splitting it over several processes (`ShardingManager`) needs work first: locks (`KeyedLock`), rate limiters, music players, schedulers and the in-memory caches assume one process, and each process would run every scheduler, so timers must be limited to shard 0 or moved to a single worker. SQLite in WAL mode handles several processes on one machine. Plan this before the bot nears 2,500 servers; the Developer page shows the count.
+- **Command limits.** Discord allows 100 global slash commands, 15 user apps and 15 message apps per bot, 25 options per level and 8,000 characters per command. `tests/commandLimits.test.js` fails before a change breaks one, and warns once more than 95 slash commands are in use, so add new features as subcommands of existing commands where they fit.
 - **Discord rate limits.** discord.js waits out every limit Discord reports, and on top of that the bot avoids asking more than it needs (`src/utils/rateLimits.js`, `src/utils/dms.js`):
   - stats channels are renamed only when the count changed and at most every 5 minutes; if Discord still says to wait, the bot retries after Discord's wait instead of holding up the channel. A counter whose channel can't be made is retried after 1, 2, 4… minutes (up to an hour), and not at all without Manage Channels;
   - join-to-create makes at most 3 channels a minute per member and 5 every 10 seconds per server;

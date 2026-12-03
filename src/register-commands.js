@@ -7,11 +7,16 @@
 //   npm run register -- --clear-global  remove the global commands
 //
 // Each run replaces the whole list of commands in that scope.
+//
+// A global registration also saves a fingerprint of the commands in
+// data/bot.db, so the bot can tell when they changed since (it then registers
+// them itself on start, see commands/registration.js).
 
 import { REST, Routes } from "discord.js";
-import { createCommands } from "./commands/index.js";
+import { commandCounts, commandsHash, recordRegistration, registrationPayload } from "./commands/registration.js";
 import { ConfigError, loadRegisterConfig } from "./config.js";
-import { GuildSettings } from "./settings/guildSettings.js";
+import { BotHealthStore } from "./stats/botHealth.js";
+import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase } from "./storage/database.js";
 import { logger, registerSecret } from "./utils/logger.js";
 
 const MODES = {
@@ -34,18 +39,39 @@ async function register() {
   const config = loadRegisterConfig(process.env, { needsGuildId: !mode.global });
   registerSecret(config.token);
 
-  const commands = mode.clear ? [] : [...createCommands({ logger, guildSettings: new GuildSettings() }).values()].map((command) => command.data);
+  const commands = mode.clear ? [] : registrationPayload(logger);
   const route = mode.global
     ? Routes.applicationCommands(config.clientId)
     : Routes.applicationGuildCommands(config.clientId, config.guildId);
 
   await new REST().setToken(config.token).put(route, { body: commands });
 
+  if (mode.global) {
+    rememberRegistration(commands, mode.clear);
+  }
+
   const where = mode.global ? "globally (may take up to an hour to appear)" : `in server ${config.guildId}`;
   if (mode.clear) {
     logger.info(`Removed all commands ${where}`);
   } else {
     logger.info(`Registered commands ${where}`, { commands: commands.map((command) => command.name) });
+  }
+}
+
+// Saves (or, after --clear-global, forgets) the fingerprint. Not being able to
+// is only a warning: the bot would then register the commands once more.
+function rememberRegistration(commands, cleared) {
+  let db;
+  try {
+    db = openDatabase(DEFAULT_DATABASE_FILE);
+    const health = new BotHealthStore(db);
+    recordRegistration(health, { hash: cleared ? null : commandsHash(commands), counts: commandCounts(commands), by: "register" });
+  } catch (error) {
+    logger.warn("Registered, but couldn't save the fingerprint in data/bot.db", { error });
+  } finally {
+    if (db) {
+      closeDatabase(db);
+    }
   }
 }
 
