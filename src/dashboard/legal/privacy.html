@@ -58,7 +58,7 @@
         <p>
           The settings a server’s staff choose with <code>/settings</code> and the other setup commands or on the
           dashboard: channels, roles, automod rules, welcome messages, tags, auto-responses, role panels, followed
-          feeds, sticky and scheduled messages, and similar. These belong to the server, not to individual members.
+          feeds, form feeds, sticky and scheduled messages, and similar. These belong to the server, not to individual members.
         </p>
         <h3>Moderation</h3>
         <ul>
@@ -182,6 +182,16 @@
         <ul>
           <li>Ticket transcripts, as above.</li>
           <li>Text you give the bot yourself: reminders, AFK messages, appeal answers, case reasons.</li>
+          <li>
+            <strong>Form feeds.</strong> When a server connects a Google Form (or anything else) to the bot with a form
+            feed, the form’s own script, which runs in that server’s Google account, sends each new response to our
+            dashboard: the answers, the form’s title and link, when it was sent and, if the form collects them, the
+            responder’s email. The bot posts the response straight to the server’s chosen Discord channel and does
+            <strong>not</strong> store it. The email is only shown when the server’s staff turn that on; otherwise it is
+            dropped. We only keep the feed’s settings, its secret, how many responses it has posted, when the last one
+            came in and the last problem posting one. The bot never signs in to Google and cannot read the form itself.
+            Once posted, the response is kept by Discord, in that server, under the control of its staff.
+          </li>
           <li>
             If a server turns on its server log, the bot posts edited and deleted messages, joins and leaves, name and
             avatar changes, boosts, voice channel activity (who joined, left or moved, and for how long) and changes

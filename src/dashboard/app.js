@@ -103,6 +103,7 @@ import { checkPanelInput, InvalidPanel, MAX_PANELS, panelMessage, panelsOf } fro
 import { KeyedLock } from "../utils/keyedLock.js";
 import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel } from "./backup.js";
 import { StickyStore } from "../sticky/stickyStore.js";
+import { FormFeedStore } from "../forms/formFeedStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
@@ -153,6 +154,7 @@ import { apiMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
 import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
+import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { registerCounterRoutes } from "./routes/counters.js";
 import { registerScheduledRoutes } from "./routes/scheduled.js";
 import { errorReference } from "../utils/errorReference.js";
@@ -400,6 +402,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   const sentMessages = new SentMessageStore(db);
   const feeds = new FeedStore(db);
   const stickies = new StickyStore(db);
+  const formFeeds = new FormFeedStore(db);
   const botStats = new BotStatsStore(db);
   const quotes = new QuoteStore(db);
   const knowledge = new KnowledgeStore(db);
@@ -516,7 +519,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     if (secureCookies) {
       reply.header("Strict-Transport-Security", "max-age=31536000");
     }
-    if (request.url.startsWith("/api/") || request.url.startsWith("/auth/")) {
+    if (request.url.startsWith("/api/") || request.url.startsWith("/auth/") || request.url.startsWith(FORM_HOOK_PREFIX)) {
       reply.header("Cache-Control", "no-store");
     } else if (reply.statusCode === 200 && VERSIONED_ASSET.test(request.url)) {
       // Linked with ?v=<version of public/>: a new deploy changes the link.
@@ -530,7 +533,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   // Changes can only come from our own page: browsers always send Origin on
   // these requests, and another site can't fake it.
   app.addHook("onRequest", async (request, reply) => {
-    if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.origin !== config.url) {
+    // Form feeds' scripts aren't browsers: they prove who they are with the
+    // feed's secret instead (routes/forms.js), and send no cookies.
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.origin !== config.url && !request.url.startsWith(FORM_HOOK_PREFIX)) {
       return reply.code(403).send({ error: "bad-origin" });
     }
     // Pick up settings the bot (or another dashboard tab) changed.
@@ -2627,6 +2632,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   registerCounterRoutes(app, { discord, guildSettings, requireGuild, logAction });
 
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });
+  registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGuild, logAction, POSTABLE, discordRefused, testLimiter, logger });
 
   // --- Role panels ------------------------------------------------------------
   // The same panels /rolepanel makes (community/rolePanels.js), with the same

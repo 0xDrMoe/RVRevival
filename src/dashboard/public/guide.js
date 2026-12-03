@@ -1307,7 +1307,7 @@ const FEATURE_PARTS = [
     part: "Messages",
     icon: "message",
     tone: "amber",
-    about: "Message variables, custom commands, auto-responders, scheduled posts, embeds, feeds and stickies.",
+    about: "Message variables, custom commands, auto-responders, scheduled posts, embeds, feeds, stickies and form feeds.",
     sections: [
       {
         id: "variables",
@@ -1492,6 +1492,31 @@ const FEATURE_PARTS = [
         ],
         example: ["/sticky set channel:#lfg message:Post your platform and region.\\nNo DMs asking for accounts."],
         tips: ["One per channel, up to 10. It reposts at most every 15 seconds and never pings. Keep it short."],
+      },
+      {
+        id: "forms",
+        title: "Form feeds (Google Forms)",
+        icon: "file",
+        tone: "green",
+        page: "forms",
+        summary: "Posts every Google Form response in a channel, like staff applications, reports or event sign-ups. Each form gets its own channel, colour and ping.",
+        who: "Admins (Manage Server), on the **Form feeds** page.",
+        native: "For **ban appeals**, Rabble's own appeal form (the **Appeals** page) already does this, with Accept and Deny buttons. Use a form feed for everything else.",
+        steps: [
+          "On the **Form feeds** page, give the form a name (it's the title of each post), pick the channel, and optionally a role to ping and a colour. Press **Add form**.",
+          "Its setup steps open. In Google Forms, open the form, then the **⋮** menu (or **Extensions**) > **Apps Script**. Delete what's there, paste the script from **Copy script** and save.",
+          "Pick **setup** in the function list at the top, press **Run** and allow access. Google asks once, for reading the form and sending responses to Rabble.",
+          "Send a test response: it shows up in the channel within seconds. For more forms, add one feed per form, each with its own script.",
+        ],
+        tips: [
+          "Rabble never signs in to your Google account. The script runs in your account and sends only each new response.",
+          "Responses are posted, never stored. The page only counts them and shows the last problem, like a channel Rabble can't post in.",
+          "Answers too long for Discord aren't cut short: the post says so and every answer is in an attached **response.txt**.",
+          "The script holds a secret. Anyone who has it can post in the channel, so keep it private. **New secret** replaces it; paste the new script into the form after.",
+          "**Test** posts a made-up response without pinging anyone. Ticked boxes show as a list, file uploads as Google Drive links.",
+          "The responder's email is only shown when the form collects emails and **Show the responder's email** is on. Mentions in answers never ping.",
+          "Up to 10 form feeds per server, and 20 responses a minute per form.",
+        ],
       },
       {
         id: "automation",
