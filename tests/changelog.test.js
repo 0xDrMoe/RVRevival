@@ -33,22 +33,23 @@ describe("changelog", () => {
     expect(lock.packages[""].version).toBe(latest.version);
   });
 
-  it("gives every change a title and at least one plain-text item", () => {
-    const titles = new Set();
+  it("groups each version under Added, Changed, Fixed and Security, in that order", () => {
+    const groups = ["Added", "Changed", "Fixed", "Security"];
     for (const entry of CHANGELOG) {
       expect(Object.keys(entry).sort()).toEqual(["changes", "date", "version"]);
       expect(entry.changes.length).toBeGreaterThan(0);
+      const order = entry.changes.map((change) => groups.indexOf(change.title));
+      expect(order.every((index) => index !== -1), `${entry.version}: ${entry.changes.map((change) => change.title)}`).toBe(true);
+      expect(order).toEqual([...new Set(order)].sort((a, b) => a - b));
       for (const change of entry.changes) {
-        expect(change.title.trim()).toBe(change.title);
-        expect(change.title.length).toBeGreaterThan(0);
-        expect(titles.has(`${entry.version} ${change.title}`)).toBe(false);
-        titles.add(`${entry.version} ${change.title}`);
         expect(change.items.length).toBeGreaterThan(0);
         for (const item of change.items) {
           expect(typeof item).toBe("string");
           expect(item.trim().length).toBeGreaterThan(0);
           // Shown as text, never as HTML.
           expect(item).not.toMatch(/<\/?[a-z]/i);
+          // Moe's rule: never name other bots or competitors.
+          expect(item).not.toMatch(/\b(dyno|mee6|carl|jockie|disboard|ticket ?tool|color-?chan|anthropic|claude|openai)\b/i);
         }
       }
     }
