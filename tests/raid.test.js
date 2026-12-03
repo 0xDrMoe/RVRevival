@@ -390,6 +390,19 @@ describe("raid guard", () => {
     expect(t.raidStore.list(GUILD_ID)).toEqual([expect.objectContaining({ kind: RaidEvent.FLAGGED, userId: NEW_ID, detail: { reason: "age", ageDays: 2, action: "kicked" } })]);
   });
 
+  it("says who it removed, so the bot doesn't welcome them or announce their leave", async () => {
+    const t = setup({ minAgeDays: 7, action: "kick" });
+    expect(await t.guard.memberJoined(t.member(2))).toBe(true);
+    expect(t.guard.removedByGate(GUILD_ID, NEW_ID)).toBe(true);
+    expect(await t.guard.memberJoined(t.member(30, { id: "300000000000000009" }))).toBe(false);
+    expect(t.guard.removedByGate(GUILD_ID, "300000000000000009")).toBe(false);
+    // A kick that fails doesn't count as removed.
+    const f = setup({ minAgeDays: 7, action: "kick" });
+    f.moderation.kick.mockRejectedValueOnce(new Error("Missing Permissions"));
+    expect(await f.guard.memberJoined(f.member(2))).toBe(false);
+    expect(f.guard.removedByGate(GUILD_ID, NEW_ID)).toBe(false);
+  });
+
   it("bans accounts with no profile picture when asked to", async () => {
     const t = setup({ minAgeDays: null, noAvatar: true, action: "ban" });
     await t.guard.memberJoined(t.member(400));

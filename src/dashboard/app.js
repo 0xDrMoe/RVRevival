@@ -1282,7 +1282,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   });
 
   app.patch("/api/guilds/:id/cases/:number", async (request, reply) => {
-    const access = await requireGuild(request, reply);
+    const access = await requireGuild(request, reply, { manage: true });
     const number = access && caseNumber(request, reply);
     if (!number) {
       return reply;
@@ -1307,7 +1307,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   });
 
   app.delete("/api/guilds/:id/cases/:number", async (request, reply) => {
-    const access = await requireGuild(request, reply);
+    const access = await requireGuild(request, reply, { manage: true });
     const number = access && caseNumber(request, reply);
     if (!number) {
       return reply;

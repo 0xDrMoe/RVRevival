@@ -533,6 +533,12 @@ describe("dashboard", () => {
     const settings = await write(cookies, "PUT", `/api/guilds/${OTHER_GUILD_ID}/settings`, { modRoleId: ROLE_ID });
     expect(settings.statusCode).toBe(403);
 
+    // Changing or deleting a case needs Manage Server, like /case delete.
+    store.createCase({ guildId: OTHER_GUILD_ID, action: CaseAction.BAN, userId: USER_ID, moderatorId: "2", reason: "raid" });
+    expect((await write(cookies, "PATCH", `/api/guilds/${OTHER_GUILD_ID}/cases/1`, { reason: "nothing happened" })).statusCode).toBe(403);
+    expect((await write(cookies, "DELETE", `/api/guilds/${OTHER_GUILD_ID}/cases/1`)).statusCode).toBe(403);
+    expect(store.getCase(OTHER_GUILD_ID, 1)).toMatchObject({ reason: "raid" });
+
     // Losing the role (or the setting) closes the door again.
     discord.member.mockResolvedValue({ roles: [] });
     expect((await app.inject({ method: "GET", url: `/api/guilds/${OTHER_GUILD_ID}/cases`, cookies })).statusCode).toBe(403);

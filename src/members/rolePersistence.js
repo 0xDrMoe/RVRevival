@@ -10,6 +10,7 @@ import { PermissionFlagsBits } from "discord.js";
 import { SavedRoles } from "./savedRoleStore.js";
 import { canManageRole } from "../moderation/quarantine.js";
 import { Setting } from "../settings/guildSettings.js";
+import { addRoles } from "../utils/memberRoles.js";
 
 export const MAX_IGNORED_ROLES = 25;
 export const KEEP_DAYS = 365;
@@ -113,7 +114,7 @@ export function createRolePersistence({ guildSettings, store, isQuarantined = ()
         return [];
       }
       try {
-        await member.roles.add(roleIds, "Role persistence: rejoined");
+        await addRoles(member, roleIds, "Role persistence: rejoined");
         return roleIds;
       } catch (error) {
         logger.warn("Couldn't give roles back to a member who rejoined", { guildId: guild.id, error });

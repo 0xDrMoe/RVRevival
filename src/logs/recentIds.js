@@ -21,6 +21,10 @@ export class RecentIds {
     this.#prune();
   }
 
+  delete(id) {
+    this.#expiresAt.delete(id);
+  }
+
   has(id) {
     const expiresAt = this.#expiresAt.get(id);
     return expiresAt !== undefined && expiresAt > this.#now();
