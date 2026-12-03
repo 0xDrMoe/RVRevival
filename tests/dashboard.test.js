@@ -209,7 +209,7 @@ describe("dashboard", () => {
     expect(topic).not.toContain('"@type":"SoftwareApplication"');
     expect(await pageAt("/guide?topic=nope")).toBe(await pageAt("/guide"));
     expect(await pageAt("/status")).toContain('<meta property="og:title" content="Rabble status" />');
-    expect(await pageAt("/changelog")).toContain("<title>What&#39;s new · Rabble</title>");
+    expect(await pageAt("/changelog")).toContain("<title>Changelog · Rabble</title>");
     expect(await pageAt("/terms")).toContain('<meta property="og:title" content="Rabble Terms of Service" />');
     expect(await pageAt("/privacy")).toContain(`<meta property="og:url" content="${URL_ORIGIN}/privacy" />`);
     const cases = await pageAt(`/g/${GUILD_ID}/cases?user=1`);

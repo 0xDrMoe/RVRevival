@@ -148,8 +148,8 @@ let latest;
 const changelogDescription = () =>
   describe(
     latest
-      ? `Every update to the Rabble bot and dashboard, newest first. Latest, ${longDate(latest.date)}: ${latest.title}.`
-      : "Every update to the Rabble bot and dashboard, newest first.",
+      ? `Every Rabble release since 1.0.0, newest first. Latest, ${longDate(latest.date)}: version ${latest.version}, ${latest.changes[0].title}.`
+      : "Every Rabble release since 1.0.0, newest first: new features and fixes for the bot and its dashboard.",
   );
 const PUBLIC_PAGES = {
   "/": {
@@ -164,8 +164,8 @@ const PUBLIC_PAGES = {
     description: "Is Rabble online right now? Live bot status, ping and uptime for each of the last 30 days.",
   },
   "/changelog": {
-    title: `What's new · ${SITE_NAME}`,
-    heading: `What's new in ${SITE_NAME}`,
+    title: `Changelog · ${SITE_NAME}`,
+    heading: `${SITE_NAME} changelog`,
     description: changelogDescription(),
   },
   "/terms": {

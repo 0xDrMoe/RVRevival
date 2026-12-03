@@ -25,7 +25,7 @@
 //   indecisive Switch between light and dark 6 times within 10 seconds.
 //   polyglot   Try all 7 languages in one visit.
 //   pulse      Double-click the bot's Online/Offline badge (landing or Status page).
-//   historian  Scroll to the very end of the What's new page.
+//   historian  Scroll to the very end of the changelog.
 //   bookworm   Read 10 different Guide pages in one visit.
 //   explorer   Open 15 different pages of one server's dashboard in one visit.
 //   sleepy     Leave the page alone for 90 seconds; a butterfly naps in the
@@ -653,7 +653,7 @@ export function notePage(url = location) {
   }
 }
 
-// The very end of the What's new page.
+// The very end of the changelog.
 let scrollQueued = false;
 function onScroll() {
   if (scrollQueued || location.pathname !== "/changelog") {
