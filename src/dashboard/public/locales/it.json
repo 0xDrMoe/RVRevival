@@ -397,9 +397,6 @@
   "amMaster": "Automod",
   "amMasterHelp": "L'interruttore principale. Le regole qui sotto funzionano solo mentre è attivo.",
   "amAlwaysExempt": "Bot, moderatori (Gestire i messaggi o il ruolo mod) e il canale di /country non vengono mai controllati.",
-  "amViewLabel": "Vista automod",
-  "amView_simple": "Semplice",
-  "amView_advanced": "Avanzata",
   "amQuickTitle": "Configurazione rapida",
   "amQuickHelp": "Scegli un punto di partenza. Accende l'automod e imposta ogni regola, numero e sanzione. Lista di parole, siti consentiti ed esenzioni restano come sono. Salva per tenerlo.",
   "amPreset_light": "Leggera",
@@ -918,7 +915,7 @@
   "navGroup_general": "Generale",
   "navGroup_moderation": "Moderazione",
   "navGroup_protection": "Protezione",
-  "navGroup_community": "Community",
+  "navGroup_community": "Membri e ruoli",
   "navGroup_messages": "Messaggi",
   "navGroup_settings": "Impostazioni",
   "page_activity": "Attività",
@@ -2719,7 +2716,6 @@
   "aiTryMemberQuiet": "Nessun articolo corrisponde, quindi l'assistente resterebbe in silenzio e lo lascerebbe allo staff.",
   "aiPrompt_memberSystem": "Istruzioni quando risponde ai membri",
   "aiPrompt_memberReply": "Risposta al membro",
-
   "pageFactsLabel": "In breve",
   "factWelcomeChannel": "Canale di benvenuto",
   "factWelcomeDm": "DM di benvenuto",
@@ -2766,7 +2762,6 @@
   "guideCardCommands": "Su Discord",
   "guideCardTips": "Consigli",
   "guideCardMore": "Leggi la guida completa",
-
   "style_glass": "Vetro",
   "style_soft": "Morbido",
   "style_neon": "Neon",
@@ -2808,7 +2803,6 @@
   "motion_auto": "Come il mio dispositivo",
   "motion_reduce": "Ridotte",
   "appearanceMotionHelp": "Ridotte disattiva le animazioni e gli effetti al passaggio del mouse.",
-
   "devMenu": "Sviluppatore",
   "devTitle": "Sviluppatore",
   "devTabOverview": "Pannello generale",
@@ -2912,13 +2906,11 @@
   "devViewBanner": "Vista sviluppatore di {server}: sola lettura. Niente di ciò che fai qui viene salvato.",
   "devBackToServers": "Tutti i server",
   "devReadOnly": "La vista sviluppatore è in sola lettura. Chiedi allo staff del server di fare le modifiche.",
-
   "linkPreviewsTitle": "Anteprime dei link ai messaggi",
   "linkPreviewsOn": "Mostra l'anteprima dei link ai messaggi",
   "linkPreviewsHelp": "Quando qualcuno pubblica un link a un messaggio di questo server, Rabble risponde con cosa dice, chi l'ha scritto e un pulsante Vai al messaggio. Solo messaggi di canali che tutti vedono (o dello stesso canale), e chi pubblica deve poterlo leggere.",
   "landingPermExpressions_title": "Emoji",
   "landingPermExpressions_text": "Aggiunge le emoji e gli sticker che il tuo staff sceglie con l'app Aggiungi emoji o /emoji add. Mai da solo.",
-
   "pinPage": "Fissa",
   "unpinPage": "Rimuovi",
   "pagePinned": "Fissata in cima alla barra laterale.",
@@ -2939,7 +2931,6 @@
   "aiComingSoon_members": "Se vuoi, risponde ai membri dalla tua base di conoscenza finché interviene lo staff.",
   "aiComingSoon_rules": "Dice sempre di essere un'IA, segue le regole di Discord e non menziona mai nessuno.",
   "aiComingSoonOff": "Fino ad allora è disattivato su ogni server e nessun testo dei ticket viene inviato a un'IA.",
-
   "fun_loadingStill": "Ancora in caricamento…",
   "fun_loadingSlow": "Ci vuole più del solito. Discord o la tua connessione potrebbero essere lenti; continuiamo a provare.",
   "fun_tip1": "Radunando le farfalle…",
@@ -2975,7 +2966,6 @@
   "fun_secret_bookworm": "Dieci pagine della guida di fila. Topo di biblioteca certificato.",
   "fun_secret_explorer": "Quindici pagine della dashboard visitate. Hai visto tutto il giardino.",
   "fun_secret_sleepy": "Oh! Hai svegliato la farfalla che sonnecchiava.",
-
   "welcomeCardOn": "Aggiungi una scheda di benvenuto",
   "welcomeCardHelp": "Un'immagine sotto il messaggio di benvenuto con avatar, nome e numero del nuovo membro, nel colore del server (pagina Branding).",
   "rankCardOn": "Mostra /rank come immagine",
@@ -3050,5 +3040,21 @@
   "api_scheduledLength": "Scrivi un messaggio da 1 a {max} caratteri.",
   "api_scheduledTime": "Scegli un orario nel futuro, entro un anno.",
   "api_scheduledRepeat": "Ripeti al massimo una volta all'ora e almeno una volta all'anno.",
-  "api_scheduledFull": "Questo server ha già {max} messaggi programmati. Eliminane uno prima."
+  "api_scheduledFull": "Questo server ha già {max} messaggi programmati. Eliminane uno prima.",
+  "navGroup_tickets": "Supporto",
+  "navGroup_fun": "Divertimento",
+  "navGroup_feeds": "Feed e moduli",
+  "pageViewLabel": "Quanto mostrare",
+  "pageView_basic": "Base",
+  "pageView_advanced": "Avanzate",
+  "advancedHintTitle": "Altre {count} sezioni in Avanzate",
+  "advancedHintShow": "Mostra avanzate",
+  "logWhereTitle": "Dove vanno i log",
+  "logQuickTitle": "Cosa viene registrato",
+  "logQuickHelp": "Attiva o disattiva interi tipi di log. In Avanzate: singoli eventi, un canale per tipo di log, opzioni e cosa ignorare.",
+  "logQuickTicketsHelp": "Ticket aperti, chiusi, presi in carico e il resto, nel log dei ticket.",
+  "logQuickSome": "{on} su {total}",
+  "ticketsViewLabel": "Ticket o configurazione",
+  "ticketsView_list": "Ticket",
+  "ticketsView_setup": "Configurazione"
 }

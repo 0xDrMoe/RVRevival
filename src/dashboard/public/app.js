@@ -188,18 +188,24 @@ const NAV = [
     pages: [
       { id: "cases", icon: "folder", tone: "pink" },
       { id: "members", icon: "users", tone: "purple" },
-      { id: "tickets", icon: "ticket", tone: "cyan" },
-      { id: "staff", icon: "trophy", tone: "amber" },
-      { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled), soon: () => !aiReady() },
+      { id: "moderation", icon: "sliders", tone: "red", manage: true },
       { id: "appeals", icon: "inbox", tone: "amber", manage: true, on: (s) => Boolean(s.appeals?.enabled) },
+      { id: "staff", icon: "trophy", tone: "amber" },
+    ],
+  },
+  {
+    group: "tickets",
+    pages: [
+      { id: "tickets", icon: "ticket", tone: "cyan" },
+      { id: "ai", icon: "sparkles", tone: "purple", manage: true, on: (s) => Boolean(s.ticketAi?.enabled), soon: () => !aiReady() },
     ],
   },
   {
     group: "protection",
     pages: [
       { id: "automod", icon: "bot", tone: "blue", manage: true, on: (s) => Boolean(s.automod?.enabled) },
-      { id: "antinuke", icon: "shieldCheck", tone: "purple", manage: true, on: (s) => Boolean(s.antiNuke?.enabled) },
       { id: "raid", icon: "shield", tone: "red", manage: true, on: (s) => Boolean(s.joinGate?.minAgeDays || s.joinGate?.noAvatar || s.joinGate?.alertJoins) },
+      { id: "antinuke", icon: "shieldCheck", tone: "purple", manage: true, on: (s) => Boolean(s.antiNuke?.enabled) },
     ],
   },
   {
@@ -208,32 +214,41 @@ const NAV = [
       { id: "welcome", icon: "userPlus", tone: "pink", manage: true, on: (s) => Boolean(s.welcomeChannelId || s.welcomeDm || s.welcomeDmEmbed || s.leaveChannelId) },
       { id: "roles", icon: "layers", tone: "green", manage: true, on: (s) => Boolean(s.rolePersist?.enabled) || (s.autoroleIds ?? []).length > 0 || (s.rolePanels ?? []).length > 0 },
       { id: "colors", icon: "palette", tone: "purple", manage: true, on: (s) => (s.colorRoles ?? []).length > 0 },
+      { id: "country", icon: "globe", tone: "cyan", manage: true, on: (s) => Boolean(s.countryChannelId) },
+      { id: "levels", icon: "trophy", tone: "green", manage: true, on: (s) => Boolean(s.leveling?.enabled) },
+      { id: "birthdays", icon: "cake", tone: "pink", manage: true, on: (s) => Boolean(s.birthdays) },
+    ],
+  },
+  {
+    group: "fun",
+    pages: [
+      { id: "music", icon: "music", tone: "pink", manage: true },
       { id: "starboard", icon: "star", tone: "amber", manage: true, on: (s) => Boolean(s.starboard?.channelId) },
       { id: "quotes", icon: "message", tone: "blue", manage: true, on: (s) => s.quotes?.enabled !== false },
-      { id: "birthdays", icon: "cake", tone: "pink", manage: true, on: (s) => Boolean(s.birthdays) },
-      { id: "levels", icon: "trophy", tone: "green", manage: true, on: (s) => Boolean(s.leveling?.enabled) },
-      { id: "music", icon: "music", tone: "pink", manage: true },
-      { id: "country", icon: "globe", tone: "cyan", manage: true, on: (s) => Boolean(s.countryChannelId) },
       { id: "counters", icon: "chart", tone: "blue", manage: true },
     ],
   },
   {
     group: "messages",
     pages: [
+      { id: "embeds", icon: "edit", tone: "purple", manage: true },
+      { id: "scheduled", icon: "calendar", tone: "blue", manage: true },
       { id: "tags", icon: "tag", tone: "amber", manage: true, on: (s) => (s.tags ?? []).length > 0 },
       { id: "responders", icon: "repeat", tone: "cyan", manage: true, on: (s) => (s.autoResponders ?? []).length > 0 },
-      { id: "scheduled", icon: "calendar", tone: "blue", manage: true },
-      { id: "embeds", icon: "edit", tone: "purple", manage: true },
-      { id: "feeds", icon: "rss", tone: "amber", manage: true },
       { id: "sticky", icon: "pin", tone: "pink", manage: true },
-      { id: "forms", icon: "file", tone: "green", manage: true },
       { id: "automation", icon: "zap", tone: "amber", manage: true, on: (s) => automationOn(s.channelAutomation) || s.linkPreviews === true },
+    ],
+  },
+  {
+    group: "feeds",
+    pages: [
+      { id: "feeds", icon: "rss", tone: "amber", manage: true },
+      { id: "forms", icon: "file", tone: "green", manage: true },
     ],
   },
   {
     group: "settings",
     pages: [
-      { id: "moderation", icon: "sliders", tone: "red", manage: true },
       { id: "logging", icon: "list", tone: "amber", manage: true, on: (s) => Boolean(s.logsChannelId || s.serverLogChannelId) },
       { id: "access", icon: "key", tone: "purple", manage: true },
       { id: "branding", icon: "palette", tone: "pink", manage: true },
@@ -645,7 +660,7 @@ function pageHero(pageId, intro, data, extra) {
   const help = topic && data?.guild ? h("a", { class: "button ghost small", href: guideLink(data.guild.id, topic.id) }, icon("book", "icon small"), t("guideHowTo")) : null;
   return hero(t(`page_${pageId}`), intro, page?.tone ?? "blue", {
     iconName: page?.icon,
-    extra: [status, help, page && data?.guild ? pinButton(pageId, data) : null, extra].filter(Boolean),
+    extra: [status, help, page && data?.guild ? pinButton(pageId, data) : null, extra].flat().filter(Boolean),
     eyebrow: page?.group ? t(`navGroup_${page.group}`) : null,
     facts: heroFacts(pageId, data),
   });
@@ -2743,10 +2758,54 @@ function navLinks(data, pageId) {
           soon ? h("span", { class: "nav-soon" }, t("comingSoon")) : null,
         );
       });
-    return links.length > 0
-      ? h("div", { class: `nav-section${section.pinnedSection ? " nav-pinned" : ""}` }, h("span", { class: "nav-heading" }, t(`navGroup_${section.group}`)), links)
-      : null;
+    if (links.length === 0) {
+      return null;
+    }
+    if (section.pinnedSection) {
+      return h("div", { class: "nav-section nav-pinned" }, h("span", { class: "nav-heading" }, t("navGroup_pinned")), links);
+    }
+    // Groups fold away so the sidebar stays short: the current page's group is
+    // always open, and others stay open once opened (remembered per browser).
+    const current = section.pages.some((page) => page.id === pageId);
+    const element = h("div", { class: "nav-section collapsible-nav", "data-group": section.group });
+    const setOpen = (open) => {
+      element.classList.toggle("collapsed", !open);
+      heading.setAttribute("aria-expanded", String(open));
+    };
+    const heading = h(
+      "button",
+      {
+        type: "button",
+        class: "nav-heading nav-group-toggle",
+        onclick: () => {
+          const open = element.classList.contains("collapsed");
+          setOpen(open || current);
+          rememberNavGroup(section.group, open);
+        },
+      },
+      h("span", { class: "grow" }, t(`navGroup_${section.group}`)),
+      h("span", { class: "nav-count" }, formatNumber(links.length)),
+      icon("chevronDown", "icon small nav-chevron"),
+    );
+    element.append(heading, ...links);
+    setOpen(current || openNavGroups().includes(section.group));
+    return element;
   });
+}
+
+// Which sidebar groups are open besides the current page's. Unknown: just General.
+const openNavGroups = () => {
+  const saved = recall("navOpenGroups");
+  return Array.isArray(saved) ? saved : ["general"];
+};
+function rememberNavGroup(group, open) {
+  const groups = new Set(openNavGroups());
+  if (open) {
+    groups.add(group);
+  } else {
+    groups.delete(group);
+  }
+  remember("navOpenGroups", [...groups]);
 }
 
 // The server's sidebar and the page next to it. The sidebar is kept while
@@ -2776,6 +2835,7 @@ function guildLayout(data, pageId, ...content) {
   // The page's own color tints the top of the content area (see .content in style.css).
   state.shell.contentArea.className = `content tone-${PAGES.find((page) => page.id === pageId)?.tone ?? "accent"}`;
   state.shell.contentArea.dataset.page = pageId;
+  delete state.shell.contentArea.dataset.view;
   state.shell.contentArea.replaceChildren(...(data.devView ? [devViewBanner(data)] : []), ...content.flat().filter(Boolean));
   document.body.classList.add("in-guild");
   document.body.classList.remove("nav-open");
@@ -3131,11 +3191,112 @@ function normalized(value) {
   return JSON.stringify(value ?? null);
 }
 
+// --- Basic and Advanced -------------------------------------------------------------
+//
+// Busy pages show the settings most servers need first (Basic) and keep the
+// rest one click away (Advanced). Everything stays on the page either way, only
+// hidden, so the form still reads and saves every setting and switching never
+// loses a change. Mark a block with onlyIn("advanced", element); a block for
+// one view only (Automod's presets) uses onlyIn("basic", ...). The choice is
+// remembered per page. Tickets use the same switch for its list and its setup.
+
+const PAGE_VIEWS = ["basic", "advanced"];
+
+function onlyIn(view, element) {
+  element?.classList.add(`only-${view}`);
+  return element;
+}
+
+// The Basic/Advanced switch of one page. `initial` is the view when none is
+// remembered; `onChange(view)` runs after each switch (and on apply()).
+function pageViews(pageId, { views = PAGE_VIEWS, initial = views[0], labelKey = "pageViewLabel", textKey = (view) => `pageView_${view}`, onChange } = {}) {
+  const key = `pageView:${pageId}`;
+  const saved = recall(key);
+  let view = views.includes(saved) ? saved : initial;
+  const control = segmented(
+    t(labelKey),
+    views.map((value) => ({ value, text: t(textKey(value)) })),
+    view,
+    (value) => set(value),
+  );
+  control.classList.add("page-view-switch");
+  const apply = () => {
+    const area = state.shell?.contentArea;
+    if (area?.dataset.page === pageId) {
+      area.dataset.view = view;
+    }
+    control.querySelectorAll(".segment").forEach((button, index) => button.setAttribute("aria-pressed", String(views[index] === view)));
+    onChange?.(view);
+  };
+  function set(next, { save = true } = {}) {
+    view = next;
+    if (save) {
+      remember(key, view);
+    }
+    apply();
+  }
+  return {
+    control,
+    apply,
+    set,
+    get view() {
+      return view;
+    },
+  };
+}
+
+// Under the Basic cards: what Advanced adds, each name a link to its card.
+function advancedHint(views, cards) {
+  const hidden = cards.filter((element) => element?.classList?.contains("only-advanced"));
+  if (hidden.length === 0) {
+    return null;
+  }
+  const jump = (target) => () => {
+    views.set("advanced");
+    requestAnimationFrame(() => target.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+  return onlyIn(
+    "basic",
+    h(
+      "section",
+      { class: "card advanced-hint span-all" },
+      h(
+        "div",
+        { class: "advanced-hint-text" },
+        h("strong", {}, icon("sliders", "icon small"), t("advancedHintTitle", { count: formatNumber(hidden.length) })),
+        h(
+          "div",
+          { class: "advanced-hint-list" },
+          hidden.map((element) =>
+            h("button", { type: "button", class: "chip-link", onclick: jump(element) }, element.querySelector(".card-title")?.textContent.trim() || t("pageView_advanced")),
+          ),
+        ),
+      ),
+      h("button", { type: "button", class: "ghost small", onclick: () => views.set("advanced") }, t("advancedHintShow"), icon("chevronRight", "icon small")),
+    ),
+  );
+}
+
+// A required box hidden in Basic can't show the browser's "fill this in"
+// bubble, so a save that trips one opens Advanced and points at it.
+function revealInvalid(form, views) {
+  form.addEventListener(
+    "invalid",
+    (event) => {
+      if (views.view === "basic" && event.target.closest(".only-advanced")) {
+        views.set("advanced", { save: false });
+        requestAnimationFrame(() => event.target.reportValidity());
+      }
+    },
+    true,
+  );
+}
+
 // A settings page: cards of controls, and a save bar that appears when
 // something changed. `fields` maps each setting to a function reading its
 // value from the form. `after` goes below the form (it isn't saved).
 // `heroExtra()` makes what goes on the right of the page title (tabs, say).
-function settingsPage({ data, pageId, intro, cards, fields, after = null, heroExtra = () => undefined }) {
+function settingsPage({ data, pageId, intro, cards, fields, after = null, heroExtra = () => undefined, views = null }) {
   const guildId = data.guild.id;
   const saved = { ...data.settings };
   const changes = () =>
@@ -3192,7 +3353,7 @@ function settingsPage({ data, pageId, intro, cards, fields, after = null, heroEx
           refresh();
           // The sidebar dots and the page's on/off badge follow what was saved.
           state.shell?.nav.replaceChildren(...navLinks(data, pageId).filter(Boolean));
-          header.replaceWith((header = pageHero(pageId, intro, data, heroExtra())));
+          header.replaceWith((header = pageHero(pageId, intro, data, heroWith())));
         } catch (error) {
           failed(error);
         } finally {
@@ -3200,11 +3361,16 @@ function settingsPage({ data, pageId, intro, cards, fields, after = null, heroEx
         }
       },
     },
-    h("div", { class: "settings-cards" }, cards, guideSideCard(pageId, data)),
+    h("div", { class: "settings-cards" }, cards, guideSideCard(pageId, data), views ? advancedHint(views, cards.flat()) : null),
     saveBar,
   );
-  let header = pageHero(pageId, intro, data, heroExtra());
+  const heroWith = () => [views?.control, heroExtra()].filter(Boolean);
+  let header = pageHero(pageId, intro, data, heroWith());
   show(guildLayout(data, pageId, header, form, after));
+  if (views) {
+    revealInvalid(form, views);
+    views.apply();
+  }
 }
 
 // --- Test messages -------------------------------------------------------------
@@ -3465,9 +3631,11 @@ async function showModeration(guildId) {
   queueMicrotask(refreshSteps);
   const roles = roleOptions(data);
   const rolePicker = (key) => picker({ id: key, options: roles, value: data.settings[key], emptyLabel: t("notSet") });
+  const views = pageViews("moderation");
   settingsPage({
     data,
     pageId: "moderation",
+    views,
     intro: t("moderationIntro"),
     cards: [
       card(
@@ -3477,8 +3645,8 @@ async function showModeration(guildId) {
         field("staffRole", "staffRoleHelp", rolePicker("staffRoleId")),
         field("modRole", "modRoleHelp", rolePicker("modRoleId")),
       ),
-      card(t("sectionQuarantine"), "lock", "amber", field("quarantineRole", "quarantineRoleHelp", rolePicker("quarantineRoleId"))),
-      card(
+      onlyIn("advanced", card(t("sectionQuarantine"), "lock", "amber", field("quarantineRole", "quarantineRoleHelp", rolePicker("quarantineRoleId")))),
+      onlyIn("advanced", card(
         t("sectionDehoist"),
         "edit",
         "cyan",
@@ -3488,7 +3656,7 @@ async function showModeration(guildId) {
           h("span", { class: "switch-text" }, h("strong", {}, t("dehoistOn")), h("span", { class: "help" }, t("dehoistHelp"))),
           h("span", { class: "switch" }, h("input", { id: "dehoist", type: "checkbox", role: "switch", checked: data.settings.dehoist === true, "aria-label": t("dehoistOn") })),
         ),
-      ),
+      )),
       card(
         t("thresholdsTitle"),
         "alert",
@@ -3897,9 +4065,11 @@ async function showRaid(guildId) {
       ].filter(Boolean)
     : [];
 
+  const views = pageViews("raid");
   settingsPage({
     data,
     pageId: "raid",
+    views,
     intro: t("raidIntro"),
     cards: [
       statusCard,
@@ -3985,17 +4155,17 @@ async function showRaid(guildId) {
           h("a", { href: `/g/${guildId}/logging` }, t("raidAlertsChange")),
         ),
       ),
-      raidJoinsChart(raid),
-      raidRecentJoins(guildId, raid),
-      raidNativeCard(guildId, data, raid),
-      card(
+      onlyIn("advanced", raidJoinsChart(raid)),
+      onlyIn("advanced", raidRecentJoins(guildId, raid)),
+      onlyIn("advanced", raidNativeCard(guildId, data, raid)),
+      onlyIn("advanced", card(
         t("raidLockdownTitle"),
         "lock",
         "gray",
         h("p", { class: "help" }, t("raidLockdownHelp")),
         h("ul", { class: "raid-facts" }, ["raidFactWhat", "raidFactStaff", "raidFactRestore", "raidFactNotice", "raidFactCommands"].map((key) => h("li", {}, t(key)))),
-      ),
-      raidHistoryCard(guildId, raid),
+      )),
+      onlyIn("advanced", raidHistoryCard(guildId, raid)),
     ],
     fields: { joinGate: readJoinGate },
   });
@@ -4372,70 +4542,127 @@ async function showLogging(guildId) {
     ),
   );
 
+  // Basic: one switch per kind of event, written into the single-event
+  // switches under Advanced. Half on shows as a dash until it's flipped.
+  const quickGroups = [
+    ...LOG_EVENT_GROUPS.map((group) => ({ id: group.id, title: t(`logRoute_${group.id}`), help: t(`logGroupHelp_${group.id}`), name: "logEvent", events: group.events })),
+    { id: "tickets", title: t("sectionTicketLog"), help: t("logQuickTicketsHelp"), name: "ticketLogEvent", events: TICKET_EVENTS },
+  ].map((group) => {
+    const box = h("input", {
+      type: "checkbox",
+      role: "switch",
+      "aria-label": group.title,
+      onchange: (event) => {
+        event.stopPropagation();
+        targets(group).forEach((target) => (target.checked = box.checked));
+        box.indeterminate = false;
+        box.form.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+    });
+    const count = h("span", { class: "badge" });
+    return {
+      ...group,
+      box,
+      count,
+      element: h(
+        "label",
+        { class: "switch-card" },
+        h("span", { class: "switch-text" }, h("strong", {}, group.title, " ", count), h("span", { class: "help" }, group.help)),
+        h("span", { class: "switch" }, box),
+      ),
+    };
+  });
+  const targets = (group) => group.events.map((event) => document.querySelector(`input[name="${group.name}"][value="${event}"]`)).filter(Boolean);
+  const syncQuick = () => {
+    for (const group of quickGroups) {
+      const on = targets(group).filter((target) => target.checked).length;
+      group.box.checked = on > 0;
+      group.box.indeterminate = on > 0 && on < group.events.length;
+      group.count.textContent = on === group.events.length || on === 0 ? "" : t("logQuickSome", { on: formatNumber(on), total: formatNumber(group.events.length) });
+      group.count.hidden = group.count.textContent === "";
+    }
+  };
+
   const ignorable = data.channels
     .filter((channel) => [CHANNEL.TEXT, CHANNEL.ANNOUNCEMENT, CHANNEL.FORUM, CHANNEL.VOICE, CHANNEL.CATEGORY].includes(channel.type))
     .map((channel) => channelItem(channel, data.channels));
 
+  const views = pageViews("logging");
   settingsPage({
     data,
     pageId: "logging",
     intro: t("loggingIntro"),
+    views,
     cards: [
       card(
-        t("sectionChannels"),
+        t("logWhereTitle"),
         "hash",
         "amber",
         h("p", { class: "help" }, t("logChannelsHelp")),
         field("logsChannel", "logsChannelHelp", channelPicker("logsChannelId")),
         field("modLogChannel", "modLogChannelHelp", channelPicker("modLogChannelId", t("useLogsChannel"))),
         field("serverLogChannel", "serverLogChannelHelp", channelPicker("serverLogChannelId")),
-      ),
-      card(t("logRoutesTitle"), "list", "blue", h("p", { class: "help" }, t("logRoutesHelp")), routes.element, testRow(guildId, data, "logs", "testLogsHelp")),
-      card(
-        t("sectionServerLog"),
-        "zap",
-        "purple",
-        h(
-          "div",
-          { class: "toolbar" },
-          h("p", { class: "help grow" }, t("logEventsHelp")),
-          h("button", { class: "ghost small", type: "button", onclick: setAll(true) }, t("allOn")),
-          h("button", { class: "ghost small", type: "button", onclick: setAll(false) }, t("allOff")),
-        ),
-        eventGroups,
-      ),
-      card(t("logOptionsTitle"), "sliders", "blue", h("p", { class: "help" }, t("logOptionsHelp")), h("div", { class: "switch-grid" }, optionSwitches)),
-      card(
-        t("sectionTicketLog"),
-        "ticket",
-        "cyan",
         field("ticketLogChannel", "ticketLogChannelHelp", channelPicker("ticketLogChannelId")),
-        h("p", { class: "help" }, t("ticketLogEventsHelp")),
-        h("div", { class: "switch-grid" }, ticketSwitches),
-        h(
-          "label",
-          { class: "switch-card" },
-          h("span", { class: "switch-text" }, h("strong", {}, t("ticketTranscriptFile")), h("span", { class: "help" }, t("ticketTranscriptFileHelp"))),
+        testRow(guildId, data, "logs", "testLogsHelp"),
+      ),
+      card(t("logQuickTitle"), "zap", "purple", h("p", { class: "help" }, t("logQuickHelp")), h("div", { class: "switch-grid" }, quickGroups.map((group) => group.element))),
+      onlyIn("advanced", card(t("logRoutesTitle"), "list", "blue", h("p", { class: "help" }, t("logRoutesHelp")), routes.element)),
+      onlyIn(
+        "advanced",
+        card(
+          t("sectionServerLog"),
+          "zap",
+          "purple",
           h(
-            "span",
-            { class: "switch" },
-            h("input", { id: "ticketTranscriptFile", type: "checkbox", role: "switch", checked: data.settings.ticketTranscriptFile !== false, "aria-label": t("ticketTranscriptFile") }),
+            "div",
+            { class: "toolbar" },
+            h("p", { class: "help grow" }, t("logEventsHelp")),
+            h("button", { class: "ghost small", type: "button", onclick: setAll(true) }, t("allOn")),
+            h("button", { class: "ghost small", type: "button", onclick: setAll(false) }, t("allOff")),
+          ),
+          eventGroups,
+        ),
+      ),
+      onlyIn("advanced", card(t("logOptionsTitle"), "sliders", "blue", h("p", { class: "help" }, t("logOptionsHelp")), h("div", { class: "switch-grid" }, optionSwitches))),
+      onlyIn(
+        "advanced",
+        card(
+          t("sectionTicketLog"),
+          "ticket",
+          "cyan",
+          h("p", { class: "help" }, t("ticketLogEventsHelp")),
+          h("div", { class: "switch-grid" }, ticketSwitches),
+          h(
+            "label",
+            { class: "switch-card" },
+            h("span", { class: "switch-text" }, h("strong", {}, t("ticketTranscriptFile")), h("span", { class: "help" }, t("ticketTranscriptFileHelp"))),
+            h(
+              "span",
+              { class: "switch" },
+              h("input", { id: "ticketTranscriptFile", type: "checkbox", role: "switch", checked: data.settings.ticketTranscriptFile !== false, "aria-label": t("ticketTranscriptFile") }),
+            ),
           ),
         ),
       ),
-      card(
-        t("ignoredChannels"),
-        "eyeOff",
-        "gray",
-        h("p", { class: "help" }, t("ignoredChannelsHelp")),
-        checkList({ name: "ignore", items: ignorable, checked: data.settings.logIgnoredChannels ?? [], filterKey: "filterChannels" }),
+      onlyIn(
+        "advanced",
+        card(
+          t("ignoredChannels"),
+          "eyeOff",
+          "gray",
+          h("p", { class: "help" }, t("ignoredChannelsHelp")),
+          checkList({ name: "ignore", items: ignorable, checked: data.settings.logIgnoredChannels ?? [], filterKey: "filterChannels" }),
+        ),
       ),
-      card(
-        t("ignoredRoles"),
-        "eyeOff",
-        "gray",
-        h("p", { class: "help" }, t("ignoredRolesHelp")),
-        checkList({ name: "ignoreRole", items: ignorableRoles, checked: data.settings.logIgnoredRoles ?? [], filterKey: "filterRoles" }),
+      onlyIn(
+        "advanced",
+        card(
+          t("ignoredRoles"),
+          "eyeOff",
+          "gray",
+          h("p", { class: "help" }, t("ignoredRolesHelp")),
+          checkList({ name: "ignoreRole", items: ignorableRoles, checked: data.settings.logIgnoredRoles ?? [], filterKey: "filterRoles" }),
+        ),
       ),
     ],
     fields: {
@@ -4469,18 +4696,18 @@ async function showLogging(guildId) {
   // The "Default: #channel" choices follow the channels picked on the page.
   routes.element.closest("form")?.addEventListener("change", routes.refresh);
   routes.refresh();
+  routes.element.closest("form")?.addEventListener("change", syncQuick);
+  syncQuick();
 }
 
 // --- Automod ---------------------------------------------------------------------
 //
-// Two views of the same settings. Simple: pick a preset, switch rules on or
+// Two views of the same settings (pageViews). Basic: pick a preset, switch rules on or
 // off, and edit the word and website lists. Advanced: every rule's action and
 // numbers, plus per-rule fine-tuning (notice, own timeout, roles and channels
 // it skips), and the punishments. The Advanced controls are always on the
 // page (hidden in Simple) and are what gets saved; the Simple controls just
 // write into them, so switching views never loses a change.
-
-const AUTOMOD_VIEWS = ["simple", "advanced"];
 
 // "https://www.YouTube.com/x" -> "youtube.com", the way the bot saves websites.
 const cleanSite = (text) =>
@@ -4749,8 +4976,12 @@ async function showAutomod(guildId) {
     .filter((channel) => [CHANNEL.TEXT, CHANNEL.ANNOUNCEMENT, CHANNEL.FORUM, CHANNEL.VOICE, CHANNEL.CATEGORY].includes(channel.type))
     .map((channel) => channelItem(channel, data.channels));
   const anyRuleOn = (value) => AUTOMOD_RULES.some((rule) => value.rules[rule].enabled);
-  const remembered = recall("automodView");
-  let view = AUTOMOD_VIEWS.includes(remembered) ? remembered : matchingAutomodPreset(config) === CUSTOM_AUTOMOD && anyRuleOn(config) ? "advanced" : "simple";
+  // Older dashboards remembered "simple"/"advanced" under automodView.
+  const older = recall("automodView");
+  const views = pageViews("automod", {
+    initial: older === "advanced" || (older !== "simple" && matchingAutomodPreset(config) === CUSTOM_AUTOMOD && anyRuleOn(config)) ? "advanced" : "basic",
+    onChange: () => sync(),
+  });
   let form;
   const current = () => (form ? readAutomod(form, data.settings.automod) : config);
 
@@ -4766,7 +4997,7 @@ async function showAutomod(guildId) {
         "aria-pressed": "false",
         onclick: () => {
           if (isCustom) {
-            setView("advanced");
+            views.set("advanced");
             return;
           }
           const next = applyAutomodPreset(current(), preset);
@@ -4815,6 +5046,9 @@ async function showAutomod(guildId) {
 
   // Keeps the Simple view in step with the settings (and with Advanced edits).
   const sync = () => {
+    if (!form) {
+      return;
+    }
     const value = current();
     const match = matchingAutomodPreset(value);
     presetButtons.forEach((button) => {
@@ -4866,20 +5100,8 @@ async function showAutomod(guildId) {
     ),
   ];
 
-  const setView = (next) => {
-    view = next;
-    remember("automodView", view);
-    simpleCards.forEach((element) => (element.hidden = view !== "simple"));
-    advancedCards.forEach((element) => (element.hidden = view !== "advanced"));
-    viewSwitch.querySelectorAll(".segment").forEach((button, index) => button.setAttribute("aria-pressed", String(AUTOMOD_VIEWS[index] === view)));
-    sync();
-  };
-  const viewSwitch = segmented(
-    t("amViewLabel"),
-    AUTOMOD_VIEWS.map((value) => ({ value, text: t(`amView_${value}`) })),
-    view,
-    (value) => setView(value),
-  );
+  simpleCards.forEach((element) => onlyIn("basic", element));
+  advancedCards.forEach((element) => onlyIn("advanced", element));
 
   const masterCard = card(
     t("amMaster"),
@@ -4901,7 +5123,7 @@ async function showAutomod(guildId) {
     data,
     pageId: "automod",
     intro: t("automodIntro"),
-    heroExtra: () => viewSwitch,
+    views,
     cards: [
       masterCard,
       ...simpleCards,
@@ -4926,21 +5148,21 @@ async function showAutomod(guildId) {
         ),
       ),
       automodTester(guildId, current),
-      card(
+      onlyIn("advanced", card(
         t("amExemptRoles"),
         "tag",
         "purple",
         h("p", { class: "help" }, t("amExemptRolesHelp")),
         checkList({ name: "amRole", items: roles, checked: config.exemptRoleIds, filterKey: "filterRoles" }),
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("amExemptChannels"),
         "eyeOff",
         "gray",
         h("p", { class: "help" }, t("amExemptChannelsHelp")),
         checkList({ name: "amChannel", items: channels, checked: config.exemptChannelIds, filterKey: "filterChannels" }),
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("mediaOnlyTitle"),
         "image",
         "green",
@@ -4954,7 +5176,7 @@ async function showAutomod(guildId) {
         ),
         h("p", { class: "help" }, t("mediaOnlyPick")),
         checkList({ name: "mediaOnly", items: postableChannels(data), checked: mediaOnly.channelIds, filterKey: "filterChannels" }),
-      ),
+      )),
     ],
     fields: {
       automod: (page) => readAutomod(page, data.settings.automod),
@@ -4964,7 +5186,7 @@ async function showAutomod(guildId) {
   form = main.querySelector("form.settings");
   form?.addEventListener("change", sync);
   form?.addEventListener("input", sync);
-  setView(view);
+  sync();
 }
 
 // --- Community -------------------------------------------------------------------
@@ -5914,9 +6136,11 @@ async function showWelcome(guildId) {
   const leaveEmbed = editor("leaveEmbed", leaveBox);
   const milestones = settings.memberMilestones ?? null;
   const milestoneBox = messageBox("milestoneMessage", milestones?.message ?? "", defaults.milestoneMessage ?? "", MAX_MESSAGE_LENGTH, "welcome", serverExample);
+  const views = pageViews("welcome");
   settingsPage({
     data,
     pageId: "welcome",
+    views,
     intro: t("welcomeIntro"),
     cards: [
       card(
@@ -5934,7 +6158,7 @@ async function showWelcome(guildId) {
         ),
         testRow(guildId, data, "welcome", "testWelcomeHelp"),
       ),
-      card(t("welcomeDm"), "message", "blue", field("welcomeDm", "welcomeDmHelp", dmBox), dmEmbed.element, testRow(guildId, data, "welcomeDm", "testWelcomeDmHelp")),
+      onlyIn("advanced", card(t("welcomeDm"), "message", "blue", field("welcomeDm", "welcomeDmHelp", dmBox), dmEmbed.element, testRow(guildId, data, "welcomeDm", "testWelcomeDmHelp"))),
       card(
         t("sectionLeave"),
         "logout",
@@ -5944,7 +6168,7 @@ async function showWelcome(guildId) {
         leaveEmbed.element,
         testRow(guildId, data, "leave", "testLeaveHelp"),
       ),
-      card(
+      onlyIn("advanced", card(
         t("sectionMilestones"),
         "trophy",
         "amber",
@@ -5957,8 +6181,8 @@ async function showWelcome(guildId) {
         ),
         field("milestoneMessage", "milestoneMessageHelp", milestoneBox),
         testRow(guildId, data, "milestone", "testMilestoneHelp"),
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("sectionInviteTracking"),
         "users",
         "green",
@@ -5968,7 +6192,7 @@ async function showWelcome(guildId) {
           h("span", { class: "switch-text" }, h("strong", {}, t("inviteTrackingOn")), h("span", { class: "help" }, t("inviteTrackingHelp"))),
           h("span", { class: "switch" }, h("input", { id: "inviteTracking", type: "checkbox", role: "switch", checked: settings.inviteTracking === true, "aria-label": t("inviteTrackingOn") })),
         ),
-      ),
+      )),
     ],
     fields: {
       welcomeChannelId: selectValue("welcomeChannelId"),
@@ -6015,9 +6239,11 @@ async function showRoles(guildId) {
   const givable = data.roles
     .filter((role) => !role.managed && (BigInt(role.permissions ?? 0) & AUTOROLE_FORBIDDEN) === 0n)
     .map((role) => roleItem(role, { dot: true }));
+  const views = pageViews("roles");
   settingsPage({
     data,
     pageId: "roles",
+    views,
     intro: t("rolesIntro"),
     cards: [
       data.guild.community ? h("p", { class: "tip" }, icon("sparkles"), h("span", {}, t("onboardingTip"))) : null,
@@ -6034,14 +6260,14 @@ async function showRoles(guildId) {
           h("span", { class: "switch" }, h("input", { id: "autorolesOnJoin", type: "checkbox", role: "switch", checked: Boolean(data.settings.autorolesOnJoin), "aria-label": t("autorolesOnJoin") })),
         ),
       ),
-      card(
+      onlyIn("advanced", card(
         t("sectionBotAutoroles"),
         "bot",
         "blue",
         h("p", { class: "help" }, t("botAutorolesHelp", { max: MAX_AUTOROLES })),
         checkList({ name: "botAutorole", items: givable, checked: data.settings.botAutoroleIds ?? [], filterKey: "filterRoles" }),
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("sectionPersist"),
         "refresh",
         "purple",
@@ -6058,8 +6284,8 @@ async function showRoles(guildId) {
           checked: persist.ignoredRoleIds ?? [],
           filterKey: "filterRoles",
         }),
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("sectionRoleConfirm"),
         "check",
         "blue",
@@ -6073,7 +6299,7 @@ async function showRoles(guildId) {
             h("input", { id: "roleConfirmDefault", type: "checkbox", role: "switch", checked: data.settings.roleConfirmations !== false, "aria-label": t("roleConfirmDefault") }),
           ),
         ),
-      ),
+      )),
     ],
     fields: {
       autoroleIds: checkedList("autorole"),
@@ -6192,9 +6418,11 @@ async function showQuotes(guildId) {
   lookCard.addEventListener("input", redraw);
   lookCard.addEventListener("change", redraw);
 
+  const views = pageViews("quotes");
   settingsPage({
     data,
     pageId: "quotes",
+    views,
     intro: t("quotesHelp"),
     cards: [
       card(
@@ -6207,7 +6435,7 @@ async function showQuotes(guildId) {
         toggle("quoteSelf", "quoteSelf", "quoteSelfHelp", options.selfQuotes !== false),
         toggle("quoteBots", "quoteBots", "quoteBotsHelp", options.botQuotes !== false),
       ),
-      card(
+      onlyIn("advanced", card(
         t("sectionQuoteAccess"),
         "key",
         "purple",
@@ -6216,8 +6444,8 @@ async function showQuotes(guildId) {
         roleList("quoteView", "quoteView", "quoteViewHelp", options.viewRoleIds),
         roleList("quoteManagers", "quoteManagers", "quoteManagersHelp", options.managerRoleIds),
         roleList("quoteDeny", "quoteDeny", "quoteDenyHelp", options.denyRoleIds),
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("sectionQuoteReaction"),
         "smile",
         "amber",
@@ -6228,7 +6456,7 @@ async function showQuotes(guildId) {
           field("quoteReactionEmoji", "quoteReactionEmojiHelp", emojiInput(data, { id: "quoteReactionEmoji", value: options.reactionEmoji ?? "", placeholder: "💬" })),
           field("quoteReactionCount", "quoteReactionCountHelp", h("input", { id: "quoteReactionCount", type: "number", min: 1, max: MAX_QUOTE_REACTIONS, step: 1, value: options.reactionCount ?? 3, required: true })),
         ),
-      ),
+      )),
       lookCard,
     ],
     fields: { quotes: readQuotes },
@@ -7260,9 +7488,11 @@ async function showColors(guildId) {
     h("option", { value: "random", selected: options.joinColor === "random" }, t("colorJoinRandom")),
     colors.map((color, index) => h("option", { value: color.roleId, selected: options.joinColor === color.roleId }, `${index + 1}. ${color.name}`)),
   );
+  const views = pageViews("colors");
   settingsPage({
     data,
     pageId: "colors",
+    views,
     intro: t("colorsHelp"),
     cards: [
       card(
@@ -7278,14 +7508,14 @@ async function showColors(guildId) {
         ),
         toggle("colorOverlap", "colorOverlap", "colorOverlapHelp", options.overlapWarning !== false),
       ),
-      card(
+      onlyIn("advanced", card(
         t("sectionColorAccess"),
         "key",
         "purple",
         roleList("colorManagers", "colorManagers", "colorManagersHelp", options.managerRoleIds),
         roleList("colorAllow", "colorAllow", "colorAllowHelp", options.allowRoleIds),
         roleList("colorDeny", "colorDeny", "colorDenyHelp", options.denyRoleIds),
-      ),
+      )),
     ],
     fields: { colorOptions: readColorOptions },
     after: colorManager(guildId, data),
@@ -8831,9 +9061,11 @@ async function showLevels(guildId) {
     return null;
   });
 
+  const views = pageViews("levels");
   settingsPage({
     data,
     pageId: "levels",
+    views,
     intro: t("levelsIntro"),
     cards: [
       card(
@@ -8844,8 +9076,8 @@ async function showLevels(guildId) {
         h("p", { class: "help" }, t("levelsHowXp")),
         toggle("rankCard", data.settings.rankCard !== false, "rankCardOn", "rankCardHelp"),
       ),
-      ratesCard,
-      curveCard,
+      onlyIn("advanced", ratesCard),
+      onlyIn("advanced", curveCard),
       card(
         t("levelsAnnounceTitle"),
         "sparkles",
@@ -8867,7 +9099,7 @@ async function showLevels(guildId) {
         list,
         toggle("levelsStack", config.stackRewards, "levelsStack", "levelsStackHelp"),
       ),
-      card(
+      onlyIn("advanced", card(
         t("weeklyBoardTitle"),
         "trophy",
         "blue",
@@ -8882,8 +9114,8 @@ async function showLevels(guildId) {
           "weeklyBoardRoleHelp",
           picker({ id: "weeklyBoardRoleId", options: givable, value: data.settings.weeklyBoardRoleId, emptyLabel: t("notSet") }),
         ),
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("levelsExtrasTitle"),
         "mic",
         "purple",
@@ -8903,21 +9135,21 @@ async function showLevels(guildId) {
         h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("levelsBoostsHelp")), boosts.count, boosts.addButton),
         boosts.empty,
         boosts.list,
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("levelsNoXpChannels"),
         "eyeOff",
         "gray",
         h("p", { class: "help" }, t("levelsNoXpChannelsHelp")),
         checkList({ name: "noXpChannel", items: channels, checked: config.noXpChannelIds, filterKey: "filterChannels" }),
-      ),
-      card(
+      )),
+      onlyIn("advanced", card(
         t("levelsNoXpRoles"),
         "tag",
         "purple",
         h("p", { class: "help" }, t("levelsNoXpRolesHelp")),
         checkList({ name: "noXpRole", items: roles, checked: config.noXpRoleIds, filterKey: "filterRoles" }),
-      ),
+      )),
     ],
     fields: {
       leveling: (form) => readLeveling(form, data.settings.leveling),
@@ -12904,20 +13136,29 @@ async function showTicketList(guildId, data, query) {
     }
   };
   more.addEventListener("click", () => load().catch(failed));
+  // Managers get two views: the tickets themselves, and the setup (panels,
+  // auto-close, clean-up). A server with no panel posted yet starts on Setup.
+  const canSetUp = canManageGuild(data) && Boolean(data.ticketDefaults || data.settings);
+  const posted = Boolean(data.settings) && ticketPanelsOf(data).some((panel) => panel.channelId);
+  const views = canSetUp
+    ? pageViews("tickets", { views: ["list", "setup"], initial: posted ? "list" : "setup", labelKey: "ticketsViewLabel", textKey: (view) => `ticketsView_${view}` })
+    : null;
+  const inList = (element) => (views ? onlyIn("list", element) : element);
   show(
     guildLayout(
       data,
       "tickets",
-      pageHero("tickets", t("ticketsIntro"), data),
-      statsRow,
-      staffLinkCard(guildId),
-      canManageGuild(data) && data.ticketDefaults ? ticketPanelManager(guildId, data) : null,
-      canManageGuild(data) && data.settings ? ticketSupportCard(guildId, data) : null,
-      cleanup?.card ?? null,
-      filters,
-      card(t("page_tickets"), "ticket", "cyan", summary, empty, list, h("div", { class: "center" }, more)),
+      pageHero("tickets", t("ticketsIntro"), data, views?.control),
+      inList(statsRow),
+      inList(staffLinkCard(guildId)),
+      canManageGuild(data) && data.ticketDefaults ? onlyIn("setup", ticketPanelManager(guildId, data)) : null,
+      canManageGuild(data) && data.settings ? onlyIn("setup", ticketSupportCard(guildId, data)) : null,
+      cleanup?.card ? onlyIn("setup", cleanup.card) : null,
+      inList(filters),
+      inList(card(t("page_tickets"), "ticket", "cyan", summary, empty, list, h("div", { class: "center" }, more))),
     ),
   );
+  views?.apply();
   await load();
 }
 
