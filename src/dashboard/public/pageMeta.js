@@ -191,6 +191,14 @@ const SERVERS = {
   path: "/servers",
   index: false,
 };
+// Buying Pro and picking its servers.
+const PRO = {
+  title: `Rabble Pro · ${SITE_NAME}`,
+  heading: `Rabble Pro · ${SITE_NAME}`,
+  description: "Rabble Pro raises the limits on servers you pick and supports the bot. Every feature stays free.",
+  path: "/pro",
+  index: false,
+};
 const APPEAL = {
   title: `Appeal a ban · ${SITE_NAME}`,
   heading: `Appeal a ban · ${SITE_NAME}`,
@@ -243,6 +251,9 @@ export function pageMeta(pathname, search = "", pageLabel) {
   }
   if (path === "/servers") {
     return SERVERS;
+  }
+  if (path === "/pro") {
+    return PRO;
   }
   if (/^\/appeal\/\d+$/.test(path)) {
     return APPEAL;

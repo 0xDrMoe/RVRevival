@@ -1,0 +1,159 @@
+// Pro subscriptions: one person pays, and puts Pro on a few servers of their
+// choice. Bought two ways, each one a row in `subscriptions`:
+//   - in Discord, as an app subscription (provider "discord", see
+//     discordEntitlements.js), and
+//   - with a card on the dashboard, through Stripe (provider "stripe", see
+//     stripe.js).
+// Each subscription gives SERVERS_PER_SUBSCRIPTION servers. The person picks
+// them on the dashboard's Pro page (table pro_servers). When they have fewer
+// servers than they picked (a subscription ended), the ones picked first
+// keep Pro, and the others are back on free until they pay again or change
+// their picks. Nothing is ever deleted because a subscription ended.
+//
+// Saved in data/bot.db (migration 56). The bot writes Discord's changes, the
+// dashboard writes Stripe's and the picks; both read on every check.
+
+export const Provider = Object.freeze({ DISCORD: "discord", STRIPE: "stripe" });
+export const PROVIDERS = Object.freeze(Object.values(Provider));
+export const SubscriptionStatus = Object.freeze({ ACTIVE: "active", ENDED: "ended" });
+export const SERVERS_PER_SUBSCRIPTION = 3;
+// Most servers one person can put Pro on, however many subscriptions they have.
+export const MAX_PRO_SERVERS = 100;
+
+export class ProServerRefused extends Error {
+  name = "ProServerRefused";
+  constructor(reason) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+const SNOWFLAKE = /^\d{17,20}$/;
+
+// "Active now": active, and not past its end date.
+const ACTIVE = "status = 'active' AND (ends_at IS NULL OR ends_at > :now)";
+// Each person's picks, numbered by when they were made, against how many
+// servers their active subscriptions give. A pick counts while its number fits.
+const COUNTED_PICKS = `
+  WITH totals AS (SELECT user_id, SUM(servers) AS servers FROM subscriptions WHERE ${ACTIVE} GROUP BY user_id),
+  picks AS (SELECT user_id, guild_id, added_at, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY added_at, guild_id) AS n FROM pro_servers)
+  SELECT picks.user_id, picks.guild_id, picks.added_at, picks.n <= COALESCE(totals.servers, 0) AS counted
+  FROM picks LEFT JOIN totals ON totals.user_id = picks.user_id`;
+
+const toSubscription = (row) => ({
+  id: row.id,
+  provider: row.provider,
+  externalId: row.external_id,
+  userId: row.user_id,
+  status: row.status,
+  servers: row.servers,
+  endsAt: row.ends_at,
+  customerId: row.customer_id,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+export class SubscriptionStore {
+  #statements;
+  #now;
+
+  constructor(db, { now = Date.now } = {}) {
+    this.#now = now;
+    this.#statements = {
+      upsert: db.prepare(
+        `INSERT INTO subscriptions (provider, external_id, user_id, status, servers, ends_at, customer_id, created_at, updated_at)
+         VALUES (:provider, :externalId, :userId, :status, :servers, :endsAt, :customerId, :at, :at)
+         ON CONFLICT (provider, external_id) DO UPDATE SET user_id = excluded.user_id, status = excluded.status, servers = excluded.servers,
+           ends_at = excluded.ends_at, customer_id = COALESCE(excluded.customer_id, subscriptions.customer_id), updated_at = excluded.updated_at`,
+      ),
+      get: db.prepare("SELECT * FROM subscriptions WHERE provider = ? AND external_id = ?"),
+      forUser: db.prepare("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY created_at DESC, id DESC"),
+      servers: db.prepare(`SELECT COALESCE(SUM(servers), 0) AS servers FROM subscriptions WHERE user_id = :userId AND ${ACTIVE}`),
+      customer: db.prepare("SELECT customer_id FROM subscriptions WHERE user_id = ? AND provider = 'stripe' AND customer_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1"),
+      picks: db.prepare(`SELECT * FROM (${COUNTED_PICKS}) WHERE user_id = :userId ORDER BY added_at, guild_id`),
+      pickCount: db.prepare("SELECT COUNT(*) AS total FROM pro_servers WHERE user_id = ?"),
+      hasPick: db.prepare("SELECT 1 FROM pro_servers WHERE user_id = ? AND guild_id = ?"),
+      pick: db.prepare("INSERT INTO pro_servers (user_id, guild_id, added_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING"),
+      unpick: db.prepare("DELETE FROM pro_servers WHERE user_id = ? AND guild_id = ?"),
+      guildPro: db.prepare(`SELECT user_id FROM (${COUNTED_PICKS}) WHERE guild_id = :guildId AND counted ORDER BY added_at LIMIT 1`),
+      proGuilds: db.prepare(`SELECT DISTINCT guild_id FROM (${COUNTED_PICKS}) WHERE counted`),
+    };
+  }
+
+  // Saves what a provider says about one subscription. `customerId` left
+  // out keeps the one saved. Returns the saved subscription.
+  save({ provider, externalId, userId, status, servers = SERVERS_PER_SUBSCRIPTION, endsAt = null, customerId = null }) {
+    if (!PROVIDERS.includes(provider) || typeof externalId !== "string" || !externalId || !SNOWFLAKE.test(String(userId))) {
+      throw new TypeError("A subscription needs a provider, its ID there and the buyer's Discord user ID.");
+    }
+    if (!Object.values(SubscriptionStatus).includes(status) || !Number.isInteger(servers) || servers < 1) {
+      throw new TypeError("A subscription's status is active or ended, for one server or more.");
+    }
+    this.#statements.upsert.run({ provider, externalId, userId: String(userId), status, servers, endsAt, customerId, at: this.#now() });
+    return toSubscription(this.#statements.get.get(provider, externalId));
+  }
+
+  get(provider, externalId) {
+    const row = this.#statements.get.get(provider, String(externalId));
+    return row ? toSubscription(row) : null;
+  }
+
+  // A person's subscriptions, newest first, each with `active` (counts now).
+  forUser(userId) {
+    const now = this.#now();
+    return this.#statements.forUser.all(String(userId)).map((row) => ({
+      ...toSubscription(row),
+      active: row.status === SubscriptionStatus.ACTIVE && (row.ends_at === null || row.ends_at > now),
+    }));
+  }
+
+  // How many servers a person's active subscriptions give.
+  servers(userId) {
+    return Math.min(Number(this.#statements.servers.get({ userId: String(userId), now: this.#now() }).servers), MAX_PRO_SERVERS);
+  }
+
+  // The person's Stripe customer, for the billing portal, or null.
+  customerOf(userId) {
+    return this.#statements.customer.get(String(userId))?.customer_id ?? null;
+  }
+
+  // The servers a person picked, oldest pick first: [{ guildId, addedAt, counted }].
+  picks(userId) {
+    return this.#statements.picks.all({ userId: String(userId), now: this.#now() }).map((row) => ({ guildId: row.guild_id, addedAt: row.added_at, counted: Boolean(row.counted) }));
+  }
+
+  // Puts the person's Pro on a server. Refuses ("no-servers") when every
+  // server their subscriptions give is taken, and does nothing when it's
+  // already picked.
+  pick(userId, guildId) {
+    const user = String(userId);
+    const guild = String(guildId);
+    if (!SNOWFLAKE.test(guild)) {
+      throw new ProServerRefused("bad-server");
+    }
+    if (this.#statements.hasPick.get(user, guild)) {
+      return this.picks(user);
+    }
+    const taken = this.picks(user).filter((entry) => entry.counted).length;
+    if (taken >= this.servers(user) || Number(this.#statements.pickCount.get(user).total) >= MAX_PRO_SERVERS) {
+      throw new ProServerRefused("no-servers");
+    }
+    this.#statements.pick.run(user, guild, this.#now());
+    return this.picks(user);
+  }
+
+  // Takes the person's Pro off a server (true when it was on it).
+  unpick(userId, guildId) {
+    return Number(this.#statements.unpick.run(String(userId), String(guildId)).changes) > 0;
+  }
+
+  // Who gives this server Pro right now, or null.
+  proFrom(guildId) {
+    return this.#statements.guildPro.get({ guildId: String(guildId), now: this.#now() })?.user_id ?? null;
+  }
+
+  // Every server that has Pro from a subscription right now.
+  proGuildIds() {
+    return new Set(this.#statements.proGuilds.all({ now: this.#now() }).map((row) => row.guild_id));
+  }
+}

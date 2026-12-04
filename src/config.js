@@ -82,6 +82,42 @@ function aiSettings(env) {
   return { apiKey, model, monthlyLimit };
 }
 
+// Optional: ways to buy Pro (plans/). DISCORD_PRO_SKU_ID is the app
+// subscription SKU sold in Discord. STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
+// and STRIPE_PRICE_ID together turn on paying by card on the dashboard.
+export function proSkuId(env = process.env) {
+  const value = env.DISCORD_PRO_SKU_ID?.trim();
+  if (!value) {
+    return undefined;
+  }
+  if (!/^\d{17,20}$/.test(value)) {
+    throw new ConfigError("DISCORD_PRO_SKU_ID should be the subscription SKU's ID (17 to 20 digits), from Developer Portal > Monetization > Manage SKUs.");
+  }
+  return value;
+}
+
+export function stripeSettings(env = process.env) {
+  const secretKey = env.STRIPE_SECRET_KEY?.trim();
+  const webhookSecret = env.STRIPE_WEBHOOK_SECRET?.trim();
+  const priceId = env.STRIPE_PRICE_ID?.trim();
+  if (!secretKey && !webhookSecret && !priceId) {
+    return undefined;
+  }
+  if (!secretKey || !webhookSecret || !priceId) {
+    throw new ConfigError("Paying by card needs all three of STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID (or none of them).");
+  }
+  if (!/^(sk|rk)_(test|live)_\w+$/.test(secretKey)) {
+    throw new ConfigError("STRIPE_SECRET_KEY should be a secret or restricted key, starting with sk_live_ or sk_test_.");
+  }
+  if (!/^whsec_\w+$/.test(webhookSecret)) {
+    throw new ConfigError("STRIPE_WEBHOOK_SECRET should be the webhook's signing secret, starting with whsec_.");
+  }
+  if (!/^price_\w+$/.test(priceId)) {
+    throw new ConfigError("STRIPE_PRICE_ID should be the Pro price's ID, starting with price_.");
+  }
+  return { secretKey, webhookSecret, priceId };
+}
+
 const liveCredentials = (env) => ({ twitch: appCredentials(env, "TWITCH", "Twitch"), kick: appCredentials(env, "KICK", "Kick") });
 
 // Settings for running the bot.
@@ -99,6 +135,8 @@ export function loadBotConfig(env = process.env) {
     ai: aiSettings(env),
     // false: the AI assistant is "Coming soon" (AI_ASSISTANT isn't on).
     aiReady: aiReady(env),
+    // The Pro subscription SKU sold in Discord; undefined when not sold there.
+    proSkuId: proSkuId(env),
   };
 }
 
@@ -199,5 +237,8 @@ export function loadDashboardConfig(env = process.env) {
     aiReady: aiReady(env),
     // Who besides the bot's owner and team may open the Developer section.
     developerIds: developerIds(env),
+    // Ways to buy Pro: the Discord SKU, and Stripe's keys and price.
+    proSkuId: proSkuId(env),
+    stripe: stripeSettings(env),
   };
 }

@@ -846,6 +846,37 @@ const MIGRATIONS = [
     updated_at    INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  // 56: Pro subscriptions (plans/subscriptions.js). A subscription belongs to
+  // a person, bought in Discord (provider "discord", external_id = the
+  // entitlement ID) or with Stripe ("stripe", the subscription ID), and gives
+  // `servers` servers Pro. `status` is "active" or "ended"; an active one
+  // with `ends_at` set still counts until then. `customer_id` is the Stripe
+  // customer, for the billing portal. pro_servers: the servers each person
+  // put their Pro on; the first ones (by added_at) up to their total count.
+  // Both are kept when a server removes the bot (guilds/departedGuilds.js).
+  `
+  CREATE TABLE IF NOT EXISTS subscriptions (
+    id          INTEGER PRIMARY KEY,
+    provider    TEXT    NOT NULL,
+    external_id TEXT    NOT NULL,
+    user_id     TEXT    NOT NULL,
+    status      TEXT    NOT NULL,
+    servers     INTEGER NOT NULL,
+    ends_at     INTEGER,
+    customer_id TEXT,
+    created_at  INTEGER NOT NULL,
+    updated_at  INTEGER NOT NULL,
+    UNIQUE (provider, external_id)
+  );
+  CREATE INDEX IF NOT EXISTS subscriptions_by_user ON subscriptions (user_id);
+  CREATE TABLE IF NOT EXISTS pro_servers (
+    user_id  TEXT    NOT NULL,
+    guild_id TEXT    NOT NULL,
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, guild_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS pro_servers_by_guild ON pro_servers (guild_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

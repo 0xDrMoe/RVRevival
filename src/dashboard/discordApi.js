@@ -416,6 +416,9 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
     // The bot's application: its owner, and its Developer Portal team if it
     // has one. Who counts as a developer (developer.js).
     application: () => bot.get(Routes.currentApplication()),
+    // The app's entitlements (Pro bought in Discord), filtered by `query`
+    // (URLSearchParams: sku_ids, user_id, after, limit...).
+    entitlements: (query) => bot.get(Routes.entitlements(config.clientId), { query }),
 
     // Makes (or, with unique false, reuses) an invite to a channel. Needs
     // Create Invite there. `reason` goes in the audit log.

@@ -21,8 +21,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // dev_actions: the developers' own audit log, kept 90 days.
 // bot_guilds: the bot's current server list (the row goes on leave already).
 // departed_guilds: this file's own list.
-// guild_plans: a server keeps its Pro if it adds the bot back later.
-const KEEP_TABLES = new Set(["settings_changes", "dev_actions", "bot_guilds", "departed_guilds", "guild_plans"]);
+// guild_plans, pro_servers: a server keeps its Pro if it adds the bot back
+//   later, and a subscriber's choice of servers is theirs to change.
+const KEEP_TABLES = new Set(["settings_changes", "dev_actions", "bot_guilds", "departed_guilds", "guild_plans", "pro_servers"]);
 // Rows that belong to a server through another table instead of a guild_id.
 const CHILD_TABLES = [{ parent: "giveaways", sql: "DELETE FROM giveaway_entries WHERE giveaway_id IN (SELECT id FROM giveaways WHERE guild_id = ?)" }];
 // Stop marking servers as gone when more than this share of the known ones

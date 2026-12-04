@@ -11870,6 +11870,62 @@ dialog.appearance::backdrop {
   margin-top: 2px;
 }
 
+.pro-page {
+  display: grid;
+  gap: 16px;
+}
+
+.pro-subscriptions,
+.pro-servers {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.pro-subscription {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.pro-subscription.ended {
+  opacity: 0.7;
+}
+
+.pro-server {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.pro-server.wanted {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.pro-server-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .pro-server {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .pro-server > :nth-child(n + 3) {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
+
 .dev-plan {
   flex-basis: 100%;
 }
