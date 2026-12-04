@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "2.21.1",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The Pro page is narrower and tidier on wide screens: your plan and your servers sit side by side, the Free vs Pro table is split into two columns, and the billing questions are in two columns.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.21.0",
     date: "2026-12-04",
     changes: [
