@@ -9,6 +9,7 @@ import { normalizeAutomod } from "./automod/config.js";
 import { createCountryChannelGuard } from "./channels/countryChannelGuard.js";
 import { createCommands } from "./commands/index.js";
 import { PlanStore, usePlanStore } from "./plans/plans.js";
+import { CardBackgroundStore, useCardBackgrounds } from "./images/cardLook.js";
 import { saveEntitlement, syncEntitlements } from "./plans/discordEntitlements.js";
 import { createStarboard } from "./community/starboard.js";
 import { StarboardStore } from "./community/starboardStore.js";
@@ -191,6 +192,7 @@ async function start() {
   // Each server's plan (free or Pro) and its limits.
   const plans = new PlanStore(db);
   usePlanStore(plans);
+  useCardBackgrounds(new CardBackgroundStore(db));
   // Automod's old warning escalation now lives in the warning steps.
   await moveAutomodEscalation(guildSettings, logger);
   const store = new CaseStore(db);

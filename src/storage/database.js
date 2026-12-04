@@ -893,6 +893,20 @@ const MIGRATIONS = [
       cancels: "INTEGER NOT NULL DEFAULT 0",
       provider_status: "TEXT",
     }),
+  // 58: Pro card backgrounds (images/cardLook.js): one picture per server and
+  // card ("rank" or "welcome"), PNG, JPEG or WebP bytes. Deleted with the
+  // server's other data.
+  `
+  CREATE TABLE IF NOT EXISTS card_backgrounds (
+    guild_id   TEXT    NOT NULL,
+    kind       TEXT    NOT NULL,
+    mime       TEXT    NOT NULL,
+    data       BLOB    NOT NULL,
+    updated_by TEXT,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, kind)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

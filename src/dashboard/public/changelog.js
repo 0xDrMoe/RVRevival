@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "2.22.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Card styles for the rank and welcome cards, with a live preview: Classic and Aurora for every server, and five more on Pro.",
+          "Pro servers can upload their own background picture for the rank and welcome cards.",
+          "A Pro look on the dashboard: a gold-violet badge and a butterfly on a Pro server's Overview, and two Pro styles (Regal and Aurora) in Appearance.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.21.1",
     date: "2026-12-04",
     changes: [

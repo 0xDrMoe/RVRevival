@@ -12431,3 +12431,213 @@ dialog.appearance::backdrop {
     animation: none;
   }
 }
+
+/* --- Pro: the gold-violet look ------------------------------------------------------
+   The Pro badge, a Pro server's Overview header with its butterfly, and the two
+   Pro styles in the Appearance menu (locked without Pro). */
+.pro-badge {
+  background: linear-gradient(135deg, #f5b83d, #a855f7 55%, #7c3aed);
+  text-shadow: 0 1px 1px rgb(0 0 0 / 25%);
+}
+
+.pro-badge.mini {
+  margin-inline-start: 4px;
+  padding: 0 5px;
+  font-size: 0.62rem;
+}
+
+.hero.hero-pro {
+  position: relative;
+  border-color: color-mix(in srgb, #f5b83d 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, #a855f7 25%, transparent), var(--shadow);
+}
+
+.hero.hero-pro::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f5b83d, #a855f7, #7c3aed);
+  pointer-events: none;
+}
+
+.pro-hero-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pro-hero-mark .pro-fly {
+  --fly-a: #f5b83d;
+  --fly-b: #a855f7;
+  width: 44px;
+  height: 36px;
+  animation: fly-bob 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pro-hero-mark .pro-fly {
+    animation: none;
+  }
+}
+
+:root[data-motion="reduce"] .pro-hero-mark .pro-fly {
+  animation: none;
+}
+
+.style-card.style-pro {
+  border-color: color-mix(in srgb, #f5b83d 60%, var(--border));
+}
+
+.style-card.style-pro[aria-disabled="true"] {
+  opacity: 0.65;
+}
+
+.style-regal .style-sample {
+  background: linear-gradient(135deg, #1a0f2e, #3b1d6e);
+}
+
+.style-regal .style-sample span {
+  background: #241538;
+  border-color: #f5b83d;
+}
+
+.style-regal .style-sample span:first-child {
+  background: linear-gradient(90deg, #f5b83d, #a855f7);
+}
+
+.style-aurora .style-sample {
+  background: linear-gradient(135deg, #062a2a, #1e1b4b);
+}
+
+.style-aurora .style-sample span {
+  background: #0b1f2e;
+  border-color: #2dd4bf;
+}
+
+.style-aurora .style-sample span:first-child {
+  background: linear-gradient(90deg, #2dd4bf, #6366f1);
+}
+
+/* Regal: gold on royal violet. */
+:root[data-style="regal"]:not([data-accent="custom"]) {
+  --accent: #a855f7;
+  --accent-2: #f5b83d;
+  --accent-text: #ffffff;
+}
+
+:root[data-style="regal"] {
+  --bg: #fbf7ff;
+  --surface-2: #f5edff;
+  --surface-3: #ebdcff;
+  --border: #e2cff8;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="regal"]:not([data-theme="light"]) {
+    --bg: #0e0918;
+    --surface: #160f26;
+    --surface-2: #1f1534;
+    --surface-3: #2a1d45;
+    --border: #3a2a5c;
+  }
+}
+
+:root[data-style="regal"][data-theme="dark"] {
+  --bg: #0e0918;
+  --surface: #160f26;
+  --surface-2: #1f1534;
+  --surface-3: #2a1d45;
+  --border: #3a2a5c;
+}
+
+[data-style="regal"] body {
+  background-image:
+    radial-gradient(ellipse at 0% -10%, rgb(245 184 61 / 14%), transparent 50%),
+    radial-gradient(ellipse at 100% 0%, rgb(168 85 247 / 18%), transparent 45%);
+  background-attachment: fixed;
+}
+
+[data-style="regal"] :is(.card, .hero) {
+  box-shadow: inset 0 2px 0 color-mix(in srgb, #f5b83d 70%, transparent), var(--shadow);
+}
+
+[data-style="regal"] .primary {
+  background: linear-gradient(120deg, #a855f7, #7c3aed 60%, #6d28d9);
+  color: #fff;
+}
+
+[data-style="regal"] .topbar::after {
+  background: linear-gradient(90deg, #f5b83d, #a855f7, #7c3aed);
+}
+
+/* Aurora: northern lights, teal into indigo. */
+:root[data-style="aurora"]:not([data-accent="custom"]) {
+  --accent: #14b8a6;
+  --accent-2: #6366f1;
+  --accent-text: #ffffff;
+}
+
+:root[data-style="aurora"] {
+  --bg: #f3fbfb;
+  --surface-2: #e6f6f5;
+  --surface-3: #d3efec;
+  --border: #c6e6e3;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-style="aurora"]:not([data-theme="light"]) {
+    --bg: #061217;
+    --surface: #0b1b22;
+    --surface-2: #10252e;
+    --surface-3: #16313c;
+    --border: #1f4250;
+  }
+}
+
+:root[data-style="aurora"][data-theme="dark"] {
+  --bg: #061217;
+  --surface: #0b1b22;
+  --surface-2: #10252e;
+  --surface-3: #16313c;
+  --border: #1f4250;
+}
+
+[data-style="aurora"] body {
+  background-image:
+    radial-gradient(ellipse at 10% -10%, rgb(45 212 191 / 16%), transparent 50%),
+    radial-gradient(ellipse at 90% 0%, rgb(99 102 241 / 16%), transparent 45%);
+  background-attachment: fixed;
+}
+
+[data-style="aurora"] .primary {
+  background: linear-gradient(120deg, #14b8a6, #0ea5e9 55%, #6366f1);
+  color: #fff;
+}
+
+[data-style="aurora"] .topbar::after {
+  background: linear-gradient(90deg, #2dd4bf, #0ea5e9, #6366f1);
+}
+
+/* The card style picker (Leveling, Welcome & leave). */
+.card-look {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.card-look-preview {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.card-look-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

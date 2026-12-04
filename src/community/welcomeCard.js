@@ -6,6 +6,7 @@ import { AttachmentBuilder } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
+import { cardLookFor, CardKind } from "../images/cardLook.js";
 import { hexColor, renderWelcomeCard } from "../images/cards.js";
 import { Setting } from "../settings/guildSettings.js";
 
@@ -24,6 +25,7 @@ export function welcomeCardData(guildSettings, guild, member, forcedLanguage) {
     name: member.displayName ?? member.user?.globalName ?? member.user?.username ?? "",
     subtitle: count ? translate(language, "welcomeCardSubtitle", { count, server: guild.name }) : translate(language, "welcomeCardSubtitleNoCount", { server: guild.name }),
     color: hexColor(accentColor(guildSettings, guild.id, BRAND_COLOR)),
+    look: cardLookFor(guildSettings, guild.id, CardKind.WELCOME),
     avatarUrl: member.displayAvatarURL?.({ extension: "png", size: 256, forceStatic: true }) ?? member.user?.displayAvatarURL?.({ extension: "png", size: 256, forceStatic: true }) ?? null,
   };
 }

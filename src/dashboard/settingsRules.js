@@ -39,6 +39,7 @@ import { checkColorOptions, describeColorOptions, InvalidColorOptions, normalize
 import { normalizeColors } from "../colors/colors.js";
 import { checkQuoteOptions, describeQuoteOptions, InvalidQuoteOptions, normalizeQuoteOptions } from "../quotes/options.js";
 import { checkTicketAi, describeTicketAi, InvalidTicketAi, normalizeTicketAi } from "../ai/options.js";
+import { checkCardLook, describeCardLook, InvalidCardLook } from "../images/cardLook.js";
 import { Setting } from "../settings/guildSettings.js";
 import { variableError } from "./public/variables.js";
 import { ceilingFor, exceedsLimit, limitFor, Plan, PLAN_LIMITS, proRaises } from "./public/planLimits.js";
@@ -111,6 +112,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.LINK_PREVIEWS]: { kind: "flag", label: "Message link previews" },
   [Setting.WELCOME_CARD]: { kind: "flag", label: "Welcome card picture" },
   [Setting.RANK_CARD]: { kind: "onByDefault", label: "Rank card picture" },
+  [Setting.CARD_LOOK]: { kind: "cardLook", label: "Card styles" },
   [Setting.ROLE_CONFIRM]: { kind: "onByDefault", label: "Role pick confirmations" },
   [Setting.ROLE_PERSIST]: { kind: "rolePersist", label: "Roles on rejoin" },
   [Setting.APPEALS]: { kind: "appeals", types: POSTING_CHANNELS, label: "Ban appeals" },
@@ -147,7 +149,7 @@ export const SETTING_RULES = Object.freeze({
 
 // Checks one value. Returns what to save: null clears the setting, and empty
 // lists become null. Throws InvalidSetting.
-function checkValue(setting, value, { guildId, channels, roles, colors = [] }) {
+function checkValue(setting, value, { guildId, channels, roles, colors = [], plan = Plan.FREE, saved = () => null }) {
   const rule = SETTING_RULES[setting];
   if (!rule) {
     throw new InvalidSetting(setting, "Unknown setting");
@@ -374,6 +376,15 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [] }) {
         return checkWelcomeEmbed(value);
       } catch (error) {
         if (error instanceof InvalidMessage) {
+          throw new InvalidSetting(setting, error.message);
+        }
+        throw error;
+      }
+    case "cardLook":
+      try {
+        return checkCardLook(value, { plan, saved: saved(setting) });
+      } catch (error) {
+        if (error instanceof InvalidCardLook) {
           throw new InvalidSetting(setting, error.message);
         }
         throw error;
@@ -688,6 +699,9 @@ export function describeValue(setting, value) {
   }
   if (SETTING_RULES[setting]?.kind === "colorOptions") {
     return describeColorOptions(value);
+  }
+  if (SETTING_RULES[setting]?.kind === "cardLook") {
+    return describeCardLook(value);
   }
   if (SETTING_RULES[setting]?.kind === "quotes") {
     return describeQuoteOptions(value);
