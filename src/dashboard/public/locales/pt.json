@@ -104,6 +104,8 @@
   "logOptionHelp_whoDidIt": "Quem excluiu uma mensagem, mudou cargos, silenciou ou moveu alguém (do registro de auditoria). As entradas esperam até 2 segundos.",
   "logOption_invites": "Mostrar o convite usado",
   "logOptionHelp_invites": "Qual convite um novo membro usou e quem o criou. Precisa de Gerenciar servidor.",
+  "logOption_keepMessages": "Lembrar mensagens recentes",
+  "logOptionHelp_keepMessages": "Guarda as mensagens por 7 dias para que mensagens apagadas e editadas ainda mostrem o texto depois de o bot reiniciar. Desligado: só as das últimas horas.",
   "ignoredRoles": "Cargos ignorados",
   "ignoredRolesHelp": "Membros com um cargo marcado não aparecem no registro do servidor, nem as mudanças que fazem. Entradas e saídas são sempre registradas.",
   "filterChannels": "Filtrar canais",

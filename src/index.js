@@ -67,6 +67,7 @@ import { createLogChannelPoster } from "./logs/logChannel.js";
 import { REPORT_SETTINGS, setPermissionReportSink } from "./permissions/botAccess.js";
 import { RecentIds } from "./logs/recentIds.js";
 import { createServerLog } from "./logs/serverLog.js";
+import { MessageStore, PURGE_EVERY_MS } from "./logs/messageStore.js";
 import { createAuditTrail } from "./logs/auditTrail.js";
 import { createInviteTracker } from "./logs/inviteTracker.js";
 import { GrowthStore } from "./members/growthStore.js";
@@ -346,7 +347,17 @@ async function start() {
   // Which invite each new member used, for the server log's join entries.
   let serverLog;
   const inviteTracker = createInviteTracker({ logger, wants: (guild) => serverLog.tracksInvites(guild) || inviteTrackingOn(guildSettings, guild.id) });
-  serverLog = createServerLog({ poster, botDeletions, guildSettings, altHints, auditTrail, inviteTracker });
+  // Recent messages on disk, so deletions after a restart still show their text.
+  const messageStore = new MessageStore(db, { onError: (error) => logger.warn("Couldn't save recent messages", { error }) });
+  serverLog = createServerLog({ poster, botDeletions, guildSettings, altHints, auditTrail, inviteTracker, messageStore });
+  let keptMessagesPurge;
+  const storeSafely = (what, work) => {
+    try {
+      work();
+    } catch (error) {
+      logger.warn(`Recent messages: couldn't finish ${what}`, { error });
+    }
+  };
   // Saves and posts everything that happens to tickets (/tickets log).
   // The AI ticket assistant: off for a server until it turns it on, and for
   // every server without ANTHROPIC_API_KEY.
@@ -662,6 +673,10 @@ async function start() {
       }, 60 * 1000);
       colorPanelSweep.unref();
       // Lockdowns asked for on the dashboard, and lockdowns whose time is up.
+      // Kept messages older than 7 days, or of servers that stopped logging them.
+      clearInterval(keptMessagesPurge);
+      keptMessagesPurge = setInterval(() => storeSafely("deleting old ones", () => serverLog.purgeKeptMessages(readyClient.guilds.cache)), PURGE_EVERY_MS);
+      keptMessagesPurge.unref();
       clearInterval(raidSweep);
       let raidSweeping = false;
       raidSweep = setInterval(() => {
@@ -706,6 +721,8 @@ async function start() {
       handleInteraction(interaction).catch((error) => logger.error("Interaction handler crashed", { error }));
     });
 
+    // Kept for the server log, in case it's deleted or edited after a restart.
+    client.on(Events.MessageCreate, (message) => storeSafely("remembering a message", () => serverLog.messageCreated(message)));
     // Delete every message posted in the /country channel, except the bot's own.
     client.on(Events.MessageCreate, (message) => {
       guardCountryChannel(message).catch((error) => logger.error("Couldn't clean the /country channel", { error }));
@@ -869,6 +886,8 @@ async function start() {
     client.on(Events.InviteDelete, (invite) => inviteTracker.inviteDeleted(invite));
     client.on(Events.GuildCreate, safely("loading invites", (guild) => inviteTracker.prime(guild)));
     client.on(Events.GuildDelete, (guild) => inviteTracker.guildDeleted(guild.id));
+    client.on(Events.GuildDelete, (guild) => storeSafely("forgetting a server's messages", () => serverLog.guildDeleted(guild.id)));
+    client.on(Events.ThreadDelete, (thread) => storeSafely("forgetting a thread's messages", () => serverLog.channelDeleted(thread.id)));
     client.on(Events.VoiceStateUpdate, safely("the voice log", (before, after) => serverLog.voiceStateUpdated(before, after)));
     client.on(
       Events.UserUpdate,
@@ -900,6 +919,7 @@ async function start() {
 
     client.on(Events.WebhooksUpdate, (channel) => poster.webhooksChanged(channel.id));
     client.on(Events.ChannelDelete, (channel) => {
+      storeSafely("forgetting a channel's messages", () => serverLog.channelDeleted(channel.id));
       // A deleted channel no longer needs ignoring in the server log.
       if (channel.guildId && guildSettings.getList(channel.guildId, Setting.LOG_IGNORED_CHANNELS).includes(channel.id)) {
         guildSettings
@@ -1025,6 +1045,8 @@ async function start() {
       clearInterval(heartbeat);
       clearInterval(guildListSync);
       clearInterval(dbHousekeeping);
+      clearInterval(keptMessagesPurge);
+      storeSafely("saving recent messages", () => messageStore.flush());
       backups.stop();
       departedGuilds.stop();
       if (isCustom) {

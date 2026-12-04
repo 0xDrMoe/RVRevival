@@ -104,6 +104,8 @@
   "logOptionHelp_whoDidIt": "Chi ha eliminato un messaggio, cambiato ruoli, silenziato o spostato qualcuno (dal registro attività). Le voci aspettano fino a 2 secondi.",
   "logOption_invites": "Mostra l'invito usato",
   "logOptionHelp_invites": "Quale invito ha usato un nuovo membro e chi l'ha creato. Richiede Gestisci server.",
+  "logOption_keepMessages": "Ricorda i messaggi recenti",
+  "logOptionHelp_keepMessages": "Conserva i messaggi per 7 giorni così i messaggi eliminati e modificati mostrano ancora il testo dopo un riavvio del bot. Disattivato: solo quelli delle ultime ore.",
   "ignoredRoles": "Ruoli ignorati",
   "ignoredRolesHelp": "I membri con un ruolo spuntato non compaiono nel registro del server, né le modifiche che fanno. Ingressi e uscite sono sempre registrati.",
   "filterChannels": "Filtra canali",

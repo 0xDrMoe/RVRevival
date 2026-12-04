@@ -104,6 +104,8 @@
   "logOptionHelp_whoDidIt": "Qui a supprimé un message, changé des rôles, rendu muet ou déplacé quelqu'un (d'après les logs du serveur). Les entrées attendent jusqu'à 2 secondes.",
   "logOption_invites": "Afficher l'invitation utilisée",
   "logOptionHelp_invites": "Quelle invitation un nouveau membre a utilisée et qui l'a créée. Nécessite Gérer le serveur.",
+  "logOption_keepMessages": "Mémoriser les messages récents",
+  "logOptionHelp_keepMessages": "Garde les messages 7 jours pour que les messages supprimés et modifiés affichent encore leur texte après un redémarrage du bot. Désactivé : seulement ceux des dernières heures.",
   "ignoredRoles": "Rôles ignorés",
   "ignoredRolesHelp": "Les membres ayant un rôle coché n'apparaissent pas dans le journal du serveur, ni leurs changements. Les arrivées et départs sont toujours journalisés.",
   "filterChannels": "Filtrer les salons",

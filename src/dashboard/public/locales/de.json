@@ -104,6 +104,8 @@
   "logOptionHelp_whoDidIt": "Wer eine Nachricht gelöscht, Rollen geändert, jemanden stummgeschaltet oder verschoben hat (aus dem Audit-Log). Einträge warten bis zu 2 Sekunden darauf.",
   "logOption_invites": "Genutzte Einladung zeigen",
   "logOptionHelp_invites": "Welche Einladung ein neues Mitglied genutzt hat und wer sie erstellt hat. Braucht Server verwalten.",
+  "logOption_keepMessages": "Letzte Nachrichten merken",
+  "logOptionHelp_keepMessages": "Nachrichten 7 Tage speichern, damit gelöschte und bearbeitete Nachrichten auch nach einem Neustart des Bots ihren Text zeigen. Aus: nur die der letzten Stunden.",
   "ignoredRoles": "Ignorierte Rollen",
   "ignoredRolesHelp": "Mitglieder mit einer markierten Rolle tauchen nicht im Server-Log auf, ihre Änderungen auch nicht. Beitritte und Austritte werden immer protokolliert.",
   "filterChannels": "Kanäle filtern",

@@ -17,7 +17,13 @@
 //
 // Messages from bots and messages the bot deleted itself (the /country channel
 // and /purge, already logged elsewhere) are skipped, and so are changes the bot
-// made to the server itself. Showing message text needs the Message Content
+// made to the server itself, and deleted or edited messages in the log
+// channels themselves (staff tidying the log shouldn't log more entries).
+//
+// Discord's delete event doesn't say what the message said. The bot knows from
+// memory for messages of the last 12 hours since it started, and from the
+// recent-messages store (messageStore.js, 7 days) for the rest, unless the
+// server switched "Remember recent messages" off. Showing message text needs the Message Content
 // intent; joins, leaves and member changes need the Server Members intent; "who
 // did it" needs View Audit Log; the invite used needs Manage Server.
 
@@ -29,9 +35,11 @@ import { buildLogEntry, byLine, capList, formatDuration, LogColor } from "./logE
 import { DEFAULT_LOG_OPTIONS, LogEvent, logOptionsOf } from "./logEvents.js";
 import { noInviteTracker } from "./inviteTracker.js";
 import { loggedMemberChanges as defaultLoggedMemberChanges, memberChangeKey } from "./recentIds.js";
+import { normalizeLogRoutes } from "./logRoutes.js";
 import { buildServerChangeEmbed, channelOfAuditEntry, eventOfAuditEntry } from "./serverChanges.js";
 import { applyMedia, embedPicturesOf, isImage, mediaForEntry, safeFileName, saveAttachments, stickersOf } from "./messageMedia.js";
 import { describeEdit } from "./textDiff.js";
+import { noMessageStore, RETENTION_DAYS, restoreMessage, sentAt } from "./messageStore.js";
 import { deletedMessagesPage } from "../transcripts/deletedPage.js";
 
 export { LogEvent } from "./logEvents.js";
@@ -52,9 +60,11 @@ const roleList = (ids) => capList(ids.map((id) => `<@&${id}>`), { separator: " "
 // A message's text in a code block, in full. Text longer than `max` is in an
 // attached file when `attached` (the entry says so), else the code block shows
 // the first `max` characters and how many more there were. Never "…".
-function messageText(message, { max = MAX_EDIT_TEXT, attached = false } = {}) {
+function messageText(message, { max = MAX_EDIT_TEXT, attached = false, keeps = false } = {}) {
   if (message.partial) {
-    return "*Not available: the message was sent before the bot last started.*";
+    return keeps
+      ? `*Not available: the message is older than ${RETENTION_DAYS} days, or was sent while the bot was offline.*`
+      : "*Not available: the bot no longer had this message in memory. Turn on Remember recent messages in the log options to keep 7 days of messages.*";
   }
   const content = message.content;
   if (content) {
@@ -101,13 +111,15 @@ const jumpLink = (guildId, channelId, messageId) => `https://discord.com/channel
 // without it they're listed by name.
 export function buildMessageDeletedEmbed(message, options = DEFAULT_LOG_OPTIONS, deletedBy = undefined, { textAttached = false, media } = {}) {
   const shown = media ?? listedMedia(message, [...(message.attachments?.values() ?? [])]);
-  const lines = [messageText(message, { max: MAX_CONTENT_LENGTH, attached: textAttached }), ...shown.lines];
+  const lines = [messageText(message, { max: MAX_CONTENT_LENGTH, attached: textAttached, keeps: options.keepMessages !== false }), ...shown.lines];
   const details = [];
   if (deletedBy) {
     lines.push(byLine(deletedBy));
   }
   if (!message.partial && message.createdTimestamp) {
     details.push(`**Sent:** ${relative(message.createdTimestamp)}${message.editedTimestamp ? " · edited" : ""}`);
+  } else if (message.partial && sentAt(message.id)) {
+    details.push(`**Sent:** ${relative(sentAt(message.id))}`);
   }
   if (message.reference?.messageId && message.guildId) {
     details.push(`**Reply to:** [this message](${jumpLink(message.guildId, message.reference.channelId ?? message.channelId, message.reference.messageId)})`);
@@ -134,7 +146,8 @@ export function buildMessageDeletedEmbed(message, options = DEFAULT_LOG_OPTIONS,
 // `media`: what mediaForEntry() made of the attachments the edit removed.
 export function buildMessageEditedEmbed(oldMessage, newMessage, options = DEFAULT_LOG_OPTIONS, { textAttached = false, media } = {}) {
   const shown = { attached: textAttached };
-  const lines = ["**Before**", messageText(oldMessage, shown), "**After**", messageText(newMessage, shown)];
+  const keeps = options.keepMessages !== false;
+  const lines = ["**Before**", messageText(oldMessage, { ...shown, keeps }), "**After**", messageText(newMessage, { ...shown, keeps })];
   const details = [];
   if (options.editDiff !== false && !oldMessage.partial) {
     const changes = describeEdit(oldMessage.content ?? "", newMessage.content ?? "");
@@ -190,7 +203,8 @@ function listedMedia(message, attachments, { heading, stickers = true } = {}) {
 export function buildBulkDeleteEmbed(channelId, count, logged, options = DEFAULT_LOG_OPTIONS, deletedBy = undefined) {
   const lines = [];
   if (logged < count) {
-    lines.push(`*${count - logged} were sent before the bot last started, so their text isn't in the transcript.*`);
+    const why = options.keepMessages !== false ? `older than ${RETENTION_DAYS} days or sent while the bot was offline` : "no longer in the bot's memory";
+    lines.push(`*${count - logged} ${count - logged === 1 ? "was" : "were"} ${why}, so ${count - logged === 1 ? "its" : "their"} text isn't in the transcript.*`);
   }
   if (deletedBy) {
     lines.push(byLine(deletedBy));
@@ -428,6 +442,7 @@ export function buildVoiceEmbed(kind, oldState, newState, options = DEFAULT_LOG_
 //   altHints        (moderation/altHints.js) flags joins that look like banned accounts
 //   auditTrail      (auditTrail.js) says who did things
 //   inviteTracker   (inviteTracker.js) says which invite a new member used
+//   messageStore    (messageStore.js) recent messages kept on disk
 //   now             the clock (replaceable in tests)
 export function createServerLog({
   poster,
@@ -436,6 +451,7 @@ export function createServerLog({
   altHints,
   auditTrail = noAuditTrail,
   inviteTracker = noInviteTracker,
+  messageStore = noMessageStore,
   loggedMemberChanges = defaultLoggedMemberChanges,
   now = Date.now,
   // Downloads deleted messages' files to re-upload them (replaceable in tests).
@@ -474,6 +490,43 @@ export function createServerLog({
   const isMe = (guild, userId) => Boolean(userId) && userId === (guild.members?.me?.id ?? guild.client?.user?.id);
   const isFromBot = (message) => Boolean(message.author?.bot || message.webhookId);
   const skipsBots = (guild) => !optionsOf(guild).logBots;
+  // The server's log channels: entries are posted there, so deleting or editing
+  // in them isn't logged (that would only log the log).
+  function isLogChannel(guild, channel) {
+    if (!channel?.id) {
+      return false;
+    }
+    const ids = new Set([
+      ...[Setting.LOGS_CHANNEL, Setting.MOD_LOG_CHANNEL, Setting.SERVER_LOG_CHANNEL, Setting.TICKET_LOG_CHANNEL].map((setting) => guildSettings?.get(guild.id, setting)),
+      ...Object.values(normalizeLogRoutes(guildSettings?.get(guild.id, Setting.LOG_ROUTES))),
+    ]);
+    return [channel.id, channel.parentId].some((id) => id && ids.has(id));
+  }
+  // Whether `message` is kept in the recent-messages store: the server logs
+  // deletions, edits or bulk deletes of it and keeps recent messages.
+  function keepsMessage(message) {
+    const guild = message.guild;
+    if (!guild || !message.author || isMe(guild, message.author.id) || message.system) {
+      return false;
+    }
+    if (!optionsOf(guild).keepMessages || (isFromBot(message) && skipsBots(guild))) {
+      return false;
+    }
+    const channel = channelOf(message);
+    if (isLogChannel(guild, channel)) {
+      return false;
+    }
+    const about = { channel, member: message.member, userId: message.author.id };
+    return [LogEvent.MESSAGE_DELETE, LogEvent.MESSAGE_EDIT, LogEvent.BULK_DELETE].some((event) => wants(guild, event, about));
+  }
+  // `message` as the bot last knew it: from memory, else from the store.
+  function known(message, guild = message.guild) {
+    if (!message.partial || !guild || !optionsOf(guild).keepMessages) {
+      return message;
+    }
+    const row = messageStore.recall(message.id);
+    return row && row.guild_id === guild.id ? restoreMessage(message, row) : message;
+  }
   // Who did something, from the audit log, when the server wants to know.
   const findWho = (guild, match) => (optionsOf(guild).whoDidIt ? auditTrail.find(guild, match) : Promise.resolve(undefined));
 
@@ -481,9 +534,43 @@ export function createServerLog({
     // Whether join entries in `guild` show the invite used (for inviteTracker.js).
     tracksInvites: (guild) => wants(guild, LogEvent.MEMBER_JOIN) && optionsOf(guild).invites,
 
-    async messageDeleted(message) {
-      const guild = message.guild;
+    // A new message: kept for later if the server's log would want it.
+    messageCreated(message) {
+      if (keepsMessage(message)) {
+        messageStore.remember(message);
+      }
+    },
+
+    // Keeps the store from holding messages of a server that left or a channel that went.
+    guildDeleted: (guildId) => messageStore.forgetGuild(guildId),
+    channelDeleted: (channelId) => messageStore.forgetChannel(channelId),
+
+    // Deletes kept messages that are too old, and those of servers that no
+    // longer log messages or keep them (`guilds` maps the bot's servers by ID).
+    // A server not in `guilds` is another process's (a custom bot) or one the
+    // bot left (guildDeleted already cleared it): only the age limit applies.
+    purgeKeptMessages(guilds) {
+      return messageStore.purge((guildId) => {
+        const guild = guilds.get(guildId);
+        if (!guild) {
+          return true;
+        }
+        return Boolean(
+          optionsOf(guild).keepMessages &&
+            [LogEvent.MESSAGE_DELETE, LogEvent.MESSAGE_EDIT, LogEvent.BULK_DELETE].some((event) => wants(guild, event)),
+        );
+      });
+    },
+
+    async messageDeleted(deleted) {
+      const guild = deleted.guild;
+      const message = known(deleted);
+      messageStore.forget(deleted.id);
       if (!wants(guild, LogEvent.MESSAGE_DELETE, { channel: channelOf(message), member: message.member, userId: message.author?.id })) {
+        return;
+      }
+      // Tidying a log channel: the bot's own entries, or anything the bot doesn't know.
+      if (isLogChannel(guild, channelOf(message)) && (message.partial || isFromBot(message) || isMe(guild, message.author?.id))) {
         return;
       }
       if (botDeletions?.has(message.id) || isMe(guild, message.author?.id) || (isFromBot(message) && skipsBots(guild))) {
@@ -522,18 +609,20 @@ export function createServerLog({
       const guild = channel.guild;
       const all = [...messages.values()];
       const others = all.filter((message) => !botDeletions?.has(message.id));
-      if (!wants(guild, LogEvent.BULK_DELETE, { channel }) || others.length === 0) {
+      const logs = wants(guild, LogEvent.BULK_DELETE, { channel }) && others.length > 0 && !isLogChannel(guild, channel);
+      const knownMessages = logs ? others.map((message) => known(message, guild)).filter((message) => !message.partial) : [];
+      messageStore.forgetMany(all.map((message) => message.id));
+      if (!logs) {
         return;
       }
-      const known = others.filter((message) => !message.partial);
       const deletedBy = await findWho(guild, (entry) => entry.action === AuditLogEvent.MessageBulkDelete && entry.targetId === channel.id);
       const options = optionsOf(guild);
       await post(guild, LogEvent.BULK_DELETE, ({ canAttach }) => ({
-        embed: buildBulkDeleteEmbed(channel.id, others.length, known.length, options, deletedBy),
+        embed: buildBulkDeleteEmbed(channel.id, others.length, knownMessages.length, options, deletedBy),
         files:
-          canAttach && known.length > 0
+          canAttach && knownMessages.length > 0
             ? [
-                new AttachmentBuilder(Buffer.from(deletedMessagesPage({ guild, channel, messages: known, title: "Messages deleted", at: now() }), "utf8"), {
+                new AttachmentBuilder(Buffer.from(deletedMessagesPage({ guild, channel, messages: knownMessages, title: "Messages deleted", at: now() }), "utf8"), {
                   name: `deleted-${channel.id}.html`,
                 }),
               ]
@@ -541,12 +630,20 @@ export function createServerLog({
       }));
     },
 
-    async messageEdited(oldMessage, newMessage) {
+    async messageEdited(before, newMessage) {
       const guild = newMessage.guild;
-      if (newMessage.partial || !wants(guild, LogEvent.MESSAGE_EDIT, { channel: channelOf(newMessage), member: newMessage.member, userId: newMessage.author?.id })) {
+      if (newMessage.partial) {
         return;
       }
-      if (isMe(guild, newMessage.author?.id) || (isFromBot(newMessage) && skipsBots(guild))) {
+      // The version before the edit, from the store if the bot no longer had it.
+      const oldMessage = known(before, guild);
+      if (keepsMessage(newMessage)) {
+        messageStore.remember(newMessage);
+      }
+      if (!wants(guild, LogEvent.MESSAGE_EDIT, { channel: channelOf(newMessage), member: newMessage.member, userId: newMessage.author?.id })) {
+        return;
+      }
+      if (isMe(guild, newMessage.author?.id) || (isFromBot(newMessage) && skipsBots(guild)) || isLogChannel(guild, channelOf(newMessage))) {
         return;
       }
       // Discord also sends an "edit" when a link preview loads: the text is the
@@ -715,6 +812,10 @@ export function createServerLog({
 
 export const noServerLog = Object.freeze({
   tracksInvites: () => false,
+  messageCreated: () => {},
+  guildDeleted: () => 0,
+  channelDeleted: () => 0,
+  purgeKeptMessages: () => 0,
   messageDeleted: async () => {},
   messagesBulkDeleted: async () => {},
   messageEdited: async () => {},

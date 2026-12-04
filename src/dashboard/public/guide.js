@@ -748,7 +748,8 @@ const FEATURE_PARTS = [
         tips: [
           "**Send test** under **Where logs go** (or `/test logs`) posts one entry in every log channel, listing what goes there.",
           "Log entries never ping anyone. Bot and webhook messages aren't logged unless **Log bots too** is on, and changes the bot makes itself (temporary voice channels, stats counters, lockdowns) never are.",
-          "**Log options** on the Logging page: *Compact entries* (no avatar, author line or extras), *Show IDs*, *Log bots too*, *Highlight edits*, *Say who did it* and *Show the invite used*.",
+          "**Log options** on the Logging page: *Compact entries* (no avatar, author line or extras), *Show IDs*, *Log bots too*, *Highlight edits*, *Say who did it*, *Show the invite used* and *Remember recent messages*.",
+          "**Deleted messages after a restart**: Discord doesn't say what a deleted message said, so the bot keeps messages the server log would log for up to 7 days (*Remember recent messages*, on by default). A deletion then shows the text, author and files even after a restart. Older messages show *Not available*. Deleting or editing messages in a log channel is never logged.",
           "*Who did it* comes from the audit log, so the bot needs **View Audit Log**. It's a best guess: Discord merges repeats (say, one moderator deleting several messages from the same member within a few minutes) and doesn't announce the repeats, so those entries just don't say who.",
           "*The invite used* needs **Manage Server** (to read the server's invites). Joins through the vanity link, Discovery, or two joins at the same moment show no invite rather than a wrong one.",
           "Busy server? Switch whole kinds of logs on or off under **What gets logged** (Basic). On **Advanced**, switch single events, or send each group (or single event) to its own channel under **Where each log goes**.",
