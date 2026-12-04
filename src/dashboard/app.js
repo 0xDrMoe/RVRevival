@@ -52,6 +52,8 @@
 // Every change is posted in the server's logs channel, like bot commands are.
 
 import { WELCOME_CARD_NAME, welcomeCardBytes } from "../community/welcomeCard.js";
+import { CardBackgroundStore, CARD_KINDS, cardStyle, checkBackground, InvalidCardLook, normalizeCardLook, useCardBackgrounds } from "../images/cardLook.js";
+import { renderRankCard, renderWelcomeCard } from "../images/cards.js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -410,6 +412,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   // Each server's plan (free or Pro); developers change it on the Developer page.
   const plans = new PlanStore(db);
   usePlanStore(plans);
+  const cardBackgrounds = new CardBackgroundStore(db);
+  useCardBackgrounds(cardBackgrounds);
   // The Developer section (developer.js): who may see it, and what they did there.
   const developers = createDeveloperCheck({ discord, developerIds: config.developerIds ?? [], logger });
   const devActions = new DevActionStore(db);
@@ -786,6 +790,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     // Raid protection with every option filled in, or null when it's off.
     [Setting.JOIN_GATE]: guildSettings.get(guildId, Setting.JOIN_GATE) ? normalizeJoinGate(guildSettings.get(guildId, Setting.JOIN_GATE)) : null,
     [Setting.QUOTES]: normalizeQuoteOptions(guildSettings.get(guildId, Setting.QUOTES)),
+    [Setting.CARD_LOOK]: normalizeCardLook(guildSettings.get(guildId, Setting.CARD_LOOK)),
     [Setting.TICKET_AI]: normalizeTicketAi(guildSettings.get(guildId, Setting.TICKET_AI)),
     [Setting.COLORS]: normalizeColors(guildSettings.get(guildId, Setting.COLORS)),
     // With the title and text of panels set up before the look was saved on its own.
@@ -813,6 +818,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     [Setting.APPEALS]: normalizeAppeals,
     [Setting.MEDIA_ONLY]: normalizeMediaOnly,
     [Setting.MUSIC]: normalizeMusic,
+    [Setting.CARD_LOOK]: (saved) => (saved ? normalizeCardLook(saved) : null),
     [Setting.COMMAND_RULES]: rulesOrNull,
     [Setting.TICKET_PANEL]: (saved) => (saved ? normalizeLook(saved) : null),
     [Setting.TICKET_SUPPORT]: (saved) => checkTicketSupport(normalizeTicketSupport(saved)),
@@ -1080,6 +1086,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
         developer: await developers.isDeveloper(session.userId),
         // false: the AI assistant shows as "Coming soon".
         aiReady: config.aiReady !== false,
+        // Whether they pay for Pro: unlocks the Pro styles in Appearance.
+        supporter: { active: plans.subscriptions.servers(session.userId) > 0 },
       };
     });
   });
@@ -2669,6 +2677,95 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return brandingJson(guildId, current, user);
     },
   );
+
+  // Card styles and Pro backgrounds for the /rank and welcome cards
+  // (images/cardLook.js). The style is a normal setting (Setting.CARD_LOOK);
+  // the pictures have their own routes, since they're too big for settings.
+  const cardKind = (request, reply) => {
+    if (!CARD_KINDS.includes(request.params.kind)) {
+      reply.code(404).send({ error: "not-found" });
+      return null;
+    }
+    return request.params.kind;
+  };
+
+  app.get("/api/guilds/:id/cards", async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    return { look: normalizeCardLook(guildSettings.get(access.guildId, Setting.CARD_LOOK)), backgrounds: cardBackgrounds.saved(access.guildId), pro: planOf(access.guildId) === Plan.PRO };
+  });
+
+  // The page shrinks and crops the picture to the card's size first (a JPEG
+  // of a few hundred KB), so 1 MB of JSON is plenty.
+  app.put("/api/guilds/:id/cards/:kind/background", { bodyLimit: 1024 * 1024, config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const kind = cardKind(request, reply);
+    if (!kind) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    if (planOf(guildId) !== Plan.PRO) {
+      return reply.code(403).send({ error: "pro-only", ...apiMessage("proOnly") });
+    }
+    let image;
+    try {
+      image = checkBackground(request.body?.image);
+    } catch (error) {
+      if (error instanceof InvalidCardLook) {
+        return reply.code(400).send({ error: "invalid", message: error.message });
+      }
+      throw error;
+    }
+    cardBackgrounds.set(guildId, kind, image, { by: session.userId });
+    await logAction(guildId, session, `**New ${kind === "rank" ? "rank" : "welcome"} card background**`, []);
+    return { backgrounds: cardBackgrounds.saved(guildId) };
+  });
+
+  app.delete("/api/guilds/:id/cards/:kind/background", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const kind = cardKind(request, reply);
+    if (!kind) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    if (cardBackgrounds.remove(guildId, kind)) {
+      await logAction(guildId, session, `**${kind === "rank" ? "Rank" : "Welcome"} card background removed**`, []);
+    }
+    return { backgrounds: cardBackgrounds.saved(guildId) };
+  });
+
+  // A sample card in a style, with the server's picture when it has Pro:
+  // what the style picker shows. ?style= picks the style (the saved one when
+  // left out); Pro styles preview on every plan, so owners can see them.
+  app.get("/api/guilds/:id/cards/:kind/preview", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const kind = cardKind(request, reply);
+    if (!kind) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const { name, style } = cardStyle(request.query?.style ?? normalizeCardLook(guildSettings.get(guildId, Setting.CARD_LOOK))[kind].style);
+    const saved = planOf(guildId) === Plan.PRO ? cardBackgrounds.get(guildId, kind) : null;
+    const look = { name, style, background: saved ? { type: saved.type, base64: saved.bytes.toString("base64") } : null };
+    const color = `#${(brandingOf(guildSettings, guildId).color ?? 0x8b5cf6).toString(16).padStart(6, "0")}`;
+    const avatarUrl = session.avatar ? `https://cdn.discordapp.com/avatars/${session.userId}/${session.avatar}.png?size=256` : null;
+    const png =
+      kind === "rank"
+        ? await renderRankCard({ name: session.username, username: session.username, level: 12, current: 340, needed: 1_000, place: 3, labels: { level: "Level", rank: "Rank", xp: "XP" }, numbers: (value) => new Intl.NumberFormat("en").format(value), color, look, avatarUrl })
+        : await renderWelcomeCard({ title: "WELCOME", name: session.username, subtitle: "You're member #1,234 of this server", color, look, avatarUrl });
+    return reply.header("Cache-Control", "no-store").type("image/png").send(png);
+  });
 
   // Discord's answers to a profile change, in words.
   function profileRefused(reply, error) {

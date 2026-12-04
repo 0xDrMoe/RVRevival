@@ -242,6 +242,7 @@ const FEATURE_PARTS = [
           "**Billing.** Pro is paid at the start of each month or year and renews by itself on the same date. Stripe handles the payment, sends receipts and adds any sales tax, VAT or GST for where you live; prices are in US dollars and checkout may show your own currency.",
           "**Manage billing** on the Pro page changes your card, switches between monthly and yearly, shows invoices and cancels. Cancelling stops the next payment; Pro stays until the end of the month or year you paid for.",
           "Need Pro on more than 3 servers? Each extra subscription adds 3 more.",
+          "**Pro extras.** Five more styles and your own background picture for the rank and welcome cards (Leveling and Welcome & leave pages), and the Regal and Aurora dashboard styles in Appearance for anyone who has Pro.",
         ],
       },
     ],

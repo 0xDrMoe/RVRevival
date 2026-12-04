@@ -141,10 +141,16 @@ const ACCENTS = ["blurple", "violet", "pink", "orange", "gold", "green", "cyan",
 const DENSITIES = ["comfortable", "compact"];
 // "rumble" is the game-style look: chunky headings, bold outlines and comic shadows.
 const STYLES = ["clean", "rumble", "glass", "soft", "neon"];
+// Pro styles: a thank-you for people who have Pro (their own subscription, or
+// a server they manage has Pro). Listed for everyone, locked without Pro.
+const PRO_STYLES = ["regal", "aurora"];
+// Whether the signed-in person may use the Pro styles. Unknown (not signed in
+// yet) counts as yes, so a saved Pro style doesn't flash away while /api/me loads.
+const proStylesUnlocked = () => !state.me || state.me.supporter?.active === true || (state.me.guilds ?? []).some((guild) => guild.plan === Plan.PRO);
 // Listed once their easter egg is found (fun.js SECRET_STYLES).
 const unlockedStyles = () => {
   const found = foundSecrets();
-  return [...STYLES, ...Object.keys(SECRET_STYLES).filter((style) => found.includes(SECRET_STYLES[style]))];
+  return [...STYLES, ...PRO_STYLES, ...Object.keys(SECRET_STYLES).filter((style) => found.includes(SECRET_STYLES[style]))];
 };
 const FONTS = ["default", "system", "friendly", "serif", "mono"];
 const TEXT_SIZES = ["small", "normal", "large", "xlarge"];
@@ -474,6 +480,14 @@ function fillBar(className, fraction) {
 // paints the header in one of the server gradients from bannerFor.
 // `eyebrow` is a small line above the title (the page's sidebar group); `facts`
 // is a row of glance chips under the intro (see heroFacts).
+// A Pro server's Overview header: a gold-violet edge and a butterfly that flutters.
+const proHero = (header) => {
+  if (guildPlan() === Plan.PRO) {
+    header.classList.add("hero-pro");
+  }
+  return header;
+};
+
 function hero(title, intro, tone, { iconName, extra, lead, banner, eyebrow, facts } = {}) {
   return h(
     "header",
@@ -1097,7 +1111,8 @@ function applyAppearance() {
   }
   root.dataset.accent = accent;
   root.dataset.density = density;
-  root.dataset.style = style;
+  // A Pro style stays saved when Pro ends, and shows again when Pro is back.
+  root.dataset.style = PRO_STYLES.includes(style) && !proStylesUnlocked() ? DEFAULT_APPEARANCE.style : style;
   root.dataset.font = font;
   root.dataset.text = textSize;
   root.dataset.corners = corners;
@@ -1225,23 +1240,30 @@ function openAppearance() {
   customInput.addEventListener("click", pickCustom);
 
   // Small tiles: a drawing of the style and its name. The longer description is the tooltip.
-  const styleCards = unlockedStyles().map((value) =>
-    h(
+  const styleCards = unlockedStyles().map((value) => {
+    const pro = PRO_STYLES.includes(value);
+    const locked = pro && !proStylesUnlocked();
+    return h(
       "button",
       {
         type: "button",
-        class: `style-card style-${value}${STYLES.includes(value) ? "" : " style-secret"}`,
-        title: t(`styleAbout_${value}`),
+        class: `style-card style-${value}${STYLES.includes(value) ? "" : pro ? " style-pro" : " style-secret"}`,
+        title: locked ? `${t(`styleAbout_${value}`)} ${t("styleProLocked")}` : t(`styleAbout_${value}`),
         "aria-pressed": String(value === state.appearance.style),
+        "aria-disabled": locked ? "true" : null,
         onclick: (event) => {
+          if (locked) {
+            toast(t("styleProLocked"));
+            return;
+          }
           pickOne(styleCards, event.currentTarget);
           setAppearance({ style: value });
         },
       },
       h("span", { class: "style-sample", "aria-hidden": "true" }, h("span"), h("span"), h("span")),
-      h("strong", {}, t(`style_${value}`)),
-    ),
-  );
+      h("strong", {}, t(`style_${value}`), pro ? h("span", { class: "pro-badge mini" }, locked ? icon("lock", "icon small") : icon("sparkles", "icon small"), "Pro") : null),
+    );
+  });
 
   const more = h(
     "details",
@@ -1468,6 +1490,7 @@ function closeMenus() {
 
 // The top bar: the menu button (phones), the search button and the account.
 function renderChrome() {
+  applyAppearance();
   const toggle = document.getElementById("menuToggle");
   toggle.replaceChildren(icon("menu"));
   toggle.setAttribute("aria-label", t("menu"));
@@ -6704,6 +6727,7 @@ async function showWelcome(guildId) {
   const milestones = settings.memberMilestones ?? null;
   const milestoneBox = messageBox("milestoneMessage", milestones?.message ?? "", defaults.milestoneMessage ?? "", MAX_MESSAGE_LENGTH, "welcome", serverExample);
   const views = pageViews("welcome");
+  const welcomeLook = cardLookPicker(guildId, data, "welcome");
   settingsPage({
     data,
     pageId: "welcome",
@@ -6723,6 +6747,7 @@ async function showWelcome(guildId) {
           h("span", { class: "switch-text" }, h("strong", {}, t("welcomeCardOn")), h("span", { class: "help" }, t("welcomeCardHelp"))),
           h("span", { class: "switch" }, h("input", { id: "welcomeCard", type: "checkbox", role: "switch", checked: settings.welcomeCard === true, "aria-label": t("welcomeCardOn") })),
         ),
+        welcomeLook.element,
         testRow(guildId, data, "welcome", "testWelcomeHelp"),
       ),
       onlyIn("advanced", card(t("welcomeDm"), "message", "blue", field("welcomeDm", "welcomeDmHelp", dmBox), dmEmbed.element, testRow(guildId, data, "welcomeDm", "testWelcomeDmHelp"))),
@@ -6773,11 +6798,140 @@ async function showWelcome(guildId) {
       memberMilestones: readMilestones,
       inviteTracking: (form) => form.querySelector("#inviteTracking").checked || null,
       welcomeCard: (form) => form.querySelector("#welcomeCard").checked || null,
+      cardLook: welcomeLook.read,
     },
   });
 }
 
 const MILESTONE_EVERY = { min: 10, max: 1_000_000, default: 100 };
+
+// The rank and welcome card styles (images/cardLook.js). Pro styles and an
+// uploaded background are Pro extras.
+const CARD_STYLES = [
+  { name: "classic", pro: false },
+  { name: "aurora", pro: false },
+  { name: "monarch", pro: true },
+  { name: "midnight", pro: true },
+  { name: "sunset", pro: true },
+  { name: "neon", pro: true },
+  { name: "sakura", pro: true },
+];
+const CARD_SIZES = { rank: { width: 934, height: 282 }, welcome: { width: 1024, height: 450 } };
+const MAX_BACKGROUND_BYTES = 580 * 1024;
+
+// A picture file cropped to fill the card (like CSS cover) as a JPEG data: URL
+// under MAX_BACKGROUND_BYTES, or null when it can't be read.
+async function cardBackgroundDataUrl(file, { width, height }) {
+  try {
+    const url = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const image = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = url;
+    });
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const scale = Math.max(width / image.naturalWidth, height / image.naturalHeight);
+    const drawWidth = image.naturalWidth * scale;
+    const drawHeight = image.naturalHeight * scale;
+    canvas.getContext("2d").drawImage(image, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+    for (const quality of [0.88, 0.78, 0.66, 0.5]) {
+      const dataUrl = canvas.toDataURL("image/jpeg", quality);
+      if ((dataUrl.length - dataUrl.indexOf(",") - 1) * 0.75 <= MAX_BACKGROUND_BYTES) {
+        return dataUrl;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// The style picker, live preview and (on Pro) background upload for one card.
+// Returns { element, read } where read(form) gives the whole Setting.CARD_LOOK.
+function cardLookPicker(guildId, data, kind) {
+  const saved = data.settings.cardLook ?? { rank: { style: "classic" }, welcome: { style: "classic" } };
+  const pro = guildPlan() === Plan.PRO;
+  const id = `${kind}CardStyle`;
+  const select = h(
+    "select",
+    { id },
+    CARD_STYLES.map(({ name, pro: proStyle }) =>
+      h("option", { value: name, selected: saved[kind]?.style === name, disabled: proStyle && !pro && saved[kind]?.style !== name }, proStyle ? `${t(`cardStyle_${name}`)} (Pro)` : t(`cardStyle_${name}`)),
+    ),
+  );
+  const preview = h("img", { class: "card-look-preview", alt: t("cardLookPreviewAlt"), loading: "lazy", width: CARD_SIZES[kind].width, height: CARD_SIZES[kind].height });
+  let version = 0;
+  const refresh = () => {
+    version += 1;
+    preview.src = `/api/guilds/${guildId}/cards/${kind}/preview?style=${encodeURIComponent(select.value)}&v=${version}`;
+  };
+  select.addEventListener("change", refresh);
+  refresh();
+
+  const status = h("span", { class: "help" });
+  const fileInput = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp", hidden: true });
+  const removeButton = h("button", { type: "button", class: "ghost small", hidden: true }, icon("x", "icon small"), t("cardBackgroundRemove"));
+  const uploadButton = h("button", { type: "button", class: "small", disabled: !pro, onclick: () => fileInput.click() }, icon("image", "icon small"), t("cardBackgroundUpload"));
+  const showSaved = (backgrounds) => {
+    removeButton.hidden = !backgrounds?.[kind];
+    status.textContent = backgrounds?.[kind] ? t("cardBackgroundSaved") : pro ? t("cardBackgroundNone") : t("cardBackgroundProOnly");
+  };
+  api(`/api/guilds/${guildId}/cards`).then((result) => showSaved(result.backgrounds)).catch(() => showSaved(null));
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    if (!file) {
+      return;
+    }
+    const image = await cardBackgroundDataUrl(file, CARD_SIZES[kind]);
+    if (!image) {
+      toast(t("cardBackgroundUnreadable"), "error");
+      return;
+    }
+    uploadButton.disabled = true;
+    try {
+      const result = await api(`/api/guilds/${guildId}/cards/${kind}/background`, { method: "PUT", body: { image } });
+      showSaved(result.backgrounds);
+      refresh();
+      toast(t("cardBackgroundUploaded"));
+    } catch (error) {
+      failed(error);
+    } finally {
+      uploadButton.disabled = !pro;
+    }
+  });
+  removeButton.addEventListener("click", async () => {
+    try {
+      const result = await api(`/api/guilds/${guildId}/cards/${kind}/background`, { method: "DELETE" });
+      showSaved(result.backgrounds);
+      refresh();
+    } catch (error) {
+      failed(error);
+    }
+  });
+
+  const element = h(
+    "div",
+    { class: "card-look" },
+    field(kind === "rank" ? "rankCardStyle" : "welcomeCardStyle", pro ? "cardStyleHelp" : "cardStyleHelpFree", select),
+    preview,
+    h("div", { class: "card-look-actions" }, h("span", { class: "field-label" }, t("cardBackground")), uploadButton, removeButton, fileInput, pro ? null : proBadge()),
+    status,
+  );
+  const read = () => {
+    const look = { rank: { style: saved.rank?.style ?? "classic" }, welcome: { style: saved.welcome?.style ?? "classic" }, [kind]: { style: select.value } };
+    return look.rank.style === "classic" && look.welcome.style === "classic" ? null : look;
+  };
+  return { element, read };
+}
 
 // Member milestones on the Welcome page, or null without a channel.
 function readMilestones(form) {
@@ -9637,6 +9791,7 @@ async function showLevels(guildId) {
   });
 
   const views = pageViews("levels");
+  const rankLook = cardLookPicker(guildId, data, "rank");
   settingsPage({
     data,
     pageId: "levels",
@@ -9650,6 +9805,7 @@ async function showLevels(guildId) {
         toggle("levelsEnabled", config.enabled, "levelsMaster", "levelsMasterHelp"),
         h("p", { class: "help" }, t("levelsHowXp")),
         toggle("rankCard", data.settings.rankCard !== false, "rankCardOn", "rankCardHelp"),
+        rankLook.element,
       ),
       onlyIn("advanced", ratesCard),
       onlyIn("advanced", curveCard),
@@ -9729,6 +9885,7 @@ async function showLevels(guildId) {
     fields: {
       leveling: (form) => readLeveling(form, data.settings.leveling),
       rankCard: (form) => (form.querySelector("#rankCard").checked ? null : false),
+      cardLook: rankLook.read,
       weeklyBoardChannelId: selectValue("weeklyBoardChannelId"),
       weeklyBoardRoleId: selectValue("weeklyBoardRoleId"),
     },
@@ -11136,10 +11293,13 @@ async function showOverview(guildId) {
     guildLayout(
       data,
       "overview",
-      hero(t("overviewTitle", { name: guild.name }), t(manage ? "overviewIntro" : "overviewIntroCases"), "blue", {
-        lead: guildIcon(guild, "lg"),
-        banner: bannerFor(guild.id),
-      }),
+      proHero(
+        hero(t("overviewTitle", { name: guild.name }), t(manage ? "overviewIntro" : "overviewIntroCases"), "blue", {
+          lead: guildIcon(guild, "lg"),
+          banner: bannerFor(guild.id),
+          extra: guildPlan() === Plan.PRO ? h("span", { class: "pro-hero-mark", title: t("planProTitle") }, butterfly("pro-fly"), proBadge()) : null,
+        }),
+      ),
       tiles,
       stats.checkup ? checkupCard(stats.checkup, guildId) : null,
       manage ? featuresCard(data) : null,

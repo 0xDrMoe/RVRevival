@@ -40,6 +40,7 @@ import { Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelSt
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
 import { accentColor } from "../branding/branding.js";
+import { cardLookFor, CardKind } from "../images/cardLook.js";
 import { hexColor, renderRankCard } from "../images/cards.js";
 
 const LEADERBOARD_PAGE = 10;
@@ -227,6 +228,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
         labels: { level: text("rankLevel"), rank: text("rankCardRank"), xp: "XP" },
         numbers: number,
         color: hexColor(accentColor(guildSettings, interaction.guildId, LEVEL_COLOR)),
+        look: cardLookFor(guildSettings, interaction.guildId, CardKind.RANK),
         avatarUrl: (member ?? user).displayAvatarURL?.({ extension: "png", size: 256, forceStatic: true }) ?? null,
       }).catch((error) => {
         logger?.warn("Couldn't draw a rank card", { guildId: interaction.guildId, error });
