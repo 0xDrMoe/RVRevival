@@ -216,6 +216,22 @@ describe("Pro bought with a card (Stripe)", () => {
     await yearly.checkout({ userId: USER, successUrl: "https://a/pro?paid=1", cancelUrl: "https://a/pro" });
     expect(new URLSearchParams(fetch.mock.calls.at(-1)[1].body).get("line_items[0][price]")).toBe("price_1");
 
+    // A customer from a sandbox, after the switch to live keys: Checkout starts without it.
+    const calls = [];
+    const missing = createStripe({
+      secretKey: "sk_test_1",
+      priceId: "price_1",
+      fetch: async (url, init) => {
+        calls.push(new URLSearchParams(init.body));
+        return calls.length === 1
+          ? { ok: false, status: 400, json: async () => ({ error: { code: "resource_missing", param: "customer", message: "No such customer" } }) }
+          : { ok: true, json: async () => ({ url: "https://checkout.stripe.com/c/2" }) };
+      },
+    });
+    expect(await missing.checkout({ userId: USER, successUrl: "https://a/pro?paid=1", cancelUrl: "https://a/pro", customerId: "cus_old" })).toBe("https://checkout.stripe.com/c/2");
+    expect(calls[0].get("customer")).toBe("cus_old");
+    expect(calls[1].has("customer")).toBe(false);
+
     const failing = createStripe({ secretKey: "sk_test_1", priceId: "price_1", fetch: async () => ({ ok: false, status: 400, json: async () => ({ error: { message: "No such price" } }) }) });
     await expect(failing.checkout({ userId: USER })).rejects.toMatchObject({ name: "StripeError", status: 400 });
   });
