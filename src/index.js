@@ -3,12 +3,13 @@
 import { forgetPanelsIn } from "./tickets/panels.js";
 import { ReportStore } from "./moderation/reports.js";
 import { AltHints } from "./moderation/altHints.js";
-import { ChannelType, Client, Events, GatewayCloseCodes, GatewayIntentBits, Options, Partials } from "discord.js";
+import { ChannelType, Client, Events, GatewayCloseCodes, GatewayIntentBits, Options, Partials, Routes } from "discord.js";
 import { createAutomod } from "./automod/automod.js";
 import { normalizeAutomod } from "./automod/config.js";
 import { createCountryChannelGuard } from "./channels/countryChannelGuard.js";
 import { createCommands } from "./commands/index.js";
 import { PlanStore, usePlanStore } from "./plans/plans.js";
+import { saveEntitlement, syncEntitlements } from "./plans/discordEntitlements.js";
 import { createStarboard } from "./community/starboard.js";
 import { StarboardStore } from "./community/starboardStore.js";
 import { createWelcomer } from "./community/welcome.js";
@@ -188,7 +189,8 @@ async function start() {
   const db = openDatabase(DEFAULT_DATABASE_FILE);
   const guildSettings = await GuildSettings.load(db);
   // Each server's plan (free or Pro) and its limits.
-  usePlanStore(new PlanStore(db));
+  const plans = new PlanStore(db);
+  usePlanStore(plans);
   // Automod's old warning escalation now lives in the warning steps.
   await moveAutomodEscalation(guildSettings, logger);
   const store = new CaseStore(db);
@@ -515,6 +517,16 @@ async function start() {
     const seesMembers = intents.includes(GatewayIntentBits.GuildMembers);
 
     client.once(Events.ClientReady, (readyClient) => {
+      // Catch up on Pro bought or ended in Discord while the bot was off.
+      if (config.proSkuId) {
+        syncEntitlements({
+          list: (query) => readyClient.rest.get(Routes.entitlements(readyClient.application.id), { query }),
+          subscriptions: plans.subscriptions,
+          skuId: config.proSkuId,
+        })
+          .then((count) => logger.info("Pro subscriptions from Discord read", { count }))
+          .catch((error) => logger.warn("Couldn't read Pro subscriptions from Discord", { error }));
+      }
       logger.info("Bot is online", {
         user: readyClient.user.tag,
         servers: readyClient.guilds.cache.size,
@@ -681,6 +693,19 @@ async function start() {
       safely("remembering a leave", (member) => memberEvents.record(member.guild.id, member.id, MemberEvent.LEAVE)),
     );
     client.on(Events.GuildCreate, safely("being added to a server", (guild) => guildJoin.guildJoined(guild)));
+    // Pro bought (or ended) in Discord. Without DISCORD_PRO_SKU_ID nothing is sold there.
+    if (config.proSkuId) {
+      const entitlementChanged = (deleted) => (entitlement) =>
+        countSafely("a Pro subscription", () => {
+          const saved = saveEntitlement(plans.subscriptions, entitlement, config.proSkuId, { deleted });
+          if (saved) {
+            logger.info("Pro subscription in Discord changed", { userId: saved.userId, status: saved.status, endsAt: saved.endsAt });
+          }
+        });
+      client.on(Events.EntitlementCreate, entitlementChanged(false));
+      client.on(Events.EntitlementUpdate, (_before, entitlement) => entitlementChanged(false)(entitlement));
+      client.on(Events.EntitlementDelete, entitlementChanged(true));
+    }
     client.on(Events.GuildCreate, (guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
     client.on(Events.GuildUpdate, (_old, guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
     client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));

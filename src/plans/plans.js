@@ -8,7 +8,8 @@
 //   - a grant from the bot's developers (Developer page), for partner, small
 //     or non-profit servers, with or without an end date
 //   - its one free trial (TRIAL_DAYS), started by the owner on the dashboard
-//   - a subscription (once payments exist; source "subscription")
+//   - a subscription: someone who pays put their Pro on it (subscriptions.js;
+//     source "subscription", no row here)
 // Pro whose end date has passed reads as free; the row stays, so a server's
 // trial is never offered twice. The bot and the dashboard read the table on
 // every check, so a change shows up in both processes at once.
@@ -18,6 +19,7 @@
 
 import { translate } from "../i18n/i18n.js";
 import { ceilingFor, exceedsLimit, limitFor, limitsFor, normalizePlan, Plan, PLAN_LIMITS, proRaises } from "../dashboard/public/planLimits.js";
+import { SubscriptionStore } from "./subscriptions.js";
 
 export { ceilingFor, exceedsLimit, limitFor, limitsFor, Plan, PLAN_LIMITS, proRaises };
 
@@ -39,8 +41,9 @@ export class PlanStore {
   #statements;
   #now;
 
-  constructor(db, { now = Date.now } = {}) {
+  constructor(db, { now = Date.now, subscriptions = new SubscriptionStore(db, { now }) } = {}) {
     this.#now = now;
+    this.subscriptions = subscriptions;
     this.#statements = {
       get: db.prepare("SELECT * FROM guild_plans WHERE guild_id = ?"),
       upsert: db.prepare(
@@ -55,15 +58,32 @@ export class PlanStore {
     };
   }
 
-  // { plan, source, expiresAt, note, trialUsed, trialAvailable, updatedBy, updatedAt }.
-  // `plan` is what the server has now: Pro past its end date is free.
+  // { plan, source, expiresAt, note, trialUsed, trialAvailable, updatedBy, updatedAt, subscriber }.
+  // `plan` is what the server has now: Pro past its end date is free. A grant
+  // or trial shows over a subscription; `subscriber` is whoever gives it Pro
+  // with theirs, either way.
   get(guildId) {
     const row = this.#statements.get.get(String(guildId));
-    if (!row) {
-      return { plan: Plan.FREE, source: null, expiresAt: null, note: null, trialUsed: false, trialAvailable: true, updatedBy: null, updatedAt: null };
+    const subscriber = this.subscriptions.proFrom(guildId);
+    const active = Boolean(row) && row.plan === Plan.PRO && (row.expires_at === null || row.expires_at > this.#now());
+    if (!active && subscriber) {
+      return {
+        plan: Plan.PRO,
+        source: ProSource.SUBSCRIPTION,
+        expiresAt: null,
+        note: null,
+        trialUsed: Boolean(row?.trial_used_at),
+        trialAvailable: false,
+        updatedBy: row?.updated_by ?? null,
+        updatedAt: row?.updated_at ?? null,
+        subscriber,
+      };
     }
-    const active = row.plan === Plan.PRO && (row.expires_at === null || row.expires_at > this.#now());
+    if (!row) {
+      return { plan: Plan.FREE, source: null, expiresAt: null, note: null, trialUsed: false, trialAvailable: true, updatedBy: null, updatedAt: null, subscriber: null };
+    }
     return {
+      subscriber,
       plan: active ? Plan.PRO : Plan.FREE,
       source: active ? row.source : null,
       expiresAt: active ? row.expires_at : null,
@@ -113,7 +133,7 @@ export class PlanStore {
 
   // Servers with Pro right now.
   proGuildIds() {
-    return new Set(this.#statements.active.all(this.#now()).map((row) => row.guild_id));
+    return new Set([...this.#statements.active.all(this.#now()).map((row) => row.guild_id), ...this.subscriptions.proGuildIds()]);
   }
 }
 
@@ -135,6 +155,15 @@ export function planOf(guildId) {
     // A database hiccup never takes away what a server has: it reads as free
     // for this one check, and the next check asks again.
     return Plan.FREE;
+  }
+}
+
+// Every server with Pro right now (empty until usePlanStore, or when it can't be read).
+export function proGuildIds() {
+  try {
+    return source.proGuildIds?.() ?? new Set();
+  } catch {
+    return new Set();
   }
 }
 

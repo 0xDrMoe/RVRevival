@@ -20,6 +20,7 @@ import { sendDm } from "../utils/dms.js";
 import { createBatchSender } from "../utils/rateLimits.js";
 import { addRoles, removeRoles } from "../utils/memberRoles.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
+import { proGuildIds } from "../plans/plans.js";
 
 const ANNOUNCE_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 const VOICE_TICK_MS = 60 * 1000;
@@ -247,7 +248,7 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
         const today = Math.floor(now() / 86_400_000);
         if (prunedDay !== today) {
           prunedDay = today;
-          store.prune(now());
+          store.prune(now(), proGuildIds());
         }
         for (const guild of client.guilds.cache.values()) {
           await awardVoice(guild).catch((error) => logger.error("Giving voice XP crashed", { guildId: guild.id, error }));

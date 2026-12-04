@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "2.18.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Rabble Pro can be bought in Discord or with a card on the dashboard. Each subscription covers 3 servers.",
+          "A Rabble Pro page in the account menu: see your subscriptions, pick which servers get Pro, and manage billing or cancel.",
+          "Get Pro on the Overview's plan card, and the plan card says when Pro comes from your own subscription.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.17.0",
     date: "2026-12-04",
     changes: [

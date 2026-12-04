@@ -90,9 +90,7 @@ export class LevelStore {
         )`),
       countSince: db.prepare("SELECT COUNT(DISTINCT user_id) AS total FROM xp_daily WHERE guild_id = ? AND day >= ? AND xp > 0"),
       prune: db.prepare("DELETE FROM xp_daily WHERE day < ?"),
-      pruneFree: db.prepare(
-        "DELETE FROM xp_daily WHERE day < ? AND guild_id NOT IN (SELECT guild_id FROM guild_plans WHERE plan = 'pro' AND (expires_at IS NULL OR expires_at > ?))",
-      ),
+      pruneFree: db.prepare("DELETE FROM xp_daily WHERE day < ? AND guild_id NOT IN (SELECT value FROM json_each(?))"),
     };
   }
 
@@ -186,9 +184,10 @@ export class LevelStore {
     return Number(this.#statements.countSince.get(guildId, sinceDay).total);
   }
 
-  // Deletes daily XP older than the server's plan keeps.
-  prune(now = Date.now()) {
+  // Deletes daily XP older than the server's plan keeps. `proGuildIds`: the
+  // servers with Pro now (plans/plans.js proGuildIds), which keep more.
+  prune(now = Date.now(), proGuildIds = new Set()) {
     const today = dayNumber(now);
-    return Number(this.#statements.prune.run(today - PRO_KEEP_DAYS).changes) + Number(this.#statements.pruneFree.run(today - KEEP_DAYS, now).changes);
+    return Number(this.#statements.prune.run(today - PRO_KEEP_DAYS).changes) + Number(this.#statements.pruneFree.run(today - KEEP_DAYS, JSON.stringify([...proGuildIds])).changes);
   }
 }

@@ -154,6 +154,7 @@ import { registerQuoteRoutes } from "./routes/quotes.js";
 import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
+import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
 import { registerCounterRoutes } from "./routes/counters.js";
 import { registerScheduledRoutes } from "./routes/scheduled.js";
 import { errorReference } from "../utils/errorReference.js";
@@ -197,7 +198,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/guide", "/status", "/changelog", "/dev", "/dev/servers", "/dev/log", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/dev", "/dev/servers", "/dev/log", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css)\?v=[0-9a-f]{12}$/;
 const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
 
@@ -385,7 +386,7 @@ const sameText = (a, b) =>
 //   store           CaseStore on the same database
 //   logger
 // `feedFetchOptions` replaces fetch and DNS for feeds in tests, `live` the Twitch and Kick APIs.
-export async function buildDashboard({ config, db, discord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient }) {
+export async function buildDashboard({ config, db, discord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient }) {
   const live = liveApis ?? createLiveApis(config.live);
   const sessions = new SessionStore(db, { secret: config.sessionSecret });
   const memberEvents = new MemberEventStore(db);
@@ -535,9 +536,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   // Changes can only come from our own page: browsers always send Origin on
   // these requests, and another site can't fake it.
   app.addHook("onRequest", async (request, reply) => {
-    // Form feeds' scripts aren't browsers: they prove who they are with the
-    // feed's secret instead (routes/forms.js), and send no cookies.
-    if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.origin !== config.url && !request.url.startsWith(FORM_HOOK_PREFIX)) {
+    // Form feeds' scripts and Stripe aren't browsers: they prove who they are
+    // with the feed's secret (routes/forms.js) or a signature
+    // (routes/billing.js) instead, and send no cookies.
+    const hook = request.url.startsWith(FORM_HOOK_PREFIX) || request.url === STRIPE_HOOK_PATH;
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.origin !== config.url && !hook) {
       return reply.code(403).send({ error: "bad-origin" });
     }
     // Pick up settings the bot (or another dashboard tab) changed.
@@ -824,9 +827,20 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   };
   const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
   // The server's plan for the page: { id, limits, source, expiresAt, trialAvailable, trialDays }.
-  const planJson = (guildId) => {
+  // `session`: whether Pro comes from this person's own subscription.
+  const planJson = (guildId, session = null) => {
     const state = plans.get(guildId);
-    return { id: state.plan, limits: limitsOf(guildId), source: state.source, expiresAt: state.expiresAt, trialAvailable: state.trialAvailable, trialDays: TRIAL_DAYS };
+    return {
+      id: state.plan,
+      limits: limitsOf(guildId),
+      source: state.source,
+      expiresAt: state.expiresAt,
+      trialAvailable: state.trialAvailable,
+      trialDays: TRIAL_DAYS,
+      fromYou: Boolean(session && state.subscriber === session.userId),
+      // Whether Pro can be bought here (Discord or a card), for the plan card.
+      canBuy: Boolean(config.proSkuId || config.stripe),
+    };
   };
   // What checkSettingChanges needs for the server's plan limits.
   const planCheck = (guildId) => ({ plan: planOf(guildId), saved: (setting) => guildSettings.get(guildId, setting) ?? null });
@@ -1078,6 +1092,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     return value;
   });
 
+  // Buying Pro and picking its servers (routes/billing.js).
+  registerBillingRoutes(app, { config, discord, plans, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
   // The Developer section's routes (developer.js): bot developers only.
   registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, logger });
 
@@ -1107,7 +1123,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       // false: the AI assistant page says "Coming soon".
       aiReady: config.aiReady !== false,
       // The server's plan and its limits (public/planLimits.js), for counters, the Pro page and "Pro raises this" notes.
-      plan: planJson(guildId),
+      plan: planJson(guildId, access.session),
       // Command rules and premade setups: the owner or whoever added the bot.
       canManagePermissions: manage ? await canManagePermissions(guild, access.session.userId) : false,
       botInviterId: manage ? await botInviterId(guildId) : null,
@@ -1157,7 +1173,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     logger.info("Pro trial started", { guildId, userId: session.userId });
     await logAction(guildId, session, `**Pro trial started** (${TRIAL_DAYS} days)`, []);
-    return { plan: planJson(guildId) };
+    return { plan: planJson(guildId, session) };
   });
 
   // Top commands (30 days) and the server checkup, for the Overview.

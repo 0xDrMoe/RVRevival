@@ -1401,6 +1401,7 @@ function renderAccount() {
     { class: "menu", role: "menu", hidden: true },
     h("div", { class: "menu-user" }, avatar(), h("strong", {}, user.username)),
     h("a", { class: "menu-item", role: "menuitem", href: "/servers" }, icon("layers"), t("allServers")),
+    h("a", { class: "menu-item", role: "menuitem", href: "/pro" }, icon("sparkles"), t("proMenu")),
     state.me.developer ? h("a", { class: "menu-item", role: "menuitem", href: "/dev" }, icon("key"), t("devMenu")) : null,
     h("a", { class: "menu-item", role: "menuitem", href: "/" }, icon("home"), t("topHome")),
     h(
@@ -2235,6 +2236,122 @@ async function showServers({ refresh = false } = {}) {
     inviteCards.length > 0 ? h("h2", { class: "section-title" }, t("serversWithoutBot")) : null,
     inviteCards.length > 0 ? h("div", { class: "server-grid" }, inviteCards) : null,
   );
+}
+
+// --- Pro ---------------------------------------------------------------------------
+// /pro: the signed-in person's Pro. Buying it (in Discord, or with a card through
+// Stripe), the billing portal, and which of their servers get it: each
+// subscription covers a few servers (routes/billing.js, plans/subscriptions.js).
+
+async function showPro() {
+  const [me, pro] = await Promise.all([api("/api/me"), api("/api/pro")]);
+  state.me = me;
+  renderChrome();
+  const params = new URLSearchParams(location.search);
+  const wanted = params.get("server");
+  if (params.get("paid") === "1") {
+    toast(t("proPaidThanks"));
+    history.replaceState(null, "", "/pro");
+  }
+  const body = h("div", { class: "pro-page" });
+  const draw = (data) => body.replaceChildren(...proContent(data, wanted, draw));
+  draw(pro);
+  show(hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body);
+}
+
+function proContent(data, wanted, draw) {
+  const used = data.picks.filter((pick) => pick.counted).length;
+  const room = data.servers - used;
+  const busyButton = (label, iconName, className, run) =>
+    h(
+      "button",
+      {
+        class: className,
+        type: "button",
+        onclick: async (event) => {
+          const button = event.currentTarget;
+          setBusy(button, true);
+          try {
+            await run();
+          } catch (error) {
+            failed(error);
+          } finally {
+            setBusy(button, false);
+          }
+        },
+      },
+      iconName ? icon(iconName, "icon small") : null,
+      label,
+    );
+  const openStripe = (path) => async () => {
+    const { url } = await api(path, { method: "POST", body: {} });
+    location.href = url;
+  };
+  const buyRow = h(
+    "div",
+    { class: "toolbar" },
+    data.buy.discord ? h("a", { class: "button primary", href: data.buy.discord, target: "_blank", rel: "noopener" }, icon("external", "icon small"), t("proBuyDiscord")) : null,
+    data.buy.card ? busyButton(t("proBuyCard"), "creditCard", data.buy.discord ? "ghost" : "primary", openStripe("/api/pro/checkout")) : null,
+    data.billingPortal ? busyButton(t("proBilling"), "sliders", "ghost", openStripe("/api/pro/portal")) : null,
+  );
+  const providerName = (provider) => t(provider === "discord" ? "proFromDiscord" : "proFromCard");
+  const subscriptionItem = (entry) =>
+    h(
+      "li",
+      { class: `pro-subscription${entry.active ? "" : " ended"}` },
+      h("strong", {}, providerName(entry.provider)),
+      h("span", { class: "muted" }, t("proSubscriptionServers", { count: entry.servers })),
+      h(
+        "span",
+        { class: `badge${entry.active ? " badge-accent" : ""}` },
+        entry.active ? (entry.endsAt ? t("proEndsOn", { date: formatDate(entry.endsAt) }) : t("proActive")) : t("proEnded"),
+      ),
+    );
+  const yours = card(
+    t("proYoursTitle"),
+    "sparkles",
+    "purple",
+    h("p", {}, data.servers > 0 ? t("proServersUsed", { used, total: data.servers }) : t("proNone", { count: data.perSubscription })),
+    data.subscriptions.length > 0 ? h("ul", { class: "pro-subscriptions" }, data.subscriptions.map(subscriptionItem)) : null,
+    data.buy.discord || data.buy.card ? buyRow : h("p", { class: "help" }, t("planBuySoon")),
+    h("p", { class: "help" }, t("proHow", { count: data.perSubscription })),
+  );
+
+  const picked = new Map(data.picks.map((pick) => [pick.guildId, pick]));
+  const manageable = (state.me?.guilds ?? []).filter((guild) => guild.botPresent && guild.access === "manage");
+  const rows = [
+    ...manageable.map((guild) => ({ guild, pick: picked.get(guild.id) })),
+    ...data.picks.filter((pick) => !manageable.some((guild) => guild.id === pick.guildId)).map((pick) => ({ guild: { id: pick.guildId, name: pick.name ?? pick.guildId, icon: pick.icon }, pick })),
+  ];
+  const serverRow = ({ guild, pick }) => {
+    const status = pick ? (pick.counted ? h("span", { class: "badge badge-accent" }, t("proOnServer")) : h("span", { class: "badge" }, t("proWaiting"))) : null;
+    const action = pick
+      ? busyButton(t("proRemove"), null, "ghost small", async () => draw(await api(`/api/pro/servers/${guild.id}`, { method: "DELETE" })))
+      : room > 0 && manageable.some((entry) => entry.id === guild.id)
+        ? busyButton(t("proUseHere"), "sparkles", "primary small", async () => {
+            await api(`/api/guilds/${guild.id}/pro`, { method: "POST", body: {} });
+            toast(t("proAdded", { name: guild.name }));
+            draw(await api("/api/pro"));
+          })
+        : null;
+    return h(
+      "li",
+      { class: `pro-server${guild.id === wanted ? " wanted" : ""}` },
+      guildIcon(guild, "sm"),
+      h("span", { class: "pro-server-name" }, guild.name),
+      status,
+      action,
+    );
+  };
+  const servers = card(
+    t("proServersTitle"),
+    "layers",
+    "accent",
+    h("p", { class: "help" }, t("proServersHelp")),
+    rows.length > 0 ? h("ul", { class: "pro-servers" }, rows.map(serverRow)) : h("p", { class: "muted empty" }, t("proNoServers")),
+  );
+  const compare = h("p", { class: "help" }, h("a", { href: "/guide?topic=plans" }, t("planCompare")));
+  return [yours, servers, compare];
 }
 
 // --- Developer section -----------------------------------------------------------
@@ -10740,13 +10857,19 @@ function planCard(data) {
   const plan = data.plan ?? { id: Plan.FREE };
   const pro = plan.id === Plan.PRO;
   const until = plan.expiresAt ? t("planUntil", { date: formatDate(plan.expiresAt) }) : "";
-  const status = pro ? t(plan.source === "trial" ? "planStatusTrial" : plan.source === "grant" ? "planStatusGrant" : "planStatusPro", { until }) : t("planStatusFree");
+  const statusKey =
+    plan.source === "trial" ? "planStatusTrial" : plan.source === "grant" ? "planStatusGrant" : plan.source === "subscription" ? (plan.fromYou ? "planStatusYours" : "planStatusMember") : "planStatusPro";
+  const status = pro ? t(statusKey, { until }) : t("planStatusFree");
+  const getPro =
+    !pro && plan.canBuy && !data.devView
+      ? h("a", { class: "button primary small", href: `/pro?server=${data.guild.id}` }, icon("sparkles", "icon small"), t("planGetPro"))
+      : null;
   const trialButton =
     !pro && plan.trialAvailable && data.isOwner && !data.devView
       ? h(
           "button",
           {
-            class: "primary small",
+            class: plan.canBuy ? "ghost small" : "primary small",
             type: "button",
             onclick: async (event) => {
               const button = event.currentTarget;
@@ -10778,10 +10901,12 @@ function planCard(data) {
     h(
       "div",
       { class: "toolbar" },
+      getPro,
       trialButton,
       !pro && plan.trialAvailable && !data.isOwner ? h("span", { class: "help" }, t("planTrialOwner")) : null,
       h("a", { class: "button ghost small", href: "/guide?topic=plans" }, t("planCompare")),
-      h("span", { class: "help grow" }, t("planBuySoon")),
+      plan.fromYou ? h("a", { class: "button ghost small", href: "/pro" }, t("planManageYours")) : null,
+      plan.canBuy ? null : h("span", { class: "help grow" }, t("planBuySoon")),
     ),
   );
 }
@@ -16896,6 +17021,8 @@ async function route() {
       await SHOW_PAGE[pageId](match[1]);
     } else if (path === "/servers") {
       await showServers();
+    } else if (path === "/pro") {
+      await showPro();
     } else if (path === "/guide") {
       await showPublicGuide();
     } else if (path === "/status") {

@@ -224,6 +224,8 @@ const FEATURE_PARTS = [
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
           "**Try Pro.** The server owner can start one free 14-day trial per server from that card. Nothing is charged, and it ends by itself.",
+          "**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe in Discord or with a card. Each subscription covers 3 servers you manage.",
+          "**Pick your servers.** On the same page, press **Use Pro here** next to a server. You can move Pro to another server any time.",
           "**Partner, small and non-profit servers** can ask the Rabble team for Pro for free.",
         ],
         table: {
@@ -234,6 +236,7 @@ const FEATURE_PARTS = [
           "A server with more than its plan allows (say, from before these limits, or after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
           "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
           "Reaching a limit says so where it happens, in Discord and on the dashboard, with what Pro allows.",
+          "Cancel any time: a Discord subscription in Discord's **User Settings > Subscriptions**, a card subscription with **Billing and cancel** on the Pro page. Pro stays until the end of the month you paid for.",
         ],
       },
     ],
