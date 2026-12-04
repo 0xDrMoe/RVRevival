@@ -143,8 +143,9 @@ export function stripeForm(values, prefix = "", form = new URLSearchParams()) {
 // Options: secretKey, priceId (monthly), yearlyPriceId (or null for monthly
 // only), managedPayments (Stripe as merchant of record), fetch (replaceable
 // in tests).
-export function createStripe({ secretKey, priceId, yearlyPriceId = null, managedPayments = false, fetch = globalThis.fetch }) {
+export function createStripe({ secretKey, priceId, yearlyPriceId = null, managedPayments = false, giftPriceIds = {}, fetch = globalThis.fetch }) {
   const prices = { [BillingPeriod.MONTH]: priceId, [BillingPeriod.YEAR]: yearlyPriceId };
+  const giftPrices = { [BillingPeriod.MONTH]: giftPriceIds?.month ?? null, [BillingPeriod.YEAR]: giftPriceIds?.year ?? null };
   async function request(method, path, values) {
     const response = await fetch(`${API}${path}`, {
       method,
@@ -167,10 +168,14 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
   return {
     // Whether Checkout can sell this period.
     sells: (period) => Boolean(prices[period]),
+    // Whether Checkout can sell a gift of this period.
+    sellsGift: (period) => Boolean(giftPrices[period]),
     // A Checkout page for one Pro subscription, billed each `period`.
     // `customerId`: the person's Stripe customer from an earlier
-    // subscription, so their card is there.
-    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH }) {
+    // subscription, so their card is there. `coupon`: the launch offer's
+    // coupon (then promotion codes can't be typed in too: Stripe allows one or
+    // the other). `referrer`: the Discord user ID whose link brought them.
+    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH, coupon = null, referrer = null }) {
       const price = prices[period];
       if (!price) {
         throw new TypeError(`No Stripe price for a ${period}ly subscription.`);
@@ -186,9 +191,10 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
         cancel_url: cancelUrl,
         client_reference_id: String(userId),
         customer: customerId ?? undefined,
-        allow_promotion_codes: "true",
-        metadata: { user_id: String(userId), period },
-        subscription_data: { metadata: { user_id: String(userId) } },
+        allow_promotion_codes: coupon ? undefined : "true",
+        discounts: coupon ? [{ coupon }] : undefined,
+        metadata: { user_id: String(userId), period, referrer: referrer ?? undefined },
+        subscription_data: { metadata: { user_id: String(userId), referrer: referrer ?? undefined } },
       };
       try {
         return (await request("POST", "/checkout/sessions", values)).url;
@@ -201,6 +207,38 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
         throw error;
       }
     },
+    // A Checkout page to pay once for a gift of Pro (`period` long). The code
+    // is made when Stripe says it's paid (handleStripeEvent).
+    async giftCheckout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH }) {
+      const price = giftPrices[period];
+      if (!price) {
+        throw new TypeError(`No Stripe price for a ${period} gift.`);
+      }
+      const values = {
+        mode: "payment",
+        line_items: [{ price, quantity: 1 }],
+        managed_payments: managedPayments ? { enabled: "true" } : undefined,
+        integration_identifier: CHECKOUT_IDENTIFIER,
+        success_url: successUrl,
+        cancel_url: cancelUrl,
+        client_reference_id: String(userId),
+        customer: customerId ?? undefined,
+        allow_promotion_codes: "true",
+        metadata: { kind: "gift", user_id: String(userId), period },
+      };
+      try {
+        return (await request("POST", "/checkout/sessions", values)).url;
+      } catch (error) {
+        if (customerId && error instanceof StripeError && error.code === "resource_missing" && error.param === "customer") {
+          return (await request("POST", "/checkout/sessions", { ...values, customer: undefined })).url;
+        }
+        throw error;
+      }
+    },
+    // Takes `amount` (smallest unit, e.g. cents) off the customer's next
+    // invoices: a referral's free month.
+    credit: ({ customerId, amount, currency, description }) =>
+      request("POST", `/customers/${encodeURIComponent(customerId)}/balance_transactions`, { amount: -Math.abs(amount), currency, description }),
     // A billing portal page for the person's Stripe customer.
     async portal({ customerId, returnUrl }) {
       const session = await request("POST", "/billing_portal/sessions", { customer: customerId, return_url: returnUrl });
@@ -250,7 +288,11 @@ export function eventSubscriptionId(event) {
 // the person whose Stripe customer it is. Returns the saved subscription, or
 // null when the event isn't about a Pro subscription. Risk events are only
 // logged (`onRisk`).
-export async function handleStripeEvent(event, { stripe, subscriptions, onRisk = () => {} }) {
+//
+// Also: a paid gift Checkout makes the gift's code (`gifts`); a Checkout from a
+// referral link notes the referral, and the subscription's first paid invoice
+// rewards it (`referrals`, with `credit(referrerId)` trying a Stripe credit).
+export async function handleStripeEvent(event, { stripe, subscriptions, gifts = null, referrals = null, credit = null, onRisk = () => {}, onReward = () => {} }) {
   if (STRIPE_RISK_EVENTS.includes(event?.type)) {
     const object = event.data?.object ?? {};
     onRisk({ type: event.type, id: object.id ?? null, charge: idOf(object.charge), customer: idOf(object.customer), amount: object.amount ?? null });
@@ -259,8 +301,28 @@ export async function handleStripeEvent(event, { stripe, subscriptions, onRisk =
   if (!STRIPE_EVENTS.includes(event?.type)) {
     return null;
   }
+  const object = event.data?.object ?? {};
+  if (event.type.startsWith("checkout.session.") && object.metadata?.kind === "gift") {
+    if (gifts && object.payment_status === "paid" && object.id) {
+      gifts.createForSession({ sessionId: String(object.id), buyerId: object.metadata.user_id, period: object.metadata.period });
+    }
+    return null;
+  }
   const subscriptionId = eventSubscriptionId(event);
-  return subscriptionId ? syncStripeSubscription(subscriptionId, { stripe, subscriptions }) : null;
+  if (!subscriptionId) {
+    return null;
+  }
+  const saved = await syncStripeSubscription(subscriptionId, { stripe, subscriptions });
+  if (referrals && saved && event.type.startsWith("checkout.session.") && object.metadata?.referrer) {
+    referrals.record({ referredId: saved.userId, referrerId: object.metadata.referrer, subscriptionId });
+  }
+  if (referrals && event.type === "invoice.paid" && Number(object.amount_paid) > 0 && referrals.pendingFor(subscriptionId)) {
+    const kind = await referrals.reward(referrals.pendingFor(subscriptionId), { credit });
+    if (kind) {
+      onReward({ subscriptionId, kind });
+    }
+  }
+  return saved;
 }
 
 // Reads one subscription from Stripe and saves it (from a webhook, or to fill

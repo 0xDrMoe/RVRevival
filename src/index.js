@@ -10,6 +10,7 @@ import { createCountryChannelGuard } from "./channels/countryChannelGuard.js";
 import { createCommands } from "./commands/index.js";
 import { PlanStore, usePlanStore } from "./plans/plans.js";
 import { CardBackgroundStore, useCardBackgrounds } from "./images/cardLook.js";
+import { createSupporterRoles } from "./plans/supporterRoles.js";
 import { saveEntitlement, syncEntitlements } from "./plans/discordEntitlements.js";
 import { createStarboard } from "./community/starboard.js";
 import { StarboardStore } from "./community/starboardStore.js";
@@ -507,6 +508,7 @@ async function start() {
   let tempRoleScheduler;
   let channelTimerScheduler;
   let feedPoller;
+  let supporterRoles;
   // Checks tickets for inactivity (tickets/support.js) every 5 minutes.
   let ticketSweep;
   let colorPanelSweep;
@@ -566,6 +568,9 @@ async function start() {
       feedPoller?.stop();
       feedPoller = createFeedPoller({ client: readyClient, store: feeds, logger, forcedLanguage });
       feedPoller.start();
+      supporterRoles?.stop();
+      supporterRoles = createSupporterRoles({ client: readyClient, plans, guildSettings, supportServer: config.supporterRole, logger });
+      supporterRoles.start();
       livePoller?.stop();
       if (Object.keys(live).length > 0) {
         livePoller = createLivePoller({ client: readyClient, store: feeds, providers: live, logger, forcedLanguage });
@@ -931,6 +936,7 @@ async function start() {
       tempRoleScheduler?.stop();
       channelTimerScheduler?.stop();
       feedPoller?.stop();
+      supporterRoles?.stop();
       livePoller?.stop();
       clearInterval(ticketSweep);
       statsUpdater.stop();

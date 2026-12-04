@@ -150,6 +150,7 @@ import { QuoteStore } from "../quotes/quoteStore.js";
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { ActivityStore } from "./activityStore.js";
 import { exceedsLimit, limitOf, limitsOf, Plan, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
+import { ProApplicationStore } from "../plans/proApplications.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
 import { apiMessage, planLimitMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
@@ -1087,7 +1088,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
         // false: the AI assistant shows as "Coming soon".
         aiReady: config.aiReady !== false,
         // Whether they pay for Pro: unlocks the Pro styles in Appearance.
-        supporter: { active: plans.subscriptions.servers(session.userId) > 0 },
+        // `early`: their first paid subscription started before the launch offer ended.
+        supporter: (() => {
+          const first = plans.subscriptions.firstPaidAt(session.userId);
+          return { active: plans.subscriptions.servers(session.userId) > 0, early: Boolean(config.launchEndsAt && first !== null && first < config.launchEndsAt) };
+        })(),
       };
     });
   });
@@ -1111,9 +1116,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   });
 
   // Buying Pro and picking its servers (routes/billing.js).
-  registerBillingRoutes(app, { config, discord, plans, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
+  const proApplications = new ProApplicationStore(db);
+  registerBillingRoutes(app, { db, config, discord, plans, applications: proApplications, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
   // The Developer section's routes (developer.js): bot developers only.
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, applications: proApplications, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);

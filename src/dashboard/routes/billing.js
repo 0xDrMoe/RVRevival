@@ -8,6 +8,12 @@
 //   POST   /api/pro/checkout         a Stripe Checkout page to subscribe by card,
 //                                    { period: "month" | "year" } (month if left out)
 //   POST   /api/pro/portal           a Stripe billing portal page (card, cancel)
+//   POST   /api/pro/gift-checkout    a Stripe Checkout page to buy a gift code,
+//                                    { period: "month" | "year" }
+//   POST   /api/pro/redeem           redeems a gift code, { code }
+//   GET    /api/guilds/:id/pro-application   the server's latest free Pro request
+//   POST   /api/guilds/:id/pro-application   asks for free Pro (non-profit,
+//                                    education, partner or community servers)
 //   POST   /hooks/stripe             Stripe's webhook (signed, no login)
 //
 // Registered by buildDashboard (../app.js).
@@ -15,6 +21,9 @@
 import { discordStoreUrl, syncEntitlements } from "../../plans/discordEntitlements.js";
 import { BillingPeriod, createStripe, handleStripeEvent, syncStripeSubscription, verifyStripeSignature } from "../../plans/stripe.js";
 import { ProServerRefused, SERVERS_PER_SUBSCRIPTION } from "../../plans/subscriptions.js";
+import { GiftRefused, GiftStore } from "../../plans/gifts.js";
+import { cleanReferralCode, ReferralStore } from "../../plans/referrals.js";
+import { ApplicationRefused, APPLICATION_KINDS, MAX_ABOUT, MIN_ABOUT } from "../../plans/proApplications.js";
 import { TRIAL_DAYS } from "../../plans/plans.js";
 import { PRO_PRICES } from "../public/planLimits.js";
 import { apiMessage } from "../apiMessages.js";
@@ -33,14 +42,38 @@ const PRICES_MS = 6 * 60 * 60 * 1000;
 // withDiscordLogin, logAction, planJson, logger. `stripe` replaces the Stripe
 // client in tests.
 export function registerBillingRoutes(app, options) {
-  const { config, discord, plans, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger } = options;
+  const { db, config, discord, plans, applications, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger } = options;
   const subscriptions = plans.subscriptions;
+  const gifts = new GiftStore(db, { subscriptions });
+  const referrals = new ReferralStore(db, { subscriptions });
   const stripe = config.stripe ? (options.stripe ?? createStripe({
         secretKey: config.stripe.secretKey,
         priceId: config.stripe.priceId,
         yearlyPriceId: config.stripe.yearlyPriceId ?? null,
         managedPayments: config.stripe.managedPayments === true,
+        giftPriceIds: config.stripe.giftPriceIds ?? {},
       })) : null;
+  // The launch offer: on while its coupon is set and its last day hasn't passed.
+  const launchOn = () => Boolean(stripe && config.stripe?.launchCoupon && config.launchEndsAt && Date.now() < config.launchEndsAt);
+  // Whether the person gets the launch offer: they've never paid for Pro.
+  const launchFor = (userId) => launchOn() && subscriptions.firstPaidAt(userId) === null;
+  // Early supporters: their first paid subscription started before the launch offer ended.
+  const earlySupporter = (userId) => {
+    const first = subscriptions.firstPaidAt(userId);
+    return Boolean(config.launchEndsAt && first !== null && first < config.launchEndsAt);
+  };
+  // A referral's free month as a credit on the referrer's next card invoice,
+  // when they pay by card; false sends a month of Pro instead.
+  async function referralCredit(referrerId) {
+    const paying = subscriptions.forUser(referrerId).find((entry) => entry.provider === "stripe" && entry.active && !entry.cancels);
+    const customerId = paying ? subscriptions.customerOf(referrerId) : null;
+    if (!customerId || typeof stripe?.credit !== "function") {
+      return false;
+    }
+    const monthly = paying.period === "month" && Number.isInteger(paying.amount) ? { amount: paying.amount, currency: paying.currency ?? "usd" } : PRO_PRICES.month;
+    await stripe.credit({ customerId, amount: monthly.amount, currency: monthly.currency, description: "Rabble Pro: a free month for a referral. Thank you!" });
+    return true;
+  }
   const storeUrl = config.proSkuId ? discordStoreUrl(config.clientId, config.proSkuId) : null;
   const syncedAt = new Map();
   // Card subscriptions saved before the Pro page showed their price and
@@ -97,7 +130,17 @@ export function registerBillingRoutes(app, options) {
     const byId = new Map(guilds.map((guild) => [guild.id, guild]));
     const botGuilds = await discord.botGuildIds().catch(() => new Set());
     return {
-      buy: { discord: storeUrl, card: Boolean(stripe), yearly: Boolean(stripe?.sells(BillingPeriod.YEAR)) },
+      buy: {
+        discord: storeUrl,
+        card: Boolean(stripe),
+        yearly: Boolean(stripe?.sells(BillingPeriod.YEAR)),
+        gifts: Object.values(BillingPeriod).filter((period) => Boolean(stripe?.sellsGift?.(period))),
+      },
+      // The launch offer, when it's on and this person can still get it.
+      launch: launchFor(session.userId) ? { endsAt: config.launchEndsAt } : null,
+      earlySupporter: earlySupporter(session.userId),
+      gifts: gifts.boughtBy(session.userId).map((gift) => ({ code: gift.code, period: gift.period, createdAt: gift.createdAt, redeemed: Boolean(gift.redeemedBy), redeemedAt: gift.redeemedAt })),
+      referral: { code: referrals.codeFor(session.userId), link: `${config.url}/pro?ref=${referrals.codeFor(session.userId)}`, ...referrals.counts(session.userId) },
       prices: await prices(),
       trialDays: TRIAL_DAYS,
       perSubscription: SERVERS_PER_SUBSCRIPTION,
@@ -105,6 +148,7 @@ export function registerBillingRoutes(app, options) {
       billingPortal: Boolean(stripe && subscriptions.customerOf(session.userId)),
       subscriptions: subscriptions.forUser(session.userId).map((entry) => ({
         provider: entry.provider,
+        startsAt: entry.startsAt,
         active: entry.active,
         servers: entry.servers,
         endsAt: entry.endsAt,
@@ -182,6 +226,9 @@ export function registerBillingRoutes(app, options) {
     if (!Object.values(BillingPeriod).includes(period) || !stripe.sells(period)) {
       return reply.code(400).send({ error: "bad-period" });
     }
+    // A referral only counts for someone who never paid for Pro, and never for yourself.
+    const ref = typeof request.body?.ref === "string" ? cleanReferralCode(request.body.ref) : null;
+    const referrer = ref ? referrals.referrerFor(ref, session.userId) : null;
     try {
       const url = await stripe.checkout({
         period,
@@ -189,11 +236,85 @@ export function registerBillingRoutes(app, options) {
         successUrl: `${config.url}/pro?paid=1`,
         cancelUrl: `${config.url}/pro`,
         customerId: subscriptions.customerOf(session.userId),
+        coupon: period === BillingPeriod.MONTH && launchFor(session.userId) ? config.stripe.launchCoupon : null,
+        referrer,
       });
       return { url };
     } catch (error) {
       logger.error("Couldn't open Stripe Checkout", { userId: session.userId, error });
       return reply.code(502).send({ error: "stripe", ...apiMessage("proStripeDown") });
+    }
+  });
+
+  app.post("/api/pro/gift-checkout", stripeLimit, async (request, reply) => {
+    const session = requireSession(request, reply);
+    if (!session) {
+      return reply;
+    }
+    const period = request.body?.period ?? BillingPeriod.MONTH;
+    if (!stripe || !Object.values(BillingPeriod).includes(period) || !stripe.sellsGift?.(period)) {
+      return reply.code(400).send({ error: "no-gift", ...apiMessage("proNoGift") });
+    }
+    try {
+      const url = await stripe.giftCheckout({
+        period,
+        userId: session.userId,
+        successUrl: `${config.url}/pro?gift=paid`,
+        cancelUrl: `${config.url}/pro`,
+        customerId: subscriptions.customerOf(session.userId),
+      });
+      return { url };
+    } catch (error) {
+      logger.error("Couldn't open Stripe Checkout for a gift", { userId: session.userId, error });
+      return reply.code(502).send({ error: "stripe", ...apiMessage("proStripeDown") });
+    }
+  });
+
+  // Guessing codes is pointless (59 random bits), but slow it down anyway.
+  app.post("/api/pro/redeem", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const session = requireSession(request, reply);
+    if (!session) {
+      return reply;
+    }
+    try {
+      const { gift } = gifts.redeem(request.body?.code, session.userId);
+      logger.info("Gift code redeemed", { userId: session.userId, buyerId: gift.buyerId, period: gift.period });
+    } catch (error) {
+      if (error instanceof GiftRefused) {
+        return reply.code(error.reason === "used" ? 409 : 404).send({ error: error.reason, ...apiMessage(error.reason === "used" ? "giftUsed" : "giftNotFound") });
+      }
+      throw error;
+    }
+    return withDiscordLogin(session, reply, () => proState(session));
+  });
+
+  const applicationJson = (entry) => (entry ? { kind: entry.kind, status: entry.status, createdAt: entry.createdAt, decidedAt: entry.decidedAt } : null);
+
+  app.get("/api/guilds/:id/pro-application", async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    return { application: applicationJson(applications.latest(access.guildId)), kinds: APPLICATION_KINDS, minAbout: MIN_ABOUT, maxAbout: MAX_ABOUT };
+  });
+
+  app.post("/api/guilds/:id/pro-application", { config: { rateLimit: { max: 3, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    try {
+      const saved = applications.apply({ guildId, userId: session.userId, kind: request.body?.kind, about: request.body?.about, link: request.body?.link ?? null });
+      logger.info("Free Pro requested", { guildId, userId: session.userId, kind: saved.kind });
+      await logAction(guildId, session, "**Asked for free Pro** (free Pro program)", []);
+      return { application: applicationJson(saved) };
+    } catch (error) {
+      if (error instanceof ApplicationRefused) {
+        const values = { min: MIN_ABOUT, max: MAX_ABOUT };
+        return reply.code(error.reason === "pending" ? 409 : 400).send({ error: error.reason, ...apiMessage(`proApplication_${error.reason.replace("-", "_")}`, values) });
+      }
+      throw error;
     }
   });
 
@@ -234,7 +355,8 @@ export function registerBillingRoutes(app, options) {
       }
       try {
         const onRisk = (details) => logger.warn("Stripe reported a refund, dispute or fraud warning: check it in the Stripe Dashboard", details);
-        const saved = await handleStripeEvent(event, { stripe, subscriptions, onRisk });
+        const onReward = ({ kind }) => logger.info("Referral rewarded", { kind });
+        const saved = await handleStripeEvent(event, { stripe, subscriptions, gifts, referrals, credit: referralCredit, onRisk, onReward });
         if (saved) {
           logger.info("Pro subscription by card changed", { userId: saved.userId, status: saved.status, event: event.type });
         }

@@ -907,6 +907,57 @@ const MIGRATIONS = [
     PRIMARY KEY (guild_id, kind)
   ) WITHOUT ROWID;
   `,
+  // 59: Pro extras (plans/gifts.js, referrals.js, proApplications.js).
+  // subscriptions.starts_at: when a gift or reward month starts (null = at
+  // once); one waits for the one before it to end. gift_codes: Pro bought as a
+  // gift, one row per paid Checkout Session, redeemed once. referral_codes:
+  // each person's referral code. referrals: who brought whom, rewarded once
+  // their first payment goes through. pro_applications: requests for free
+  // Pro (non-profit, education, partner servers), decided by the developers.
+  (db) => {
+    addColumns(db, "subscriptions", { starts_at: "INTEGER" });
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS gift_codes (
+        code        TEXT    PRIMARY KEY,
+        buyer_id    TEXT    NOT NULL,
+        period      TEXT    NOT NULL,
+        session_id  TEXT    NOT NULL UNIQUE,
+        created_at  INTEGER NOT NULL,
+        redeemed_by TEXT,
+        redeemed_at INTEGER
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS gift_codes_by_buyer ON gift_codes (buyer_id);
+      CREATE TABLE IF NOT EXISTS referral_codes (
+        user_id    TEXT    PRIMARY KEY,
+        code       TEXT    NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS referrals (
+        referred_id     TEXT    PRIMARY KEY,
+        referrer_id     TEXT    NOT NULL,
+        subscription_id TEXT    NOT NULL,
+        created_at      INTEGER NOT NULL,
+        rewarded_at     INTEGER,
+        reward          TEXT
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS referrals_by_referrer ON referrals (referrer_id);
+      CREATE INDEX IF NOT EXISTS referrals_by_subscription ON referrals (subscription_id);
+      CREATE TABLE IF NOT EXISTS pro_applications (
+        id          INTEGER PRIMARY KEY,
+        guild_id    TEXT    NOT NULL,
+        user_id     TEXT    NOT NULL,
+        kind        TEXT    NOT NULL,
+        about       TEXT    NOT NULL,
+        link        TEXT,
+        status      TEXT    NOT NULL,
+        created_at  INTEGER NOT NULL,
+        decided_by  TEXT,
+        decided_at  INTEGER
+      );
+      CREATE INDEX IF NOT EXISTS pro_applications_by_status ON pro_applications (status, created_at);
+      CREATE INDEX IF NOT EXISTS pro_applications_by_guild ON pro_applications (guild_id);
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

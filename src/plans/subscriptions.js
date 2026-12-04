@@ -13,7 +13,13 @@
 // Saved in data/bot.db (migrations 56 and 57). The bot writes Discord's changes, the
 // dashboard writes Stripe's and the picks; both read on every check.
 
-export const Provider = Object.freeze({ DISCORD: "discord", STRIPE: "stripe" });
+// "gift": a gift code someone redeemed (gifts.js). "reward": a free month for
+// bringing a new subscriber (referrals.js). Both are time-limited and start
+// when the one before them ends (starts_at).
+export const Provider = Object.freeze({ DISCORD: "discord", STRIPE: "stripe", GIFT: "gift", REWARD: "reward" });
+// The providers people pay through.
+export const PAID_PROVIDERS = Object.freeze([Provider.DISCORD, Provider.STRIPE]);
+const DAY_MS = 24 * 60 * 60 * 1000;
 export const PROVIDERS = Object.freeze(Object.values(Provider));
 export const SubscriptionStatus = Object.freeze({ ACTIVE: "active", ENDED: "ended" });
 export const SERVERS_PER_SUBSCRIPTION = 3;
@@ -30,8 +36,8 @@ export class ProServerRefused extends Error {
 
 const SNOWFLAKE = /^\d{17,20}$/;
 
-// "Active now": active, and not past its end date.
-const ACTIVE = "status = 'active' AND (ends_at IS NULL OR ends_at > :now)";
+// "Active now": active, started, and not past its end date.
+const ACTIVE = "status = 'active' AND (ends_at IS NULL OR ends_at > :now) AND (starts_at IS NULL OR starts_at <= :now)";
 // Each person's picks, numbered by when they were made, against how many
 // servers their active subscriptions give. A pick counts while its number fits.
 const COUNTED_PICKS = `
@@ -53,6 +59,7 @@ const toSubscription = (row) => ({
   amount: row.amount ?? null,
   currency: row.currency ?? null,
   renewsAt: row.renews_at ?? null,
+  startsAt: row.starts_at ?? null,
   cancels: row.cancels === 1,
   providerStatus: row.provider_status ?? null,
   createdAt: row.created_at,
@@ -87,6 +94,13 @@ export class SubscriptionStore {
       unpick: db.prepare("DELETE FROM pro_servers WHERE user_id = ? AND guild_id = ?"),
       guildPro: db.prepare(`SELECT user_id FROM (${COUNTED_PICKS}) WHERE guild_id = :guildId AND counted ORDER BY added_at LIMIT 1`),
       proGuilds: db.prepare(`SELECT DISTINCT guild_id FROM (${COUNTED_PICKS}) WHERE counted`),
+      activeUsers: db.prepare(`SELECT DISTINCT user_id FROM subscriptions WHERE ${ACTIVE}`),
+      timedEnd: db.prepare("SELECT MAX(ends_at) AS ends FROM subscriptions WHERE user_id = ? AND provider IN ('gift', 'reward') AND status = 'active'"),
+      timed: db.prepare(
+        `INSERT INTO subscriptions (provider, external_id, user_id, status, servers, ends_at, starts_at, created_at, updated_at)
+         VALUES (?, ?, ?, 'active', ?, ?, ?, ?, ?) ON CONFLICT (provider, external_id) DO NOTHING`,
+      ),
+      firstPaid: db.prepare("SELECT MIN(created_at) AS first FROM subscriptions WHERE user_id = ? AND provider IN ('discord', 'stripe')"),
     };
   }
 
@@ -134,6 +148,30 @@ export class SubscriptionStore {
     return toSubscription(this.#statements.get.get(provider, externalId));
   }
 
+  // Gives a person Pro for `days` (a gift or a reward, never charged). It
+  // starts when their last gift or reward ends, so two in a row add up instead
+  // of overlapping. Does nothing when this one was already given. Returns it.
+  grantDays({ provider, externalId, userId, days, servers = SERVERS_PER_SUBSCRIPTION }) {
+    if (![Provider.GIFT, Provider.REWARD].includes(provider) || !SNOWFLAKE.test(String(userId)) || !Number.isInteger(days) || days < 1) {
+      throw new TypeError("Only a gift or a reward gives days of Pro, to a Discord user.");
+    }
+    const now = this.#now();
+    const user = String(userId);
+    const start = Math.max(now, Number(this.#statements.timedEnd.get(user).ends ?? 0));
+    this.#statements.timed.run(provider, String(externalId), user, servers, start + days * DAY_MS, start > now ? start : null, now, now);
+    return this.get(provider, externalId);
+  }
+
+  // Everyone with Pro from a subscription, gift or reward right now.
+  activeUserIds() {
+    return new Set(this.#statements.activeUsers.all({ now: this.#now() }).map((row) => row.user_id));
+  }
+
+  // When the person first paid for Pro (Discord or a card), or null.
+  firstPaidAt(userId) {
+    return this.#statements.firstPaid.get(String(userId))?.first ?? null;
+  }
+
   get(provider, externalId) {
     const row = this.#statements.get.get(provider, String(externalId));
     return row ? toSubscription(row) : null;
@@ -144,7 +182,7 @@ export class SubscriptionStore {
     const now = this.#now();
     return this.#statements.forUser.all(String(userId)).map((row) => ({
       ...toSubscription(row),
-      active: row.status === SubscriptionStatus.ACTIVE && (row.ends_at === null || row.ends_at > now),
+      active: row.status === SubscriptionStatus.ACTIVE && (row.ends_at === null || row.ends_at > now) && (row.starts_at === null || row.starts_at === undefined || row.starts_at <= now),
     }));
   }
 

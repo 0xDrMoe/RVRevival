@@ -126,7 +126,50 @@ export function stripeSettings(env = process.env) {
   }
   // Managed Payments: Stripe is the merchant of record (turned on in the Stripe Dashboard too).
   const managedPayments = /^(on|true|1|yes)$/i.test(env.STRIPE_MANAGED_PAYMENTS?.trim() ?? "");
-  return { secretKey, webhookSecret, priceId, yearlyPriceId, managedPayments };
+  // Gifts: one-time prices for a month and a year of Pro (optional, each on its own).
+  const giftPrice = (name, label) => {
+    const value = env[name]?.trim() || null;
+    if (value !== null && !/^price_\w+$/.test(value)) {
+      throw new ConfigError(`${name} should be the one-time ${label} gift price's ID, starting with price_ (or empty for no ${label} gifts).`);
+    }
+    return value;
+  };
+  const giftPriceIds = { month: giftPrice("STRIPE_GIFT_PRICE_ID_MONTH", "1-month"), year: giftPrice("STRIPE_GIFT_PRICE_ID_YEAR", "12-month") };
+  // The launch offer: a coupon for a first monthly subscription, until LAUNCH_OFFER_ENDS.
+  const launchCoupon = env.STRIPE_LAUNCH_COUPON?.trim() || null;
+  if (launchCoupon !== null && !/^[\w-]{1,64}$/.test(launchCoupon)) {
+    throw new ConfigError("STRIPE_LAUNCH_COUPON should be a Stripe coupon ID (letters, numbers, - and _).");
+  }
+  return { secretKey, webhookSecret, priceId, yearlyPriceId, managedPayments, giftPriceIds, launchCoupon };
+}
+
+// LAUNCH_OFFER_ENDS (YYYY-MM-DD, the offer's last day, UTC) as the time it
+// ends, or null. Also when the early-supporter badge stops being given out.
+export function launchOfferEnds(env = process.env) {
+  const text = env.LAUNCH_OFFER_ENDS?.trim();
+  if (!text) {
+    return null;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  const end = match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + 1) : NaN;
+  if (!Number.isFinite(end) || new Date(end - 1).toISOString().slice(0, 10) !== text) {
+    throw new ConfigError("LAUNCH_OFFER_ENDS should be the offer's last day, like 2027-01-31.");
+  }
+  return end;
+}
+
+// SUPPORT_GUILD_ID and SUPPORTER_ROLE_ID: the Rabble support server and the
+// role everyone with Pro gets there. Both or neither.
+export function supporterRoleSettings(env = process.env) {
+  const guildId = env.SUPPORT_GUILD_ID?.trim() || null;
+  const roleId = env.SUPPORTER_ROLE_ID?.trim() || null;
+  if (!guildId && !roleId) {
+    return null;
+  }
+  if (!guildId || !roleId || !/^\d{17,20}$/.test(guildId) || !/^\d{17,20}$/.test(roleId)) {
+    throw new ConfigError("SUPPORT_GUILD_ID and SUPPORTER_ROLE_ID should both be Discord IDs (or both empty).");
+  }
+  return { guildId, roleId };
 }
 
 const liveCredentials = (env) => ({ twitch: appCredentials(env, "TWITCH", "Twitch"), kick: appCredentials(env, "KICK", "Kick") });
@@ -148,6 +191,10 @@ export function loadBotConfig(env = process.env) {
     aiReady: aiReady(env),
     // The Pro subscription SKU sold in Discord; undefined when not sold there.
     proSkuId: proSkuId(env),
+    // The support server's supporter role (SUPPORT_GUILD_ID, SUPPORTER_ROLE_ID); null when not set.
+    supporterRole: supporterRoleSettings(env),
+    // The early-supporter badge's cut-off (LAUNCH_OFFER_ENDS), or null.
+    launchEndsAt: launchOfferEnds(env),
   };
 }
 
@@ -251,5 +298,7 @@ export function loadDashboardConfig(env = process.env) {
     // Ways to buy Pro: the Discord SKU, and Stripe's keys and price.
     proSkuId: proSkuId(env),
     stripe: stripeSettings(env),
+    // The launch offer's end and the early-supporter badge's cut-off (or null).
+    launchEndsAt: launchOfferEnds(env),
   };
 }

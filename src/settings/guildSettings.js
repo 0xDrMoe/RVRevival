@@ -54,6 +54,7 @@ export const Setting = Object.freeze({
   MILESTONES: "memberMilestones", // member-count milestone posts, { channelId, every, message } (see community/milestones.js)
   INVITE_TRACKING: "inviteTracking", // true: remember who invited each new member for /invites (see members/inviteStats.js)
   WELCOME_CARD: "welcomeCard", // true: add a picture card to the welcome message (see community/welcomeCard.js)
+  PRO_SUPPORTER_ROLE: "proSupporterRoleId", // the bot gives this role to whoever gives the server Pro (see plans/supporterRoles.js)
   CARD_LOOK: "cardLook", // the rank and welcome cards' styles, { rank: { style }, welcome: { style } } (see images/cardLook.js)
   RANK_CARD: "rankCard", // false: /rank answers with an embed instead of a picture card (see images/cards.js)
   LINK_PREVIEWS: "linkPreviews", // true: preview links to messages in this server (see community/linkPreviews.js)
