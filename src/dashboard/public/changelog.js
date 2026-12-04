@@ -2,7 +2,7 @@
 // English, like the guide.
 //
 // To add a release, put a new version at the top:
-//   { version: "2.14.0", date: "YYYY-MM-DD", changes: [{ title: "Added", items: [text] }] }
+//   { version: "3.1.0", date: "YYYY-MM-DD", changes: [{ title: "Added", items: [text] }] }
 // Group items under Added, Changed, Fixed and Security, in that order, and
 // leave out any group with nothing in it. Raise the middle number for new
 // features and the last one for fixes only, and set the same version in
@@ -17,237 +17,42 @@
 
 export const CHANGELOG = [
   {
-    version: "2.27.1",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Changed",
-        items: ["Clearer promises on the home page, with a banner confirming we never sell your personal data."],
-      },
-    ],
-  },
-  {
-    version: "2.27.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Added",
-        items: ["Pro servers can use the AI ticket assistant more each month."],
-      },
-    ],
-  },
-  {
-    version: "2.26.0",
+    version: "3.0.0",
     date: "2026-12-04",
     changes: [
       {
         title: "Added",
         items: [
-          "Custom bots on Pro: run every feature under your own bot, with its own name, picture and profile everywhere in Discord. Your settings and data stay the same.",
-          "If a custom bot stops, Rabble takes over again by itself while it's still in the server.",
+          "Rabble Pro: higher limits for servers that want more, at about double the free plan. Free keeps every feature, with no ads, and safety tools work the same on both plans.",
+          "A 7-day free Pro trial, once per server.",
+          "Pay for Pro monthly or yearly by card. One subscription covers 3 servers you pick, and you can manage billing or cancel at any time.",
+          "A Pro page with your plan, renewal date, servers used, a full Free vs Pro table and billing answers.",
+          "A Free and Pro section on the home page, with Pricing in the top bar and footer.",
+          "Card styles with a live preview for rank and welcome cards: two for everyone and five more on Pro, plus your own background picture on Pro.",
+          "Pro looks: a Pro badge and butterfly on the Overview, two Pro dashboard styles, and four Pro quote card themes.",
+          "Pro supporter badge on rank cards for members who have Pro.",
+          "An optional supporter role in your server for whoever gives it Pro.",
+          "Your own footer text on the bot's embeds (Pro).",
+          "Automatic settings backups on Pro, daily or weekly, restored with one click.",
+          "Faster feed checks and 15 and 30 minute repeats for scheduled messages on Pro, and a 3-hour repeat for everyone.",
+          "A 90-day leaderboard period on Pro.",
+          "Referrals: share your link and get a free month for every new subscriber it brings.",
+          "A free Pro program for non-profit, education, partner and community servers, applied for on the Pro page.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Each server shows its plan (Free, Pro or Trial) in the server list, sidebar and Overview, and every limited list shows its free and Pro limits.",
+          "Servers already above a free limit keep everything they have, and it keeps working.",
+          "The Activity page keeps more history: 500 changes on free, up to 2,000 on Pro.",
+          "Pro servers get more AI ticket assistant use each month.",
+          "Clearer promises on the home page, with a banner confirming we never sell your personal data.",
         ],
       },
       {
         title: "Security",
-        items: ["Custom bot tokens are checked with Discord and stored encrypted."],
-      },
-    ],
-  },
-  {
-    version: "2.25.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "Supporter badges on rank cards: Pro supporter for members who have Pro, and Early supporter for life for those who joined during the launch.",
-          "Four Pro quote card themes: Gold, Aurora, Neon and Midnight.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.24.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "Pro servers can add their own footer text to the bot's embeds, next to their embed colour.",
-          "Automatic settings backups on Pro: daily or weekly, the newest 10 kept, restored with one click.",
-          "Pro servers' feeds are checked every 2 minutes, and scheduled messages can repeat every 15 or 30 minutes.",
-          "A 3-hour repeat for scheduled messages.",
-        ],
-      },
-      {
-        title: "Changed",
-        items: ["The Activity page keeps more history: free servers see the latest 500 changes, Pro servers up to 2,000."],
-      },
-    ],
-  },
-  {
-    version: "2.23.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "Gift Pro: buy a month or a year of Pro as a code for another server owner, who redeems it on the Pro page.",
-          "Referrals: share your link, and get a free month for every new subscriber it brings.",
-          "A free Pro program: non-profit, education, partner and community servers can ask for Pro on the Pro page.",
-          "A supporter role in the Rabble support server for everyone with Pro, and an optional Pro supporter role in your own server for whoever gives it Pro.",
-          "A launch offer for first-time subscribers, and an Early supporter badge for life.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.22.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "Card styles for the rank and welcome cards, with a live preview: Classic and Aurora for every server, and five more on Pro.",
-          "Pro servers can upload their own background picture for the rank and welcome cards.",
-          "A Pro look on the dashboard: a gold-violet badge and a butterfly on a Pro server's Overview, and two Pro styles (Regal and Aurora) in Appearance.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.21.1",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Changed",
-        items: [
-          "The Pro page is narrower and tidier on wide screens: your plan and your servers sit side by side, the Free vs Pro table is split into two columns, and the billing questions are in two columns.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.21.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "A clearer Pro page: monthly and yearly prices, your plan with its renewal date, how many Pro servers you use, a full Free vs Pro table and answers about billing.",
-          "A Free and Pro section on the home page, with Pricing in the top bar and footer.",
-          "Every server shows its plan (Free, Pro or Trial) in the server list, the sidebar and the Overview, and limited lists show the free and Pro limits.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.20.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Changed",
-        items: [
-          "Pro limits are now about double the free ones. Servers already past them keep everything they have.",
-          "The free Pro trial now lasts 7 days.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.19.1",
-    date: "2026-12-04",
-    changes: [{ title: "Fixed", items: ["Fixed an issue that could stop some people from subscribing to Pro by card."] }],
-  },
-  {
-    version: "2.19.0",
-    date: "2026-12-04",
-    changes: [{ title: "Added", items: ["Pro can be paid yearly by card, as well as monthly."] }],
-  },
-  {
-    version: "2.18.1",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Changed",
-        items: [
-          "Paying for Pro by card supports Stripe as the merchant of record, which handles sales tax, VAT and GST and sends receipts.",
-          "Renewals, failed payments, refunds and disputes are now followed, so Pro stays in step with each subscription.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.18.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "Rabble Pro can be bought in Discord or with a card on the dashboard. Each subscription covers 3 servers.",
-          "A Rabble Pro page in the account menu: see your subscriptions, pick which servers get Pro, and manage billing or cancel.",
-          "Get Pro on the Overview's plan card, and the plan card says when Pro comes from your own subscription.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.17.0",
-    date: "2026-12-04",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "Free and Pro plans. Free keeps every feature, with no ads, and safety tools work the same on both plans. Pro raises how much of each thing a server can keep.",
-          "A plan card on the Overview, a Pro badge next to the server name, and a Free and Pro page in the Guide listing every limit.",
-          "Server owners can try Pro free for 14 days, once per server.",
-          "A 90-day leaderboard period on Pro.",
-        ],
-      },
-      {
-        title: "Changed",
-        items: [
-          "New limits per server on the free plan, shown next to each list on the dashboard with a note when Pro allows more.",
-          "Servers that already have more than their plan allows keep everything, and it all keeps working. They just can't add more until they're under the limit.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.16.0",
-    date: "2026-12-03",
-    changes: [
-      {
-        title: "Added",
-        items: [
-          "Permission warnings on every dashboard page and on save when a feature is missing a Discord permission.",
-          "/checkup lists what Rabble can't do in your server and why.",
-          "Setup commands warn privately when a change needs a permission Rabble doesn't have.",
-          "Features that have to skip something for a missing permission now warn staff in the logs channel.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.15.0",
-    date: "2026-12-03",
-    changes: [
-      {
-        title: "Changed",
-        items: [
-          "Refreshed home page: simpler layout, a livelier background and gentle animations.",
-          "Every permission the bot asks for is now explained under Questions on the home page.",
-        ],
-      },
-    ],
-  },
-  {
-    version: "2.14.1",
-    date: "2026-12-03",
-    changes: [
-      {
-        title: "Changed",
-        items: ["Smaller, simpler Appearance menu that fits on one screen and closes when you click outside it."],
+        items: ["Security improvements to payments and subscriptions."],
       },
     ],
   },
@@ -256,11 +61,23 @@ export const CHANGELOG = [
     date: "2026-12-03",
     changes: [
       {
+        title: "Added",
+        items: [
+          "Permission warnings on every dashboard page and on save when a feature is missing a Discord permission.",
+          "/checkup lists what Rabble can't do in your server and why.",
+          "Setup commands warn privately when a change needs a permission Rabble doesn't have.",
+          "Staff are told in the logs channel when a feature had to skip something for a missing permission.",
+        ],
+      },
+      {
         title: "Changed",
         items: [
-          "Tidier dashboard sidebar: clearer groups that fold away.",
+          "Tidier dashboard sidebar with clearer groups that fold away.",
           "Busy pages open on Basic settings, with everything else one click away under Advanced.",
           "Tickets page split into Tickets and Setup.",
+          "Smaller Appearance menu that fits on one screen and closes when you click outside it.",
+          "Refreshed home page: simpler layout, a livelier background and gentle animations.",
+          "Every permission the bot asks for is explained under Questions on the home page.",
         ],
       },
     ],
