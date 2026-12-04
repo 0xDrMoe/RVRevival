@@ -2283,15 +2283,16 @@ function proContent(data, wanted, draw) {
       iconName ? icon(iconName, "icon small") : null,
       label,
     );
-  const openStripe = (path) => async () => {
-    const { url } = await api(path, { method: "POST", body: {} });
+  const openStripe = (path, body = {}) => async () => {
+    const { url } = await api(path, { method: "POST", body });
     location.href = url;
   };
   const buyRow = h(
     "div",
     { class: "toolbar" },
     data.buy.discord ? h("a", { class: "button primary", href: data.buy.discord, target: "_blank", rel: "noopener" }, icon("external", "icon small"), t("proBuyDiscord")) : null,
-    data.buy.card ? busyButton(t("proBuyCard"), "creditCard", data.buy.discord ? "ghost" : "primary", openStripe("/api/pro/checkout")) : null,
+    data.buy.card ? busyButton(t(data.buy.yearly ? "proBuyCardMonthly" : "proBuyCard"), "creditCard", data.buy.discord ? "ghost" : "primary", openStripe("/api/pro/checkout", { period: "month" })) : null,
+    data.buy.card && data.buy.yearly ? busyButton(t("proBuyCardYearly"), "creditCard", "ghost", openStripe("/api/pro/checkout", { period: "year" })) : null,
     data.billingPortal ? busyButton(t("proBilling"), "sliders", "ghost", openStripe("/api/pro/portal")) : null,
   );
   const providerName = (provider) => t(provider === "discord" ? "proFromDiscord" : "proFromCard");

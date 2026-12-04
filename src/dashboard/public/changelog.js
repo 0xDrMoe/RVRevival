@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "2.19.0",
+    date: "2026-12-04",
+    changes: [{ title: "Added", items: ["Pro can be paid yearly by card, as well as monthly."] }],
+  },
+  {
     version: "2.18.1",
     date: "2026-12-04",
     changes: [

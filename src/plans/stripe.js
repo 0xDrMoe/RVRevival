@@ -10,8 +10,9 @@
 // Each Stripe subscription is saved as a subscription (subscriptions.js,
 // provider "stripe").
 //
-// Needs STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID in .env
-// (config.js stripeSettings). STRIPE_MANAGED_PAYMENTS=on turns on Managed
+// Needs STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID (monthly)
+// in .env, and STRIPE_PRICE_ID_YEARLY for a yearly choice (config.js
+// stripeSettings). STRIPE_MANAGED_PAYMENTS=on turns on Managed
 // Payments: Stripe is the merchant of record and handles sales tax, VAT and
 // GST, so Checkout must not set tax or payment method options itself (it
 // doesn't). Card details never reach Rabble.
@@ -46,6 +47,8 @@ export const STRIPE_RISK_EVENTS = Object.freeze(["charge.refunded", "charge.disp
 export const STRIPE_WEBHOOK_EVENTS = Object.freeze([...STRIPE_EVENTS, ...STRIPE_RISK_EVENTS]);
 
 const SNOWFLAKE = /^\d{17,20}$/;
+// How often a card subscription renews: Checkout uses that period's price.
+export const BillingPeriod = Object.freeze({ MONTH: "month", YEAR: "year" });
 
 export class StripeError extends Error {
   name = "StripeError";
@@ -120,9 +123,11 @@ export function stripeForm(values, prefix = "", form = new URLSearchParams()) {
   return form;
 }
 
-// Options: secretKey, priceId, managedPayments (Stripe as merchant of
-// record), fetch (replaceable in tests).
-export function createStripe({ secretKey, priceId, managedPayments = false, fetch = globalThis.fetch }) {
+// Options: secretKey, priceId (monthly), yearlyPriceId (or null for monthly
+// only), managedPayments (Stripe as merchant of record), fetch (replaceable
+// in tests).
+export function createStripe({ secretKey, priceId, yearlyPriceId = null, managedPayments = false, fetch = globalThis.fetch }) {
+  const prices = { [BillingPeriod.MONTH]: priceId, [BillingPeriod.YEAR]: yearlyPriceId };
   async function request(method, path, values) {
     const response = await fetch(`${API}${path}`, {
       method,
@@ -143,12 +148,19 @@ export function createStripe({ secretKey, priceId, managedPayments = false, fetc
   }
 
   return {
-    // A Checkout page for one Pro subscription. `customerId`: the person's
-    // Stripe customer from an earlier subscription, so their card is there.
-    async checkout({ userId, successUrl, cancelUrl, customerId = null }) {
+    // Whether Checkout can sell this period.
+    sells: (period) => Boolean(prices[period]),
+    // A Checkout page for one Pro subscription, billed each `period`.
+    // `customerId`: the person's Stripe customer from an earlier
+    // subscription, so their card is there.
+    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH }) {
+      const price = prices[period];
+      if (!price) {
+        throw new TypeError(`No Stripe price for a ${period}ly subscription.`);
+      }
       const session = await request("POST", "/checkout/sessions", {
         mode: "subscription",
-        line_items: [{ price: priceId, quantity: 1 }],
+        line_items: [{ price, quantity: 1 }],
         // No payment_method_types and no tax settings: Stripe picks payment
         // methods from the Dashboard, and Managed Payments handles tax.
         managed_payments: managedPayments ? { enabled: "true" } : undefined,
@@ -158,7 +170,7 @@ export function createStripe({ secretKey, priceId, managedPayments = false, fetc
         client_reference_id: String(userId),
         customer: customerId ?? undefined,
         allow_promotion_codes: "true",
-        metadata: { user_id: String(userId) },
+        metadata: { user_id: String(userId), period },
         subscription_data: { metadata: { user_id: String(userId) } },
       });
       return session.url;
