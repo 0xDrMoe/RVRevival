@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "2.27.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: ["Pro servers can use the AI ticket assistant more each month."],
+      },
+    ],
+  },
+  {
     version: "2.26.0",
     date: "2026-12-04",
     changes: [

@@ -49,6 +49,7 @@ export const PLAN_LIMITS = Object.freeze({
   autoCloseHours: limit(14 * 24, 30 * 24, "Ticket auto-close (hours)", LimitGroup.TICKETS, 30 * 24),
   aiPanels: limit(5, 10, "AI assistant panels", LimitGroup.TICKETS, 20),
   aiArticles: limit(50, 100, "AI knowledge articles", LimitGroup.TICKETS, 250),
+  aiRequests: limit(200, 500, "AI requests a month", LimitGroup.TICKETS, 5_000),
   dashboardRoles: limit(5, 10, "Dashboard roles", LimitGroup.TICKETS, 25),
   aiAccessRoles: limit(5, 10, "Staff assist access roles", LimitGroup.TICKETS, 25),
   bannedWords: limit(50, 100, "Banned words", LimitGroup.MODERATION, 250),

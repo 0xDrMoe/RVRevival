@@ -37,6 +37,14 @@ describe("longer dashboard history", () => {
   });
 });
 
+describe("more AI on Pro", () => {
+  it("raises the monthly AI requests", async () => {
+    const { limitFor } = await import("../src/dashboard/public/planLimits.js");
+    expect(limitFor(Plan.FREE, "aiRequests")).toBe(200);
+    expect(limitFor(Plan.PRO, "aiRequests")).toBe(500);
+  });
+});
+
 describe("faster checks and repeats on Pro", () => {
   it("lets Pro servers repeat every 15 minutes", () => {
     const db = openDatabase();
