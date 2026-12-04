@@ -3327,5 +3327,9 @@
   "autoBackupSettings": "{count} Einstellungen",
   "autoBackupNone": "Noch keine automatischen Sicherungen.",
   "api_autoBackupEvery": "Wähle täglich, wöchentlich oder aus.",
-  "api_autoBackupGone": "Diese Sicherung gibt es nicht mehr. Lade die Seite neu."
+  "api_autoBackupGone": "Diese Sicherung gibt es nicht mehr. Lade die Seite neu.",
+  "quoteTheme_gold": "Gold",
+  "quoteTheme_aurora": "Polarlicht",
+  "quoteTheme_neon": "Neon",
+  "quoteTheme_midnight": "Mitternacht"
 }

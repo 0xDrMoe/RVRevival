@@ -392,7 +392,7 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
       }
     case "quotes":
       try {
-        return checkQuoteOptions(value, { isRole: roleOk, isChannel: (id) => channelOk(id, rule.types) });
+        return checkQuoteOptions(value, { isRole: roleOk, isChannel: (id) => channelOk(id, rule.types), pro: plan === Plan.PRO, saved: saved(setting) });
       } catch (error) {
         if (error instanceof InvalidQuoteOptions) {
           throw new InvalidSetting(setting, error.message);

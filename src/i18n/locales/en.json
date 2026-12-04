@@ -2533,5 +2533,13 @@
   "leaderboardPeriod_quarter": "Last 90 days (Pro)",
   "leaderboardPeriodPro": "The 90-day leaderboard is part of Pro, which keeps 90 days of XP history. Free servers keep 30 days: try the week or month board.",
 
-  "scheduleBadIntervalPro": "Repeat at most once every 15 minutes and at least once a year, like `30m` or `1d`."
+  "scheduleBadIntervalPro": "Repeat at most once every 15 minutes and at least once a year, like `30m` or `1d`.",
+
+  "rankBadge_early": "Early supporter",
+  "rankBadge_supporter": "Pro supporter",
+
+  "quoteTheme_gold": "Gold",
+  "quoteTheme_aurora": "Aurora",
+  "quoteTheme_neon": "Neon",
+  "quoteTheme_midnight": "Midnight"
 }

@@ -18,7 +18,7 @@
 
 import { AttachmentBuilder, ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
-import { limitValues, planOf, refusesMore } from "../plans/plans.js";
+import { limitValues, planOf, refusesMore, supporterBadgeOf } from "../plans/plans.js";
 import {
   Announce,
   ANNOUNCE_MODES,
@@ -177,6 +177,9 @@ export function progressBar(current, needed) {
 
 // Options: levels (LevelStore, only to run them), leveling (leveling/leveling.js), guildSettings, forcedLanguage,
 //   logger, renderCard (draws the /rank picture; images/cards.js)
+// A supporter badge ("early", "supporter" or null) as the rank card draws it.
+const badgeText = (badge, text) => (badge ? { text: text(`rankBadge_${badge}`), english: translate("en", `rankBadge_${badge}`) } : null);
+
 export function createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger, now = Date.now, renderCard = renderRankCard }) {
   const configFor = (guildId) => normalizeLeveling(guildSettings.get(guildId, Setting.LEVELING));
 
@@ -229,6 +232,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
         numbers: number,
         color: hexColor(accentColor(guildSettings, interaction.guildId, LEVEL_COLOR)),
         look: cardLookFor(guildSettings, interaction.guildId, CardKind.RANK),
+        badge: badgeText(supporterBadgeOf(user.id), text),
         avatarUrl: (member ?? user).displayAvatarURL?.({ extension: "png", size: 256, forceStatic: true }) ?? null,
       }).catch((error) => {
         logger?.warn("Couldn't draw a rank card", { guildId: interaction.guildId, error });

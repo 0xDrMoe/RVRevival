@@ -2533,5 +2533,13 @@
   "leaderboardPeriod_quarter": "Últimos 90 dias (Pro)",
   "leaderboardPeriodPro": "A classificação de 90 dias faz parte do Pro, que guarda 90 dias de histórico de XP. Servidores gratuitos guardam 30 dias: experimenta a da semana ou do mês.",
 
-  "scheduleBadIntervalPro": "Repita no máximo a cada 15 minutos e pelo menos uma vez por ano, como `30m` ou `1d`."
+  "scheduleBadIntervalPro": "Repita no máximo a cada 15 minutos e pelo menos uma vez por ano, como `30m` ou `1d`.",
+
+  "rankBadge_early": "Apoiador inicial",
+  "rankBadge_supporter": "Apoiador Pro",
+
+  "quoteTheme_gold": "Ouro",
+  "quoteTheme_aurora": "Aurora",
+  "quoteTheme_neon": "Neon",
+  "quoteTheme_midnight": "Meia-noite"
 }

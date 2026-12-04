@@ -2533,5 +2533,13 @@
   "leaderboardPeriod_quarter": "آخر 90 يومًا (Pro)",
   "leaderboardPeriodPro": "لوحة الصدارة لـ 90 يومًا جزء من Pro، الذي يحتفظ بسجل XP لمدة 90 يومًا. الخوادم المجانية تحتفظ بـ 30 يومًا: جرّب لوحة الأسبوع أو الشهر.",
 
-  "scheduleBadIntervalPro": "كرّر مرة كل 15 دقيقة على الأكثر ومرة في السنة على الأقل، مثل `30m` أو `1d`."
+  "scheduleBadIntervalPro": "كرّر مرة كل 15 دقيقة على الأكثر ومرة في السنة على الأقل، مثل `30m` أو `1d`.",
+
+  "rankBadge_early": "داعم مبكر",
+  "rankBadge_supporter": "داعم Pro",
+
+  "quoteTheme_gold": "ذهبي",
+  "quoteTheme_aurora": "شفق",
+  "quoteTheme_neon": "نيون",
+  "quoteTheme_midnight": "منتصف الليل"
 }

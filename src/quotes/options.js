@@ -22,7 +22,7 @@
 //   style           the look new cards start with (quotes/style.js).
 
 import { cleanEmoji } from "../community/rolePanels.js";
-import { DEFAULT_STYLE, describeStyle, isDefaultStyle, normalizeStyle } from "./style.js";
+import { DEFAULT_STYLE, describeStyle, isDefaultStyle, normalizeStyle, THEMES } from "./style.js";
 
 export const MAX_OPTION_ROLES = 25;
 export const DEFAULT_REACTION_COUNT = 3;
@@ -85,7 +85,9 @@ const isDefault = (options) =>
 // Checks dashboard input. `isRole(id)` and `isChannel(id)` say whether an ID
 // is a role (not @everyone) or a channel cards can be posted in. Returns what
 // to save, or null when everything is the default.
-export function checkQuoteOptions(value, { isRole, isChannel }) {
+// `pro`: whether the server has Pro (a Pro theme needs it, unless `saved`,
+// the saved options, already had that theme).
+export function checkQuoteOptions(value, { isRole, isChannel, pro = false, saved = null }) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new InvalidQuoteOptions(`Quote options are { ${KEYS.join(", ")} }.`);
   }
@@ -120,6 +122,9 @@ export function checkQuoteOptions(value, { isRole, isChannel }) {
   const style = normalizeStyle(merged.style);
   if (Object.keys(merged.style).some((key) => !(key in style)) || Object.entries(merged.style).some(([key, part]) => style[key] !== part)) {
     throw new InvalidQuoteOptions("Pick a card theme and font from the lists.");
+  }
+  if (THEMES[style.theme].pro && !pro && normalizeQuoteOptions(saved).style.theme !== style.theme) {
+    throw new InvalidQuoteOptions(`The ${style.theme} theme is a Pro extra.`);
   }
   const clean = normalizeQuoteOptions(merged);
   return isDefault(clean) ? null : clean;

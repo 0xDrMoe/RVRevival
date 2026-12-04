@@ -3327,5 +3327,9 @@
   "autoBackupSettings": "{count} réglages",
   "autoBackupNone": "Pas encore de sauvegarde automatique.",
   "api_autoBackupEvery": "Choisis quotidien, hebdomadaire ou désactivé.",
-  "api_autoBackupGone": "Cette sauvegarde n'existe plus. Recharge la page."
+  "api_autoBackupGone": "Cette sauvegarde n'existe plus. Recharge la page.",
+  "quoteTheme_gold": "Or",
+  "quoteTheme_aurora": "Aurore",
+  "quoteTheme_neon": "Néon",
+  "quoteTheme_midnight": "Minuit"
 }
