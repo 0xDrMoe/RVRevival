@@ -23,6 +23,7 @@
 // the articles that match the ticket go with it (ai/retrieval.js).
 
 import { tagsOf } from "../community/tags.js";
+import { limitOf as planLimitOf } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import { AiError, AiErrorCode, noAiClient } from "./client.js";
 import { avoidBlock, escapeData, frameReply, languageName, raisePriority, redact, replyRules, systemPrompt } from "./guardrails.js";
@@ -197,7 +198,8 @@ const tasks = {
 // (the dashboard's Try it), which then work while the assistant is off.
 export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guildSettings, logger, botMonthlyLimit = DEFAULT_BOT_MONTHLY_LIMIT, now = Date.now }) {
   const optionsOf = (guildId) => normalizeTicketAi(guildSettings.get(guildId, Setting.TICKET_AI));
-  const limitOf = (options) => Math.min(options.monthlyLimit, botMonthlyLimit);
+  // The server's own limit, capped by the bot's and by its plan (Pro allows more).
+  const limitOf = (guildId, options) => Math.min(options.monthlyLimit, botMonthlyLimit, planLimitOf(guildId, "aiRequests"));
   // The options for a panel's tickets: `override` (Try it) or what's saved.
   const optionsFor = (guildId, panelId, override) => optionsForPanel(override ? normalizeTicketAi(override) : optionsOf(guildId), panelId);
   const nameOf = (options) => assistantName(options, DEFAULT_ASSISTANT_NAME);
@@ -219,13 +221,13 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guild
     if (!(typeof on === "object" ? on?.enabled : on)) {
       return "feature";
     }
-    return usage.get(guildId, now()).requests >= limitOf(saved) ? "limit" : null;
+    return usage.get(guildId, now()).requests >= limitOf(guildId, saved) ? "limit" : null;
   }
 
   // This month's use and the limit, for the dashboard and the Staff assist panel.
   function status(guildId) {
     const options = optionsOf(guildId);
-    return { available: ai.available, model: ai.model, enabled: options.enabled, limit: limitOf(options), botLimit: botMonthlyLimit, name: nameOf(options), ...usage.get(guildId, now()) };
+    return { available: ai.available, model: ai.model, enabled: options.enabled, limit: limitOf(guildId, options), botLimit: botMonthlyLimit, name: nameOf(options), ...usage.get(guildId, now()) };
   }
 
   // Articles and (when allowed) tags, as { id, title, body }.
@@ -240,7 +242,7 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guild
   async function request(guildId, feature, panelId, preview, call) {
     let reason;
     if (preview) {
-      reason = !ai.available || botMonthlyLimit <= 0 ? "noKey" : usage.get(guildId, now()).requests >= limitOf(optionsOf(guildId)) ? "limit" : null;
+      reason = !ai.available || botMonthlyLimit <= 0 ? "noKey" : usage.get(guildId, now()).requests >= limitOf(guildId, optionsOf(guildId)) ? "limit" : null;
     } else {
       reason = blocked(guildId, panelId, feature);
     }
