@@ -52,9 +52,11 @@ export const BillingPeriod = Object.freeze({ MONTH: "month", YEAR: "year" });
 
 export class StripeError extends Error {
   name = "StripeError";
-  constructor(status, message) {
+  constructor(status, message, { code = null, param = null } = {}) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.param = param;
   }
 }
 
@@ -142,7 +144,7 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       // Stripe's own message can name the key or the price; it goes to the log only.
-      throw new StripeError(response.status, data?.error?.message ?? `Stripe answered ${response.status}`);
+      throw new StripeError(response.status, data?.error?.message ?? `Stripe answered ${response.status}`, { code: data?.error?.code ?? null, param: data?.error?.param ?? null });
     }
     return data;
   }
@@ -158,7 +160,7 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
       if (!price) {
         throw new TypeError(`No Stripe price for a ${period}ly subscription.`);
       }
-      const session = await request("POST", "/checkout/sessions", {
+      const values = {
         mode: "subscription",
         line_items: [{ price, quantity: 1 }],
         // No payment_method_types and no tax settings: Stripe picks payment
@@ -172,8 +174,17 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
         allow_promotion_codes: "true",
         metadata: { user_id: String(userId), period },
         subscription_data: { metadata: { user_id: String(userId) } },
-      });
-      return session.url;
+      };
+      try {
+        return (await request("POST", "/checkout/sessions", values)).url;
+      } catch (error) {
+        // A customer Stripe no longer has (say, one from a sandbox before the
+        // switch to live keys): start without it, and Checkout makes a new one.
+        if (customerId && error instanceof StripeError && error.code === "resource_missing" && error.param === "customer") {
+          return (await request("POST", "/checkout/sessions", { ...values, customer: undefined })).url;
+        }
+        throw error;
+      }
     },
     // A billing portal page for the person's Stripe customer.
     async portal({ customerId, returnUrl }) {
