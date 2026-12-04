@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "2.27.1",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Changed",
+        items: ["Clearer promises on the home page, with a banner confirming we never sell your personal data."],
+      },
+    ],
+  },
+  {
     version: "2.27.0",
     date: "2026-12-04",
     changes: [

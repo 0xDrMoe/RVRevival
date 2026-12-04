@@ -7557,6 +7557,43 @@ th[aria-sort="descending"] .sort-head {
   color: var(--muted);
 }
 
+/* The "we never sell your data" banner under the promises. */
+.landing-nosale {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: -36px;
+  padding: 18px 22px;
+  border: 1px solid color-mix(in srgb, var(--tone) 35%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--tone) 8%, transparent);
+}
+
+.landing-nosale > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.landing-nosale strong {
+  font-size: 1.05rem;
+}
+
+.landing-nosale span:not(.chip-icon) {
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .landing-nosale {
+    align-items: flex-start;
+    margin-top: -28px;
+    padding: 16px;
+    gap: 12px;
+  }
+}
+
 /* --- Sections. */
 .landing-section {
   display: grid;
