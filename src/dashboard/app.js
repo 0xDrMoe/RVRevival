@@ -68,7 +68,7 @@ import { normalizeAntiNuke } from "../raid/antiNuke.js";
 import { MAX_LOCKDOWN_MINUTES, MAX_PAUSE_HOURS, MIN_LOCKDOWN_MINUTES, normalizeJoinGate } from "../raid/raid.js";
 import { RaidStore, REQUEST_TTL_MS, RequestAction } from "../raid/raidStore.js";
 import { levelProgress, normalizeLeveling } from "../leveling/config.js";
-import { LevelStore, Period, PERIODS, periodStart } from "../leveling/levelStore.js";
+import { LevelStore, Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "../moderation/caseStore.js";
 import { MemberEventStore } from "../members/memberEventStore.js";
@@ -85,7 +85,6 @@ import {
   isPosted,
   MAIN_PANEL,
   mainPanel,
-  MAX_TICKET_PANELS,
   newPanelId,
   normalizeExtraPanels,
   saveExtraPanels,
@@ -99,7 +98,7 @@ import { FeedStore } from "../feeds/feedStore.js";
 import { createLiveApis } from "../feeds/liveApis.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeMusic } from "../music/config.js";
-import { checkPanelInput, InvalidPanel, MAX_PANELS, panelMessage, panelsOf } from "../community/rolePanels.js";
+import { checkPanelInput, InvalidPanel, panelMessage, panelsOf } from "../community/rolePanels.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel } from "./backup.js";
 import { StickyStore } from "../sticky/stickyStore.js";
@@ -123,7 +122,6 @@ import {
   cleanColorName,
   colorsOf,
   hexToInt,
-  MAX_COLORS,
   MAX_NAME_LENGTH,
   nameTaken,
   normalizeColors,
@@ -139,7 +137,7 @@ import { renderColorList } from "../colors/listImage.js";
 import { normalizeColorOptions } from "../colors/options.js";
 import { normalizeQuoteOptions } from "../quotes/options.js";
 import { checkTicketAi, InvalidTicketAi, normalizeTicketAi } from "../ai/options.js";
-import { InvalidArticle, KnowledgeStore, MAX_ARTICLE_BODY, MAX_ARTICLE_TITLE, MAX_ARTICLES } from "../ai/knowledgeStore.js";
+import { InvalidArticle, KnowledgeStore, MAX_ARTICLE_BODY, MAX_ARTICLE_TITLE } from "../ai/knowledgeStore.js";
 import { search as searchKnowledge } from "../ai/retrieval.js";
 import { AiUsageStore } from "../ai/usageStore.js";
 import { tagsOf } from "../community/tags.js";
@@ -149,8 +147,9 @@ import { QuoteStore } from "../quotes/quoteStore.js";
 
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { ActivityStore } from "./activityStore.js";
+import { exceedsLimit, limitOf, limitsOf, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
-import { apiMessage } from "./apiMessages.js";
+import { apiMessage, planLimitMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
 import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
@@ -407,6 +406,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   const quotes = new QuoteStore(db);
   const knowledge = new KnowledgeStore(db);
   const aiUsage = new AiUsageStore(db);
+  // Each server's plan (free or Pro); developers change it on the Developer page.
+  const plans = new PlanStore(db);
+  usePlanStore(plans);
   // The Developer section (developer.js): who may see it, and what they did there.
   const developers = createDeveloperCheck({ discord, developerIds: config.developerIds ?? [], logger });
   const devActions = new DevActionStore(db);
@@ -821,6 +823,13 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     return NORMALIZE[setting] ? NORMALIZE[setting](saved) : saved;
   };
   const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  // The server's plan for the page: { id, limits, source, expiresAt, trialAvailable, trialDays }.
+  const planJson = (guildId) => {
+    const state = plans.get(guildId);
+    return { id: state.plan, limits: limitsOf(guildId), source: state.source, expiresAt: state.expiresAt, trialAvailable: state.trialAvailable, trialDays: TRIAL_DAYS };
+  };
+  // What checkSettingChanges needs for the server's plan limits.
+  const planCheck = (guildId) => ({ plan: planOf(guildId), saved: (setting) => guildSettings.get(guildId, setting) ?? null });
 
   // Settings only the owner (anti-nuke) or the owner and whoever added the bot
   // (command permissions) may change. Returns the 403 body, or null.
@@ -927,7 +936,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       brandColor: brandingOf(guildSettings, guildId).color,
       staffRoleId: mainPanel(guildSettings, guildId).staffRoleIds[0] ?? null,
       posted: Boolean(guildSettings.get(guildId, Setting.TICKETS)?.channelId),
-      maxPanels: MAX_TICKET_PANELS,
+      maxPanels: limitOf(guildId, "ticketPanels"),
     };
   };
 
@@ -1070,7 +1079,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   });
 
   // The Developer section's routes (developer.js): bot developers only.
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);
@@ -1097,6 +1106,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       isOwner: guild.owner_id === access.session.userId,
       // false: the AI assistant page says "Coming soon".
       aiReady: config.aiReady !== false,
+      // The server's plan and its limits (public/planLimits.js), for counters, the Pro page and "Pro raises this" notes.
+      plan: planJson(guildId),
       // Command rules and premade setups: the owner or whoever added the bot.
       canManagePermissions: manage ? await canManagePermissions(guild, access.session.userId) : false,
       botInviterId: manage ? await botInviterId(guildId) : null,
@@ -1123,6 +1134,30 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       countryGuide: manage ? countryGuideInfo(guildId, guild) : null,
       ticketDefaults: manage ? ticketDefaults(guildId, guild) : null,
     };
+  });
+
+  // The server's one free Pro trial (plans/plans.js), started by its owner.
+  app.post("/api/guilds/:id/plan/trial", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const guild = await discord.guild(guildId);
+    if (guild.owner_id !== session.userId) {
+      return reply.code(403).send({ error: "owner-only", ...apiMessage("trialOwnerOnly") });
+    }
+    try {
+      plans.startTrial(guildId, { by: session.userId });
+    } catch (error) {
+      if (error instanceof TrialUnavailable) {
+        return reply.code(409).send({ error: `trial-${error.reason}`, ...apiMessage(error.reason === "used" ? "trialUsed" : "trialHasPro") });
+      }
+      throw error;
+    }
+    logger.info("Pro trial started", { guildId, userId: session.userId });
+    await logAction(guildId, session, `**Pro trial started** (${TRIAL_DAYS} days)`, []);
+    return { plan: planJson(guildId) };
   });
 
   // Top commands (30 days) and the server checkup, for the Overview.
@@ -1200,10 +1235,10 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     let changes;
     try {
-      changes = checkSettingChanges(request.body, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS) });
+      changes = checkSettingChanges(request.body, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), ...planCheck(guildId) });
     } catch (error) {
       if (error instanceof InvalidSetting) {
-        return reply.code(400).send({ error: "invalid-setting", setting: error.setting ?? null, message: error.message });
+        return reply.code(400).send({ error: "invalid-setting", setting: error.setting ?? null, message: error.message, ...(error.key ? { key: error.key, values: error.values } : {}) });
       }
       throw error;
     }
@@ -1824,7 +1859,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const requested = Number.parseInt(request.query?.page ?? "1", 10);
     const page = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), MAX_LEADERBOARD_PAGE) : 1;
     const offset = (page - 1) * LEADERBOARD_PAGE;
-    const period = PERIODS.includes(request.query?.period) ? request.query.period : Period.ALL;
+    const requestedPeriod = PERIODS.includes(request.query?.period) ? request.query.period : Period.ALL;
+    // The 90-day board is Pro's (it needs the 90 days of XP Pro keeps); other servers get all time.
+    const period = periodAllowed(requestedPeriod, planOf(guildId)) ? requestedPeriod : Period.ALL;
     const since = periodStart(period);
     const total = since === undefined ? levels.count(guildId) : levels.countSince(guildId, since);
     const range = { limit: LEADERBOARD_PAGE, offset };
@@ -2747,8 +2784,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       if (panelId !== null && !current) {
         return reply.code(404).send({ error: "not-found", ...apiMessage("rolePanelGone") });
       }
-      if (!current && panels.length >= MAX_PANELS) {
-        return reply.code(409).send({ error: "panels-full", ...apiMessage("rolePanelsFull", { max: MAX_PANELS }) });
+      if (!current && panels.length >= limitOf(guildId, "rolePanels")) {
+        return reply.code(409).send({ error: "panels-full", ...planLimitMessage(planOf(guildId), "rolePanels") });
       }
       const draft = { id: current?.id ?? Math.max(0, ...panels.map((panel) => panel.id)) + 1, ...content, messageId: current?.messageId ?? null };
       let posted;
@@ -2870,7 +2907,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return reply;
     }
     const guild = await discord.guild(access.guildId);
-    return { colors: colorsJson(access.guildId, guild), gradients: canGradient(guild), max: MAX_COLORS, packs: PACK_NAMES.map((name) => ({ name, count: PACKS[name].length })), packRunning: packsRunning.has(access.guildId) };
+    return { colors: colorsJson(access.guildId, guild), gradients: canGradient(guild), max: limitOf(access.guildId, "colorRoles"), packs: PACK_NAMES.map((name) => ({ name, count: PACKS[name].length })), packRunning: packsRunning.has(access.guildId) };
   });
 
   // The list picture, as /color list shows it.
@@ -2900,7 +2937,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     extra: "has more than two colours.",
     "name-taken": "has a name the list already has.",
     duplicate: "has the same name as another new color.",
-    full: `doesn't fit: a server can have up to ${MAX_COLORS} colors.`,
+    full: "doesn't fit: the list has as many colors as this server's plan allows.",
   };
   const draftProblem = (problems) => `Color ${problems[0].index + 1} ${DRAFT_PROBLEMS[problems[0].problem]}`;
 
@@ -2915,11 +2952,11 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const guild = await discord.guild(access.guildId);
     guildSettings.reloadIfChanged();
     const list = colorsOf(guildSettings, access.guildId);
-    const { colors, problems } = checkNewColors(list, entries, { gradients: canGradient(guild) });
+    const { colors, problems } = checkNewColors(list, entries, { gradients: canGradient(guild), max: limitOf(access.guildId, "colorRoles") });
     const after = insertColors(list, colors.map((color) => ({ ...color, roleId: null })), position);
     const image = after.length > 0 ? `data:image/png;base64,${(await renderColorList(after)).toString("base64")}` : null;
     const numbers = colors.map((color) => after.indexOf(after.find((entry) => entry.name === color.name)) + 1);
-    return { colors: colors.map((color, index) => ({ ...color, number: numbers[index] })), problems, room: Math.max(0, MAX_COLORS - list.length), max: MAX_DRAFTS, image };
+    return { colors: colors.map((color, index) => ({ ...color, number: numbers[index] })), problems, room: Math.max(0, limitOf(access.guildId, "colorRoles") - list.length), max: MAX_DRAFTS, image };
   });
 
   // Makes the roles one after another (Discord paces role creation), saves them
@@ -2939,7 +2976,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     if (added.length > 0) {
       guildSettings.reloadIfChanged();
       const current = colorsOf(guildSettings, guildId);
-      const next = insertColors(current, added.filter((color) => !nameTaken(current, color.name)), position).slice(0, MAX_COLORS);
+      const next = insertColors(current, added.filter((color) => !nameTaken(current, color.name)), position).slice(0, Math.max(current.length, limitOf(guildId, "colorRoles")));
       await saveColors(guildSettings, guildId, next);
       await placeColorBlock(guildId, next, current.map((color) => color.roleId));
       const lines = added.map((color) => `${next.findIndex((entry) => entry.roleId === color.roleId) + 1}. <@&${color.roleId}> (${color.hex}${color.hex2 ? ` → ${color.hex2}` : ""})`);
@@ -2962,7 +2999,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     return colorLocks.run(guildId, async () => {
       guildSettings.reloadIfChanged();
       const list = colorsOf(guildSettings, guildId);
-      const { colors, problems } = checkNewColors(list, entries, { gradients: canGradient(guild) });
+      const { colors, problems } = checkNewColors(list, entries, { gradients: canGradient(guild), max: limitOf(access.guildId, "colorRoles") });
       if (problems.length > 0) {
         const status = ["name-taken", "duplicate", "full"].includes(problems[0].problem) ? 409 : 400;
         return reply.code(status).send({ error: problems[0].problem === "full" ? "colors-full" : status === 409 ? "name-taken" : "invalid-color", message: draftProblem(problems), problems });
@@ -2992,7 +3029,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     const guild = await discord.guild(guildId);
     guildSettings.reloadIfChanged();
-    const { colors, problems } = checkNewColors(colorsOf(guildSettings, guildId), entries, { gradients: canGradient(guild) });
+    const { colors, problems } = checkNewColors(colorsOf(guildSettings, guildId), entries, { gradients: canGradient(guild), max: limitOf(guildId, "colorRoles") });
     if (problems.length > 0) {
       return reply.code(400).send({ error: "invalid-colors", message: draftProblem(problems), problems });
     }
@@ -3111,7 +3148,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       botLimit: botAiLimit,
       articles: knowledge.list(access.guildId).map(articleJson),
       tags: tagsOf(guildSettings, access.guildId).length,
-      max: { articles: MAX_ARTICLES, title: MAX_ARTICLE_TITLE, body: MAX_ARTICLE_BODY },
+      max: { articles: limitOf(access.guildId, "aiArticles"), title: MAX_ARTICLE_TITLE, body: MAX_ARTICLE_BODY },
     };
   });
 
@@ -3134,7 +3171,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       throw error;
     }
     if (!article) {
-      return reply.code(409).send({ error: "too-many", ...apiMessage("articlesFull", { max: MAX_ARTICLES }) });
+      return reply.code(409).send({ error: "too-many", ...planLimitMessage(planOf(guildId), "aiArticles") });
     }
     await logAction(guildId, session, `**AI knowledge base: article added** (${article.title})`, [article.body]);
     return { article: articleJson(article) };
@@ -3331,9 +3368,9 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     }
     guildSettings.reloadIfChanged();
     const list = colorsOf(guildSettings, guildId);
-    const entries = PACKS[pack].filter(([name]) => !nameTaken(list, name)).slice(0, Math.max(0, MAX_COLORS - list.length));
+    const entries = PACKS[pack].filter(([name]) => !nameTaken(list, name)).slice(0, Math.max(0, limitOf(guildId, "colorRoles") - list.length));
     if (entries.length === 0) {
-      return reply.code(409).send({ error: "nothing-to-add", message: list.length >= MAX_COLORS ? `The list is full (${MAX_COLORS} colors).` : "The list already has every color in that pack." });
+      return reply.code(409).send({ error: "nothing-to-add", ...(list.length >= limitOf(guildId, "colorRoles") ? planLimitMessage(planOf(guildId), "colorRoles") : apiMessage("colorPackHasAll")) });
     }
     packsRunning.add(guildId);
     colorLocks
@@ -3510,8 +3547,12 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       if (panelId !== null && !current) {
         return reply.code(404).send({ error: "not-found", ...apiMessage("ticketPanelGone") });
       }
-      if (!current && extras.length + 1 >= MAX_TICKET_PANELS) {
-        return reply.code(409).send({ error: "panels-full", ...apiMessage("ticketPanelsFull", { max: MAX_TICKET_PANELS }) });
+      if (!current && extras.length + 1 >= limitOf(guildId, "ticketPanels")) {
+        return reply.code(409).send({ error: "panels-full", ...planLimitMessage(planOf(guildId), "ticketPanels") });
+      }
+      // A panel already over its plan's number of ticket types keeps them, but can't get more.
+      if (exceedsLimit(content.categories.length, limitOf(guildId, "ticketCategories"), current?.categories?.length ?? 0)) {
+        return reply.code(400).send({ error: "invalid-panel", ...planLimitMessage(planOf(guildId), "ticketCategories") });
       }
       const draft = { id: current?.id ?? newPanelId(extras), ...content };
       let messageId = null;
@@ -3650,6 +3691,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
         canManagePermissions: await canManagePermissions(guild, session.userId),
         current: guildSettings.all(guildId),
         secret: config.sessionSecret,
+        plan: planOf(guildId),
       });
     } catch (error) {
       if (error instanceof InvalidBackup) {
@@ -3703,7 +3745,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     let changes;
     try {
       const plan = planPreset(request.body?.preset, { roles, isRole, current: guildSettings.all(guildId) });
-      changes = checkSettingChanges(plan, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS) });
+      changes = checkSettingChanges(plan, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), ...planCheck(guildId) });
     } catch (error) {
       if (error instanceof InvalidPreset || error instanceof InvalidSetting) {
         return reply.code(400).send({ error: "invalid-preset", message: error.message });
@@ -3773,7 +3815,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     let changes;
     try {
-      changes = checkSettingChanges(restore, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS) });
+      changes = checkSettingChanges(restore, { guildId, channels, roles: guild.roles, colors: guildSettings.get(guildId, Setting.COLORS), ...planCheck(guildId) });
     } catch (error) {
       if (error instanceof InvalidSetting) {
         return reply.code(409).send({ error: "invalid-setting", setting: error.setting ?? null, message: `This can't be undone: ${error.message}` });

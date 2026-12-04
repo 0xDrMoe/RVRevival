@@ -18,6 +18,7 @@
 // Command pages also have command, related and usages (see guideCommands.js).
 
 import { COMMAND_PARTS } from "./guideCommands.js";
+import { PLAN_LIMITS } from "./planLimits.js";
 import { VARIABLE_CONTEXTS, VARIABLES, contextsUsing } from "./variables.js";
 
 const FEATURE_PARTS = [
@@ -210,6 +211,29 @@ const FEATURE_PARTS = [
           "Tests go where the real message goes, so a test that fails tells you what to fix: usually the bot's **View Channel**, **Send Messages** or **Embed Links** in that channel.",
           "One test every 5 seconds per person, and 12 a minute per server.",
           "Level-ups announced \"where the member chats\" can only be tested with `/test level-up` in a channel.",
+        ],
+      },
+      {
+        id: "plans",
+        title: "Free and Pro",
+        icon: "sparkles",
+        tone: "purple",
+        page: "overview",
+        summary: "Every feature is free, with no ads, and nothing free is ever taken away. **Pro** raises how much of each thing a server can keep, and supports the bot. Safety features (automod, raid protection, anti-nuke, moderation, cases, logs and transcripts) work the same on both.",
+        who: "Server owners and admins. The plan is per server; the **Plan** card on the Overview shows it.",
+        steps: [
+          "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
+          "**Try Pro.** The server owner can start one free 14-day trial per server from that card. Nothing is charged, and it ends by itself.",
+          "**Partner, small and non-profit servers** can ask the Rabble team for Pro for free.",
+        ],
+        table: {
+          head: ["What", "Free", "Pro"],
+          rows: Object.values(PLAN_LIMITS).map((entry) => [entry.label, entry.free.toLocaleString("en-US"), entry.pro.toLocaleString("en-US")]),
+        },
+        tips: [
+          "A server with more than its plan allows (say, from before these limits, or after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
+          "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
+          "Reaching a limit says so where it happens, in Discord and on the dashboard, with what Pro allows.",
         ],
       },
     ],

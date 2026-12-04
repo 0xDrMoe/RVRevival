@@ -4,8 +4,11 @@
 // control what it says. Kept in the bot's SQLite database.
 
 import { openDatabase } from "../storage/database.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
+import { limitOf } from "../plans/plans.js";
 
-export const MAX_ARTICLES = 100;
+// The most any plan allows; each server's own limit is limitOf(guildId, "aiArticles") (plans/plans.js).
+export const MAX_ARTICLES = ceilingFor("aiArticles");
 export const MAX_ARTICLE_TITLE = 100;
 export const MAX_ARTICLE_BODY = 4000;
 
@@ -68,10 +71,10 @@ export class KnowledgeStore {
     return this.#statements.count.get(guildId).total;
   }
 
-  // Undefined when the server already has MAX_ARTICLES. Throws InvalidArticle.
+  // Undefined when the server already has as many as its plan allows. Throws InvalidArticle.
   add(guildId, article, { by, at = Date.now() }) {
     const { title, body } = cleanArticle(article);
-    if (this.count(guildId) >= MAX_ARTICLES) {
+    if (this.count(guildId) >= limitOf(guildId, "aiArticles")) {
       return undefined;
     }
     return toArticle(this.#statements.insert.get(guildId, title, body, by, at));

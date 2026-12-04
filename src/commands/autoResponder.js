@@ -23,13 +23,13 @@ import {
   cleanTrigger,
   Match,
   MAX_REPLY_LENGTH,
-  MAX_RESPONDERS,
   MAX_TRIGGER_LENGTH,
   respondersOf,
   sortResponders,
 } from "../community/autoResponders.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { variableRefusal } from "./commandHelpers.js";
 import { Setting } from "../settings/guildSettings.js";
 import { KeyedLock } from "../utils/keyedLock.js";
@@ -147,8 +147,8 @@ export function createAutoResponderCommand({ guildSettings, forcedLanguage }) {
           return answer(Status.REFUSED, "autoresponderBadTrigger", { max: MAX_TRIGGER_LENGTH });
         }
         const existing = responders.find((responder) => responder.trigger === trigger);
-        if (!existing && responders.length >= MAX_RESPONDERS) {
-          return answer(Status.REFUSED, "autoresponderFull", { max: MAX_RESPONDERS });
+        if (!existing && responders.length >= limitOf(guildId, "autoResponders")) {
+          return answer(Status.REFUSED, "autoresponderFull", limitValues(language, guildId, "autoResponders"));
         }
         const match = interaction.options.getString("match");
         const form = buildAutoResponderForm(language, {
@@ -180,7 +180,7 @@ export function createAutoResponderCommand({ guildSettings, forcedLanguage }) {
         }
         const lines = responders.map((responder) => `• ${describe(text, responder)}`);
         await interaction.reply({
-          content: `${text("autoresponderListTitle", { count: responders.length, max: MAX_RESPONDERS })}\n${lines.join("\n")}`.slice(0, 2000),
+          content: `${text("autoresponderListTitle", { count: responders.length, max: limitOf(interaction.guildId, "autoResponders") })}\n${lines.join("\n")}`.slice(0, 2000),
           flags: MessageFlags.Ephemeral,
           allowedMentions: { parse: [] },
         });
@@ -192,7 +192,7 @@ export function createAutoResponderCommand({ guildSettings, forcedLanguage }) {
 
   // The reply form, sent.
   async function readForm(interaction) {
-    const { answer, text } = helpers(interaction);
+    const { language, answer, text } = helpers(interaction);
     const parsed = /^arform:([cwes-]):(\d+|-):(.+)$/s.exec(interaction.customId);
     const trigger = cleanTrigger(parsed?.[3]);
     if (!interaction.inCachedGuild() || !parsed || !trigger) {
@@ -214,8 +214,8 @@ export function createAutoResponderCommand({ guildSettings, forcedLanguage }) {
       const current = respondersOf(guildSettings, guildId);
       const existing = current.find((responder) => responder.trigger === trigger);
       // Checked again: someone may have added one while the form was open.
-      if (!existing && current.length >= MAX_RESPONDERS) {
-        return answer(Status.REFUSED, "autoresponderFull", { max: MAX_RESPONDERS });
+      if (!existing && current.length >= limitOf(guildId, "autoResponders")) {
+        return answer(Status.REFUSED, "autoresponderFull", limitValues(language, guildId, "autoResponders"));
       }
       const responder = {
         trigger,

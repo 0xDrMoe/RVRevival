@@ -24,6 +24,7 @@ import {
 } from "@discordjs/voice";
 import { ChannelType } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
+import { limitOf } from "../plans/plans.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
 import { canPost, deleteMessage } from "../utils/rateLimits.js";
 import { normalizeMusic } from "./config.js";
@@ -210,7 +211,8 @@ export function createMusic({
     // Adds tracks (to the end, or next). Starts playing if nothing is.
     // Returns how many were added (the queue has a size limit).
     add(tracks, { next = false, requestedBy }) {
-      const room = Math.max(0, this.settings.maxQueue - this.queue.length);
+      // Never more than the server's plan allows, even if a bigger size is saved (Pro ended).
+      const room = Math.max(0, Math.min(this.settings.maxQueue, limitOf(this.guildId, "musicQueue")) - this.queue.length);
       const added = tracks.slice(0, room).map((track) => ({ ...track, requestedBy }));
       if (next) {
         this.queue.unshift(...added);

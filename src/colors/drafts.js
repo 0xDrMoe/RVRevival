@@ -41,10 +41,11 @@ export function parseColorLines(text) {
 // Returns { colors: [{ name, hex, hex2 }], problems: [{ index, problem, name? }] }
 // where problem is "hex", "hex2", "gradient", "extra", "name-taken",
 // "duplicate" or "full". Only `colors` would be made.
-export function checkNewColors(list, entries, { gradients = false } = {}) {
+export function checkNewColors(list, entries, { gradients = false, max = MAX_COLORS } = {}) {
   const colors = [];
   const problems = [];
-  const room = Math.max(0, MAX_COLORS - list.length);
+  // `max`: how many colors the server's plan allows (limitOf(guildId, "colorRoles")).
+  const room = Math.max(0, max - list.length);
   const taken = (name) => nameTaken(list, name) || colors.some((color) => color.name.toLowerCase() === name.toLowerCase());
   (Array.isArray(entries) ? entries.slice(0, MAX_DRAFTS) : []).forEach((entry, index) => {
     const hex = parseColor(entry?.hex);

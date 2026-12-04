@@ -9,11 +9,13 @@
 
 import { getDiscordErrorCode } from "../utils/discordErrors.js";
 import { canPost } from "../utils/rateLimits.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 
 export const MIN_INTERVAL_MS = 60 * 60 * 1000;
 export const MAX_INTERVAL_MS = 365 * 24 * 60 * 60 * 1000;
 export const MAX_DELAY_MS = 365 * 24 * 60 * 60 * 1000;
-export const MAX_SCHEDULED = 25;
+// The most any plan allows; each server's own limit is limitOf(guildId, "scheduledMessages") (plans/plans.js).
+export const MAX_SCHEDULED = ceilingFor("scheduledMessages");
 export const MAX_SCHEDULED_LENGTH = 2000;
 const UNKNOWN_CHANNEL = 10003;
 

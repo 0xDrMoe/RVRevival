@@ -7,6 +7,9 @@
 //                                        it joined, features on, commands run
 //   POST /api/dev/guilds/:id/invite      an invite to that server (the server's own vanity
 //                                        link, or one the bot makes or reuses), on request only
+//   POST /api/dev/guilds/:id/plan        { plan: "free" | "pro", days?, note? } gives a server
+//                                        Pro (partner, small or non-profit servers), for
+//                                        `days` or with no end, or takes it away (plans/plans.js)
 //   GET  /api/dev/actions                what developers did here (?before=)
 //
 // Who is a developer: the bot application's owner, the Admin and Developer
@@ -20,6 +23,8 @@ import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { BACKUP_REPORT, BotHealthStore, COMMANDS_REPORT } from "../stats/botHealth.js";
 import { HEARTBEAT_MS, OFFLINE_AFTER_MS } from "../stats/botStats.js";
 import { Setting } from "../settings/guildSettings.js";
+import { isPlan } from "./public/planLimits.js";
+import { apiMessage } from "./apiMessages.js";
 
 const DISCORD_ID = /^\d{17,20}$/;
 // The team is read from Discord at most this often (and again sooner after a failure).
@@ -31,6 +36,8 @@ const DEVELOPER_ROLES = new Set(["admin", "developer"]);
 // dev_actions older than this are deleted.
 export const DEV_ACTIONS_KEEP_DAYS = 90;
 export const DEV_ACTIONS_PAGE = 50;
+// The longest Pro grant with an end date; longer ones have no end.
+export const MAX_GRANT_DAYS = 3650;
 const DAY_MS = 24 * 60 * 60 * 1000;
 // A developer opening the same server again within this time isn't saved again.
 const VIEW_NOTE_MS = 30 * 60 * 1000;
@@ -118,6 +125,7 @@ export const DevAction = Object.freeze({
   VIEW_SERVER: "view-server",
   INVITE: "invite",
   INVITE_REFUSED: "invite-refused",
+  PLAN: "plan",
 });
 
 export class DevActionStore {
@@ -284,7 +292,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, logger }) {
   const health = new BotHealthStore(db);
   const ownerNames = new Map();
 
@@ -324,6 +332,7 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
     }
     const base = live ?? [...saved.values()].map(({ id, name, icon, memberCount }) => ({ id, name, icon, memberCount, onlineCount: null, features: [] }));
     const commands = commandUsage.perGuild({ days: 30 });
+    const pro = plans.proGuildIds();
     return base.map((guild) => {
       const row = saved.get(guild.id);
       return {
@@ -339,6 +348,7 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
         shardId: row?.shardId ?? null,
         features: featuresOn(guildSettings.all(guild.id), { feeds: feeds.count(guild.id) }),
         commands30d: commands.get(guild.id) ?? 0,
+        plan: pro.has(guild.id) ? "pro" : "free",
       };
     });
   }
@@ -437,6 +447,38 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       }
       throw error;
     }
+  });
+
+  app.post("/api/dev/guilds/:id/plan", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session) {
+      return reply;
+    }
+    const guildId = request.params.id;
+    const { plan, days = null, note = null } = request.body ?? {};
+    if (!DISCORD_ID.test(guildId)) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    if (!isPlan(plan)) {
+      return reply.code(400).send({ error: "bad-plan", ...apiMessage("badPlan") });
+    }
+    if (days !== null && (!Number.isInteger(days) || days < 1 || days > MAX_GRANT_DAYS)) {
+      return reply.code(400).send({ error: "bad-days", ...apiMessage("badGrantDays", { max: MAX_GRANT_DAYS }) });
+    }
+    if (note !== null && typeof note !== "string") {
+      return reply.code(400).send({ error: "bad-note", ...apiMessage("badPlanNote") });
+    }
+    const before = plans.get(guildId);
+    const saved = plans.grant(guildId, plan, { by: session.userId, expiresAt: days === null ? null : Date.now() + days * DAY_MS, note });
+    devActions.record({
+      userId: session.userId,
+      userName: session.username,
+      action: DevAction.PLAN,
+      guildId,
+      details: { from: before.plan, to: saved.plan, expiresAt: saved.expiresAt, note: saved.note },
+    });
+    logger.info("Developer changed a server's plan", { userId: session.userId, guildId, from: before.plan, to: saved.plan, expiresAt: saved.expiresAt });
+    return saved;
   });
 
   app.get("/api/dev/actions", devLimit, async (request, reply) => {

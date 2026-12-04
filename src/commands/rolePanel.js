@@ -26,7 +26,6 @@ import {
   MAX_DESCRIPTION_LENGTH,
   MAX_LABEL_LENGTH,
   MAX_PANEL_ROLES,
-  MAX_PANELS,
   MAX_TITLE_LENGTH,
   PanelMode,
   panelsOf,
@@ -37,6 +36,7 @@ import {
   roleProblem,
 } from "../community/rolePanels.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { Setting } from "../settings/guildSettings.js";
 import { accentColor } from "../branding/branding.js";
@@ -184,8 +184,8 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
       const panels = panelsOf(guildSettings, guildId);
 
       if (subcommand === "create") {
-        if (panels.length >= MAX_PANELS) {
-          return answer(Status.REFUSED, "rolePanelTooMany", { max: MAX_PANELS });
+        if (panels.length >= limitOf(guildId, "rolePanels")) {
+          return answer(Status.REFUSED, "rolePanelTooMany", limitValues(pickLanguage(interaction.locale, forcedLanguage), guildId, "rolePanels"));
         }
         const channel = interaction.options.getChannel("channel", true);
         const panel = {

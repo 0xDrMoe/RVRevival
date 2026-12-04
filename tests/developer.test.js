@@ -489,6 +489,47 @@ describe("the Developer section of the dashboard", () => {
     ]);
   });
 
+  it("gives a server Pro, with an end date and a note, and takes it away", async () => {
+    await start([DEV_ID]);
+    const cookies = await login();
+    const plan = (body) => send(cookies, "POST", `/api/dev/guilds/${MANAGED}/plan`, body);
+    expect((await plan({ plan: "gold" })).json()).toMatchObject({ error: "bad-plan", key: "api_badPlan" });
+    expect((await plan({ plan: "pro", days: 0 })).statusCode).toBe(400);
+    expect((await plan({ plan: "pro", days: 1.5 })).statusCode).toBe(400);
+    expect((await plan({ plan: "pro", note: 5 })).statusCode).toBe(400);
+    expect((await send(cookies, "POST", "/api/dev/guilds/nope/plan", { plan: "pro" })).statusCode).toBe(404);
+
+    const before = Date.now();
+    const granted = (await plan({ plan: "pro", days: 30, note: "Partner" })).json();
+    expect(granted).toMatchObject({ plan: "pro", source: "grant", note: "Partner", updatedBy: DEV_ID });
+    expect(granted.expiresAt).toBeGreaterThanOrEqual(before + 30 * 86_400_000);
+    const { guilds } = (await get(cookies, "/api/dev/guilds")).json();
+    expect(guilds.find((guild) => guild.id === MANAGED).plan).toBe("pro");
+    expect(guilds.find((guild) => guild.id === NOT_IN).plan).toBe("free");
+    // The server's own dashboard reads it, with Pro's limits.
+    expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "pro", source: "grant", limits: { feeds: 50 }, trialAvailable: false });
+
+    expect((await plan({ plan: "free" })).json()).toMatchObject({ plan: "free", trialAvailable: true });
+    expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "free", limits: { feeds: 10 } });
+    const { actions } = (await get(cookies, "/api/dev/actions")).json();
+    expect(actions.filter((action) => action.action === DevAction.PLAN).map((action) => action.details.to)).toEqual(["free", "pro"]);
+  });
+
+  it("lets only the server owner start the one free trial", async () => {
+    await start([]);
+    const notOwner = await login();
+    expect((await send(notOwner, "POST", `/api/guilds/${MANAGED}/plan/trial`)).json()).toMatchObject({ error: "owner-only", key: "api_trialOwnerOnly" });
+
+    discord.fetchUser.mockResolvedValue({ id: OWNER_ID, username: "owner", avatar: null });
+    const owner = await login();
+    const started = await send(owner, "POST", `/api/guilds/${MANAGED}/plan/trial`);
+    expect(started.statusCode).toBe(200);
+    expect(started.json().plan).toMatchObject({ id: "pro", source: "trial", trialAvailable: false, trialDays: 14 });
+    const again = await send(owner, "POST", `/api/guilds/${MANAGED}/plan/trial`);
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ error: "trial-has-pro", key: "api_trialHasPro" });
+  });
+
   it("keeps the Developer pages out of search engines", async () => {
     await start([]);
     expect((await get({}, "/robots.txt")).body).toContain("Disallow: /dev");

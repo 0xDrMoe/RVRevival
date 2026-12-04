@@ -310,7 +310,8 @@ function normalized(setting, value, server) {
     return value;
   }
   try {
-    return checkSettingChanges({ [setting]: value }, server)[setting];
+    // The value is already saved, so the plan's limits never refuse it here.
+    return checkSettingChanges({ [setting]: value }, { ...server, saved: () => value })[setting];
   } catch (error) {
     if (error instanceof InvalidSetting) {
       return value;
@@ -320,10 +321,12 @@ function normalized(setting, value, server) {
 }
 
 // What restoring `backup` (checked again with validateBackup) would do: { apply: { setting: value | null }, skipped: [{ setting, reason, message }], unchanged }.
-// `server` is { guildId, channels, roles, isOwner, canManagePermissions, current, secret }
+// `server` is { guildId, channels, roles, isOwner, canManagePermissions, current, secret, plan }
 // (current: the saved settings now; canManagePermissions: the owner or whoever
 // added the bot; secret: what buildBackup signed with).
-export function planRestore(backup, { guildId, channels, roles, isOwner, canManagePermissions = isOwner, current, secret }) {
+// `plan` is the server's plan: a backup can't bring back more than it allows,
+// beyond what the server already has.
+export function planRestore(backup, { guildId, channels, roles, isOwner, canManagePermissions = isOwner, current, secret, plan }) {
   validateBackup(backup);
   // Only a signed file proves it came from this server.
   const sameServer = signedFor(backup, guildId, secret);
@@ -350,7 +353,7 @@ export function planRestore(backup, { guildId, channels, roles, isOwner, canMana
       try {
         // A join color may be a color the same backup brings back.
         const colors = [...(current?.[Setting.COLORS] ?? []), ...(sameServer ? (backup.settings[Setting.COLORS] ?? []) : [])];
-        checked = checkSettingChanges({ [setting]: value }, { guildId, channels, roles, colors })[setting];
+        checked = checkSettingChanges({ [setting]: value }, { guildId, channels, roles, colors, plan, saved: (name) => current?.[name] ?? null })[setting];
       } catch (error) {
         if (error instanceof InvalidSetting) {
           skipped.push({ setting, reason: "invalid", message: error.message });

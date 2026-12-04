@@ -827,6 +827,25 @@ const MIGRATIONS = [
   ALTER TABLE form_feeds ADD COLUMN role_ids TEXT;
   UPDATE form_feeds SET role_ids = json_array(role_id) WHERE role_id IS NOT NULL;
   `,
+  // 55: each server's plan (plans/plans.js). One row per server that has (or
+  // had) Pro; a server without a row is on the free plan. `source` says how it
+  // got Pro: "grant" (given by the bot's developers, for partner, small or
+  // non-profit servers), "trial" (the one free trial) or "subscription" (paid,
+  // later). `expires_at` null = no end. `trial_used_at` stays after a trial
+  // ends, so each server gets one. Kept when a server removes the bot
+  // (guilds/departedGuilds.js KEEP_TABLES).
+  `
+  CREATE TABLE IF NOT EXISTS guild_plans (
+    guild_id      TEXT    PRIMARY KEY,
+    plan          TEXT    NOT NULL,
+    source        TEXT,
+    expires_at    INTEGER,
+    note          TEXT,
+    trial_used_at INTEGER,
+    updated_by    TEXT,
+    updated_at    INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

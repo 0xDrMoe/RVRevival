@@ -40,13 +40,13 @@ import {
   MAX_DESCRIPTION_LENGTH,
   MAX_LABEL_LENGTH,
   MAX_PANEL_ROLES,
-  MAX_PANELS,
   MAX_TITLE_LENGTH,
   PanelMode,
   panelsOf,
   roleProblem,
 } from "../community/rolePanels.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { accentColor } from "../branding/branding.js";
 
@@ -191,7 +191,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
         deleting
           ? row(button("vhome", "rolePanelWizardBackButton"))
           : row(
-              button("new", "rolePanelWizardNewButton", ButtonStyle.Primary, panels.length >= MAX_PANELS),
+              button("new", "rolePanelWizardNewButton", ButtonStyle.Primary, panels.length >= limitOf(guild.id, "rolePanels")),
               button("vdelpick", "rolePanelWizardDeleteButton", ButtonStyle.Danger, panels.length === 0),
               button("cancel", "rolePanelWizardCloseButton"),
             ),
@@ -199,7 +199,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
       const embed = new EmbedBuilder()
         .setColor(SETUP_COLOR)
         .setTitle(text("rolePanelWizardHomeTitle"))
-        .setDescription(text(panels.length >= MAX_PANELS ? "rolePanelWizardHomeFull" : "rolePanelWizardHome", { count: panels.length, max: MAX_PANELS }));
+        .setDescription(text(panels.length >= limitOf(guild.id, "rolePanels") ? "rolePanelWizardHomeFull" : "rolePanelWizardHome", limitValues(session.language, guild.id, "rolePanels", { count: panels.length })));
       return { content, embeds: [embed], components: rows, allowedMentions: { parse: [] } };
     }
 
@@ -460,8 +460,8 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
         return null;
       }
       case "new": {
-        if (panelsOf(guildSettings, guild.id).length >= MAX_PANELS) {
-          await show([text("rolePanelTooMany", { max: MAX_PANELS })]);
+        if (panelsOf(guildSettings, guild.id).length >= limitOf(guild.id, "rolePanels")) {
+          await show([text("rolePanelTooMany", limitValues(session.language, guild.id, "rolePanels"))]);
           return null;
         }
         openNewPanel(session);
@@ -612,8 +612,8 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
         await show([text("rolePanelWizardGone")]);
         return null;
       }
-      if (!current && panels.length >= MAX_PANELS) {
-        await show([text("rolePanelTooMany", { max: MAX_PANELS })]);
+      if (!current && panels.length >= limitOf(guild.id, "rolePanels")) {
+        await show([text("rolePanelTooMany", limitValues(session.language, guild.id, "rolePanels"))]);
         return null;
       }
       const channel = guild.channels.cache.get(draft.channelId);

@@ -501,15 +501,15 @@ describe("YouTube videos, Shorts and live", () => {
 
     it("lets a full server add another type for a channel it already follows", async () => {
       const store = new FeedStore();
-      for (let index = 0; index < 19; index += 1) {
+      for (let index = 0; index < 9; index += 1) {
         store.add({ ...base, kind: "rss", source: `https://example.com/${index}`, url: `https://example.com/${index}`, name: `Feed ${index}`, createdBy: USER_ID });
       }
       await addYoutubeFeeds({ ...base, store, types: ["videos"], source: CHANNEL, fetchOptions: everything() });
-      expect(countFeeds(store, GUILD_ID)).toBe(20);
+      expect(countFeeds(store, GUILD_ID)).toBe(10);
       await addYoutubeFeeds({ ...base, store, types: ["shorts", "live"], source: CHANNEL, fetchOptions: everything() });
-      expect(store.list(GUILD_ID)).toHaveLength(22);
-      await expect(addYoutubeFeeds({ ...base, store, channelId: "800000000000000009", types: ["videos"], source: CHANNEL, fetchOptions: everything() })).rejects.toThrow(/up to 20/);
-      await expect(addFeed({ ...base, store, kind: "rss", source: "https://example.com/rss", fetchOptions: everything() })).rejects.toThrow(/up to 20/);
+      expect(store.list(GUILD_ID)).toHaveLength(12);
+      await expect(addYoutubeFeeds({ ...base, store, channelId: "800000000000000009", types: ["videos"], source: CHANNEL, fetchOptions: everything() })).rejects.toThrow(/up to 10/);
+      await expect(addFeed({ ...base, store, kind: "rss", source: "https://example.com/rss", fetchOptions: everything() })).rejects.toThrow(/up to 10/);
     });
 
     it("adds a channel's types with /feed and lists them on one line", async () => {
@@ -541,7 +541,7 @@ describe("YouTube videos, Shorts and live", () => {
       const list = interaction("list");
       await command.execute(list);
       const content = list.reply.mock.calls[0][0].content;
-      expect(content).toContain("**Feeds (1/20)**");
+      expect(content).toContain("**Feeds (1/10)**");
       expect(content).toContain("📺 **Rabble** → <#800000000000000001> · Videos `1`, Shorts `2`");
     });
   });

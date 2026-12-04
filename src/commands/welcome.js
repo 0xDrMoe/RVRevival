@@ -18,12 +18,13 @@
 // Only members with the Manage Server permission can see or use it.
 
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
-import { MAX_AUTOROLES, MAX_MESSAGE_LENGTH, renderTemplate, welcomePayload } from "../community/welcome.js";
+import { MAX_MESSAGE_LENGTH, renderTemplate, welcomePayload } from "../community/welcome.js";
 import { DEFAULT_MILESTONE_EVERY, MAX_MILESTONE_EVERY, milestoneFor, milestonePayload, MIN_MILESTONE_EVERY, normalizeMilestones } from "../community/milestones.js";
 import { checkWelcomeEmbed, defaultEmbedColor, describeWelcomeEmbed, EMBED_SETTING, renderWelcomeEmbed, savedEmbed, TEXT_SETTING, WELCOME_EMBED_KINDS } from "../community/welcomeEmbeds.js";
 import { InvalidMessage, LIMITS } from "../messages/embedMessage.js";
 import { parseColor } from "./embed.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { variableRefusal } from "./commandHelpers.js";
 import { normalizeRolePersist } from "../members/rolePersistence.js";
@@ -324,8 +325,8 @@ export function createWelcomeCommand({ guildSettings, forcedLanguage }) {
         if (isModeratorRole(role)) {
           return reply(Status.REFUSED, "welcomeAutoroleDangerous", values);
         }
-        if (roles.length >= MAX_AUTOROLES) {
-          return reply(Status.REFUSED, "welcomeAutoroleFull", { max: MAX_AUTOROLES });
+        if (roles.length >= limitOf(guildId, "autoroles")) {
+          return reply(Status.REFUSED, "welcomeAutoroleFull", limitValues(pickLanguage(interaction.locale, forcedLanguage), guildId, "autoroles"));
         }
         await guildSettings.toggleInList(guildId, setting, role.id);
         const botCanGive = Boolean(me && role.position < me.roles.highest.position && me.permissions.has(PermissionFlagsBits.ManageRoles));

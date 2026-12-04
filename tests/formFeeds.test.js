@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildDashboard } from "../src/dashboard/app.js";
 import { appsScript, formHookUrl } from "../src/forms/appsScript.js";
-import { FormFeedStore, MAX_FORM_FEEDS } from "../src/forms/formFeedStore.js";
+import { FormFeedStore } from "../src/forms/formFeedStore.js";
+import { PLAN_LIMITS } from "../src/plans/plans.js";
 import { buildFormPost, parseSubmission, RESPONSE_FILE_NAME, sampleSubmission } from "../src/forms/formPost.js";
 import { CaseStore } from "../src/moderation/caseStore.js";
 import { GuildSettings } from "../src/settings/guildSettings.js";
@@ -240,7 +241,7 @@ describe("dashboard form feeds", () => {
     expect(form).toMatchObject({ name: "Staff application", channelId: CHANNEL_ID, roleId: ROLE_ID, color: 0x22aa88, showEmail: true, url: `${URL_ORIGIN}/hooks/forms/${form.id}` });
     expect(form.script).toContain(form.secret);
 
-    expect((await send(cookies, "GET", base)).json()).toMatchObject({ max: MAX_FORM_FEEDS, forms: [{ id: form.id }] });
+    expect((await send(cookies, "GET", base)).json()).toMatchObject({ max: PLAN_LIMITS.formFeeds.free, forms: [{ id: form.id }] });
 
     const edited = await send(cookies, "PATCH", `${base}/${form.id}`, { name: "Apps", roleId: null });
     expect(edited.json().form).toMatchObject({ name: "Apps", roleId: null, roleIds: [], color: 0x22aa88, showEmail: true });
@@ -267,7 +268,7 @@ describe("dashboard form feeds", () => {
     expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, roleIds: ["700000000000000099"] })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, roleIds: ROLE_ID })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, color: -1 })).statusCode).toBe(400);
-    for (let index = 0; index < MAX_FORM_FEEDS; index += 1) {
+    for (let index = 0; index < PLAN_LIMITS.formFeeds.free; index += 1) {
       store.add({ guildId: GUILD_ID, name: `F${index}`, channelId: CHANNEL_ID, createdBy: USER_ID });
     }
     expect((await send(cookies, "POST", base, { name: "One more", channelId: CHANNEL_ID })).statusCode).toBe(409);

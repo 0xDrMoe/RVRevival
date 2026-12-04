@@ -38,6 +38,7 @@ import {
 } from "./automodPresets.js";
 import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
 import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
+import { limitFor, Plan, PLAN_LIMITS, proRaises } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
 import { contextsUsing, exampleValues, fillVariables, findVariableProblems, variablesFor } from "./variables.js";
@@ -95,7 +96,6 @@ const AUTOMOD_NUMBERS = {
 const MAX_MESSAGE_LENGTH = 1000;
 // Leveling limits, the same as src/leveling/config.js.
 const MAX_LEVEL = 500;
-const MAX_LEVEL_REWARDS = 25;
 const MAX_LEVEL_MESSAGE_LENGTH = 500;
 const LEVEL_ANNOUNCE = ["here", "channel", "dm", "off"];
 // The ranges servers may pick XP rates from (XP_LIMITS in leveling/config.js).
@@ -104,11 +104,8 @@ const XP_LIMITS = {
   cooldownSeconds: { min: 10, max: 600 },
   voiceXpPerMinute: { min: 1, max: 50 },
 };
-const MAX_TAGS = 50;
 const MAX_TAG_LENGTH = 2000;
-const MAX_AUTOROLES = 10;
 // Auto-responders (community/autoResponders.js).
-const MAX_RESPONDERS = 25;
 const MAX_TRIGGER_LENGTH = 60;
 const RESPONDER_MATCHES = ["contains", "word", "exact", "starts"];
 // Scheduled messages (scheduled/scheduler.js). The repeat choices on the page.
@@ -505,6 +502,47 @@ const factChannel = (data, id) => (id ? channelName(data, id) : null);
 const factRole = (data, id) => (id ? roleName(data, id) : null);
 const factOnOff = (on) => ({ value: t(on ? "featureOn" : "featureOff"), state: on ? "on" : "off" });
 const factCount = (count, max) => ({ value: max ? `${formatNumber(count)}/${formatNumber(max)}` : formatNumber(count), state: count > 0 ? "on" : "unset" });
+// --- Plans (public/planLimits.js) -----------------------------------------------
+// The open server's plan, "free" or "pro", from GET /api/guilds/:id.
+const guildPlan = () => state.guild?.plan?.id ?? Plan.FREE;
+// One of the open server's limits.
+const planLimit = (key) => state.guild?.plan?.limits?.[key] ?? limitFor(guildPlan(), key);
+// The line under a full (or over-full) list: what the free plan allows and
+// what Pro raises it to. Null below the limit, and on Pro.
+function planNoteText(key, count) {
+  const limit = planLimit(key);
+  if (count < limit || !proRaises(guildPlan(), key)) {
+    return "";
+  }
+  const values = { limit: formatNumber(limit), pro: formatNumber(PLAN_LIMITS[key].pro) };
+  return t(count > limit ? "planOverNote" : "planLimitNote", values);
+}
+// Sets a list's count pill ("3/25") and, once the list is full on the free
+// plan, puts a note after the pill's toolbar saying what Pro allows.
+const limitNotes = new WeakMap();
+function showLimitCount(pill, key, count, max = planLimit(key)) {
+  pill.textContent = t("tagsCount", { count, max });
+  if (!limitNotes.has(pill)) {
+    limitNotes.set(pill, h("p", { class: "help plan-note", hidden: true }));
+  }
+  const note = limitNotes.get(pill);
+  const text = planNoteText(key, count);
+  note.textContent = text;
+  note.hidden = !text;
+  const place = () => {
+    const anchor = pill.closest(".toolbar") ?? pill;
+    if (anchor.isConnected && note.previousElementSibling !== anchor) {
+      anchor.after(note);
+    }
+  };
+  place();
+  if (!note.isConnected && text) {
+    requestAnimationFrame(place);
+  }
+}
+// "Pro" next to a server's name.
+const proBadge = () => h("span", { class: "pro-badge", title: t("planProTitle") }, icon("sparkles", "icon small"), t("planBadgePro"));
+
 const factValue = (value, emptyKey = "notSet") => (value ? { value } : { value: t(emptyKey), state: "unset" });
 
 const PAGE_FACTS = {
@@ -514,8 +552,8 @@ const PAGE_FACTS = {
     { icon: "userX", label: t("factLeaveChannel"), ...factValue(factChannel(data, s.leaveChannelId), "featureOff") },
   ],
   roles: (s) => [
-    { icon: "userPlus", label: t("factAutoroles"), ...factCount((s.autoroleIds ?? []).length, MAX_AUTOROLES) },
-    { icon: "layers", label: t("factRolePanels"), ...factCount((s.rolePanels ?? []).length, MAX_ROLE_PANELS) },
+    { icon: "userPlus", label: t("factAutoroles"), ...factCount((s.autoroleIds ?? []).length, planLimit("autoroles")) },
+    { icon: "layers", label: t("factRolePanels"), ...factCount((s.rolePanels ?? []).length, planLimit("rolePanels")) },
     { icon: "repeat", label: t("factRolePersist"), ...factOnOff(Boolean(s.rolePersist?.enabled)) },
   ],
   colors: (s, data) => [
@@ -539,12 +577,12 @@ const PAGE_FACTS = {
   ],
   levels: (s) => [
     { icon: "trophy", label: t("factLeveling"), ...factOnOff(Boolean(s.leveling?.enabled)) },
-    { icon: "gift", label: t("factLevelRewards"), ...factCount((s.leveling?.rewards ?? []).length, MAX_LEVEL_REWARDS) },
+    { icon: "gift", label: t("factLevelRewards"), ...factCount((s.leveling?.rewards ?? []).length, planLimit("levelRewards")) },
     { icon: "zap", label: t("factXpBoosts"), ...factCount((s.leveling?.roleMultipliers ?? []).length, MAX_ROLE_MULTIPLIERS) },
   ],
   counters: (s) => [{ icon: "chart", label: t("factCounters"), ...factCount((s.statsCounters ?? []).length) }],
-  tags: (s) => [{ icon: "tag", label: t("factSavedAnswers"), ...factCount((s.tags ?? []).length, MAX_TAGS) }],
-  responders: (s) => [{ icon: "repeat", label: t("factResponders"), ...factCount((s.autoResponders ?? []).length, MAX_RESPONDERS) }],
+  tags: (s) => [{ icon: "tag", label: t("factSavedAnswers"), ...factCount((s.tags ?? []).length, planLimit("tags")) }],
+  responders: (s) => [{ icon: "repeat", label: t("factResponders"), ...factCount((s.autoResponders ?? []).length, planLimit("autoResponders")) }],
   automation: (s) => [
     { icon: "zap", label: t("factAutomationRules"), ...factCount(AUTOMATION_LISTS.reduce((total, key) => total + (s.channelAutomation?.[key] ?? []).length, 0)) },
     { icon: "hash", label: t("factCounting"), ...factOnOff(Boolean(s.channelAutomation?.countingChannelId)) },
@@ -565,7 +603,7 @@ const PAGE_FACTS = {
     { icon: "check", label: t("factRulesOn"), ...factCount(AUTOMOD_RULES.filter((rule) => s.automod?.rules?.[rule]?.enabled).length, AUTOMOD_RULES.length) },
   ],
   access: (s) => [
-    { icon: "key", label: t("factDashboardRoles"), ...factCount((s.dashboardRoleIds ?? []).length) },
+    { icon: "key", label: t("factDashboardRoles"), ...factCount((s.dashboardRoleIds ?? []).length, planLimit("dashboardRoles")) },
     { icon: "sliders", label: t("factPreset"), ...factValue(s.permissionPreset ? presetName(s.permissionPreset) : null, "permPresetNone") },
   ],
   tickets: (s) => [
@@ -2535,7 +2573,9 @@ function devActionItem(action) {
         ? t("devActionInviteRefused", { who, server: where ?? "?" })
         : action.action === "view-server"
           ? t("devActionView", { who, server: where ?? "?" })
-          : `${who}: ${action.action}`;
+          : action.action === "plan"
+            ? t(action.details?.to === "pro" ? "devActionPlanPro" : "devActionPlanFree", { who, server: where ?? "?" })
+            : `${who}: ${action.action}`;
   return h(
     "li",
     {},
@@ -2662,6 +2702,7 @@ function devServerRow(guild) {
         { class: "dev-server-name" },
         h("strong", {}, guild.name),
         h("code", { class: "muted", dir: "ltr" }, guild.id),
+        guild.plan === Plan.PRO ? proBadge() : null,
         guild.partner ? h("span", { class: "badge badge-accent" }, t("devPartner")) : null,
         guild.community ? h("span", { class: "badge" }, t("devCommunity")) : null,
       ),
@@ -2681,7 +2722,38 @@ function devServerRow(guild) {
       { class: "dev-features" },
       features.length === 0 ? h("span", { class: "muted" }, t("devNoFeaturesOn")) : features.map((name) => h("span", { class: "badge" }, name)),
     ),
-    inviteArea,
+    h("div", { class: "toolbar" }, inviteArea, devPlanControls(guild)),
+  );
+}
+
+// Give a server Pro (partner, small or non-profit servers), for a number of
+// days or with no end, or take it away. POST /api/dev/guilds/:id/plan.
+function devPlanControls(guild) {
+  const days = h("input", { type: "number", min: 1, max: 3650, step: 1, placeholder: t("devPlanDaysPlaceholder"), "aria-label": t("devPlanDays"), class: "dev-plan-days" });
+  const note = h("input", { type: "text", maxLength: 200, placeholder: t("devPlanNotePlaceholder"), "aria-label": t("devPlanNote") });
+  const status = h("span", { class: "help" }, guild.plan === Plan.PRO ? t("devPlanIsPro") : t("devPlanIsFree"));
+  const send = async (button, plan) => {
+    setBusy(button, true);
+    try {
+      const body = plan === Plan.PRO ? { plan, days: days.value ? Number(days.value) : null, note: note.value.trim() || null } : { plan };
+      const saved = await api(`/api/dev/guilds/${guild.id}/plan`, { method: "POST", body });
+      guild.plan = saved.plan;
+      status.textContent = saved.plan === Plan.PRO ? (saved.expiresAt ? t("devPlanProUntil", { date: formatDate(saved.expiresAt) }) : t("devPlanIsPro")) : t("devPlanIsFree");
+      toast(t("devPlanSaved"));
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(button, false);
+    }
+  };
+  const give = h("button", { class: "ghost small", type: "button", onclick: (event) => send(event.currentTarget, Plan.PRO) }, icon("sparkles", "icon small"), t("devPlanGive"));
+  const take = h("button", { class: "ghost small", type: "button", onclick: (event) => send(event.currentTarget, Plan.FREE) }, t("devPlanTake"));
+  return h(
+    "details",
+    { class: "dev-plan" },
+    h("summary", {}, icon("sparkles", "icon small"), t("devPlanTitle")),
+    h("div", { class: "dev-plan-fields" }, days, note),
+    h("div", { class: "toolbar" }, give, take, status),
   );
 }
 
@@ -2794,7 +2866,7 @@ function guildSwitcher(data) {
       },
     },
     guildIcon(guild, "sm"),
-    h("span", { class: "switcher-text" }, h("strong", {}, guild.name), h("span", { class: "muted" }, counts.join(" · "))),
+    h("span", { class: "switcher-text" }, h("strong", {}, guild.name, data.plan?.id === Plan.PRO ? proBadge() : null), h("span", { class: "muted" }, counts.join(" · "))),
     icon("chevronDown", "icon small"),
   );
   return h("div", { class: "switcher-wrap" }, button, menu);
@@ -5378,7 +5450,6 @@ const textValue = (id) => (form) => form.querySelector(`#${id}`).value.replace(/
 
 // Role panels: messages with a button per role, where members pick their own
 // roles. The same panels /rolepanel makes; saving posts or edits the message.
-const MAX_ROLE_PANELS = 10;
 const MAX_PANEL_ROLES = 25;
 const ROLE_PANEL_TITLE_LENGTH = 100;
 const ROLE_PANEL_TEXT_LENGTH = 1000;
@@ -5446,8 +5517,8 @@ function rolePanelManager(guildId, data) {
 
   function list() {
     const saved = panels();
-    countPill.textContent = t("tagsCount", { count: saved.length, max: MAX_ROLE_PANELS });
-    newButton.disabled = saved.length >= MAX_ROLE_PANELS;
+    showLimitCount(countPill, "rolePanels", saved.length);
+    newButton.disabled = saved.length >= planLimit("rolePanels");
     newButton.hidden = false;
     if (saved.length === 0) {
       body.replaceChildren(h("p", { class: "muted empty" }, t("rolePanelsNone")));
@@ -6330,7 +6401,7 @@ async function showRoles(guildId) {
         t("sectionAutoroles"),
         "gift",
         "green",
-        h("p", { class: "help" }, t("autorolesHelp", { max: MAX_AUTOROLES })),
+        h("p", { class: "help" }, t("autorolesHelp", { max: planLimit("autoroles") })),
         checkList({ name: "autorole", items: givable, checked: data.settings.autoroleIds ?? [], filterKey: "filterRoles" }),
         h(
           "label",
@@ -6343,7 +6414,7 @@ async function showRoles(guildId) {
         t("sectionBotAutoroles"),
         "bot",
         "blue",
-        h("p", { class: "help" }, t("botAutorolesHelp", { max: MAX_AUTOROLES })),
+        h("p", { class: "help" }, t("botAutorolesHelp", { max: planLimit("autoroles") })),
         checkList({ name: "botAutorole", items: givable, checked: data.settings.botAutoroleIds ?? [], filterKey: "filterRoles" }),
       )),
       onlyIn("advanced", card(
@@ -6634,7 +6705,7 @@ function quoteBook(guildId) {
     try {
       const result = await api(`/api/guilds/${guildId}/quotes?${query}`);
       page = result.page;
-      countPill.textContent = t("tagsCount", { count: result.count, max: result.max });
+      showLimitCount(countPill, "quotes", result.count, result.max);
       const chosen = author.value;
       author.replaceChildren(
         h("option", { value: "" }, t("quoteAuthorAll")),
@@ -7093,7 +7164,7 @@ async function showAi(guildId) {
     "key",
     "purple",
     h("span", { class: "field-label" }, t("aiAssistRoles")),
-    h("p", { class: "help" }, t("aiAssistRolesHelp", { max: AI_LIMITS.roles })),
+    h("p", { class: "help" }, t("aiAssistRolesHelp", { max: planLimit("aiAccessRoles") })),
     checkList({ name: "aiAssistRoles", items: roleItems, checked: options.access.roleIds, filterKey: "filterRoles" }),
     h(
       "div",
@@ -7334,10 +7405,10 @@ function knowledgeBase(guildId, info) {
   }
 
   function draw() {
-    countPill.textContent = t("tagsCount", { count: articles.length, max: info.max.articles });
+    showLimitCount(countPill, "aiArticles", articles.length, info.max.articles);
     list.replaceChildren(
       articles.length === 0 ? h("p", { class: "muted empty" }, t("aiArticlesNone")) : h("ul", { class: "kb-articles" }, articles.map(editor)),
-      articles.length < info.max.articles ? editor(null) : h("p", { class: "muted" }, t("aiArticlesFull")),
+      articles.length < info.max.articles ? editor(null) : h("p", { class: "muted" }, planNoteText("aiArticles", articles.length) || t("aiArticlesFull")),
     );
   }
 
@@ -7489,7 +7560,7 @@ async function showMusic(guildId) {
           "div",
           { class: "rule-body" },
           field("musicVolume", "musicVolumeHelp", number("musicVolume", music.defaultVolume, MUSIC_LIMITS.volume)),
-          field("musicQueue", "musicQueueHelp", number("musicQueue", music.maxQueue, MUSIC_LIMITS.queue)),
+          field("musicQueue", "musicQueueHelp", number("musicQueue", music.maxQueue, [MUSIC_LIMITS.queue[0], planLimit("musicQueue")])),
           field("musicMaxLength", "musicMaxLengthHelp", number("musicMaxLength", music.maxSongMinutes, MUSIC_LIMITS.maxLength)),
           field("musicLeave", "musicLeaveHelp", number("musicLeave", music.leaveAfterMinutes, MUSIC_LIMITS.leave)),
         ),
@@ -8021,7 +8092,7 @@ function colorManager(guildId, data) {
   }
 
   function list() {
-    countPill.textContent = t("tagsCount", { count: info.colors.length, max: info.max });
+    showLimitCount(countPill, "colorRoles", info.colors.length, info.max);
     addButton.disabled = info.colors.length >= info.max;
     body.replaceChildren(
       info.colors.length === 0 ? h("p", { class: "muted empty" }, t("colorsNone")) : h("ol", { class: "color-rows" }, info.colors.map(row)),
@@ -8227,13 +8298,20 @@ function readResponders(form) {
 }
 
 // An editable list with a count and an Add button, for custom commands and auto-responders.
-function editableList({ items, max, makeRow, focus, emptyKey, addKey }) {
+// `limitKey` (public/planLimits.js): `max` is the server's plan limit, with a
+// note on what Pro allows once the list is full.
+function editableList({ items, max: fixedMax, limitKey, makeRow, focus, emptyKey, addKey }) {
+  const max = limitKey ? planLimit(limitKey) : fixedMax;
   const list = h("div", { class: "tag-list" });
   const count = h("span", { class: "count-pill" });
   const empty = h("p", { class: "muted empty" }, t(emptyKey));
   const update = () => {
     const rows = list.children.length;
-    count.textContent = t("tagsCount", { count: rows, max });
+    if (limitKey) {
+      showLimitCount(count, limitKey, rows, max);
+    } else {
+      count.textContent = t("tagsCount", { count: rows, max });
+    }
     empty.hidden = rows > 0;
     addButton.disabled = rows >= max;
   };
@@ -8338,7 +8416,7 @@ async function showTags(guildId) {
   }
   const tags = editableList({
     items: data.settings.tags ?? [],
-    max: MAX_TAGS,
+    limitKey: "tags",
     makeRow: (tag, remove) => tagRow(tag ?? { name: "", content: "" }, remove),
     focus: ".tag-name",
     emptyKey: "tagsNone",
@@ -8389,7 +8467,7 @@ async function showResponders(guildId) {
     .map((channel) => channelItem(channel, data.channels));
   const responders = editableList({
     items: data.settings.autoResponders ?? [],
-    max: MAX_RESPONDERS,
+    limitKey: "autoResponders",
     makeRow: (responder, remove) => responderRow(responder ?? { trigger: "", match: "contains", reply: "", channelId: null }, responderChannels, remove),
     focus: ".responder-trigger",
     emptyKey: "respondersNone",
@@ -8513,7 +8591,7 @@ async function showScheduled(guildId) {
   const load = async () => {
     const result = await api(`/api/guilds/${guildId}/scheduled`);
     list.replaceChildren(...result.messages.map((message) => scheduledRow(guildId, message, data, () => load().catch(failed))));
-    count.textContent = t("tagsCount", { count: result.messages.length, max: result.max });
+    showLimitCount(count, "scheduledMessages", result.messages.length, result.max);
     empty.hidden = result.messages.length > 0;
     submit.disabled = result.messages.length >= result.max;
   };
@@ -8654,7 +8732,8 @@ function readLeveling(form, saved) {
 
 // The XP leaderboard, a page at a time, below the settings: all time, or
 // the XP earned in the last 7 or 30 days.
-const LEADERBOARD_PERIODS = ["all", "week", "month"];
+// "quarter" (90 days) needs the 90 days of XP that Pro keeps (src/leveling/levelStore.js).
+const leaderboardPeriods = () => (guildPlan() === Plan.PRO ? ["all", "week", "month", "quarter"] : ["all", "week", "month"]);
 
 async function leaderboardCard(guildId, page, period) {
   const board = await api(`/api/guilds/${guildId}/levels?page=${page}&period=${period}`);
@@ -8700,7 +8779,7 @@ async function leaderboardCard(guildId, page, period) {
   const tabs = h(
     "div",
     { class: "segmented", role: "tablist", "aria-label": t("levelsBoard") },
-    LEADERBOARD_PERIODS.map((value) =>
+    leaderboardPeriods().map((value) =>
       h("a", { class: "button segment", role: "tab", href: go(1, value), "aria-selected": String(value === period), "aria-pressed": String(value === period) }, t(`levelsPeriod_${value}`)),
     ),
   );
@@ -9057,7 +9136,7 @@ async function showLevels(guildId) {
   }
   const query = new URLSearchParams(location.search);
   const page = Math.max(1, Number.parseInt(query.get("page") ?? "1", 10) || 1);
-  const period = LEADERBOARD_PERIODS.includes(query.get("period")) ? query.get("period") : "all";
+  const period = leaderboardPeriods().includes(query.get("period")) ? query.get("period") : "all";
   const config = data.settings.leveling;
   const defaults = data.communityDefaults ?? {};
   // Reward roles: the bot never hands out bot roles or Administrator / Manage Server.
@@ -9090,9 +9169,9 @@ async function showLevels(guildId) {
   const empty = h("p", { class: "muted" }, t("levelsRewardsNone"));
   const update = () => {
     const rows = list.querySelectorAll(".reward-row").length;
-    count.textContent = t("tagsCount", { count: rows, max: MAX_LEVEL_REWARDS });
+    showLimitCount(count, "levelRewards", rows);
     empty.hidden = rows > 0;
-    addButton.disabled = rows >= MAX_LEVEL_REWARDS;
+    addButton.disabled = rows >= planLimit("levelRewards");
   };
   const remove = (row) => {
     row.remove();
@@ -10647,9 +10726,62 @@ async function showOverview(guildId) {
       tiles,
       stats.checkup ? checkupCard(stats.checkup, guildId) : null,
       manage ? featuresCard(data) : null,
+      manage ? planCard(data) : null,
       manage ? setupCard(data) : null,
       card(t("chartTitle"), "chart", "pink", legend, chartBox),
       lists,
+    ),
+  );
+}
+
+// The server's plan on the Overview: free or Pro (and until when), the one free
+// trial for the owner, and what Pro adds. Buying Pro comes later.
+function planCard(data) {
+  const plan = data.plan ?? { id: Plan.FREE };
+  const pro = plan.id === Plan.PRO;
+  const until = plan.expiresAt ? t("planUntil", { date: formatDate(plan.expiresAt) }) : "";
+  const status = pro ? t(plan.source === "trial" ? "planStatusTrial" : plan.source === "grant" ? "planStatusGrant" : "planStatusPro", { until }) : t("planStatusFree");
+  const trialButton =
+    !pro && plan.trialAvailable && data.isOwner && !data.devView
+      ? h(
+          "button",
+          {
+            class: "primary small",
+            type: "button",
+            onclick: async (event) => {
+              const button = event.currentTarget;
+              setBusy(button, true);
+              try {
+                const result = await api(`/api/guilds/${data.guild.id}/plan/trial`, { method: "POST", body: {} });
+                data.plan = result.plan;
+                state.guild = data;
+                toast(t("planTrialStarted", { date: formatDate(result.plan.expiresAt) }));
+                route();
+              } catch (error) {
+                failed(error);
+              } finally {
+                setBusy(button, false);
+              }
+            },
+          },
+          icon("sparkles", "icon small"),
+          t("planTrialButton", { days: plan.trialDays ?? 14 }),
+        )
+      : null;
+  return card(
+    pro ? t("planTitlePro") : t("planTitleFree"),
+    "sparkles",
+    "purple",
+    h("p", {}, pro ? proBadge() : null, " ", status),
+    h("p", { class: "help" }, t("planPromise")),
+    h("ul", { class: "plan-perks" }, ["planPerkLimits", "planPerkHistory", "planPerkSupport"].map((key) => h("li", {}, t(key)))),
+    h(
+      "div",
+      { class: "toolbar" },
+      trialButton,
+      !pro && plan.trialAvailable && !data.isOwner ? h("span", { class: "help" }, t("planTrialOwner")) : null,
+      h("a", { class: "button ghost small", href: "/guide?topic=plans" }, t("planCompare")),
+      h("span", { class: "help grow" }, t("planBuySoon")),
     ),
   );
 }
@@ -12238,7 +12370,6 @@ function ticketRow(guildId, ticket) {
 // edited together with a live preview of the panel and of a new ticket's first
 // message. Saving updates the posted panel in place.
 
-const MAX_TICKET_CATEGORIES = 25;
 const MAX_CATEGORY_QUESTIONS = 5;
 const TICKET_BUTTON_STYLES = ["primary", "secondary", "success", "danger"];
 const newCategoryId = () => Math.random().toString(36).slice(2, 10) || "c1";
@@ -12771,7 +12902,7 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
   const openRoles = roleChooser({ className: "panel-open", roles, value: panel.openRoleIds ?? [], emptyKey: "ticketPanelOpenDefault", labelKey: "ticketPanelOpen" });
   const categories = editableList({
     items: panel.categories ?? [],
-    max: MAX_TICKET_CATEGORIES,
+    limitKey: "ticketCategories",
     makeRow: (category, remove) => categoryRow(category, roles, remove),
     focus: ".category-label",
     emptyKey: "ticketCategoriesNone",
@@ -13117,7 +13248,7 @@ function ticketPanelManager(guildId, data) {
 
   function list() {
     const panels = ticketPanelsOf(data);
-    countPill.textContent = t("tagsCount", { count: panels.length, max });
+    showLimitCount(countPill, "ticketPanels", panels.length, max);
     newButton.disabled = panels.length >= max || selected === null;
     listBody.replaceChildren(
       h(
@@ -14924,7 +15055,7 @@ async function showFeeds(guildId) {
     list.replaceChildren(...feedRows(result.feeds).map((group) => (group[0].youtubeChannel ? youtubeGroupRow(guildId, group, data, roles, reload) : feedRow(guildId, group[0], data, roles, reload))));
     empty.hidden = result.feeds.length > 0;
     const count = result.count ?? result.feeds.length;
-    countPill.textContent = t("tagsCount", { count, max: result.max });
+    showLimitCount(countPill, "feeds", count, result.max);
     // Full still lets a YouTube channel already here post another type.
     full = count >= result.max;
     add.disabled = full && kind !== "youtube";
@@ -15559,7 +15690,7 @@ async function showForms(guildId) {
       justAdded = null;
     }
     empty.hidden = result.forms.length > 0;
-    countPill.textContent = t("tagsCount", { count: result.forms.length, max: result.max });
+    showLimitCount(countPill, "formFeeds", result.forms.length, result.max);
     add.disabled = result.forms.length >= result.max;
   }
 
@@ -16056,7 +16187,7 @@ async function showCounters(guildId) {
     }
     list.replaceChildren(...result.counters.map((counter) => counterRow(guildId, counter, data, () => load().catch(failed))));
     empty.hidden = result.counters.length > 0;
-    countPill.textContent = t("tagsCount", { count: result.counters.length, max: result.max });
+    showLimitCount(countPill, "statCounters", result.counters.length, result.max);
     add.disabled = result.counters.length >= result.max;
     // New counters get their channel from the bot within a minute; check back.
     clearTimeout(refreshTimer);

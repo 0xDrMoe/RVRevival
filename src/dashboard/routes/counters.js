@@ -5,8 +5,9 @@
 // Registered by buildDashboard (../app.js).
 
 import { Setting } from "../../settings/guildSettings.js";
-import { checkTemplate, COUNTER_PRESETS, InvalidCounter, MAX_COUNTERS, newCounterId, normalizeCounters } from "../../stats/statsCounters.js";
-import { apiMessage } from "../apiMessages.js";
+import { checkTemplate, COUNTER_PRESETS, InvalidCounter, newCounterId, normalizeCounters } from "../../stats/statsCounters.js";
+import { limitOf, planOf } from "../../plans/plans.js";
+import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
 // Options: discord, guildSettings, and from buildDashboard requireGuild and logAction.
 export function registerCounterRoutes(app, { discord, guildSettings, requireGuild, logAction }) {
@@ -17,7 +18,7 @@ export function registerCounterRoutes(app, { discord, guildSettings, requireGuil
     if (!access) {
       return reply;
     }
-    return { counters: statsCounters(access.guildId), presets: COUNTER_PRESETS, max: MAX_COUNTERS };
+    return { counters: statsCounters(access.guildId), presets: COUNTER_PRESETS, max: limitOf(access.guildId, "statCounters") };
   });
 
   // Checks a template and category from the request body; null after replying 400.
@@ -47,8 +48,8 @@ export function registerCounterRoutes(app, { discord, guildSettings, requireGuil
     }
     const { guildId, session } = access;
     const counters = statsCounters(guildId);
-    if (counters.length >= MAX_COUNTERS) {
-      return reply.code(409).send({ error: "stats-full", ...apiMessage("countersFull", { max: MAX_COUNTERS }) });
+    if (counters.length >= limitOf(guildId, "statCounters")) {
+      return reply.code(409).send({ error: "stats-full", ...planLimitMessage(planOf(guildId), "statCounters") });
     }
     const body = await counterBody(request, reply, guildId);
     if (!body) {

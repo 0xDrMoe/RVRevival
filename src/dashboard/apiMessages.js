@@ -8,6 +8,7 @@
 //   → { error: "bad-user", message: "Use a Discord user ID.", key: "api_useUserId" }
 
 import { readFileSync } from "node:fs";
+import { limitFor, PLAN_LIMITS, proRaises } from "./public/planLimits.js";
 
 const ENGLISH = JSON.parse(readFileSync(new URL("./public/locales/en.json", import.meta.url), "utf8"));
 
@@ -21,4 +22,11 @@ export function apiMessage(name, values) {
     throw new Error(`No English text for the API message ${key}`);
   }
   return values ? { message: fill(english, values), key, values } : { message: english, key };
+}
+
+// The answer for "this server has as many as its plan allows" (plans/plans.js):
+// the free plan's note says Pro raises it.
+export function planLimitMessage(plan, key) {
+  const limit = limitFor(plan, key);
+  return proRaises(plan, key) ? apiMessage("planLimit", { limit, pro: PLAN_LIMITS[key].pro }) : apiMessage("planLimitPro", { limit });
 }

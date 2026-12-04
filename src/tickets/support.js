@@ -6,7 +6,11 @@
 //   ratings         ask the member to rate the help (1 to 5 stars) by DM when
 //                   their ticket closes.
 
-export const MAX_AUTO_CLOSE_HOURS = 720;
+import { ceilingFor } from "../dashboard/public/planLimits.js";
+
+// The most any plan allows (30 days); each server's own limit is
+// limitOf(guildId, "autoCloseHours") (plans/plans.js).
+export const MAX_AUTO_CLOSE_HOURS = ceilingFor("autoCloseHours");
 // How long after the warning a still-quiet ticket closes: the idle time
 // itself, but never more than 12 hours.
 export const MAX_WARNING_HOURS = 12;

@@ -36,7 +36,8 @@ import { createLyrics } from "../music/lyrics.js";
 import { MusicError } from "../music/net.js";
 import { grabMessage, LOOP_MODES, lyricsMessage, MusicButton, playlistMessage, QUEUE_PAGE_PREFIX, queueMessage, SEARCH_PREFIX, SEARCH_RESULTS, searchMessage } from "../music/nowPlaying.js";
 import { createMusic } from "../music/player.js";
-import { cleanPlaylistName, MAX_PLAYLIST_NAME, MAX_PLAYLIST_TRACKS, MAX_PLAYLISTS, PlaylistError, PlaylistStore } from "../music/playlistStore.js";
+import { cleanPlaylistName, MAX_PLAYLIST_NAME, PlaylistError, PlaylistStore } from "../music/playlistStore.js";
+import { exceedsLimit, limitOf, limitValues } from "../plans/plans.js";
 import { isStationId, stationLabel, stationTrack } from "../music/radio.js";
 import { formatTime, trackLabel } from "../music/track.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -498,6 +499,9 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
       }
       throw error;
     }
+    if (value && exceedsLimit(value.maxQueue, limitOf(interaction.guildId, "musicQueue"), saved.maxQueue)) {
+      return answer(Status.REFUSED, "musicQueueTooBig", limitValues(text, interaction.guildId, "musicQueue"));
+    }
     await guildSettings.set(interaction.guildId, Setting.MUSIC, value);
     // 24/7 turned off while idle: the player can leave as usual again.
     player().get(interaction.guildId)?.listenersChanged();
@@ -715,7 +719,8 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
     const typedName = interaction.options.getString("name") ?? "";
     const failed = (error) => {
       if (error instanceof PlaylistError) {
-        return answer(Status.REFUSED, `playlistError_${error.reason}`, { name: cleanPlaylistName(typedName) ?? typedName.slice(0, MAX_PLAYLIST_NAME), max: error.reason === "full" ? MAX_PLAYLIST_TRACKS : MAX_PLAYLISTS });
+        const name = cleanPlaylistName(typedName) ?? typedName.slice(0, MAX_PLAYLIST_NAME);
+        return answer(Status.REFUSED, `playlistError_${error.reason}`, limitValues(language, interaction.guildId, error.reason === "full" ? "playlistSongs" : "playlists", { name }));
       }
       throw error;
     };
@@ -725,11 +730,11 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
         return answer(Status.SUCCESS, "playlistNone");
       }
       const lines = list.map((playlist) => reply.text("playlistListLine", { name: playlist.name, count: playlist.size }));
-      return answer(Status.SUCCESS, "playlistList", { count: list.length, max: MAX_PLAYLISTS, list: lines.join("\n") });
+      return answer(Status.SUCCESS, "playlistList", { count: list.length, max: limitOf(interaction.guildId, "playlists"), list: lines.join("\n") });
     }
     if (sub === "create") {
       try {
-        const made = store.create(userId, typedName);
+        const made = store.create(userId, typedName, Date.now(), { max: limitOf(interaction.guildId, "playlists") });
         return answer(Status.SUCCESS, "playlistCreated", { name: made.name });
       } catch (error) {
         return failed(error);
@@ -769,7 +774,7 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
   }
 
   // /playlist add: a link or search, the whole queue, or the song playing.
-  async function playlistAdd(interaction, { answer }, playlist) {
+  async function playlistAdd(interaction, { language, answer }, playlist) {
     const store = playlistStore();
     const query = interaction.options.getString("query");
     const wholeQueue = interaction.options.getBoolean("queue") ?? false;
@@ -778,7 +783,7 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
     if (query) {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
       try {
-        tracks = (await player().resolver.resolve(query, { limit: Math.max(1, MAX_PLAYLIST_TRACKS - playlist.tracks.length) })).tracks;
+        tracks = (await player().resolver.resolve(query, { limit: Math.max(1, limitOf(interaction.guildId, "playlistSongs") - playlist.tracks.length) })).tracks;
       } catch (error) {
         if (error instanceof MusicError) {
           return answer(Status.FAILED, errorKey(error));
@@ -792,10 +797,10 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
     }
     let saved;
     try {
-      saved = store.add(interaction.user.id, playlist.name, tracks);
+      saved = store.add(interaction.user.id, playlist.name, tracks, Date.now(), { max: limitOf(interaction.guildId, "playlistSongs") });
     } catch (error) {
       if (error instanceof PlaylistError) {
-        return answer(Status.REFUSED, `playlistError_${error.reason}`, { name: playlist.name, max: MAX_PLAYLIST_TRACKS });
+        return answer(Status.REFUSED, `playlistError_${error.reason}`, limitValues(language, interaction.guildId, "playlistSongs", { name: playlist.name }));
       }
       throw error;
     }

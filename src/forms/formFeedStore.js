@@ -6,9 +6,11 @@
 
 import { randomBytes } from "node:crypto";
 import { openDatabase } from "../storage/database.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 import { parseRoleIds, pingRoleIds, roleColumn } from "../utils/pingRoles.js";
 
-export const MAX_FORM_FEEDS = 10;
+// The most any plan allows; each server's own limit is limitOf(guildId, "formFeeds") (plans/plans.js).
+export const MAX_FORM_FEEDS = ceilingFor("formFeeds");
 export const MAX_FORM_NAME_LENGTH = 80;
 
 // 32 URL-safe characters (192 bits).

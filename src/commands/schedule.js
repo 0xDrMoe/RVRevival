@@ -21,10 +21,10 @@ import {
 } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import {
   MAX_DELAY_MS,
   MAX_INTERVAL_MS,
-  MAX_SCHEDULED,
   MAX_SCHEDULED_LENGTH,
   MIN_INTERVAL_MS,
 } from "../scheduled/scheduler.js";
@@ -120,8 +120,8 @@ export function createScheduleCommand({ store, forcedLanguage, now = Date.now })
         if (every && (!intervalMs || intervalMs < MIN_INTERVAL_MS || intervalMs > MAX_INTERVAL_MS)) {
           return answer(Status.REFUSED, "scheduleBadInterval");
         }
-        if (store.count(guildId) >= MAX_SCHEDULED) {
-          return answer(Status.REFUSED, "scheduleFull", { max: MAX_SCHEDULED });
+        if (store.count(guildId) >= limitOf(guildId, "scheduledMessages")) {
+          return answer(Status.REFUSED, "scheduleFull", limitValues(language, guildId, "scheduledMessages"));
         }
         if (!botCanPost(interaction, channel)) {
           return answer(Status.REFUSED, "scheduleBotCantPost", { channel: `<#${channel.id}>` });
@@ -139,7 +139,7 @@ export function createScheduleCommand({ store, forcedLanguage, now = Date.now })
           return `**#${message.id}** <#${message.channelId}> · ${timestamp(message.nextAt, "f")}${repeat}\n> ${preview(message.content)}`;
         });
         await interaction.reply({
-          content: `${text("scheduleListTitle", { count: messages.length, max: MAX_SCHEDULED })}\n${lines.join("\n")}`.slice(0, 2000),
+          content: `${text("scheduleListTitle", { count: messages.length, max: limitOf(interaction.guildId, "scheduledMessages") })}\n${lines.join("\n")}`.slice(0, 2000),
           flags: MessageFlags.Ephemeral,
           allowedMentions: { parse: [] },
         });
@@ -158,7 +158,7 @@ export function createScheduleCommand({ store, forcedLanguage, now = Date.now })
 
   // The message form, sent.
   async function readForm(interaction) {
-    const { answer } = helpers(interaction);
+    const { language, answer } = helpers(interaction);
     const parsed = /^schedform:(\d+):(\d+):(\d+)$/.exec(interaction.customId);
     if (!interaction.inCachedGuild() || !parsed) {
       return answer(Status.REFUSED, "unexpected");
@@ -176,8 +176,8 @@ export function createScheduleCommand({ store, forcedLanguage, now = Date.now })
       return answer(Status.REFUSED, "scheduleBotCantPost", { channel: `<#${channelId}>` });
     }
     // Checked again: someone may have added one while the form was open.
-    if (store.count(interaction.guildId) >= MAX_SCHEDULED) {
-      return answer(Status.REFUSED, "scheduleFull", { max: MAX_SCHEDULED });
+    if (store.count(interaction.guildId) >= limitOf(interaction.guildId, "scheduledMessages")) {
+      return answer(Status.REFUSED, "scheduleFull", limitValues(language, interaction.guildId, "scheduledMessages"));
     }
     const intervalMs = Number(intervalText) || null;
     // Taking a while to fill in the form doesn't schedule it in the past.

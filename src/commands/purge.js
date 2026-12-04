@@ -29,6 +29,8 @@ import {
   SlashCommandBuilder,
 } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { authorOf, result, Status } from "../logs/actionLog.js";
 import { deletedMessagesPage } from "../transcripts/deletedPage.js";
 import { isModerator } from "../moderation/checks.js";
@@ -40,7 +42,9 @@ import { withDescription } from "./moderation.js";
 import { LogRoute } from "../logs/logRoutes.js";
 
 const COMMAND_NAME = "purge";
-export const MAX_AMOUNT = 500;
+// The most any plan allows (the option's own maximum); each server's limit is
+// limitOf(guildId, "purgeMessages") (plans/plans.js).
+export const MAX_AMOUNT = ceilingFor("purgeMessages");
 export const DEFAULT_AMOUNT = 100;
 const MAX_REACTION_MESSAGES = 100;
 const DEFAULT_REACTION_MESSAGES = 25;
@@ -341,8 +345,12 @@ export function createPurgeCommand({ guildSettings, modLog = noModLog, botDeleti
     }
 
     const reactions = subcommand === "reactions";
-    const fallback = reactions ? DEFAULT_REACTION_MESSAGES : ["after", "between"].includes(subcommand) ? MAX_AMOUNT : DEFAULT_AMOUNT;
+    const most = limitOf(interaction.guildId, "purgeMessages");
+    const fallback = reactions ? DEFAULT_REACTION_MESSAGES : ["after", "between"].includes(subcommand) ? most : Math.min(DEFAULT_AMOUNT, most);
     const amount = options.getInteger("amount") ?? fallback;
+    if (!reactions && amount > most) {
+      return answer(Status.REFUSED, "purgeTooMany", limitValues(language, interaction.guildId, "purgeMessages"));
+    }
     const scope = { subcommand, userId, text: matchText, afterId, beforeId };
     const filtered = subcommand !== "any" || Boolean(userId);
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });

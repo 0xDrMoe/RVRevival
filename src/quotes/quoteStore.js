@@ -3,9 +3,12 @@
 // who opted out of being quoted (quote_optouts). See migration 40.
 
 import { inTransaction, openDatabase } from "../storage/database.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
+import { limitOf } from "../plans/plans.js";
 
 export const MAX_QUOTE_LENGTH = 4000;
-export const MAX_QUOTES_PER_SERVER = 10_000;
+// The most any plan allows; each server's own limit is limitOf(guildId, "quotes") (plans/plans.js).
+export const MAX_QUOTES_PER_SERVER = ceilingFor("quotes");
 export const QUOTE_PAGE_SIZE = 10;
 
 // How a quote was made.
@@ -112,7 +115,7 @@ export class QuoteStore {
 
   // Saves a new quote and returns it with its number. Throws QuoteError
   // "duplicate" (with the existing quote) when the message is already quoted,
-  // "full" when the server has MAX_QUOTES_PER_SERVER.
+  // "full" when the server has as many as its plan allows (limitOf(guildId, "quotes")).
   add({ guildId, content, authorId, authorName, authorUsername, authorAvatar = null, channelId = null, messageId = null, saidAt, addedBy, addedAt, via, private: hidden = false, nsfw = false, style = null }) {
     return inTransaction(this.#db, () => {
       if (messageId) {
@@ -121,7 +124,7 @@ export class QuoteStore {
           throw new QuoteError("duplicate", existing);
         }
       }
-      if (this.count(guildId) >= MAX_QUOTES_PER_SERVER) {
+      if (this.count(guildId) >= limitOf(guildId, "quotes")) {
         throw new QuoteError("full");
       }
       const { last: number } = this.#statements.nextNumber.get(guildId);

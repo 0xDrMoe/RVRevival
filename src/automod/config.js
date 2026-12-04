@@ -6,6 +6,8 @@
 // missing or invalid, so the bot never trips over an old or hand-edited value.
 // checkAutomod() is strict: the dashboard uses it to refuse bad input.
 
+import { ceilingFor } from "../dashboard/public/planLimits.js";
+
 // The rules, in the order they're checked. The first one a message breaks wins.
 // The names are saved in the settings, so never rename one.
 export const AutomodRule = Object.freeze({
@@ -68,11 +70,13 @@ export const AUTOMOD_LIMITS = Object.freeze({
   timeoutMinutes: { path: ["timeoutMinutes"], min: 1, max: 40320, default: 10 },
 });
 
-export const MAX_BANNED_WORDS = 200;
+// The most any plan allows for each list; each server's own limits are
+// limitOf(guildId, "bannedWords" | "allowedDomains" | "exemptRoles" | "exemptChannels") (plans/plans.js).
+export const MAX_BANNED_WORDS = ceilingFor("bannedWords");
 export const MAX_WORD_LENGTH = 60;
-export const MAX_ALLOWED_DOMAINS = 100;
-export const MAX_EXEMPT_ROLES = 50;
-export const MAX_EXEMPT_CHANNELS = 50;
+export const MAX_ALLOWED_DOMAINS = ceilingFor("allowedDomains");
+export const MAX_EXEMPT_ROLES = ceilingFor("exemptRoles");
+export const MAX_EXEMPT_CHANNELS = ceilingFor("exemptChannels");
 // Each rule can also skip its own roles and channels (on top of the ones above).
 export const MAX_RULE_EXEMPT_ROLES = 25;
 export const MAX_RULE_EXEMPT_CHANNELS = 25;

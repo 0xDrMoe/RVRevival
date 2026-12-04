@@ -7,10 +7,13 @@
 // expire).
 
 import { openDatabase } from "../storage/database.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 import { makeTrack, Source, Via } from "./track.js";
 
-export const MAX_PLAYLISTS = 25;
-export const MAX_PLAYLIST_TRACKS = 200;
+// The most any plan allows; each server's own limits are limitOf(guildId,
+// "playlists" | "playlistSongs") (plans/plans.js), passed in as `max`.
+export const MAX_PLAYLISTS = ceilingFor("playlists");
+export const MAX_PLAYLIST_TRACKS = ceilingFor("playlistSongs");
 export const MAX_PLAYLIST_NAME = 50;
 
 export class PlaylistError extends Error {
@@ -132,7 +135,8 @@ export class PlaylistStore {
     return clean ? toPlaylist(this.#statements.get.get(userId, nameKey(clean))) : null;
   }
 
-  create(userId, name, now = Date.now()) {
+  // `max`: how many playlists the person may have (the plan of the server they're in).
+  create(userId, name, now = Date.now(), { max = MAX_PLAYLISTS } = {}) {
     const clean = cleanPlaylistName(name);
     if (!clean) {
       throw new PlaylistError("bad-name");
@@ -140,7 +144,7 @@ export class PlaylistStore {
     if (this.get(userId, clean)) {
       throw new PlaylistError("exists");
     }
-    if (Number(this.#statements.count.get(userId).total) >= MAX_PLAYLISTS) {
+    if (Number(this.#statements.count.get(userId).total) >= max) {
       throw new PlaylistError("too-many");
     }
     this.#statements.insert.run(userId, nameKey(clean), clean, now, now);
@@ -170,14 +174,14 @@ export class PlaylistStore {
   }
 
   // Adds songs to the end. Returns { added, skipped }: songs that can't be
-  // saved (uploads) are skipped, and the playlist stops at 200.
-  add(userId, name, tracks, now = Date.now()) {
+  // saved (uploads) are skipped, and the playlist stops at `max` songs.
+  add(userId, name, tracks, now = Date.now(), { max = MAX_PLAYLIST_TRACKS } = {}) {
     const playlist = this.get(userId, name);
     if (!playlist) {
       throw new PlaylistError("missing");
     }
     const saved = playlist.tracks.map(savedTrack).filter(Boolean);
-    const room = MAX_PLAYLIST_TRACKS - saved.length;
+    const room = max - saved.length;
     if (room <= 0) {
       throw new PlaylistError("full");
     }

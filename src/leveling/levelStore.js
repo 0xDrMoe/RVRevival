@@ -3,14 +3,22 @@
 // migration.
 
 import { openDatabase, inTransaction } from "../storage/database.js";
+import { limitFor, Plan } from "../dashboard/public/planLimits.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-// Daily XP older than this is deleted; the monthly board needs 30 days.
-export const KEEP_DAYS = 35;
-// Leaderboard periods: all time, or the XP earned in the last 7 or 30 days.
-export const Period = Object.freeze({ ALL: "all", WEEK: "week", MONTH: "month" });
+// Daily XP older than the server's plan keeps (plans/plans.js "leaderboardDays")
+// is deleted: KEEP_DAYS on the free plan (the monthly board needs 30), and
+// PRO_KEEP_DAYS on Pro, for the 90-day board.
+export const KEEP_DAYS = limitFor(Plan.FREE, "leaderboardDays");
+export const PRO_KEEP_DAYS = limitFor(Plan.PRO, "leaderboardDays");
+// Leaderboard periods: all time, or the XP earned in the last 7, 30 or 90 days.
+// The 90-day board is Pro's (see periodAllowed).
+export const Period = Object.freeze({ ALL: "all", WEEK: "week", MONTH: "month", QUARTER: "quarter" });
 export const PERIODS = Object.values(Period);
-const PERIOD_DAYS = { week: 7, month: 30 };
+const PERIOD_DAYS = { week: 7, month: 30, quarter: PRO_KEEP_DAYS };
+
+// Whether a plan keeps enough daily XP for a period's board.
+export const periodAllowed = (period, plan) => !PERIOD_DAYS[period] || PERIOD_DAYS[period] <= limitFor(plan, "leaderboardDays");
 
 export const dayNumber = (time) => Math.floor(time / DAY_MS);
 // The first day counted for a period ending today (inclusive), or undefined for all time.
@@ -82,6 +90,9 @@ export class LevelStore {
         )`),
       countSince: db.prepare("SELECT COUNT(DISTINCT user_id) AS total FROM xp_daily WHERE guild_id = ? AND day >= ? AND xp > 0"),
       prune: db.prepare("DELETE FROM xp_daily WHERE day < ?"),
+      pruneFree: db.prepare(
+        "DELETE FROM xp_daily WHERE day < ? AND guild_id NOT IN (SELECT guild_id FROM guild_plans WHERE plan = 'pro' AND (expires_at IS NULL OR expires_at > ?))",
+      ),
     };
   }
 
@@ -175,8 +186,9 @@ export class LevelStore {
     return Number(this.#statements.countSince.get(guildId, sinceDay).total);
   }
 
-  // Deletes daily XP older than KEEP_DAYS.
+  // Deletes daily XP older than the server's plan keeps.
   prune(now = Date.now()) {
-    return this.#statements.prune.run(dayNumber(now) - KEEP_DAYS).changes;
+    const today = dayNumber(now);
+    return Number(this.#statements.prune.run(today - PRO_KEEP_DAYS).changes) + Number(this.#statements.pruneFree.run(today - KEEP_DAYS, now).changes);
   }
 }

@@ -53,6 +53,7 @@ import {
 } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import {
   addStaff,
@@ -94,7 +95,6 @@ import {
   findPanel,
   isPosted,
   MAIN_PANEL,
-  MAX_TICKET_PANELS,
   newPanelId,
   PANEL_PREFIX,
   panelCustomId,
@@ -720,7 +720,9 @@ export function createTicketsCommand({
     for (const ticket of tickets.allOpen()) {
       try {
         const support = normalizeTicketSupport(guildSettings.get(ticket.guildId, Setting.TICKET_SUPPORT));
-        const step = idleStep(ticket, support.autoCloseHours, now());
+        // A server whose plan allows less than it saved (Pro ended) closes at its plan's limit.
+        const hours = Math.min(support.autoCloseHours, limitOf(ticket.guildId, "autoCloseHours"));
+        const step = idleStep(ticket, hours, now());
         const guild = step && client.guilds.cache.get(ticket.guildId);
         const thread = guild?.channels.cache.get(ticket.threadId);
         if (!thread || thread.archived) {
@@ -730,18 +732,18 @@ export function createTicketsCommand({
         if (step === "warn") {
           tickets.markIdleWarned(ticket.id, now());
           await thread.send({
-            content: translate(language, "ticketIdleWarning", { user: `<@${ticket.userId}>`, hours: warningHours(support.autoCloseHours) }),
+            content: translate(language, "ticketIdleWarning", { user: `<@${ticket.userId}>`, hours: warningHours(hours) }),
             allowedMentions: { users: [ticket.userId] },
           });
           continue;
         }
-        const reason = `No messages for ${support.autoCloseHours} hours`;
+        const reason = `No messages for ${hours} hours`;
         const closed = tickets.close(ticket.id, { closedBy: null, reason, closedAt: now() });
         if (!closed) {
           continue;
         }
         await thread
-          .send({ content: translate(language, "ticketIdleClosed", { hours: support.autoCloseHours }), allowedMentions: { parse: [] } })
+          .send({ content: translate(language, "ticketIdleClosed", { hours: hours }), allowedMentions: { parse: [] } })
           .catch(() => {});
         const saved = await saveTranscript(thread, closed, guild);
         await ticketLog.record(guild, closed, {
@@ -777,7 +779,11 @@ export function createTicketsCommand({
       if (subcommand === "auto-close" || subcommand === "ratings") {
         const support = normalizeTicketSupport(guildSettings.get(guildId, Setting.TICKET_SUPPORT));
         if (subcommand === "auto-close") {
-          support.autoCloseHours = interaction.options.getInteger("hours", true);
+          const hours = interaction.options.getInteger("hours", true);
+          if (hours > limitOf(guildId, "autoCloseHours")) {
+            return answer(Status.REFUSED, "ticketAutoCloseTooLong", limitValues(pickLanguage(interaction.locale, forcedLanguage), guildId, "autoCloseHours"));
+          }
+          support.autoCloseHours = hours;
         } else {
           support.ratings = interaction.options.getBoolean("enabled", true);
         }
@@ -939,8 +945,8 @@ export function createTicketsCommand({
     const [main, ...extras] = panels;
     const target =
       extras.find((panel) => panel.channelId === channel.id) ?? (!isPosted(main) || main.channelId === channel.id ? main : null);
-    if (!target && panels.length >= MAX_TICKET_PANELS) {
-      return answer(Status.REFUSED, "ticketPanelsFull", { max: MAX_TICKET_PANELS });
+    if (!target && panels.length >= limitOf(guildId, "ticketPanels")) {
+      return answer(Status.REFUSED, "ticketPanelsFull", limitValues(pickLanguage(interaction.locale, forcedLanguage), guildId, "ticketPanels"));
     }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     // A title or message given here is kept in the look; left out, the saved one stays.

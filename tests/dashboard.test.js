@@ -1861,7 +1861,7 @@ describe("dashboard", () => {
     expect((await add({})).statusCode).toBe(409);
 
     const list = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/feeds`, cookies });
-    expect(list.json()).toMatchObject({ max: 20, live: { twitch: false, kick: false }, feeds: [{ id: 1, kind: "rss", channelId: TEXT_ID }] });
+    expect(list.json()).toMatchObject({ max: 10, live: { twitch: false, kick: false }, feeds: [{ id: 1, kind: "rss", channelId: TEXT_ID }] });
 
     const edit = (id, body) => write(cookies, "PATCH", `/api/guilds/${GUILD_ID}/feeds/${id}`, body);
     expect((await edit(2, { channelId: LOGS_ID })).statusCode).toBe(404);

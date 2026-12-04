@@ -41,12 +41,17 @@ import { checkQuoteOptions, describeQuoteOptions, InvalidQuoteOptions, normalize
 import { checkTicketAi, describeTicketAi, InvalidTicketAi, normalizeTicketAi } from "../ai/options.js";
 import { Setting } from "../settings/guildSettings.js";
 import { variableError } from "./public/variables.js";
+import { ceilingFor, exceedsLimit, limitFor, Plan, PLAN_LIMITS, proRaises } from "./public/planLimits.js";
 
 export class InvalidSetting extends Error {
   name = "InvalidSetting";
-  constructor(setting, message) {
+  // `key` and `values`: a dashboard message (public/locales, "api_<key>") the
+  // page shows in the reader's language instead of `message`.
+  constructor(setting, message, { key = null, values = null } = {}) {
     super(message);
     this.setting = setting;
+    this.key = key;
+    this.values = values;
   }
 }
 
@@ -67,7 +72,8 @@ const IGNORABLE_CHANNELS = [
 ];
 const RESPONDER_CHANNELS = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum, ChannelType.GuildCategory];
 const MAX_IGNORED_CHANNELS = 100;
-const MAX_DASHBOARD_ROLES = 25;
+const MAX_DASHBOARD_ROLES = ceilingFor("dashboardRoles");
+const MAX_IGNORED_ROLES = 25;
 // The steps on the dashboard's Setup card, in the order it shows them.
 export const SETUP_STEPS = Object.freeze(["logs", "serverLog", "modLog", "modRole", "country", "dashboard", "automod", "welcome"]);
 
@@ -192,8 +198,9 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [] }) {
       return steps.length > 0 ? steps : null;
     }
     case "roles": {
-      if (!Array.isArray(value) || value.length > MAX_DASHBOARD_ROLES) {
-        throw new InvalidSetting(setting, `Pick at most ${MAX_DASHBOARD_ROLES} roles.`);
+      const most = setting === Setting.DASHBOARD_ROLES ? MAX_DASHBOARD_ROLES : MAX_IGNORED_ROLES;
+      if (!Array.isArray(value) || value.length > most) {
+        throw new InvalidSetting(setting, `Pick at most ${most} roles.`);
       }
       const ids = [...new Set(value)];
       if (!ids.every(roleOk)) {
@@ -582,13 +589,69 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [] }) {
   throw new InvalidSetting(setting, "Unknown setting");
 }
 
+// What each setting counts toward the server's plan limits
+// (public/planLimits.js): setting -> [[limit, count(value)], ...]. `value` is
+// a cleaned value, or the saved one (which may be older or null).
+const size = (list) => (Array.isArray(list) ? list.length : 0);
+const whole = (number) => (Number.isFinite(Number(number)) ? Number(number) : 0);
+const PLAN_COUNTS = Object.freeze({
+  [Setting.TAGS]: [["tags", size]],
+  [Setting.AUTO_RESPONDERS]: [["autoResponders", size]],
+  [Setting.AUTOROLES]: [["autoroles", size]],
+  [Setting.BOT_AUTOROLES]: [["autoroles", size]],
+  [Setting.DASHBOARD_ROLES]: [["dashboardRoles", size]],
+  [Setting.TICKET_CATEGORIES]: [["ticketCategories", size]],
+  [Setting.LEVELING]: [["levelRewards", (value) => size(value?.rewards)]],
+  [Setting.TICKET_SUPPORT]: [["autoCloseHours", (value) => whole(value?.autoCloseHours)]],
+  [Setting.MUSIC]: [["musicQueue", (value) => whole(value?.maxQueue)]],
+  [Setting.TICKET_AI]: [
+    ["aiPanels", (value) => Math.max(size(value?.panelIds), Object.keys(value?.panels ?? {}).length)],
+    ["aiAccessRoles", (value) => size(value?.access?.roleIds)],
+  ],
+  [Setting.AUTOMOD]: [
+    ["bannedWords", (value) => size(value?.rules?.bannedWords?.words)],
+    ["allowedDomains", (value) => size(value?.rules?.links?.allowedDomains)],
+    ["exemptRoles", (value) => size(value?.exemptRoleIds)],
+    ["exemptChannels", (value) => size(value?.exemptChannelIds)],
+  ],
+});
+
+// The error for going over a plan limit, in the reader's language on the page.
+export function planLimitError(setting, key, plan) {
+  const limit = limitFor(plan, key);
+  const pro = PLAN_LIMITS[key].pro;
+  const name = proRaises(plan, key) ? "planLimit" : "planLimitPro";
+  const message = proRaises(plan, key)
+    ? `${PLAN_LIMITS[key].label}: the free plan allows up to ${limit}. Pro raises this to ${pro}. What you already have keeps working.`
+    : `${PLAN_LIMITS[key].label}: the most a server can have is ${limit}.`;
+  return new InvalidSetting(setting, message, { key: `api_${name}`, values: { limit, pro } });
+}
+
+// Refuses a cleaned value that adds more than the server's plan allows. What a
+// server already has (`saved`) stays allowed, so a server over a limit can
+// still save other changes, and remove things, without losing anything.
+export function checkPlanLimits(setting, value, { plan = Plan.FREE, saved = () => null } = {}) {
+  for (const [key, count] of PLAN_COUNTS[setting] ?? []) {
+    if (exceedsLimit(count(value), limitFor(plan, key), count(saved(setting)))) {
+      throw planLimitError(setting, key, plan);
+    }
+  }
+}
+
 // Checks every setting in `changes` ({ setting: value }) and returns the cleaned
-// values. Nothing is saved if any of them is invalid.
+// values. Nothing is saved if any of them is invalid. `server.plan` (free when
+// left out) and `server.saved(setting)` (the saved value) apply the plan limits.
 export function checkSettingChanges(changes, server) {
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
     throw new InvalidSetting(undefined, "Send the settings as an object.");
   }
-  return Object.fromEntries(Object.entries(changes).map(([setting, value]) => [setting, checkValue(setting, value, server)]));
+  return Object.fromEntries(
+    Object.entries(changes).map(([setting, value]) => {
+      const checked = checkValue(setting, value, server);
+      checkPlanLimits(setting, checked, server);
+      return [setting, checked];
+    }),
+  );
 }
 
 // "<@&123>", "<#456>", "<@&1>, <@&2>", "Edited messages, Members joining" or "none", for the log entry.

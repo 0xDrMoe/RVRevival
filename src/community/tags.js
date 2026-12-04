@@ -4,8 +4,10 @@
 // by name. Managed with /tags or on the dashboard's Custom commands page.
 
 import { Setting } from "../settings/guildSettings.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 
-export const MAX_TAGS = 50;
+// The most any plan allows; each server's own limit is limitOf(guildId, "tags") (plans/plans.js).
+export const MAX_TAGS = ceilingFor("tags");
 export const MAX_TAG_NAME_LENGTH = 32;
 export const MAX_TAG_LENGTH = 2000;
 // Lowercase letters (any alphabet), digits and dashes, like slash command names.

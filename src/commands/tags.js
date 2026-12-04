@@ -24,13 +24,13 @@ import {
   cleanTagName,
   MAX_TAG_LENGTH,
   MAX_TAG_NAME_LENGTH,
-  MAX_TAGS,
   sortTags,
   tagsOf,
 } from "../community/tags.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { isModerator } from "../moderation/checks.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 
@@ -157,8 +157,8 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
         if (tags.some((tag) => tag.name === name)) {
           return answer(Status.REFUSED, "tagsExists", { name });
         }
-        if (tags.length >= MAX_TAGS) {
-          return answer(Status.REFUSED, "tagsFull", { max: MAX_TAGS });
+        if (tags.length >= limitOf(guildId, "tags")) {
+          return answer(Status.REFUSED, "tagsFull", limitValues(language, guildId, "tags"));
         }
         await interaction.showModal(buildTagForm(language, "add", name));
         return null;
@@ -188,7 +188,7 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
         }
         const names = tags.map((tag) => `\`${tag.name}\``).join(", ");
         await interaction.reply({
-          content: `${text("tagsListTitle", { count: tags.length, max: MAX_TAGS })}\n${names}`.slice(0, 2000),
+          content: `${text("tagsListTitle", { count: tags.length, max: limitOf(interaction.guildId, "tags") })}\n${names}`.slice(0, 2000),
           flags: MessageFlags.Ephemeral,
         });
         return result(Status.SUCCESS);
@@ -199,7 +199,7 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
 
   // The add or edit form, sent.
   async function readForm(interaction) {
-    const { answer, text } = helpers(interaction);
+    const { language, answer, text } = helpers(interaction);
     const match = /^tagform:(add|edit):(.+)$/.exec(interaction.customId);
     const name = cleanTagName(match?.[2]);
     if (!interaction.inCachedGuild() || !match || !name) {
@@ -221,8 +221,8 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
         if (exists) {
           return answer(Status.REFUSED, "tagsExists", { name });
         }
-        if (current.length >= MAX_TAGS) {
-          return answer(Status.REFUSED, "tagsFull", { max: MAX_TAGS });
+        if (current.length >= limitOf(guildId, "tags")) {
+          return answer(Status.REFUSED, "tagsFull", limitValues(language, guildId, "tags"));
         }
         await save(guildId, [...current, { name, content }]);
         return answer(Status.SUCCESS, "tagsAdded", { name });

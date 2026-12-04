@@ -26,7 +26,8 @@ import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { hierarchyProblem, isModerator } from "../moderation/checks.js";
-import { HISTORY_DAYS, ReportStatus } from "../moderation/reports.js";
+import { ReportStatus } from "../moderation/reports.js";
+import { limitOf } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import { buildModlogsEmbed } from "./cases.js";
 import { buildUserInfoEmbed } from "./infoCommands.js";
@@ -57,7 +58,7 @@ function menuData(name, nameKey, type, permission) {
 }
 
 // The report as staff see it. `handled` = { status, by } once someone acted.
-export function buildReportMessage({ report, message, reporter, timesReported, handled = null }) {
+export function buildReportMessage({ report, message, reporter, timesReported, handled = null, days = limitOf(report.guildId, "reportDays") }) {
   const content = message?.content ? message.content.slice(0, 1024) : null;
   const embed = new EmbedBuilder()
     .setColor(handled ? 0x99aab5 : REPORT_COLOR)
@@ -66,7 +67,7 @@ export function buildReportMessage({ report, message, reporter, timesReported, h
     .addFields(
       { name: "Author", value: `<@${report.authorId}>`, inline: true },
       { name: "Reported by", value: `<@${report.reporterId}>`, inline: true },
-      { name: `Reports in ${HISTORY_DAYS} days`, value: String(timesReported), inline: true },
+      { name: `Reports in ${days} days`, value: String(timesReported), inline: true },
     )
     .setFooter({ text: `Author ID ${report.authorId}` })
     .setTimestamp(report.createdAt);

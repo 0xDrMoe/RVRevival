@@ -5,6 +5,7 @@ import { Status } from "../src/logs/actionLog.js";
 import { RecentIds } from "../src/logs/recentIds.js";
 import { deletedMessagesPage } from "../src/transcripts/deletedPage.js";
 import { GuildSettings } from "../src/settings/guildSettings.js";
+import { usePlanStore } from "../src/plans/plans.js";
 import { GUILD_ID, MOD_ID, TARGET_ID, fakeMember } from "./helpers/moderationFakes.js";
 
 const NOW = 1_700_000_000_000;
@@ -192,7 +193,15 @@ describe("/purge", () => {
     expect(built.embed.toJSON().description).toContain("Kind: With links");
   });
 
+  it("deletes up to the server plan's limit at once", async () => {
+    const { command, interaction, channel } = setup({ subcommand: "any", amount: 250 });
+    pagedChannel(channel);
+    expect(await command.execute(interaction)).toMatchObject({ status: Status.REFUSED, key: "purgeTooMany", values: { max: 100 } });
+    expect(channel.bulkDelete).not.toHaveBeenCalled();
+  });
+
   it("stops reading once it has enough, and deletes in batches of 100", async () => {
+    usePlanStore({ plan: () => "pro" });
     const { command, interaction, channel } = setup({ subcommand: "any", amount: 250 });
     pagedChannel(channel);
     expect(await command.execute(interaction)).toMatchObject({ status: Status.SUCCESS, values: { count: 250 } });
