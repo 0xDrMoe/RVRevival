@@ -15,6 +15,7 @@
     "dashboard": "node --env-file-if-exists=.env src/dashboard/server.js",
     "custom": "node --env-file-if-exists=.env src/customBots/runner.js",
     "music:check": "node --env-file-if-exists=.env tools/musicCheck.js",
+    "setup:server": "node --env-file-if-exists=.env tools/setupServer.js",
     "test": "vitest run",
     "test:watch": "vitest"
   },
