@@ -20,6 +20,7 @@ import { accentColor } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
+import { limitOf } from "../plans/plans.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import {
@@ -29,7 +30,6 @@ import {
   colorsOf,
   hexToInt,
   intToHex,
-  MAX_COLORS,
   MENU_SIZE,
   nameTaken,
   randomColor,
@@ -233,7 +233,7 @@ export function createColorService({ guildSettings, logger, forcedLanguage, now 
           skipped.push(entry.name);
           continue;
         }
-        if (list.length + added.length >= MAX_COLORS || guild.roles.cache.size >= 250) {
+        if (list.length + added.length >= limitOf(guild.id, "colorRoles") || guild.roles.cache.size >= 250) {
           full = true;
           break;
         }
@@ -263,8 +263,8 @@ export function createColorService({ guildSettings, logger, forcedLanguage, now 
       if (list.some((color) => color.roleId === role.id)) {
         throw new ColorError("colorAlreadyListed", { name: role.name });
       }
-      if (list.length >= MAX_COLORS) {
-        throw new ColorError("colorListFull", { max: MAX_COLORS });
+      if (list.length >= limitOf(guild.id, "colorRoles")) {
+        throw new ColorError("colorListFull", { max: limitOf(guild.id, "colorRoles"), limitKey: "colorRoles" });
       }
       const clean = cleanColorName(name ?? role.name);
       if (!clean || nameTaken(list, clean)) {

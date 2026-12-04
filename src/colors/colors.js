@@ -17,9 +17,11 @@
 // Everything here is plain data: no Discord calls (see colorService.js).
 
 import { Setting } from "../settings/guildSettings.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 
 // A message holds 5 rows: 4 menus of 25 colors on a panel, plus its button row.
-export const MAX_COLORS = 100;
+// The most any plan allows; each server's own limit is limitOf(guildId, "colorRoles") (plans/plans.js).
+export const MAX_COLORS = ceilingFor("colorRoles");
 export const MAX_NAME_LENGTH = 32;
 export const MENU_SIZE = 25;
 

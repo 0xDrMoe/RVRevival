@@ -10,6 +10,7 @@
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { variableRefusal } from "./commandHelpers.js";
 import { Setting } from "../settings/guildSettings.js";
 import {
@@ -18,7 +19,6 @@ import {
   counterName,
   guildCounts,
   InvalidCounter,
-  MAX_COUNTERS,
   MAX_TEMPLATE_LENGTH,
   newCounterId,
   normalizeCounters,
@@ -58,8 +58,8 @@ export function createStatsCommand({ guildSettings, updater, forcedLanguage, log
   async function add(interaction, answer) {
     const guild = interaction.guild;
     const counters = normalizeCounters(guildSettings.get(guild.id, Setting.STATS_COUNTERS));
-    if (counters.length >= MAX_COUNTERS) {
-      return answer(Status.REFUSED, "statsFull", { max: MAX_COUNTERS });
+    if (counters.length >= limitOf(guild.id, "statCounters")) {
+      return answer(Status.REFUSED, "statsFull", limitValues(pickLanguage(interaction.locale, forcedLanguage), guild.id, "statCounters"));
     }
     if (!guild.members.me?.permissions?.has(PermissionFlagsBits.ManageChannels)) {
       return answer(Status.REFUSED, "statsNeedsManageChannels");
@@ -129,7 +129,7 @@ export function createStatsCommand({ guildSettings, updater, forcedLanguage, log
       (counter) =>
         `${counter.channelId ? `<#${counter.channelId}>` : `**${counterName(counter.template, counts)}**`} · \`${counter.template}\`${counter.error ? ` · ⚠️ ${counter.error.slice(0, 80)}` : ""}`,
     );
-    return answer(Status.SUCCESS, "statsList", { count: counters.length, max: MAX_COUNTERS, list: lines.join("\n") });
+    return answer(Status.SUCCESS, "statsList", { count: counters.length, max: limitOf(interaction.guildId, "statCounters"), list: lines.join("\n") });
   }
 
   async function execute(interaction) {

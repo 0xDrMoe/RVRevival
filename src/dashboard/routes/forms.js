@@ -12,11 +12,12 @@
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import { appsScript, formHookUrl } from "../../forms/appsScript.js";
-import { MAX_FORM_FEEDS, MAX_FORM_NAME_LENGTH } from "../../forms/formFeedStore.js";
+import { MAX_FORM_NAME_LENGTH } from "../../forms/formFeedStore.js";
+import { limitOf, planOf } from "../../plans/plans.js";
 import { buildFormPost, FORM_BODY_LIMIT, parseSubmission, sampleSubmission } from "../../forms/formPost.js";
 import { describePing, inServerOrder, MAX_PING_ROLES, requestedPingRoles, samePingRoles } from "../../utils/pingRoles.js";
 import { createRateLimiter } from "../../utils/rateLimits.js";
-import { apiMessage } from "../apiMessages.js";
+import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
 export const FORM_HOOK_PREFIX = "/hooks/forms/";
 // Per feed: a burst of responses is fine, a flood isn't.
@@ -126,7 +127,7 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
     if (!access) {
       return reply;
     }
-    return { forms: formFeeds.list(access.guildId).map((feed) => formJson(feed, access)), max: MAX_FORM_FEEDS };
+    return { forms: formFeeds.list(access.guildId).map((feed) => formJson(feed, access)), max: limitOf(access.guildId, "formFeeds") };
   });
 
   app.post("/api/guilds/:id/forms", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
@@ -139,8 +140,8 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
     if (!settings) {
       return reply;
     }
-    if (formFeeds.count(guildId) >= MAX_FORM_FEEDS) {
-      return reply.code(409).send({ error: "forms-full", ...apiMessage("formsFull", { max: MAX_FORM_FEEDS }) });
+    if (formFeeds.count(guildId) >= limitOf(guildId, "formFeeds")) {
+      return reply.code(409).send({ error: "forms-full", ...planLimitMessage(planOf(guildId), "formFeeds") });
     }
     const feed = formFeeds.add({ guildId, ...settings, createdBy: session.userId });
     await logAction(guildId, session, `**Form feed added:** ${feed.name}`, describe(guildId, settings));

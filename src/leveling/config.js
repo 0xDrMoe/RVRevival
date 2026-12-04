@@ -11,6 +11,7 @@
 import { buildCurve, InvalidFormula, MAX_FORMULA_LENGTH, progressOnCurve, STANDARD_FORMULA, standardCurve, tryBuildCurve } from "../dashboard/public/levelCurve.js";
 
 import { variableError } from "../dashboard/public/variables.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 
 export const Announce = Object.freeze({
   HERE: "here", // in the channel where they leveled up
@@ -21,7 +22,8 @@ export const Announce = Object.freeze({
 export const ANNOUNCE_MODES = Object.values(Announce);
 
 export const MAX_LEVEL = 500;
-export const MAX_REWARDS = 25;
+// The most any plan allows; each server's own limit is limitOf(guildId, "levelRewards") (plans/plans.js).
+export const MAX_REWARDS = ceilingFor("levelRewards");
 export const MAX_NO_XP_CHANNELS = 50;
 export const MAX_NO_XP_ROLES = 25;
 export const MAX_LEVEL_MESSAGE_LENGTH = 500;

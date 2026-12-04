@@ -18,6 +18,8 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { randomBytes } from "node:crypto";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { authorOf, result, Status } from "../logs/actionLog.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { hierarchyProblem, isModerator, outsiderProblem } from "../moderation/checks.js";
@@ -27,7 +29,8 @@ import { noChannelRemap } from "../moderation/channelReset.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { MAX_REASON_LENGTH, withDescription } from "./moderation.js";
 
-export const MAX_MASS_BAN = 200;
+// The most any plan allows; each server's own limit is limitOf(guildId, "massBan") (plans/plans.js).
+export const MAX_MASS_BAN = ceilingFor("massBan");
 export const MASS_BAN_PREFIX = "mban:";
 export const NUKE_PREFIX = "nuke:";
 // How long the Confirm button works.
@@ -149,8 +152,8 @@ export function createCleanupCommands({ guildSettings, moderation, modLog = noMo
     if (ids.length === 0) {
       return answer(Status.REFUSED, "massbanNoneFound");
     }
-    if (ids.length > MAX_MASS_BAN) {
-      return answer(Status.REFUSED, "massbanTooMany", { max: MAX_MASS_BAN, count: ids.length });
+    if (ids.length > limitOf(interaction.guildId, "massBan")) {
+      return answer(Status.REFUSED, "massbanTooMany", limitValues(language, interaction.guildId, "massBan", { count: ids.length }));
     }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 

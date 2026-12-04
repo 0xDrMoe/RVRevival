@@ -6,8 +6,9 @@ import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { CLAIM_BUTTON, CLOSE_BUTTON, FORM_ID, MAX_OPEN_TICKETS, MENU_ID, OPEN_BUTTON, RATE_PREFIX, threadName } from "../src/tickets/tickets.js";
 import { checkTicketSupport, idleStep, normalizeTicketSupport } from "../src/tickets/support.js";
 import { TicketStore, MAX_EVENTS_PER_TICKET } from "../src/tickets/ticketStore.js";
-import { forgetPanelsIn, MAX_TICKET_PANELS, normalizeExtraPanels, PANEL_PREFIX, panelCustomId, parsePanelCustomId, ticketPanels } from "../src/tickets/panels.js";
+import { forgetPanelsIn, normalizeExtraPanels, PANEL_PREFIX, panelCustomId, parsePanelCustomId, ticketPanels } from "../src/tickets/panels.js";
 import { checkCategories, normalizeCategories } from "../src/tickets/categories.js";
+import { PLAN_LIMITS } from "../src/plans/plans.js";
 import { createTicketLog, TicketEvent } from "../src/tickets/ticketLog.js";
 import { LogRoute } from "../src/logs/logRoutes.js";
 import { buildTicketTranscript, fetchThreadMessages, MAX_TRANSCRIPT_MESSAGES } from "../src/tickets/transcript.js";
@@ -539,7 +540,7 @@ describe("several ticket panels", () => {
     expect(panels).toHaveLength(2);
     expect(panels[1]).toMatchObject({ id: extra.id, look: { title: "Apply to the team" } });
 
-    for (let index = panels.length; index < MAX_TICKET_PANELS; index += 1) {
+    for (let index = panels.length; index < PLAN_LIMITS.ticketPanels.free; index += 1) {
       addChannel(t, `80000000000000002${index}`);
       expect((await t.postPanel({ channel: { id: `80000000000000002${index}` } })).outcome.status).toBe(Status.SUCCESS);
     }

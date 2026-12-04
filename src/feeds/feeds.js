@@ -7,7 +7,7 @@ import { fillVariables } from "../dashboard/public/variables.js";
 import { translate } from "../i18n/i18n.js";
 import { pingMentions, pingRoleIds } from "../utils/pingRoles.js";
 import { FeedError, FeedKind, fetchFeed, resolveSource } from "./fetchFeed.js";
-import { MAX_FEEDS } from "./feedStore.js";
+import { limitOf } from "../plans/plans.js";
 import { fetchChannelPage } from "./youtubePages.js";
 import { fetchYoutubeLive } from "./youtubeLive.js";
 
@@ -136,14 +136,16 @@ export function countFeeds(store, guildId) {
 // out. Throws FeedLimit, FeedDuplicate or FeedError.
 export async function addFeed({ store, guildId, kind, source, channelId, roleIds, roleId, message = null, createdBy, fetchOptions, live = {}, now = Date.now }) {
   const groups = new Set(store.list(guildId).map(feedGroupKey));
-  const full = groups.size >= MAX_FEEDS;
+  // The server's plan sets how many it can follow (plans/plans.js).
+  const max = limitOf(guildId, "feeds");
+  const full = groups.size >= max;
   if (full && !YOUTUBE_KINDS.has(kind)) {
-    throw new FeedLimit(`A server can follow up to ${MAX_FEEDS} feeds.`);
+    throw new FeedLimit(`This server can follow up to ${max} feeds.`);
   }
   const resolved = await resolveSource(kind, source, fetchOptions);
   // Another type for a YouTube channel already posting here doesn't count.
   if (full && !groups.has(feedGroupKey({ kind, url: resolved.channelFeed ?? "", channelId }))) {
-    throw new FeedLimit(`A server can follow up to ${MAX_FEEDS} feeds.`);
+    throw new FeedLimit(`This server can follow up to ${max} feeds.`);
   }
   const duplicate = () => store.find(guildId, resolved.url, channelId) || (resolved.fallbackUrl && store.find(guildId, resolved.fallbackUrl, channelId));
   if (duplicate()) {

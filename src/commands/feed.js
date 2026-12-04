@@ -21,7 +21,7 @@ import { result, Status } from "../logs/actionLog.js";
 import { variableRefusal } from "./commandHelpers.js";
 import { addFeed, addYoutubeFeeds, countFeeds, FeedDuplicate, FeedError, FeedLimit, feedGroupKey, MAX_FEED_MESSAGE_LENGTH, YOUTUBE_TYPE_OF_KIND, YOUTUBE_TYPES } from "../feeds/feeds.js";
 import { FEED_KINDS, FeedKind } from "../feeds/fetchFeed.js";
-import { MAX_FEEDS } from "../feeds/feedStore.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { describePing } from "../utils/pingRoles.js";
 import { withDescription } from "./moderation.js";
 
@@ -124,7 +124,7 @@ export function createFeedCommand({ store, live = {}, forcedLanguage, fetchOptio
       added = youtube ? await addYoutubeFeeds({ ...options, types }) : [await addFeed({ ...options, kind })];
     } catch (error) {
       if (error instanceof FeedLimit) {
-        return answer(Status.REFUSED, "feedFull", { max: MAX_FEEDS });
+        return answer(Status.REFUSED, "feedFull", limitValues(pickLanguage(interaction.locale, forcedLanguage), guild.id, "feeds"));
       }
       if (error instanceof FeedDuplicate) {
         return answer(Status.REFUSED, "feedDuplicate", values);
@@ -194,7 +194,7 @@ export function createFeedCommand({ store, live = {}, forcedLanguage, fetchOptio
             ? `📺 **${feed.name}** → <#${feed.channelId}>${ping} · ${ids}${problems}`
             : `${ids} ${KIND_ICONS[feed.kind] ?? "📰"} **${feed.name}** → <#${feed.channelId}>${ping}${problems}`;
         });
-        return answer(Status.SUCCESS, "feedList", { count: countFeeds(store, interaction.guildId), max: MAX_FEEDS, list: lines.join("\n") });
+        return answer(Status.SUCCESS, "feedList", { count: countFeeds(store, interaction.guildId), max: limitOf(interaction.guildId, "feeds"), list: lines.join("\n") });
       }
     }
     return undefined;

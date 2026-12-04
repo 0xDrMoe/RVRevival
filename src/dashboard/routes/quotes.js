@@ -8,7 +8,8 @@
 
 import { readableText, renderQuoteCard } from "../../quotes/card.js";
 import { normalizeQuoteOptions } from "../../quotes/options.js";
-import { MAX_QUOTE_LENGTH, MAX_QUOTES_PER_SERVER } from "../../quotes/quoteStore.js";
+import { MAX_QUOTE_LENGTH } from "../../quotes/quoteStore.js";
+import { limitOf } from "../../plans/plans.js";
 import { normalizeStyle } from "../../quotes/style.js";
 import { Setting } from "../../settings/guildSettings.js";
 import { apiMessage } from "../apiMessages.js";
@@ -63,7 +64,7 @@ export function registerQuoteRoutes(app, { quotes, guildSettings, discord, logge
       pages: found.pages,
       count: quotes.count(access.guildId),
       authors: quotes.topAuthors(access.guildId, 25),
-      max: MAX_QUOTES_PER_SERVER,
+      max: limitOf(access.guildId, "quotes"),
     };
   });
 

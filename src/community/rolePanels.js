@@ -15,9 +15,11 @@ import {
 } from "discord.js";
 import { isModeratorRole, MODERATOR_PERMISSION_BITS } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 
 export const PanelMode = Object.freeze({ TOGGLE: "toggle", UNIQUE: "unique" });
-export const MAX_PANELS = 10;
+// The most any plan allows; each server's own limit is limitOf(guildId, "rolePanels") (plans/plans.js).
+export const MAX_PANELS = ceilingFor("rolePanels");
 // Discord allows 5 rows of 5 buttons.
 export const MAX_PANEL_ROLES = 25;
 export const MAX_TITLE_LENGTH = 100;

@@ -18,11 +18,12 @@ describe("counter settings", () => {
     expect(() => checkTemplate(42)).toThrow(InvalidCounter);
   });
 
-  it("drops malformed counters and keeps at most five", () => {
+  it("drops malformed counters and keeps at most what any plan allows", () => {
     const good = (id) => ({ id, template: "{members}", channelId: "800000000000000001" });
     const list = normalizeCounters([good("aaaaaaaa"), { id: "nope", template: "{members}" }, { id: "bbbbbbbb", template: "no number" }, good("cccccccc"), good("dddddddd"), good("eeeeeeee"), good("ffffffff"), good("abababab")]);
-    expect(list.map((counter) => counter.id)).toEqual(["aaaaaaaa", "cccccccc", "dddddddd", "eeeeeeee", "ffffffff"]);
-    expect(list).toHaveLength(MAX_COUNTERS);
+    expect(list.map((counter) => counter.id)).toEqual(["aaaaaaaa", "cccccccc", "dddddddd", "eeeeeeee", "ffffffff", "abababab"]);
+    const many = normalizeCounters(Array.from({ length: MAX_COUNTERS + 3 }, (_, index) => good(index.toString(16).padStart(8, "a"))));
+    expect(many).toHaveLength(MAX_COUNTERS);
     expect(normalizeCounters([{ id: "aaaaaaaa", template: "{bots}", channelId: "bad", categoryId: CATEGORY_ID }])[0]).toEqual({ id: "aaaaaaaa", template: "{bots}", channelId: null, categoryId: CATEGORY_ID, error: null });
     expect(normalizeCounters("junk")).toEqual([]);
   });

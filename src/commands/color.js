@@ -38,7 +38,6 @@ import {
   colorChoices,
   findColor,
   hexToInt,
-  MAX_COLORS,
   MAX_NAME_LENGTH,
   nameTaken,
   parseColor,
@@ -50,6 +49,7 @@ import { checkColorOptions, InvalidColorOptions, RANDOM_JOIN_COLOR } from "../co
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { nearestName } from "../colors/drafts.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { Setting } from "../settings/guildSettings.js";
 import { isPermissionError } from "../utils/discordErrors.js";
@@ -167,7 +167,9 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
     // A ColorError becomes its message; anything else is a real crash.
     const refused = (error) => {
       if (error instanceof ColorError) {
-        return answer(Status.REFUSED, error.key, error.values);
+        // A full list says how much Pro allows.
+        const values = error.values?.limitKey ? limitValues(pickLanguage(interaction.locale, forcedLanguage), interaction.guildId, error.values.limitKey, error.values) : error.values;
+        return answer(Status.REFUSED, error.key, values);
       }
       if (isPermissionError(error)) {
         return answer(Status.FAILED, "colorBotNeedsManageRoles");
@@ -309,8 +311,8 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
     if (nameTaken(list, name)) {
       return answer(Status.REFUSED, "colorNameTaken", { name });
     }
-    if (list.length >= MAX_COLORS) {
-      return answer(Status.REFUSED, "colorListFull", { max: MAX_COLORS });
+    if (list.length >= limitOf(interaction.guildId, "colorRoles")) {
+      return answer(Status.REFUSED, "colorListFull", limitValues(pickLanguage(interaction.locale, forcedLanguage), interaction.guildId, "colorRoles"));
     }
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
     try {
@@ -410,7 +412,7 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
             await service.refreshPanels(guild);
           }
           const key = full ? "colorPackFull" : "colorPackAdded";
-          return answer(Status.SUCCESS, key, { added: added.length, skipped: skipped.length, pack: text(`colorPack_${pack}`), max: MAX_COLORS });
+          return answer(Status.SUCCESS, key, { added: added.length, skipped: skipped.length, pack: text(`colorPack_${pack}`), ...limitValues(pickLanguage(interaction.locale, forcedLanguage), interaction.guildId, "colorRoles") });
         } catch (error) {
           return refused(error);
         }
@@ -715,7 +717,7 @@ export function createColorCommand({ guildSettings, logger, forcedLanguage, serv
     try {
       const { added, full } = await service.addColors(interaction.guild, [{ name, hex, hex2: null }]);
       if (added.length === 0) {
-        return answer(Status.REFUSED, full ? "colorListFull" : "colorNameTaken", { name, max: MAX_COLORS });
+        return answer(Status.REFUSED, full ? "colorListFull" : "colorNameTaken", limitValues(pickLanguage(interaction.locale, forcedLanguage), interaction.guildId, "colorRoles", { name }));
       }
       await service.refreshPanels(interaction.guild);
       return answer(Status.SUCCESS, "colorAdded", { color: `<@&${added[0].roleId}>`, number: service.colors(interaction.guildId).length });

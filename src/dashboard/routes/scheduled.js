@@ -3,8 +3,9 @@
 //
 // Registered by buildDashboard (../app.js).
 
-import { MAX_DELAY_MS, MAX_INTERVAL_MS, MAX_SCHEDULED, MAX_SCHEDULED_LENGTH, MIN_INTERVAL_MS } from "../../scheduled/scheduler.js";
-import { apiMessage } from "../apiMessages.js";
+import { MAX_DELAY_MS, MAX_INTERVAL_MS, MAX_SCHEDULED_LENGTH, MIN_INTERVAL_MS } from "../../scheduled/scheduler.js";
+import { limitOf, planOf } from "../../plans/plans.js";
+import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
 const SCHEDULE_CHANNELS = [0, 5]; // text, announcement
 
@@ -31,7 +32,7 @@ export function registerScheduledRoutes(app, { discord, scheduledMessages, requi
     }
     const messages = scheduledMessages.list(access.guildId);
     const names = await peopleNames(access.guildId, messages.map((message) => message.createdBy));
-    return { messages: messages.map((message) => scheduledJson(message, names)), max: MAX_SCHEDULED };
+    return { messages: messages.map((message) => scheduledJson(message, names)), max: limitOf(access.guildId, "scheduledMessages") };
   });
 
   app.post("/api/guilds/:id/scheduled", async (request, reply) => {
@@ -58,8 +59,8 @@ export function registerScheduledRoutes(app, { discord, scheduledMessages, requi
     if (intervalMs !== null && (!Number.isSafeInteger(intervalMs) || intervalMs < MIN_INTERVAL_MS || intervalMs > MAX_INTERVAL_MS)) {
       return refuse("scheduledRepeat");
     }
-    if (scheduledMessages.count(guildId) >= MAX_SCHEDULED) {
-      return refuse("scheduledFull", { max: MAX_SCHEDULED });
+    if (scheduledMessages.count(guildId) >= limitOf(guildId, "scheduledMessages")) {
+      return reply.code(400).send({ error: "invalid-scheduled", ...planLimitMessage(planOf(guildId), "scheduledMessages") });
     }
     const saved = scheduledMessages.add({
       guildId,

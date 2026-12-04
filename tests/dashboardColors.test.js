@@ -102,7 +102,7 @@ describe("dashboard color roles", () => {
 
   it("adds colors as roles kept together under the bot, edits and deletes them", async () => {
     const cookies = await login();
-    expect((await send(cookies, "GET", base)).json()).toMatchObject({ colors: [], gradients: false, max: 100, packRunning: false });
+    expect((await send(cookies, "GET", base)).json()).toMatchObject({ colors: [], gradients: false, max: 25, packRunning: false });
 
     const first = await send(cookies, "POST", base, { name: "Red", hex: "#ff0000" });
     expect(first.statusCode).toBe(200);
@@ -171,7 +171,7 @@ describe("dashboard color roles", () => {
     expect(preview.json()).toMatchObject({
       colors: [{ name: "Green", hex: "#43a047", hex2: null, number: 2 }],
       problems: [{ index: 1, problem: "name-taken" }, { index: 2, problem: "gradient" }],
-      room: 98,
+      room: 23,
     });
     expect(preview.json().image).toMatch(/^data:image\/png;base64,/);
     // Nothing is made by a preview.

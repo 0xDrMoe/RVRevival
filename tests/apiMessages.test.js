@@ -19,7 +19,7 @@ const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => m
 describe("API error messages", () => {
   it("sends the English text with its key and values", () => {
     expect(apiMessage("ownerOnly")).toEqual({ message: "Only the server owner can change this.", key: "api_ownerOnly" });
-    expect(apiMessage("countersFull", { max: 5 })).toEqual({ message: "A server can have up to 5 counters.", key: "api_countersFull", values: { max: 5 } });
+    expect(apiMessage("planLimitPro", { limit: 15 })).toEqual({ message: "This is the most a server can have (15).", key: "api_planLimitPro", values: { limit: 15 } });
     expect(() => apiMessage("noSuchMessage")).toThrow(/api_noSuchMessage/);
   });
 

@@ -20,12 +20,15 @@
 
 import { randomBytes } from "node:crypto";
 import { Setting } from "../settings/guildSettings.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 import { normalizeCategories, readRoleList } from "./categories.js";
 import { normalizeLook } from "./panel.js";
 
 export const MAIN_PANEL = "main";
 // Panels per server, the main one included.
-export const MAX_TICKET_PANELS = 10;
+// The most any plan allows, the main panel included; each server's own limit
+// is limitOf(guildId, "ticketPanels") (plans/plans.js).
+export const MAX_TICKET_PANELS = ceilingFor("ticketPanels");
 
 const PANEL_ID = /^[a-z0-9]{1,12}$/;
 const SNOWFLAKE = /^\d{17,20}$/;

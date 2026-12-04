@@ -17,6 +17,28 @@
 
 export const CHANGELOG = [
   {
+    version: "2.17.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Free and Pro plans. Free keeps every feature, with no ads, and safety tools work the same on both plans. Pro raises how much of each thing a server can keep.",
+          "A plan card on the Overview, a Pro badge next to the server name, and a Free and Pro page in the Guide listing every limit.",
+          "Server owners can try Pro free for 14 days, once per server.",
+          "A 90-day leaderboard period on Pro.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "New limits per server on the free plan, shown next to each list on the dashboard with a note when Pro allows more.",
+          "Servers that already have more than their plan allows keep everything, and it all keeps working. They just can't add more until they're under the limit.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.16.0",
     date: "2026-12-03",
     changes: [

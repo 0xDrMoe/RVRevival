@@ -4,9 +4,11 @@
 // and Kick the IDs are broadcasts, and `source` is the channel's login.
 
 import { openDatabase } from "../storage/database.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 import { parseRoleIds, pingRoleIds, roleColumn } from "../utils/pingRoles.js";
 
-export const MAX_FEEDS = 20;
+// The most feeds any plan allows; each server's own limit is limitOf(guildId, "feeds") (plans/plans.js).
+export const MAX_FEEDS = ceilingFor("feeds");
 export const SEEN_KEEP = 100;
 // In front of `seen` on a feed saved without being read (YouTube Shorts
 // added while YouTube's feeds were down, before feeds were read from the

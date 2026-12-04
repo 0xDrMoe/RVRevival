@@ -53,11 +53,13 @@
 // below those rules: where they disagree, the rules win.
 
 import { SUPPORTED_LANGUAGES } from "../i18n/i18n.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 
 export const DEFAULT_MONTHLY_LIMIT = 200;
 export const MIN_MONTHLY_LIMIT = 1;
 export const MAX_MONTHLY_LIMIT = 5000;
-export const MAX_AI_PANELS = 10;
+// The most any plan allows; each server's own limit is limitOf(guildId, "aiPanels") (plans/plans.js).
+export const MAX_AI_PANELS = ceilingFor("aiPanels");
 
 export const TONES = Object.freeze(["friendly", "professional", "casual", "formal", "playful", "empathetic"]);
 export const EMOJI_LEVELS = Object.freeze(["none", "few", "often"]);
@@ -84,7 +86,8 @@ export const MAX_WORDS = 20;
 export const MAX_WORD = 40;
 export const MAX_TOPICS = 20;
 export const MAX_TOPIC = 100;
-export const MAX_ACCESS_ROLES = 10;
+// The most any plan allows; each server's own limit is limitOf(guildId, "aiAccessRoles").
+export const MAX_ACCESS_ROLES = ceilingFor("aiAccessRoles");
 export const MAX_ARTICLES_PER_TRIAGE = 5;
 export const MIN_COOLDOWN = 3;
 export const MAX_COOLDOWN = 300;

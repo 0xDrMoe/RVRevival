@@ -4,9 +4,9 @@
 // Registered by buildDashboard (../app.js).
 
 import { addFeed, addYoutubeFeeds, countFeeds, FeedDuplicate, FeedError, FeedLimit, MAX_FEED_MESSAGE_LENGTH, YOUTUBE_TYPES, youtubeChannelOf } from "../../feeds/feeds.js";
-import { MAX_FEEDS } from "../../feeds/feedStore.js";
+import { limitOf, planOf } from "../../plans/plans.js";
 import { FEED_KINDS } from "../../feeds/fetchFeed.js";
-import { apiMessage } from "../apiMessages.js";
+import { apiMessage, planLimitMessage } from "../apiMessages.js";
 import { variableError } from "../public/variables.js";
 import { describePing, inServerOrder, MAX_PING_ROLES, requestedPingRoles, samePingRoles } from "../../utils/pingRoles.js";
 
@@ -83,7 +83,7 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
     if (!access) {
       return reply;
     }
-    return { feeds: feeds.list(access.guildId).map(feedJson), count: countFeeds(feeds, access.guildId), max: MAX_FEEDS, live: { twitch: Boolean(live.twitch), kick: Boolean(live.kick) } };
+    return { feeds: feeds.list(access.guildId).map(feedJson), count: countFeeds(feeds, access.guildId), max: limitOf(access.guildId, "feeds"), live: { twitch: Boolean(live.twitch), kick: Boolean(live.kick) } };
   });
 
   // Adding reads the feed once, which can take a few seconds. YouTube takes
@@ -120,7 +120,10 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
       const options = { store: feeds, guildId, source, channelId, roleIds, message, createdBy: session.userId, fetchOptions: feedFetchOptions, live };
       added = youtube ? await addYoutubeFeeds({ ...options, types, messages: typeMessages }) : [await addFeed({ ...options, kind })];
     } catch (error) {
-      if (error instanceof FeedLimit || error instanceof FeedDuplicate) {
+      if (error instanceof FeedLimit) {
+        return reply.code(409).send({ error: "feed-refused", ...planLimitMessage(planOf(guildId), "feeds") });
+      }
+      if (error instanceof FeedDuplicate) {
         return reply.code(409).send({ error: "feed-refused", message: error.message });
       }
       if (error instanceof FeedError) {

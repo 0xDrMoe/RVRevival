@@ -4,13 +4,16 @@
 // what happened to it, so the same message is only reported once while open.
 
 import { openDatabase } from "../storage/database.js";
+import { limitFor, Plan } from "../dashboard/public/planLimits.js";
+import { limitOf } from "../plans/plans.js";
 
 export const ReportStatus = Object.freeze({ OPEN: "open", DELETED: "deleted", TIMED_OUT: "timedOut", DISMISSED: "dismissed" });
 // A member can send this many reports in REPORT_WINDOW_MS.
 export const MAX_REPORTS_PER_WINDOW = 5;
 export const REPORT_WINDOW_MS = 10 * 60 * 1000;
-// "Reported 3 times in the last 30 days" on each report.
-export const HISTORY_DAYS = 30;
+// How far back "reports against this member" counts: the server's plan's
+// reportDays (plans/plans.js), HISTORY_DAYS on the free plan.
+export const HISTORY_DAYS = limitFor(Plan.FREE, "reportDays");
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const toReport = (row) =>
@@ -70,7 +73,7 @@ export class ReportStore {
 
   // How often this member's messages were reported lately (this report included).
   recentAgainst(guildId, authorId, now = Date.now()) {
-    return Number(this.#statements.byAuthorSince.get(guildId, authorId, now - HISTORY_DAYS * DAY_MS).total);
+    return Number(this.#statements.byAuthorSince.get(guildId, authorId, now - limitOf(guildId, "reportDays") * DAY_MS).total);
   }
 
   setPost(id, channelId, messageId) {

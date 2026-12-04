@@ -14,15 +14,19 @@
 //   stay247            the bot stays in the channel when the queue is done
 //                      or nobody is listening (24/7).
 //   defaultVolume      1 to 150 (%), the volume a new session starts at.
-//   maxQueue           how many songs the queue holds, 10 to 500.
+//   maxQueue           how many songs the queue holds, 10 to what the server's
+//                      plan allows (limitOf(guildId, "musicQueue"), at most MAX_QUEUE).
 //   announce           post a "Now playing" message for every song.
 //   leaveAfterMinutes  how long the bot stays when the queue is done or
 //                      nobody is listening, 0 to 60 (unless stay247).
 
+import { ceilingFor } from "../dashboard/public/planLimits.js";
+
 export const MIN_VOLUME = 1;
 export const MAX_VOLUME = 150;
 export const MIN_QUEUE = 10;
-export const MAX_QUEUE = 500;
+// The most any plan allows (plans/plans.js).
+export const MAX_QUEUE = ceilingFor("musicQueue");
 export const MAX_LEAVE_MINUTES = 60;
 export const MAX_SONG_MINUTES = 720;
 

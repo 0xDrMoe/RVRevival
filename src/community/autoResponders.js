@@ -10,8 +10,10 @@
 import { escapeMarkdown } from "discord.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
 import { fillVariables, variableError } from "../dashboard/public/variables.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 
-export const MAX_RESPONDERS = 25;
+// The most any plan allows; each server's own limit is limitOf(guildId, "autoResponders") (plans/plans.js).
+export const MAX_RESPONDERS = ceilingFor("autoResponders");
 // Short enough to fit in the /autoresponder form's custom ID.
 export const MAX_TRIGGER_LENGTH = 60;
 export const MAX_REPLY_LENGTH = 2000;

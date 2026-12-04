@@ -36,7 +36,7 @@ describe("dashboard page look", () => {
   });
 
   it("has an English label for every page fact", () => {
-    const keys = [...page.match(/const PAGE_FACTS = \{([\s\S]*?)\n\};/)[1].matchAll(/t\("(\w+)"/g)].map((match) => match[1]);
+    const keys = [...page.match(/const PAGE_FACTS = \{([\s\S]*?)\n\};/)[1].matchAll(/\bt\("(\w+)"/g)].map((match) => match[1]);
     for (const key of keys) {
       expect(english, key).toHaveProperty(key);
     }

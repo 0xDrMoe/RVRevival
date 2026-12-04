@@ -18,6 +18,7 @@
 
 import { AttachmentBuilder, ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
+import { limitValues, planOf, refusesMore } from "../plans/plans.js";
 import {
   Announce,
   ANNOUNCE_MODES,
@@ -27,7 +28,6 @@ import {
   MAX_NO_XP_CHANNELS,
   MAX_NO_XP_ROLES,
   MAX_MULTIPLIER,
-  MAX_REWARDS,
   MAX_ROLE_MULTIPLIERS,
   MIN_MULTIPLIER,
   isMultiplier,
@@ -36,7 +36,7 @@ import {
 } from "../leveling/config.js";
 import { result, Status } from "../logs/actionLog.js";
 import { variableRefusal } from "./commandHelpers.js";
-import { Period, PERIODS, periodStart } from "../leveling/levelStore.js";
+import { Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
 import { accentColor } from "../branding/branding.js";
@@ -274,6 +274,10 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
       return answer(Status.REFUSED, "levelsDisabled");
     }
     const period = PERIODS.includes(interaction.options.getString("period")) ? interaction.options.getString("period") : Period.ALL;
+    // The 90-day board needs the 90 days of XP that Pro keeps.
+    if (!periodAllowed(period, planOf(interaction.guildId))) {
+      return answer(Status.REFUSED, "leaderboardPeriodPro");
+    }
     const since = periodStart(period, now());
     const total = since === undefined ? levels.count(interaction.guildId) : levels.countSince(interaction.guildId, since);
     if (total === 0) {
@@ -335,7 +339,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
   }
 
   async function executeLevels(interaction) {
-    const { text, answer } = answerer(interaction);
+    const { language, text, answer } = answerer(interaction);
     if (!interaction.inCachedGuild()) {
       return answer(Status.REFUSED, "guildOnly");
     }
@@ -388,8 +392,9 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
           return answer(Status.REFUSED, "levelsRewardBadRole", { role: `<@&${role.id}>` });
         }
         const others = config.rewards.filter((reward) => reward.level !== level && reward.roleId !== role.id);
-        if (others.length >= MAX_REWARDS) {
-          return answer(Status.REFUSED, "levelsRewardTooMany", { max: MAX_REWARDS });
+        // Replacing one never counts as more, even on a server over its plan's limit.
+        if (refusesMore(guildId, "levelRewards", others.length + 1, config.rewards.length)) {
+          return answer(Status.REFUSED, "levelsRewardTooMany", limitValues(language, guildId, "levelRewards"));
         }
         await save({ rewards: [...others, { level, roleId: role.id }] });
         return answer(Status.SUCCESS, "levelsRewardAdded", { level, role: `<@&${role.id}>` });

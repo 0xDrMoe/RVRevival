@@ -5,8 +5,10 @@
 
 import { randomBytes } from "node:crypto";
 import { fillVariables, usedVariables, variableError, VARIABLE_CONTEXTS } from "../dashboard/public/variables.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 
-export const MAX_COUNTERS = 5;
+// The most any plan allows; each server's own limit is limitOf(guildId, "statCounters") (plans/plans.js).
+export const MAX_COUNTERS = ceilingFor("statCounters");
 export const MAX_TEMPLATE_LENGTH = 60;
 
 export const COUNTER_KEYS = VARIABLE_CONTEXTS.counter.variables;

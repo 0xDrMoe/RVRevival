@@ -21,16 +21,13 @@ import {
   AUTOMOD_RULES,
   cleanDomain,
   cleanWord,
-  MAX_ALLOWED_DOMAINS,
-  MAX_BANNED_WORDS,
-  MAX_EXEMPT_CHANNELS,
-  MAX_EXEMPT_ROLES,
   MAX_WORD_LENGTH,
   normalizeAutomod,
   withPath,
 } from "../automod/config.js";
 import { discordLocalizations, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 
 export const AUTOMOD_GROUP = "automod";
@@ -253,8 +250,8 @@ export async function runAutomodSubcommand(interaction, { guildSettings, text, r
         await save(withPath(config, ["rules", "bannedWords", "words"], next));
         return reply(Status.SUCCESS, "automodWordRemoved", { word: shown, count: next.length });
       }
-      if (words.length >= MAX_BANNED_WORDS) {
-        return reply(Status.REFUSED, "automodListFull", { max: MAX_BANNED_WORDS });
+      if (words.length >= limitOf(guildId, "bannedWords")) {
+        return reply(Status.REFUSED, "automodListFull", limitValues(text, guildId, "bannedWords"));
       }
       await save(withPath(config, ["rules", "bannedWords", "words"], [...words, word]));
       const ruleOff = config.rules.bannedWords.enabled ? [] : ["automodWordRuleOff"];
@@ -270,8 +267,8 @@ export async function runAutomodSubcommand(interaction, { guildSettings, text, r
         await save(withPath(config, ["rules", "links", "allowedDomains"], sites.filter((entry) => entry !== site)));
         return reply(Status.SUCCESS, "automodSiteRemoved", { site });
       }
-      if (sites.length >= MAX_ALLOWED_DOMAINS) {
-        return reply(Status.REFUSED, "automodListFull", { max: MAX_ALLOWED_DOMAINS });
+      if (sites.length >= limitOf(guildId, "allowedDomains")) {
+        return reply(Status.REFUSED, "automodListFull", limitValues(text, guildId, "allowedDomains"));
       }
       await save(withPath(config, ["rules", "links", "allowedDomains"], [...sites, site]));
       return reply(Status.SUCCESS, "automodSiteAdded", { site });
@@ -287,8 +284,8 @@ export async function runAutomodSubcommand(interaction, { guildSettings, text, r
         await save({ ...config, exemptRoleIds: ids.filter((id) => id !== role.id) });
         return reply(Status.SUCCESS, "automodExemptRoleRemoved", values);
       }
-      if (ids.length >= MAX_EXEMPT_ROLES) {
-        return reply(Status.REFUSED, "automodListFull", { max: MAX_EXEMPT_ROLES });
+      if (ids.length >= limitOf(guildId, "exemptRoles")) {
+        return reply(Status.REFUSED, "automodListFull", limitValues(text, guildId, "exemptRoles"));
       }
       await save({ ...config, exemptRoleIds: [...ids, role.id] });
       return reply(Status.SUCCESS, "automodExemptRoleAdded", values);
@@ -301,8 +298,8 @@ export async function runAutomodSubcommand(interaction, { guildSettings, text, r
         await save({ ...config, exemptChannelIds: ids.filter((id) => id !== channel.id) });
         return reply(Status.SUCCESS, "automodExemptChannelRemoved", values);
       }
-      if (ids.length >= MAX_EXEMPT_CHANNELS) {
-        return reply(Status.REFUSED, "automodListFull", { max: MAX_EXEMPT_CHANNELS });
+      if (ids.length >= limitOf(guildId, "exemptChannels")) {
+        return reply(Status.REFUSED, "automodListFull", limitValues(text, guildId, "exemptChannels"));
       }
       await save({ ...config, exemptChannelIds: [...ids, channel.id] });
       return reply(Status.SUCCESS, "automodExemptChannelAdded", values);

@@ -407,7 +407,7 @@ describe("/playlist", () => {
     expect(await run("add", { name: "road trip", query: "new song" })).toBe("➕ Saved **New song** to **Road trip**.");
     expect(playlists.get("u0", "road trip").tracks.map((track) => track.title)).toEqual(["Song", "Song", "Next", "New song"]);
     expect(await run("remove", { name: "road trip", position: 2 })).toBe("🗑️ Removed **Song** from **Road trip**.");
-    expect(await run("list")).toBe("**Your playlists** (1/25)\n• **Road trip** · 3 songs");
+    expect(await run("list")).toBe("**Your playlists** (1/5)\n• **Road trip** · 3 songs");
 
     const play = fakeInteraction({ command: "playlist", sub: "play", options: { name: "road trip" } });
     await commands.get("playlist").execute(play);

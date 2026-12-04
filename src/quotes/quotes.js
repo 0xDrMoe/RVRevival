@@ -21,6 +21,7 @@ import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { canFeature, emojiMatches } from "../community/starboard.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
+import { limitValues } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { moderatorRoleId } from "../moderation/checks.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
@@ -317,7 +318,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
 
   function addFailed(interaction, error) {
     if (error instanceof QuoteError && error.reason === "full") {
-      return answer(interaction, Status.REFUSED, "quoteBookFull");
+      return answer(interaction, Status.REFUSED, "quoteBookFull", limitValues(languageOf(interaction), interaction.guildId, "quotes"));
     }
     throw error;
   }

@@ -31,6 +31,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
 import { fillVariables } from "../dashboard/public/variables.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
 import { sendDm } from "../utils/dms.js";
 import { canPost, createBatchSender, createRateLimiter } from "../utils/rateLimits.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
@@ -42,7 +43,8 @@ import { welcomeCardAttachment, welcomeCardBytes, welcomeCardOn, WELCOME_CARDS_P
 import { addRoles } from "../utils/memberRoles.js";
 
 export const MAX_MESSAGE_LENGTH = 1000;
-export const MAX_AUTOROLES = 10;
+// The most any plan allows; each server's own limit is limitOf(guildId, "autoroles") (plans/plans.js).
+export const MAX_AUTOROLES = ceilingFor("autoroles");
 export const WELCOME_DMS_PER_MINUTE = 10;
 // How recently someone must have joined for a rules acceptance the bot only
 // half saw (see justAcceptedRules) to still give them their autoroles.

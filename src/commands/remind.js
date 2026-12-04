@@ -26,12 +26,15 @@ import {
 import { parseSnoozeId, SNOOZE_PREFIX, STOP_PREFIX } from "../reminders/reminderScheduler.js";
 import { REMINDER_REPEATS } from "../reminders/reminderStore.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
+import { ceilingFor } from "../dashboard/public/planLimits.js";
+import { limitOf, limitValues } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { DAY_MS, parseDuration } from "../utils/duration.js";
 
 export const MIN_REMINDER_MS = 60 * 1000;
 export const MAX_REMINDER_MS = 365 * 24 * 60 * 60 * 1000;
-export const MAX_REMINDERS_PER_MEMBER = 25;
+// The most any plan allows; each server's own limit is limitOf(guildId, "remindersPerMember") (plans/plans.js).
+export const MAX_REMINDERS_PER_MEMBER = ceilingFor("remindersPerMember");
 export const MAX_REMINDER_LENGTH = 500;
 const POST_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 
@@ -130,8 +133,8 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
         if (!about) {
           return answer(Status.REFUSED, "remindEmpty");
         }
-        if (reminders.countForUser(guildId, userId) >= MAX_REMINDERS_PER_MEMBER) {
-          return answer(Status.REFUSED, "remindFull", { max: MAX_REMINDERS_PER_MEMBER });
+        if (reminders.countForUser(guildId, userId) >= limitOf(guildId, "remindersPerMember")) {
+          return answer(Status.REFUSED, "remindFull", limitValues(pickLanguage(interaction.locale, forcedLanguage), guildId, "remindersPerMember"));
         }
         // If the bot can't post in this channel, the reminder comes by DM instead.
         const me = interaction.guild.members.me;
@@ -178,7 +181,7 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
           }) + (reminder.repeat ? ` · 🔁 ${text(`remindRepeat_${reminder.repeat}`)}` : ""),
         );
         await interaction.reply({
-          content: [text("remindListTitle", { count: mine.length, max: MAX_REMINDERS_PER_MEMBER }), ...lines].join("\n").slice(0, 2000),
+          content: [text("remindListTitle", { count: mine.length, max: limitOf(interaction.guildId, "remindersPerMember") }), ...lines].join("\n").slice(0, 2000),
           flags: MessageFlags.Ephemeral,
           allowedMentions: { parse: [] },
         });
@@ -301,8 +304,8 @@ export function createRemindMeMenu({ reminders, forcedLanguage, now = Date.now }
     if (delay < MIN_REMINDER_MS || delay > MAX_REMINDER_MS) {
       return answer(interaction, "remindOutOfRange", {}, Status.REFUSED);
     }
-    if (reminders.countForUser(interaction.guildId, interaction.user.id) >= MAX_REMINDERS_PER_MEMBER) {
-      return answer(interaction, "remindFull", { max: MAX_REMINDERS_PER_MEMBER }, Status.REFUSED);
+    if (reminders.countForUser(interaction.guildId, interaction.user.id) >= limitOf(interaction.guildId, "remindersPerMember")) {
+      return answer(interaction, "remindFull", limitValues(pickLanguage(interaction.locale, forcedLanguage), interaction.guildId, "remindersPerMember"), Status.REFUSED);
     }
     const [, channelId, messageId] = match;
     const language = pickLanguage(interaction.locale, forcedLanguage);

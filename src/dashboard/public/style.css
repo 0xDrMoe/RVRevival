@@ -11835,3 +11835,73 @@ dialog.appearance::backdrop {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
   color: var(--accent);
 }
+
+/* Plans: the Pro badge, "Pro raises this" notes and the Overview's plan card. */
+.pro-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+  color: #fff;
+  background: linear-gradient(135deg, #7c3aed, #d946ef);
+  white-space: nowrap;
+}
+
+.plan-note {
+  margin-block: 6px 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, #7c3aed 8%, transparent);
+  border: 1px solid color-mix(in srgb, #7c3aed 20%, transparent);
+}
+
+.plan-perks {
+  margin: 0 0 10px;
+  padding-inline-start: 1.2em;
+}
+
+.plan-perks li + li {
+  margin-top: 2px;
+}
+
+.dev-plan {
+  flex-basis: 100%;
+}
+
+.dev-plan summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dev-plan[open] summary {
+  color: var(--text);
+}
+
+.dev-plan-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 15em) minmax(0, 1fr);
+  gap: 8px;
+  margin-block: 8px;
+}
+
+.dev-plan .toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+@media (max-width: 520px) {
+  .dev-plan-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
