@@ -323,6 +323,20 @@ describe("dashboard", () => {
     expect(discord.botReach).toHaveBeenCalledTimes(1);
   });
 
+  it("rounds members, commands, cases and tickets down to the nearest 100 on the public stats", async () => {
+    discord.botReach.mockResolvedValue({ servers: 37, members: 12_399 });
+    const stats = new BotStatsStore(db);
+    for (let i = 0; i < 250; i += 1) {
+      stats.countCommand();
+    }
+    for (let i = 0; i < 101; i += 1) {
+      store.createCase({ guildId: GUILD_ID, action: CaseAction.WARN, userId: USER_ID, moderatorId: "2", reason: "r" });
+    }
+    const body = (await app.inject({ method: "GET", url: "/api/public/stats" })).json();
+    // Servers stay exact; counts under 100 (tickets here) are sent as they are.
+    expect(body).toMatchObject({ servers: 37, members: 12_300, commandsRun: 200, cases: 100, tickets: 0 });
+  });
+
   it("still shows the bot's own numbers when Discord can't be reached", async () => {
     discord.botReach.mockRejectedValue(new Error("down"));
     const response = await app.inject({ method: "GET", url: "/api/public/stats" });

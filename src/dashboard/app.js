@@ -252,6 +252,8 @@ const GUILD_LIST_MS = 5 * 60 * 1000;
 const GUILD_REFRESH_MS = 15_000;
 // How long the landing page's public numbers are reused before they're counted again.
 const PUBLIC_STATS_MS = 2 * 60 * 1000;
+// The public stats round members, commands, cases and tickets down to this.
+const PUBLIC_STATS_STEP = 100;
 const MAX_REASON_LENGTH = 512;
 const CASES_PAGE = 50;
 const EXPORT_LIMIT = 10_000;
@@ -1123,6 +1125,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // anything about one server or one person, and worked out at most once per
   // PUBLIC_STATS_MS however many people load the page.
   let publicStats;
+  // Members, commands, cases and tickets go out rounded down to the nearest
+  // hundred (the page shows "12,300+"), so the exact counts stay private.
+  // Under 100 they're sent as they are: "0+" would read as broken.
+  const roundDown = (count) => (typeof count === "number" && count >= PUBLIC_STATS_STEP ? Math.floor(count / PUBLIC_STATS_STEP) * PUBLIC_STATS_STEP : count);
   app.get("/api/public/stats", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async () => {
     if (publicStats && publicStats.expiresAt > Date.now()) {
       return publicStats.value;
@@ -1132,7 +1138,17 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       logger.warn("Couldn't count the bot's servers for the landing page", { error });
       return { servers: null, members: null };
     });
-    const value = { ...reach, ...botStats.totals(), inviteUrl, aiReady: config.aiReady !== false };
+    const totals = botStats.totals();
+    const value = {
+      ...reach,
+      ...totals,
+      members: roundDown(reach.members),
+      commandsRun: roundDown(totals.commandsRun),
+      cases: roundDown(totals.cases),
+      tickets: roundDown(totals.tickets),
+      inviteUrl,
+      aiReady: config.aiReady !== false,
+    };
     publicStats = { value, expiresAt: Date.now() + PUBLIC_STATS_MS };
     return value;
   });

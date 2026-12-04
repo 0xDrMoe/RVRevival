@@ -1597,6 +1597,17 @@ const formatCount = (value) =>
     ? "–"
     : new Intl.NumberFormat(state.language, value >= 10_000 ? { notation: "compact", maximumFractionDigits: 1 } : {}).format(value);
 
+// A public count the server rounded down to the nearest 100: "12,300+".
+// Under 100 it comes exact and shows as it is. Compact numbers ("12.3K+")
+// round down too, so the page never claims more than there is.
+const formatRoundedCount = (value) => {
+  if (typeof value !== "number" || value < 100) {
+    return formatCount(value);
+  }
+  const text = new Intl.NumberFormat(state.language, value >= 10_000 ? { notation: "compact", maximumFractionDigits: 1, roundingMode: "floor" } : {}).format(value);
+  return `${text}+`;
+};
+
 // The public numbers, from /api/public/stats. No login needed, and a failure
 // only hides the numbers.
 async function loadPublicStats() {
@@ -1731,10 +1742,10 @@ function landingStats(stats) {
   const uptime = stats.uptime?.percent ?? null;
   return [
     landingStat("layers", "accent", stats.servers, t("landingServers")),
-    landingStat("users", "pink", stats.members, t("landingMembers")),
-    landingStat("zap", "amber", stats.commandsRun, t("landingCommands")),
-    landingStat("gavel", "red", stats.cases, t("landingCases")),
-    landingStat("ticket", "cyan", stats.tickets, t("landingTickets_title")),
+    landingStat("users", "pink", stats.members, t("landingMembers"), formatRoundedCount),
+    landingStat("zap", "amber", stats.commandsRun, t("landingCommands"), formatRoundedCount),
+    landingStat("gavel", "red", stats.cases, t("landingCases"), formatRoundedCount),
+    landingStat("ticket", "cyan", stats.tickets, t("landingTickets_title"), formatRoundedCount),
     landingStat("activity", stats.online ? "green" : "gray", uptime, t("landingUptimeShort"), formatUptime),
     landingUptimeStrip(stats),
   ];
@@ -1998,7 +2009,7 @@ function statusContent(data) {
       { class: "card status-components" },
       component(t("statusBot"), data.online, botDetail),
       component(t("statusDashboard"), true, t("statusDashboardOk")),
-      component(t("statusCommands"), data.online, t("statusCommandsRun", { count: formatCount(data.commandsRun) })),
+      component(t("statusCommands"), data.online, t("statusCommandsRun", { count: formatRoundedCount(data.commandsRun) })),
     ),
     h(
       "div",
