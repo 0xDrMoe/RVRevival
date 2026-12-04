@@ -272,6 +272,22 @@ function sessionSecret(env) {
 // Shown on the Terms and Privacy pages unless LEGAL_CONTACT says otherwise.
 export const DEFAULT_LEGAL_CONTACT = "support@cedartechsolutions.ca";
 
+// Where the /partners page's "Become a partner" button goes: PARTNER_APPLY_URL
+// (an https address, like a form or the support server's invite), else an
+// email to LEGAL_CONTACT when that is an email address, else nowhere (the
+// button hides). Never anything but https: or mailto:.
+export function partnerApplyUrl(env = process.env) {
+  const url = env.PARTNER_APPLY_URL?.trim();
+  if (url) {
+    if (!/^https:\/\/[^\s"'<>]+$/.test(url)) {
+      throw new ConfigError("PARTNER_APPLY_URL should be an https:// address (or empty).");
+    }
+    return url;
+  }
+  const contact = env.LEGAL_CONTACT?.trim() || DEFAULT_LEGAL_CONTACT;
+  return /^[^\s@<>"'?&]+@[^\s@<>"'?&]+\.[^\s@<>"'?&]+$/.test(contact) ? `mailto:${contact}?subject=${encodeURIComponent("Rabble partnership")}` : null;
+}
+
 // Settings for running the web dashboard (npm run dashboard).
 // DEVELOPER_IDS: Discord user IDs, separated by commas or spaces, who may use
 // the dashboard's Developer section besides the bot's owner and its Developer
@@ -301,6 +317,8 @@ export function loadDashboardConfig(env = process.env) {
     forcedLanguage: botLanguage(env),
     // How to reach the bot's team, shown on the Terms and Privacy pages.
     legalContact: env.LEGAL_CONTACT?.trim() || DEFAULT_LEGAL_CONTACT,
+    // The /partners page's "Become a partner" link, or null.
+    partnerApply: partnerApplyUrl(env),
     // Lets the Feeds page add Twitch and Kick channels.
     live: liveCredentials(env),
     // Whether the AI assistant is on for this bot, and its limit, for the AI assistant page.

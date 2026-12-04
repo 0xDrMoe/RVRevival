@@ -205,7 +205,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/dev", "/dev/servers", "/dev/log", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/dev", "/dev/servers", "/dev/log", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css)\?v=[0-9a-f]{12}$/;
 const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
 
@@ -1147,6 +1147,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       cases: roundDown(totals.cases),
       tickets: roundDown(totals.tickets),
       inviteUrl,
+      // The /partners page's "Become a partner" link (PARTNER_APPLY_URL), or null.
+      partnerApply: config.partnerApply ?? null,
       aiReady: config.aiReady !== false,
     };
     publicStats = { value, expiresAt: Date.now() + PUBLIC_STATS_MS };

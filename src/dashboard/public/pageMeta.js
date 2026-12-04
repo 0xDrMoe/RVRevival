@@ -168,6 +168,11 @@ const PUBLIC_PAGES = {
     heading: `${SITE_NAME} changelog`,
     description: changelogDescription(),
   },
+  "/partners": {
+    title: `Partners · ${SITE_NAME}`,
+    heading: `${SITE_NAME} partners`,
+    description: "Communities and creators that partner with Rabble, the all-in-one Discord bot. Visit them, join their servers, or apply to become a partner.",
+  },
   "/terms": {
     title: `Terms of Service · ${SITE_NAME}`,
     heading: `${SITE_NAME} Terms of Service`,
