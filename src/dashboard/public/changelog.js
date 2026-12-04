@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "3.0.1",
+    date: "2026-12-04",
+    changes: [{ title: "Changed", items: ["Home page and status page totals for members, commands, cases and tickets are now rounded down to the nearest hundred."] }],
+  },
+  {
     version: "3.0.0",
     date: "2026-12-04",
     changes: [
