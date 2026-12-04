@@ -73,7 +73,7 @@ const LOG_EVENT_GROUPS = [
 ];
 const LOG_EVENTS = LOG_EVENT_GROUPS.flatMap((group) => group.events);
 // How server-log entries look and what they include, with their defaults (logs/logEvents.js).
-const LOG_OPTION_DEFAULTS = { compact: false, showIds: true, logBots: false, editDiff: true, whoDidIt: true, invites: true };
+const LOG_OPTION_DEFAULTS = { compact: false, showIds: true, logBots: false, editDiff: true, whoDidIt: true, invites: true, keepMessages: true };
 // What the ticket log records (tickets/ticketLog.js).
 const TICKET_EVENTS = ["opened", "closed", "reopened", "memberAdded", "memberRemoved", "renamed", "deleted", "claimed", "unclaimed", "rated", "aiTriaged", "aiUsed"];
 const CASE_ACTIONS = ["ban", "softban", "unban", "kick", "timeout", "untimeout", "warn", "note"];

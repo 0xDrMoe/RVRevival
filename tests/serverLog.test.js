@@ -83,7 +83,7 @@ describe("server log", () => {
 
   it("logs a deleted message the bot never saw", async () => {
     await serverLog.messageDeleted({ id: "600000000000000003", channelId: CHANNEL_ID, guild, partial: true, author: null });
-    expect(posted()[0].description).toContain("sent before the bot last started");
+    expect(posted()[0].description).toContain("older than 7 days, or was sent while the bot was offline");
   });
 
   it("logs edits with before and after, but not link previews loading", async () => {

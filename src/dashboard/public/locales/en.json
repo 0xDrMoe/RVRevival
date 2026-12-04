@@ -104,6 +104,8 @@
   "logOptionHelp_whoDidIt": "Who deleted a message, changed roles, muted or moved someone (from the audit log). Entries wait up to 2 seconds for it.",
   "logOption_invites": "Show the invite used",
   "logOptionHelp_invites": "Which invite a new member used and who made it. Needs Manage Server.",
+  "logOption_keepMessages": "Remember recent messages",
+  "logOptionHelp_keepMessages": "Keep messages for 7 days so deleted and edited messages still show their text after the bot restarts. Off: only messages from the last few hours.",
   "ignoredRoles": "Ignored roles",
   "ignoredRolesHelp": "Members with a ticked role aren't in the server log, and nor are changes they make. Joins and leaves are always logged.",
   "filterChannels": "Filter channels",

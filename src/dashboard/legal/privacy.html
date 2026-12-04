@@ -190,6 +190,18 @@
         </p>
         <ul>
           <li>Ticket transcripts, as above.</li>
+          <li>
+            <strong>Recent messages for the server log.</strong> Discord doesn’t tell bots what a deleted message
+            said, so in a server that logs deleted or edited messages, the bot keeps each new message for up to
+            <strong>7 days</strong>: its text, its author’s user ID, name and avatar link, the names and links of its
+            files, its sticker and picture links, the message it replied to, and when it was sent and edited. It is used
+            only to show the message in that server’s own log when it is deleted or edited, and is deleted as soon as
+            that deletion is logged, after 7 days, when the server stops logging messages or turns off
+            <em>Remember recent messages</em> (on the dashboard’s Logging page), and when the bot leaves the server or
+            the channel is deleted. Messages in channels and from roles the server log ignores, the bot’s own messages,
+            and other bots’ messages (unless the server logs bots) are never kept. These messages are never put in
+            backups, never shown anywhere else, and never shared or sold.
+          </li>
           <li>Text you give the bot yourself: reminders, AFK messages, appeal answers, case reasons.</li>
           <li>
             <strong>Form feeds.</strong> When a server connects a Google Form (or anything else) to the bot with a form
@@ -286,6 +298,7 @@
             </thead>
             <tbody>
               <tr><td>Dashboard logins</td><td>Up to 7 days, or until you log out</td></tr>
+              <tr><td>Recent messages for the server log</td><td>Up to 7 days (at most 25,000 per server), and deleted once the message’s deletion is logged</td></tr>
               <tr><td>Daily XP (weekly, monthly and 90-day boards)</td><td>30 days, or 90 days on servers with Pro</td></tr>
               <tr><td>Daily command counts</td><td>35 days</td></tr>
               <tr><td>Ended giveaways and their entries</td><td>30 days, so they can be rerolled</td></tr>

@@ -17,6 +17,22 @@
 
 export const CHANGELOG = [
   {
+    version: "3.2.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Server log: deleted and edited messages now show their text, author and files for up to 7 days, even after the bot restarts. Servers can turn this off with the new Remember recent messages log option.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["Server log: deleting or editing messages in a log channel is no longer logged."],
+      },
+    ],
+  },
+  {
     version: "3.1.0",
     date: "2026-12-04",
     changes: [

@@ -224,7 +224,7 @@ describe("/settings", () => {
           "Mod-log channel: not set (cases go to the logs channel)\nServer-log channel: not set\n" +
           "Mod role: not set (the staff role is used)\nServer-log events: all on\nIgnored by the server log: none\n" +
           "Roles ignored by the server log: none\n" +
-          "Server-log options: ❌ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ✅ Say who did it · ✅ Show the invite used\n" +
+          "Server-log options: ❌ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ✅ Say who did it · ✅ Show the invite used · ✅ Remember recent messages\n" +
           "Automatic punishments for warnings: none (add one on the dashboard's Moderation page)\n" +
           "Automod: off (details: `/settings automod show`)\n" +
           "Everything else (log events, ignored channels and roles, log options, punishments for warnings) is on the dashboard: `/dashboard`",
@@ -251,7 +251,7 @@ describe("/settings", () => {
         `Mod-log channel: <#${CHANNEL_ID}>\nServer-log channel: <#${CHANNEL_ID}>\nMod role: <@&${ROLE_ID}>\n` +
         `Server-log events switched off: Edited messages, Members joining\nIgnored by the server log: <#${CHANNEL_ID}>\n` +
         `Roles ignored by the server log: <@&${ROLE_ID}>\n` +
-        "Server-log options: ✅ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ❌ Say who did it · ✅ Show the invite used\n" +
+        "Server-log options: ✅ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ❌ Say who did it · ✅ Show the invite used · ✅ Remember recent messages\n" +
         "Automatic punishments for warnings:\n• 3 warnings within 24 hours → time out for 1h\n• 6 warnings within 30 days → ban\n" +
         "Automod: on (details: `/settings automod show`)\n" +
         "Everything else (log events, ignored channels and roles, log options, punishments for warnings) is on the dashboard: `/dashboard`",

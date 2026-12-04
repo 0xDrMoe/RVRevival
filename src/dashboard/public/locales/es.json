@@ -104,6 +104,8 @@
   "logOptionHelp_whoDidIt": "Quién borró un mensaje, cambió roles, silenció o movió a alguien (del registro de auditoría). Las entradas esperan hasta 2 segundos.",
   "logOption_invites": "Mostrar la invitación usada",
   "logOptionHelp_invites": "Qué invitación usó un miembro nuevo y quién la creó. Necesita Gestionar servidor.",
+  "logOption_keepMessages": "Recordar mensajes recientes",
+  "logOptionHelp_keepMessages": "Guarda los mensajes 7 días para que los mensajes borrados y editados sigan mostrando su texto tras reiniciar el bot. Desactivado: solo los de las últimas horas.",
   "ignoredRoles": "Roles ignorados",
   "ignoredRolesHelp": "Los miembros con un rol marcado no aparecen en el registro del servidor, ni los cambios que hacen. Las entradas y salidas siempre se registran.",
   "filterChannels": "Filtrar canales",

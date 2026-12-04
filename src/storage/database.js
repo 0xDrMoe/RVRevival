@@ -1000,6 +1000,31 @@ const MIGRATIONS = [
     last_error    TEXT
   ) WITHOUT ROWID;
   `,
+  // 62: recent messages (logs/messageStore.js), so the server log can show
+  // what a deleted or edited message said after a restart. Kept 7 days at
+  // most, then deleted; never copied into backups.
+  `
+  CREATE TABLE IF NOT EXISTS recent_messages (
+    id            TEXT    PRIMARY KEY,
+    guild_id      TEXT    NOT NULL,
+    channel_id    TEXT    NOT NULL,
+    author_id     TEXT,
+    author_name   TEXT,
+    author_avatar TEXT,
+    author_bot    INTEGER NOT NULL DEFAULT 0,
+    webhook_id    TEXT,
+    content       TEXT    NOT NULL DEFAULT '',
+    attachments   TEXT,
+    stickers      TEXT,
+    embeds        TEXT,
+    reply_to      TEXT,
+    created_at    INTEGER NOT NULL,
+    edited_at     INTEGER
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS recent_messages_by_time ON recent_messages (created_at);
+  CREATE INDEX IF NOT EXISTS recent_messages_by_guild ON recent_messages (guild_id, created_at);
+  CREATE INDEX IF NOT EXISTS recent_messages_by_channel ON recent_messages (channel_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
@@ -1046,6 +1071,7 @@ export function openDatabase(file = ":memory:") {
     PRAGMA temp_store = MEMORY;
     PRAGMA cache_size = -16000;
     PRAGMA journal_size_limit = 67108864;
+    PRAGMA secure_delete = FAST;
   `);
   const { user_version: version } = db.prepare("PRAGMA user_version").get();
   if (version > MIGRATIONS.length) {

@@ -60,6 +60,12 @@ function finishCopy(file) {
   const copy = new DatabaseSync(file);
   try {
     copy.exec("PRAGMA journal_mode = DELETE");
+    // Recent messages (logs/messageStore.js) are only for the server log and
+    // kept 7 days at most: backups never hold them. secure_delete overwrites
+    // the deleted rows instead of leaving them in free pages.
+    if (copy.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'recent_messages'").get()) {
+      copy.exec("PRAGMA secure_delete = ON; DELETE FROM recent_messages;");
+    }
     const rows = copy.prepare("PRAGMA quick_check").all();
     const result = rows.map((row) => Object.values(row)[0]).join("; ");
     if (result !== "ok") {

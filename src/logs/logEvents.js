@@ -90,6 +90,7 @@ export const LogOption = Object.freeze({
   EDIT_DIFF: "editDiff", // highlight the words an edit changed
   WHO_DID_IT: "whoDidIt", // say who deleted a message, changed roles, muted… (from the audit log)
   INVITES: "invites", // say which invite a new member used (needs Manage Server)
+  KEEP_MESSAGES: "keepMessages", // keep recent messages on disk for 7 days, so deletions after a restart show their text (messageStore.js)
 });
 export const LOG_OPTIONS = Object.freeze(Object.values(LogOption));
 export const DEFAULT_LOG_OPTIONS = Object.freeze({
@@ -99,6 +100,7 @@ export const DEFAULT_LOG_OPTIONS = Object.freeze({
   editDiff: true,
   whoDidIt: true,
   invites: true,
+  keepMessages: true,
 });
 
 // The saved options with every gap filled by its default. Never throws.
