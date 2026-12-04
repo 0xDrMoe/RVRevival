@@ -2533,5 +2533,13 @@
   "leaderboardPeriod_quarter": "Ultimi 90 giorni (Pro)",
   "leaderboardPeriodPro": "La classifica di 90 giorni fa parte di Pro, che conserva 90 giorni di cronologia XP. I server gratuiti ne conservano 30: prova quella della settimana o del mese.",
 
-  "scheduleBadIntervalPro": "Ripeti al massimo ogni 15 minuti e almeno una volta l'anno, come `30m` o `1d`."
+  "scheduleBadIntervalPro": "Ripeti al massimo ogni 15 minuti e almeno una volta l'anno, come `30m` o `1d`.",
+
+  "rankBadge_early": "Sostenitore della prima ora",
+  "rankBadge_supporter": "Sostenitore Pro",
+
+  "quoteTheme_gold": "Oro",
+  "quoteTheme_aurora": "Aurora",
+  "quoteTheme_neon": "Neon",
+  "quoteTheme_midnight": "Mezzanotte"
 }

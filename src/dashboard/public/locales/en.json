@@ -3327,5 +3327,9 @@
   "autoBackupSettings": "{count} settings",
   "autoBackupNone": "No automatic backups yet.",
   "api_autoBackupEvery": "Pick daily, weekly or off.",
-  "api_autoBackupGone": "That backup isn't there any more. Reload the page."
+  "api_autoBackupGone": "That backup isn't there any more. Reload the page.",
+  "quoteTheme_gold": "Gold",
+  "quoteTheme_aurora": "Aurora",
+  "quoteTheme_neon": "Neon",
+  "quoteTheme_midnight": "Midnight"
 }

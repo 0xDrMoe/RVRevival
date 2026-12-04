@@ -87,10 +87,27 @@ const svgStart = ({ width, height }) =>
 
 // --- /rank -----------------------------------------------------------------------
 
+// A gold-violet pill above the name, for members who support Rabble with Pro.
+// `badge` = { text, english } (english when the font can't draw the text) or null.
+function supporterBadge(badge, bold, x) {
+  const text = badge ? drawableLabel(bold, badge.text?.toLocaleUpperCase(), badge.english?.toLocaleUpperCase()) : "";
+  const label = text ? fitText(text, bold, 16, 240) : "";
+  if (!label) {
+    return "";
+  }
+  const width = Math.ceil(bold.width(label, 16)) + 28;
+  return [
+    '<defs><linearGradient id="supporterBadge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5b83d"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs>',
+    `<rect x="${x}" y="44" width="${width}" height="28" rx="14" fill="url(#supporterBadge)"/>`,
+    `<text x="${x + 14}" y="64" font-family="${FAMILY}" font-size="16" font-weight="700" fill="#1a0f2e">${escapeXml(label)}</text>`,
+  ].join("");
+}
+
 // The SVG for a rank card. `rank` = { name, username, level, current, needed,
 // place, labels: { level, rank, xp }, numbers: (n) => text, color: "#rrggbb",
-// look: see cardBase (classic when left out) }; `avatar` = { type, base64 } or
-// null. Exported for tests.
+// look: see cardBase (classic when left out), badge: the member's supporter
+// badge as { text, english } or null }; `avatar` = { type, base64 } or null. Exported
+// for tests.
 export function buildRankCardSvg({ rank, avatar, fonts }) {
   const look = rank.look ?? CLASSIC_LOOK;
   const { style } = look;
@@ -123,6 +140,7 @@ export function buildRankCardSvg({ rank, avatar, fonts }) {
     `<tspan fill="${style.muted}" font-size="22">${escapeXml(rankLabel)} </tspan><tspan fill="${style.text}" font-size="50" font-weight="700">#${escapeXml(rank.numbers(rank.place))}</tspan>`,
     `<tspan dx="28" fill="${highlight}" font-size="22">${escapeXml(levelLabel)} </tspan><tspan fill="${highlight}" font-size="50" font-weight="700">${escapeXml(rank.numbers(rank.level))}</tspan>`,
     "</text>",
+    supporterBadge(rank.badge, bold, left),
     `<text x="${left}" y="${username ? 160 : 176}" fill="${style.text}" font-size="38" font-weight="700">${escapeXml(name)}</text>`,
     username ? `<text x="${left}" y="184" fill="${style.muted}" font-size="22">${escapeXml(username)}</text>` : "",
     `<text x="${right}" y="182" text-anchor="end" fill="${style.muted}" font-size="24">${escapeXml(xpText)}</text>`,

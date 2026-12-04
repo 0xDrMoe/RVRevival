@@ -3327,5 +3327,9 @@
   "autoBackupSettings": "{count} إعدادات",
   "autoBackupNone": "لا توجد نسخ تلقائية بعد.",
   "api_autoBackupEvery": "اختر يوميًا أو أسبوعيًا أو متوقفًا.",
-  "api_autoBackupGone": "هذه النسخة لم تعد موجودة. أعد تحميل الصفحة."
+  "api_autoBackupGone": "هذه النسخة لم تعد موجودة. أعد تحميل الصفحة.",
+  "quoteTheme_gold": "ذهبي",
+  "quoteTheme_aurora": "شفق",
+  "quoteTheme_neon": "نيون",
+  "quoteTheme_midnight": "منتصف الليل"
 }

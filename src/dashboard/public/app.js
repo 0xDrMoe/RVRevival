@@ -7282,7 +7282,9 @@ async function showRoles(guildId) {
 // start with, saved with the page's Save bar. Under them, the quote book
 // itself: search, fix a quote's text, delete, and see each card.
 
-const QUOTE_THEMES = ["mono", "rabble", "ocean", "forest", "sunset", "rose"];
+const QUOTE_THEMES = ["mono", "rabble", "ocean", "forest", "sunset", "rose", "gold", "aurora", "neon", "midnight"];
+// Pro themes (quotes/style.js PRO_THEMES): listed for every server, picked on Pro.
+const PRO_QUOTE_THEMES = new Set(["gold", "aurora", "neon", "midnight"]);
 const QUOTE_FONTS = ["sans", "serif", "mono", "hand", "round"];
 const QUOTE_STYLE_DEFAULTS = { theme: "mono", light: false, color: false, bold: false, font: "sans" };
 const QUOTE_DEFAULTS = {
@@ -7353,6 +7355,20 @@ async function showQuotes(guildId) {
   const select = (id, names, value, prefix) =>
     h("select", { id }, names.map((name) => h("option", { value: name, selected: name === value }, t(`${prefix}${name}`))));
 
+  // Pro themes are locked without Pro, except one the server already saved.
+  const themeSelect = () => {
+    const pro = guildPlan() === Plan.PRO;
+    return h(
+      "select",
+      { id: "quoteTheme" },
+      QUOTE_THEMES.map((name) => {
+        const locked = PRO_QUOTE_THEMES.has(name) && !pro && name !== style.theme;
+        const label = PRO_QUOTE_THEMES.has(name) ? `${t(`quoteTheme_${name}`)} (${t("planBadgePro")})` : t(`quoteTheme_${name}`);
+        return h("option", { value: name, selected: name === style.theme, disabled: locked }, label);
+      }),
+    );
+  };
+
   // The look's preview: redrawn by the server a moment after a change.
   const preview = h("img", { class: "quote-card-image", alt: t("quotePreviewAlt"), loading: "lazy" });
   let previewTimer;
@@ -7370,7 +7386,7 @@ async function showQuotes(guildId) {
     "image",
     "pink",
     h("p", { class: "help" }, t("quoteLookHelp")),
-    h("div", { class: "rule-body" }, field("quoteTheme", "quoteThemeHelp", select("quoteTheme", QUOTE_THEMES, style.theme, "quoteTheme_")), field("quoteFont", "quoteFontHelp", select("quoteFont", QUOTE_FONTS, style.font, "quoteFont_"))),
+    h("div", { class: "rule-body" }, field("quoteTheme", "quoteThemeHelp", themeSelect()), field("quoteFont", "quoteFontHelp", select("quoteFont", QUOTE_FONTS, style.font, "quoteFont_"))),
     toggle("quoteLight", "quoteLight", "quoteLightHelp", style.light),
     toggle("quoteColor", "quoteColor", "quoteColorHelp", style.color),
     toggle("quoteBold", "quoteBold", "quoteBoldHelp", style.bold),

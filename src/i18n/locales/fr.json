@@ -2533,5 +2533,13 @@
   "leaderboardPeriod_quarter": "90 derniers jours (Pro)",
   "leaderboardPeriodPro": "Le classement sur 90 jours fait partie de Pro, qui garde 90 jours d'historique d'XP. Les serveurs gratuits gardent 30 jours : essaie le classement de la semaine ou du mois.",
 
-  "scheduleBadIntervalPro": "Répète au plus toutes les 15 minutes et au moins une fois par an, comme `30m` ou `1d`."
+  "scheduleBadIntervalPro": "Répète au plus toutes les 15 minutes et au moins une fois par an, comme `30m` ou `1d`.",
+
+  "rankBadge_early": "Soutien de la première heure",
+  "rankBadge_supporter": "Soutien Pro",
+
+  "quoteTheme_gold": "Or",
+  "quoteTheme_aurora": "Aurore",
+  "quoteTheme_neon": "Néon",
+  "quoteTheme_midnight": "Minuit"
 }

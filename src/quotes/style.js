@@ -18,6 +18,12 @@ export const THEMES = Object.freeze({
   forest: { dark: { background: "#0c1d12", text: "#e6f6e9", muted: "#86bf93" }, light: { background: "#eef8ef", text: "#163b20", muted: "#4d8a5c" } },
   sunset: { dark: { background: "#2a0f0a", text: "#ffece2", muted: "#f2a07e" }, light: { background: "#fff1ea", text: "#5a1d0c", muted: "#c0603b" } },
   rose: { dark: { background: "#2b0b19", text: "#ffe8f1", muted: "#f08bb4" }, light: { background: "#fff0f5", text: "#5b1030", muted: "#c04b7b" } },
+  // Pro themes (PRO_THEMES): shown in the menus of Pro servers only. A card
+  // or default that has one is drawn in mono while the server has no Pro.
+  gold: { pro: true, dark: { background: "#1a1206", text: "#fff3d1", muted: "#e8b84a" }, light: { background: "#fff8e6", text: "#4a3105", muted: "#b07d12" } },
+  aurora: { pro: true, dark: { background: "#061a1f", text: "#e3fffb", muted: "#5eead4" }, light: { background: "#ecfdfa", text: "#0b3b40", muted: "#0f8f85" } },
+  neon: { pro: true, dark: { background: "#0a0014", text: "#fdf0ff", muted: "#ff5ce1" }, light: { background: "#fdf2ff", text: "#3a0a4a", muted: "#c026d3" } },
+  midnight: { pro: true, dark: { background: "#05060a", text: "#e0e7ff", muted: "#818cf8" }, light: { background: "#eef2ff", text: "#1e1b4b", muted: "#4f46e5" } },
 });
 
 // Fonts bundled in src/quotes/fonts (SIL Open Font License). `italic` is
@@ -32,6 +38,11 @@ export const FONTS = Object.freeze({
 });
 
 export const THEME_NAMES = Object.freeze(Object.keys(THEMES));
+export const PRO_THEMES = Object.freeze(THEME_NAMES.filter((name) => THEMES[name].pro));
+// The themes a server can pick: every theme on Pro, the free ones otherwise.
+export const themesFor = (pro) => (pro ? THEME_NAMES : THEME_NAMES.filter((name) => !THEMES[name].pro));
+// The style a card is drawn with: a Pro theme turns mono without Pro.
+export const shownStyle = (style, pro) => (THEMES[style.theme]?.pro && !pro ? { ...style, theme: DEFAULT_STYLE.theme } : style);
 export const FONT_NAMES = Object.freeze(Object.keys(FONTS));
 
 export const DEFAULT_STYLE = Object.freeze({ theme: "mono", light: false, color: false, bold: false, font: "sans" });

@@ -167,6 +167,33 @@ export function proGuildIds() {
   }
 }
 
+// The badge a person shows on their rank card: "early" (their first paid
+// Pro began before the launch offer ended, kept for life), "supporter" (they
+// have Pro from a subscription, gift or reward now), or null.
+export const SupporterBadge = Object.freeze({ EARLY: "early", SUPPORTER: "supporter" });
+let launchEndsAt = null;
+
+// The launch offer's end (LAUNCH_OFFER_ENDS, ms), for the early badge; null = none.
+export function useLaunchOfferEnd(at) {
+  launchEndsAt = Number.isFinite(at) ? at : null;
+}
+
+export function supporterBadgeOf(userId) {
+  const subscriptions = source.subscriptions;
+  if (!userId || !subscriptions) {
+    return null;
+  }
+  try {
+    const first = subscriptions.firstPaidAt(userId);
+    if (launchEndsAt !== null && first !== null && first < launchEndsAt) {
+      return SupporterBadge.EARLY;
+    }
+    return subscriptions.servers(userId) > 0 ? SupporterBadge.SUPPORTER : null;
+  } catch {
+    return null;
+  }
+}
+
 export const limitOf = (guildId, key) => limitFor(planOf(guildId), key);
 export const limitsOf = (guildId) => limitsFor(planOf(guildId));
 

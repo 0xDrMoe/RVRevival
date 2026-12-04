@@ -3327,5 +3327,9 @@
   "autoBackupSettings": "{count} ajustes",
   "autoBackupNone": "Aún no hay copias automáticas.",
   "api_autoBackupEvery": "Elige diario, semanal o desactivado.",
-  "api_autoBackupGone": "Esa copia ya no está. Recarga la página."
+  "api_autoBackupGone": "Esa copia ya no está. Recarga la página.",
+  "quoteTheme_gold": "Oro",
+  "quoteTheme_aurora": "Aurora",
+  "quoteTheme_neon": "Neón",
+  "quoteTheme_midnight": "Medianoche"
 }

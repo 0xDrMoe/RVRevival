@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "2.25.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Supporter badges on rank cards: Pro supporter for members who have Pro, and Early supporter for life for those who joined during the launch.",
+          "Four Pro quote card themes: Gold, Aurora, Neon and Midnight.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.24.0",
     date: "2026-12-04",
     changes: [

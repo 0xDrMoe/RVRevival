@@ -21,7 +21,7 @@ import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { canFeature, emojiMatches } from "../community/starboard.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
-import { limitValues } from "../plans/plans.js";
+import { limitValues, Plan, planOf } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { moderatorRoleId } from "../moderation/checks.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
@@ -31,7 +31,7 @@ import { readableText, renderQuoteCard } from "./card.js";
 import { QuoteGifError, renderQuoteGif } from "./gif.js";
 import { canRemoveQuote, canRestyleQuote, normalizeQuoteOptions, quoteAccess } from "./options.js";
 import { QuoteError, QuoteVia } from "./quoteStore.js";
-import { FONT_NAMES, FONTS, normalizeStyle, THEME_NAMES } from "./style.js";
+import { FONT_NAMES, FONTS, normalizeStyle, shownStyle, THEME_NAMES, themesFor } from "./style.js";
 
 export const QUOTE_PREFIX = "quote:";
 // One quote per person every few seconds (each one draws a picture).
@@ -105,7 +105,7 @@ function namesIn(guild) {
 }
 
 // The buttons and menus under a card.
-export function cardComponents(quote, language, base) {
+export function cardComponents(quote, language, base, { pro = false } = {}) {
   const style = normalizeStyle(quote.style, base);
   const text = (key, values) => translate(language, key, values);
   const id = (action) => `${QUOTE_PREFIX}${action}:${quote.number}`;
@@ -127,7 +127,14 @@ export function cardComponents(quote, language, base) {
     new StringSelectMenuBuilder()
       .setCustomId(id(QuoteAction.THEME))
       .setPlaceholder(text("quoteThemePlaceholder"))
-      .addOptions(THEME_NAMES.map((name) => ({ label: text(`quoteTheme_${name}`).slice(0, 100), value: name, default: name === style.theme }))),
+      .addOptions(
+        // A Pro theme the card already has stays listed after Pro ends.
+        THEME_NAMES.filter((name) => themesFor(pro).includes(name) || name === style.theme).map((name) => ({
+          label: text(`quoteTheme_${name}`).slice(0, 100),
+          value: name,
+          default: name === style.theme,
+        })),
+      ),
   );
   const last = new ActionRowBuilder().addComponents(
     new ButtonBuilder().setCustomId(id(QuoteAction.REMOVE)).setEmoji("🗑️").setStyle(ButtonStyle.Danger).setLabel(text("quoteButtonRemove")),
@@ -211,7 +218,8 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
   // The card message for a quote. Draws the picture (falls back to an embed).
   async function cardPayload(quote, guild, language) {
     const base = optionsFor(guild.id).style;
-    const style = normalizeStyle(quote.style, base);
+    const pro = planOf(guild.id) === Plan.PRO;
+    const style = shownStyle(normalizeStyle(quote.style, base), pro);
     const me = guild.members?.me;
     const mark = `${me?.displayName ?? BOT_NAME} · #${quote.number}`;
     const card = { text: readableText(quote.content, namesIn(guild)), name: quote.authorName, username: quote.authorUsername, mark, avatarUrl: quote.authorAvatar };
@@ -224,7 +232,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
     const altText = card.text.slice(0, 1000) || quote.content.slice(0, 1000);
     const payload = {
       content: cardLine(quote, language),
-      components: cardComponents(quote, language, base),
+      components: cardComponents(quote, language, base, { pro }),
       allowedMentions: { parse: [] },
       embeds: [],
       files: [],
@@ -635,7 +643,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
     const payload = await cardPayload(next, interaction.guild, serverLanguage(interaction.guild));
     // A card shown only to the member keeps their language and its own line.
     if (interaction.message?.flags?.has?.(MessageFlags.Ephemeral)) {
-      payload.components = cardComponents(next, languageOf(interaction), base);
+      payload.components = cardComponents(next, languageOf(interaction), base, { pro: planOf(interaction.guildId) === Plan.PRO });
       payload.content = interaction.message.content ?? payload.content;
     }
     await interaction.editReply(payload);
@@ -670,7 +678,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
     gifPerPerson.take(personKey);
     gifPerServer.take(guild.id);
     await interaction.deferReply();
-    const style = normalizeStyle(quote.style, optionsFor(guild.id).style);
+    const style = shownStyle(normalizeStyle(quote.style, optionsFor(guild.id).style), planOf(guild.id) === Plan.PRO);
     const card = {
       text: readableText(quote.content, namesIn(guild)),
       name: quote.authorName,
@@ -746,7 +754,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
             case QuoteAction.FONT:
               return FONT_NAMES.includes(picked) ? { ...style, font: picked } : null;
             case QuoteAction.THEME:
-              return THEME_NAMES.includes(picked) ? { ...style, theme: picked } : null;
+              return themesFor(planOf(interaction.guildId) === Plan.PRO).includes(picked) ? { ...style, theme: picked } : null;
             case QuoteAction.REFRESH:
               await refreshAuthor(interaction.guild, checked.quote);
               return null;
