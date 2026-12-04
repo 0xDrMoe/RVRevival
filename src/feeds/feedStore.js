@@ -69,6 +69,13 @@ export class FeedStore {
         WHERE kind NOT IN ('twitch', 'kick')
           AND (checked_at IS NULL OR checked_at <= CASE WHEN kind = 'youtube_live' THEN ? ELSE ? END)
         ORDER BY checked_at LIMIT ?`),
+      // The same, for a list of servers (Pro servers are checked sooner).
+      dueIn: this.#db.prepare(`
+        SELECT * FROM feeds
+        WHERE kind NOT IN ('twitch', 'kick')
+          AND guild_id IN (SELECT value FROM json_each(?))
+          AND (checked_at IS NULL OR checked_at <= ?)
+        ORDER BY checked_at LIMIT ?`),
       byKind: this.#db.prepare("SELECT * FROM feeds WHERE kind = ? ORDER BY id"),
       checked: this.#db.prepare("UPDATE feeds SET seen = ?, checked_at = ?, posted_at = COALESCE(?, posted_at), last_error = NULL, failures = 0 WHERE id = ?"),
       failed: this.#db.prepare("UPDATE feeds SET checked_at = ?, last_error = ?, failures = failures + 1 WHERE id = ?"),
@@ -107,6 +114,12 @@ export class FeedStore {
   // the longest-waiting first.
   due(before, limit = 25, liveBefore = before) {
     return this.#statements.due.all(liveBefore, before, limit).map(toFeed);
+  }
+
+  // Feeds of `guildIds` last checked at or before `before`, the longest-waiting first.
+  dueIn(guildIds, before, limit = 25) {
+    const ids = [...guildIds].map(String);
+    return ids.length === 0 ? [] : this.#statements.dueIn.all(JSON.stringify(ids), before, limit).map(toFeed);
   }
 
   // Every feed of one kind, in every server.

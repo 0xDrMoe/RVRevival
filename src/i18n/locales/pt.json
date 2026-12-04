@@ -2531,5 +2531,7 @@
   "purgeTooMany": "Este servidor pode apagar até {max} mensagens de uma vez.{note}",
   "musicQueueTooBig": "A fila pode ter até {max} músicas neste servidor.{note}",
   "leaderboardPeriod_quarter": "Últimos 90 dias (Pro)",
-  "leaderboardPeriodPro": "A classificação de 90 dias faz parte do Pro, que guarda 90 dias de histórico de XP. Servidores gratuitos guardam 30 dias: experimenta a da semana ou do mês."
+  "leaderboardPeriodPro": "A classificação de 90 dias faz parte do Pro, que guarda 90 dias de histórico de XP. Servidores gratuitos guardam 30 dias: experimenta a da semana ou do mês.",
+
+  "scheduleBadIntervalPro": "Repita no máximo a cada 15 minutos e pelo menos uma vez por ano, como `30m` ou `1d`."
 }

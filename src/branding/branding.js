@@ -13,9 +13,12 @@
 // The app's own name and icon still show in the slash command list, on the
 // APP badge and in DMs: Discord has no per-server version of those.
 
+import { Plan, planOf } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 
 export const MAX_NICKNAME = 32;
+// Pro: a line of the server's own under the bot's everyday embeds.
+export const MAX_FOOTER = 100;
 // After the dashboard shrinks it: an avatar is at most 512×512 and a banner
 // 960×384, so 2 MB is plenty.
 export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -36,13 +39,43 @@ const isColor = (value) => Number.isInteger(value) && value >= 0 && value <= 0xf
 
 // The saved branding with anything unusable dropped.
 export function normalizeBranding(saved) {
-  return { color: isColor(saved?.color) ? saved.color : null };
+  const footer = typeof saved?.footer === "string" && saved.footer.trim() ? saved.footer.trim().slice(0, MAX_FOOTER) : null;
+  return { color: isColor(saved?.color) ? saved.color : null, footer };
 }
 
 export const brandingOf = (guildSettings, guildId) => normalizeBranding(guildSettings?.get(guildId, Setting.BRANDING));
 
 // The server's embed colour, or `fallback` when it hasn't picked one.
 export const accentColor = (guildSettings, guildId, fallback) => brandingOf(guildSettings, guildId).color ?? fallback;
+
+// The server's own footer line (Pro), or null. A server that loses Pro keeps
+// it saved; it shows again with Pro.
+export function brandFooter(guildSettings, guildId) {
+  const { footer } = brandingOf(guildSettings, guildId);
+  return footer && planOf(guildId) === Plan.PRO ? footer : null;
+}
+
+// Adds the server's footer line to an embed (an EmbedBuilder or plain embed
+// data): as the footer when it has none, else after the footer it has. Returns
+// the embed.
+export function withBrandFooter(embed, guildSettings, guildId) {
+  const footer = guildId ? brandFooter(guildSettings, guildId) : null;
+  if (!footer || !embed) {
+    return embed;
+  }
+  const data = embed.data ?? embed;
+  const current = data.footer?.text;
+  const text = current ? `${current} · ${footer}` : footer;
+  if (text.length > 2048) {
+    return embed;
+  }
+  if (typeof embed.setFooter === "function") {
+    embed.setFooter({ text, iconURL: data.footer?.icon_url ?? undefined });
+  } else {
+    data.footer = { ...data.footer, text };
+  }
+  return embed;
+}
 
 // Checks an image the dashboard sent as a data: URL. Returns it unchanged
 // (Discord takes data: URLs as is), or throws InvalidBranding.
@@ -79,9 +112,10 @@ function optionalText(value, max, label) {
 // Turns a change from the dashboard into Discord's request body (only what
 // changed) and the new saved branding. Keys left out stay as they are; null
 // puts that part back to the bot's default.
-//   change   { nickname, avatar, banner, color }, each optional
+//   change   { nickname, avatar, banner, color, footer }, each optional
+//            (footer needs Pro: `pro` true)
 //   current  the saved branding (normalizeBranding)
-export function planBrandingChange(change, current) {
+export function planBrandingChange(change, current, { pro = false } = {}) {
   if (!change || typeof change !== "object" || Array.isArray(change)) {
     throw new InvalidBranding("Nothing to change.");
   }
@@ -101,7 +135,14 @@ export function planBrandingChange(change, current) {
     }
     saved.color = change.color;
   }
-  if (Object.keys(profile).length === 0 && saved.color === current.color) {
+  if (change.footer !== undefined) {
+    const footer = optionalText(change.footer, MAX_FOOTER, "footer");
+    if (footer !== null && !pro && footer !== current.footer) {
+      throw new InvalidBranding("Your own embed footer is a Pro extra.");
+    }
+    saved.footer = footer;
+  }
+  if (Object.keys(profile).length === 0 && saved.color === current.color && (saved.footer ?? null) === (current.footer ?? null)) {
     throw new InvalidBranding("Nothing to change.");
   }
   return { profile, saved };

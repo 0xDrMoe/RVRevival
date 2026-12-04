@@ -16,7 +16,7 @@ import {
   PermissionFlagsBits,
   StringSelectMenuBuilder,
 } from "discord.js";
-import { accentColor } from "../branding/branding.js";
+import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
@@ -440,6 +440,7 @@ export function createColorService({ guildSettings, logger, forcedLanguage, now 
       .setColor(accentColor(guildSettings, guild.id, DEFAULT_EMBED_COLOR))
       .setTitle(title ?? text("colorListTitle", { count: list.length }))
       .setFooter({ text: text("colorListFooter") });
+    withBrandFooter(embed, guildSettings, guild.id);
     if (list.length === 0) {
       embed.setDescription(text("colorListEmpty"));
       return { embeds: [embed], files: [] };

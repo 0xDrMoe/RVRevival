@@ -2531,5 +2531,7 @@
   "purgeTooMany": "Questo server può eliminare fino a {max} messaggi alla volta.{note}",
   "musicQueueTooBig": "La coda può contenere fino a {max} brani su questo server.{note}",
   "leaderboardPeriod_quarter": "Ultimi 90 giorni (Pro)",
-  "leaderboardPeriodPro": "La classifica di 90 giorni fa parte di Pro, che conserva 90 giorni di cronologia XP. I server gratuiti ne conservano 30: prova quella della settimana o del mese."
+  "leaderboardPeriodPro": "La classifica di 90 giorni fa parte di Pro, che conserva 90 giorni di cronologia XP. I server gratuiti ne conservano 30: prova quella della settimana o del mese.",
+
+  "scheduleBadIntervalPro": "Ripeti al massimo ogni 15 minuti e almeno una volta l'anno, come `30m` o `1d`."
 }

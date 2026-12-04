@@ -9,10 +9,16 @@
 
 import { getDiscordErrorCode } from "../utils/discordErrors.js";
 import { canPost } from "../utils/rateLimits.js";
-import { ceilingFor } from "../dashboard/public/planLimits.js";
+import { ceilingFor, Plan } from "../dashboard/public/planLimits.js";
+import { planOf } from "../plans/plans.js";
 
 export const MIN_INTERVAL_MS = 60 * 60 * 1000;
+// Pro servers may repeat as often as every 15 minutes.
+export const PRO_MIN_INTERVAL_MS = 15 * 60 * 1000;
 export const MAX_INTERVAL_MS = 365 * 24 * 60 * 60 * 1000;
+
+// The shortest repeat a server may pick: an hour, or 15 minutes on Pro.
+export const minIntervalFor = (guildId) => (planOf(guildId) === Plan.PRO ? PRO_MIN_INTERVAL_MS : MIN_INTERVAL_MS);
 export const MAX_DELAY_MS = 365 * 24 * 60 * 60 * 1000;
 // The most any plan allows; each server's own limit is limitOf(guildId, "scheduledMessages") (plans/plans.js).
 export const MAX_SCHEDULED = ceilingFor("scheduledMessages");

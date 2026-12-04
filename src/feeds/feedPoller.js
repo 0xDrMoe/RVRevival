@@ -10,8 +10,11 @@ import { pickLanguage } from "../i18n/i18n.js";
 import { PENDING_FIRST_READ } from "./feedStore.js";
 import { buildFeedPost, readFeed } from "./feeds.js";
 import { canPost, CANT_POST } from "../utils/rateLimits.js";
+import { proGuildIds as allProGuildIds } from "../plans/plans.js";
 
 export const CHECK_EVERY_MS = 10 * 60 * 1000;
+// Pro servers' feeds are checked this often instead.
+export const PRO_CHECK_EVERY_MS = 2 * 60 * 1000;
 export const LIVE_CHECK_EVERY_MS = 3 * 60 * 1000;
 const MAX_POSTS = 3;
 // 200 a minute keeps up with 2,000 feeds checked every 10 minutes.
@@ -33,7 +36,7 @@ async function forEachLimited(items, limit, work) {
 
 // Options: client, store (FeedStore), logger, forcedLanguage, fetchFeed
 // ((url, kind) → { title, items }, for tests), now
-export function createFeedPoller({ client, store, logger, forcedLanguage, fetchFeed = readFeed, intervalMs = 60_000, now = Date.now }) {
+export function createFeedPoller({ client, store, logger, forcedLanguage, fetchFeed = readFeed, intervalMs = 60_000, now = Date.now, proGuildIds = allProGuildIds }) {
   let timer;
   let running = false;
 
@@ -94,7 +97,12 @@ export function createFeedPoller({ client, store, logger, forcedLanguage, fetchF
     running = true;
     try {
       const bySource = new Map();
-      for (const feed of store.due(now() - CHECK_EVERY_MS, PER_TICK, now() - LIVE_CHECK_EVERY_MS)) {
+      const due = new Map();
+      // Pro servers' feeds first, every PRO_CHECK_EVERY_MS; then everyone's.
+      for (const feed of [...store.dueIn(proGuildIds(), now() - PRO_CHECK_EVERY_MS, PER_TICK), ...store.due(now() - CHECK_EVERY_MS, PER_TICK, now() - LIVE_CHECK_EVERY_MS)]) {
+        due.set(feed.id, feed);
+      }
+      for (const feed of [...due.values()].slice(0, PER_TICK * 2)) {
         const key = `${feed.kind} ${feed.url}`;
         bySource.set(key, [...(bySource.get(key) ?? []), feed]);
       }

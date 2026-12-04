@@ -6,7 +6,7 @@
 // from the cache, so it answers instantly even on big servers.
 
 import { ChannelType, EmbedBuilder, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
-import { accentColor } from "../branding/branding.js";
+import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
@@ -134,7 +134,7 @@ export function createServerInfoCommand({ guildSettings, forcedLanguage }) {
       return result(Status.REFUSED, "guildOnly");
     }
     const guild = interaction.guild;
-    const embed = buildServerInfoEmbed(guild, { language, color: accentColor(guildSettings, guild.id, BRAND_COLOR) });
+    const embed = withBrandFooter(buildServerInfoEmbed(guild, { language, color: accentColor(guildSettings, guild.id, BRAND_COLOR) }), guildSettings, guild.id);
     await interaction.reply({
       embeds: [embed],
       allowedMentions: { parse: [] },

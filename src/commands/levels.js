@@ -39,7 +39,7 @@ import { variableRefusal } from "./commandHelpers.js";
 import { Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { Setting } from "../settings/guildSettings.js";
-import { accentColor } from "../branding/branding.js";
+import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { cardLookFor, CardKind } from "../images/cardLook.js";
 import { hexColor, renderRankCard } from "../images/cards.js";
 
@@ -258,6 +258,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
         },
       )
       .setFooter({ text: footer });
+    withBrandFooter(embed, guildSettings, interaction.guildId);
     if (interaction.deferred) {
       await interaction.editReply({ embeds: [embed], allowedMentions: { parse: [] } });
     } else {
@@ -307,6 +308,7 @@ export function createLevelCommands({ levels, leveling, guildSettings, forcedLan
       .setTitle(text(since === undefined ? "leaderboardTitle" : `leaderboardTitle_${period}`, { server: interaction.guild.name }))
       .setDescription(lines.join("\n"))
       .setFooter({ text: footer });
+    withBrandFooter(embed, guildSettings, interaction.guildId);
     await interaction.reply({ embeds: [embed], allowedMentions: { parse: [] } });
     return result(Status.SUCCESS);
   }

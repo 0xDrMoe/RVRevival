@@ -9,7 +9,7 @@
 // so a crash or restart never posts twice.
 
 import { EmbedBuilder, PermissionFlagsBits } from "discord.js";
-import { accentColor } from "../branding/branding.js";
+import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Setting } from "../settings/guildSettings.js";
 import { openDatabase } from "../storage/database.js";
@@ -122,7 +122,7 @@ export function createWeeklyBoard({ client, guildSettings, levels, store, logger
       color: accentColor(guildSettings, guild.id, LEVELING_GREEN),
       roleId,
     });
-    await channel.send({ embeds: [embed], allowedMentions: { parse: [] } });
+    await channel.send({ embeds: [withBrandFooter(embed, guildSettings, guild.id)], allowedMentions: { parse: [] } });
     if (roleId) {
       await passRole(guild, roleId, saved.winnerId, top[0].userId);
     }

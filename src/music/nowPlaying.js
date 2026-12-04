@@ -1,7 +1,7 @@
 // The "Now playing" message, its buttons and the queue list.
 
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder } from "discord.js";
-import { accentColor } from "../branding/branding.js";
+import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { translate } from "../i18n/i18n.js";
 import { formatTime, SOURCE_NAMES, trackLabel } from "./track.js";
 
@@ -61,6 +61,7 @@ export function nowPlayingMessage(state, { language, guildSettings }) {
       { name: text("musicRequestedBy"), value: track.requestedBy ? `<@${track.requestedBy}>` : track.autoplay ? text("musicAutoplayName") : "-", inline: true },
     )
     .setFooter({ text: `${text("musicFooter", { volume: state.volume, loop: text(`musicLoop_${state.loop}`), count: state.queue.length })}${state.autoplay ? ` · ${text("musicAutoplayName")}` : ""}${state.filter && state.filter !== "off" ? ` · 🎚️ ${text(`musicFilter_${state.filter}`)}` : ""}` });
+  withBrandFooter(embed, guildSettings, state.guildId);
   if (track.url) {
     embed.setURL(track.url);
   }
@@ -108,6 +109,7 @@ export function queueMessage(state, { language, guildSettings, page = 1 }) {
         .slice(0, 4000),
     )
     .setFooter({ text: text("musicQueueFooter", { count: state.queue.length, length: formatTime(total), page: shown, pages, loop: text(`musicLoop_${state.loop}`) }) });
+  withBrandFooter(embed, guildSettings, state.guildId);
   const components =
     pages > 1
       ? [

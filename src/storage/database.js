@@ -958,6 +958,27 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS pro_applications_by_guild ON pro_applications (guild_id);
     `);
   },
+  // 60: automatic settings backups, a Pro extra (dashboard/autoBackups.js).
+  // auto_backup_schedules: how often each server is backed up and when it
+  // last was. auto_backups: the backup files themselves (the same JSON as a
+  // downloaded backup), the newest AUTO_BACKUP_KEEP per server.
+  `
+  CREATE TABLE IF NOT EXISTS auto_backup_schedules (
+    guild_id    TEXT    PRIMARY KEY,
+    every       TEXT    NOT NULL,
+    updated_by  TEXT,
+    updated_at  INTEGER NOT NULL,
+    last_run_at INTEGER
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS auto_backups (
+    id         INTEGER PRIMARY KEY,
+    guild_id   TEXT    NOT NULL,
+    created_at INTEGER NOT NULL,
+    settings   INTEGER NOT NULL,
+    body       TEXT    NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS auto_backups_by_guild ON auto_backups (guild_id, id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

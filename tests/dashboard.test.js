@@ -820,7 +820,7 @@ describe("dashboard", () => {
     expect(entries[1].lines.join("\n")).toContain(ROLE_ID);
 
     const older = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/activity?before=${entries[1].id}`, cookies });
-    expect(older.json()).toEqual({ entries: [], next: null });
+    expect(older.json()).toEqual({ entries: [], next: null, capped: false, shown: 500 });
   });
 
   it("filters the Activity page and undoes a settings change unless it changed again", async () => {
