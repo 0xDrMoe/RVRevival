@@ -2531,5 +2531,7 @@
   "purgeTooMany": "Dieser Server kann bis zu {max} Nachrichten auf einmal löschen.{note}",
   "musicQueueTooBig": "Die Warteschlange fasst auf diesem Server bis zu {max} Songs.{note}",
   "leaderboardPeriod_quarter": "Letzte 90 Tage (Pro)",
-  "leaderboardPeriodPro": "Die 90-Tage-Rangliste gehört zu Pro, das 90 Tage XP-Verlauf behält. Kostenlose Server behalten 30 Tage: Probier die Wochen- oder Monatsliste."
+  "leaderboardPeriodPro": "Die 90-Tage-Rangliste gehört zu Pro, das 90 Tage XP-Verlauf behält. Kostenlose Server behalten 30 Tage: Probier die Wochen- oder Monatsliste.",
+
+  "scheduleBadIntervalPro": "Wiederhole höchstens alle 15 Minuten und mindestens jährlich, z. B. `30m` oder `1d`."
 }

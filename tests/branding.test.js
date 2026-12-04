@@ -4,12 +4,12 @@ import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 
 const GUILD_ID = "900000000000000001";
 const PNG = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64")}`;
-const NONE = { color: null };
+const NONE = { color: null, footer: null };
 
 describe("branding", () => {
   it("keeps only a usable colour", () => {
     expect(normalizeBranding(undefined)).toEqual(NONE);
-    expect(normalizeBranding({ color: 0x7c5cff })).toEqual({ color: 0x7c5cff });
+    expect(normalizeBranding({ color: 0x7c5cff })).toEqual({ color: 0x7c5cff, footer: null });
     expect(normalizeBranding({ color: -1 })).toEqual(NONE);
     expect(normalizeBranding({ color: 0x1000000 })).toEqual(NONE);
   });
@@ -39,7 +39,7 @@ describe("branding", () => {
       saved: NONE,
     });
     // Empty text and null put things back to the bot's default.
-    expect(planBrandingChange({ nickname: " ", banner: null, color: null }, { color: 1 })).toEqual({
+    expect(planBrandingChange({ nickname: " ", banner: null, color: null }, { color: 1, footer: null })).toEqual({
       profile: { nick: null, banner: null },
       saved: NONE,
     });
@@ -55,5 +55,30 @@ describe("branding", () => {
     expect(() => planBrandingChange({ nickname: 5 }, NONE)).toThrow(/must be text/);
     expect(() => planBrandingChange({ color: "#fff" }, NONE)).toThrow(/colour/);
     expect(() => planBrandingChange({ avatar: "nope" }, NONE)).toThrow(/PNG, JPEG, GIF or WebP/);
+  });
+});
+
+describe("the Pro embed footer", () => {
+  it("is a Pro extra, kept when Pro ends, and added after an embed's own footer", async () => {
+    const { brandFooter, withBrandFooter } = await import("../src/branding/branding.js");
+    const { usePlanStore, Plan } = await import("../src/plans/plans.js");
+    const { EmbedBuilder } = await import("discord.js");
+    const settings = new GuildSettings();
+    expect(() => planBrandingChange({ footer: "Made with love" }, NONE)).toThrow(/Pro extra/);
+    const change = planBrandingChange({ footer: "  Made with love  " }, NONE, { pro: true });
+    expect(change.saved).toEqual({ color: null, footer: "Made with love" });
+    // A server that lost Pro can still clear it.
+    expect(planBrandingChange({ footer: null }, { color: null, footer: "x" }).saved.footer).toBeNull();
+    await settings.set(GUILD_ID, Setting.BRANDING, { color: null, footer: "Made with love" });
+    expect(brandFooter(settings, GUILD_ID)).toBeNull();
+    usePlanStore({ plan: () => Plan.PRO });
+    try {
+      expect(brandFooter(settings, GUILD_ID)).toBe("Made with love");
+      expect(withBrandFooter(new EmbedBuilder(), settings, GUILD_ID).data.footer.text).toBe("Made with love");
+      expect(withBrandFooter(new EmbedBuilder().setFooter({ text: "Page 1/2" }), settings, GUILD_ID).data.footer.text).toBe("Page 1/2 · Made with love");
+      expect(withBrandFooter({ title: "x" }, settings, GUILD_ID).footer).toEqual({ text: "Made with love" });
+    } finally {
+      usePlanStore(null);
+    }
   });
 });

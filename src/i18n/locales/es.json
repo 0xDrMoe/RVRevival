@@ -2531,5 +2531,7 @@
   "purgeTooMany": "Este servidor puede borrar hasta {max} mensajes a la vez.{note}",
   "musicQueueTooBig": "La cola puede tener hasta {max} canciones en este servidor.{note}",
   "leaderboardPeriod_quarter": "Últimos 90 días (Pro)",
-  "leaderboardPeriodPro": "La clasificación de 90 días es parte de Pro, que guarda 90 días de historial de XP. Los servidores gratis guardan 30 días: prueba la de la semana o del mes."
+  "leaderboardPeriodPro": "La clasificación de 90 días es parte de Pro, que guarda 90 días de historial de XP. Los servidores gratis guardan 30 días: prueba la de la semana o del mes.",
+
+  "scheduleBadIntervalPro": "Repite como máximo cada 15 minutos y al menos una vez al año, como `30m` o `1d`."
 }

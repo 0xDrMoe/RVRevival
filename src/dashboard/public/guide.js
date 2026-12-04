@@ -1706,9 +1706,11 @@ const FEATURE_PARTS = [
         steps: [
           "**Download backup** saves every setting as a file.",
           "**Restore a backup** shows what would change, and what's skipped, before anything is saved.",
+          "On Pro, **Automatic backups** saves one every day or week and keeps the newest 10. **Review & restore** puts one back.",
         ],
         tips: [
           "Settings missing from the file stay as they are.",
+          "Automatic backups are only saved when something changed. A server that ends Pro keeps the ones it has.",
           "Role panels, the ticket panel and join-to-create voice only restore on the same server, from a file nobody has edited.",
           "Download one before big changes.",
         ],

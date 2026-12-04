@@ -17,7 +17,7 @@
 // from an age-restricted channel only in age-restricted channels.
 
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
-import { accentColor } from "../branding/branding.js";
+import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { canFeature, emojiMatches } from "../community/starboard.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -148,11 +148,12 @@ function cardLine(quote, language) {
 
 // The quote as an embed, for when the picture can't be drawn.
 function fallbackEmbed(quote, guild, settingsSource) {
-  return new EmbedBuilder()
+  const embed = new EmbedBuilder()
     .setColor(accentColor(settingsSource, guild.id, BRAND_COLOR))
     .setAuthor({ name: `${quote.authorName} (@${quote.authorUsername})`.slice(0, 256), iconURL: quote.authorAvatar ?? undefined })
     .setDescription(quote.content.slice(0, 4096))
     .setTimestamp(quote.saidAt);
+  return withBrandFooter(embed, settingsSource, guild.id);
 }
 
 // Options:

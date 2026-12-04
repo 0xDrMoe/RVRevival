@@ -4,8 +4,12 @@
 
 import { openDatabase } from "../storage/database.js";
 
-// Older entries are dropped once a server has more than this.
-export const ACTIVITY_KEEP = 500;
+// Older entries are dropped once a server has more than ACTIVITY_KEEP. Free
+// servers see the newest ACTIVITY_SHOWN_FREE of them, Pro servers all of them,
+// so a server that gets Pro sees its older history at once (and nothing is
+// deleted when Pro ends).
+export const ACTIVITY_KEEP = 2000;
+export const ACTIVITY_SHOWN_FREE = 500;
 export const ACTIVITY_PAGE = 50;
 // Bigger undo data (a huge automod config, say) isn't kept.
 const MAX_UNDO_BYTES = 64 * 1024;
@@ -59,10 +63,11 @@ export class ActivityStore {
         )`),
       page: db.prepare(`
         SELECT * FROM dashboard_activity
-        WHERE guild_id = :guildId AND id < :before
+        WHERE guild_id = :guildId AND id < :before AND id >= :floor
           AND (:userId IS NULL OR user_id = :userId)
           AND (:text IS NULL OR instr(lower(summary || ' ' || lines), :text) > 0)
         ORDER BY id DESC LIMIT :limit`),
+      floor: db.prepare("SELECT id FROM dashboard_activity WHERE guild_id = ? ORDER BY id DESC LIMIT 1 OFFSET ?"),
       get: db.prepare("SELECT * FROM dashboard_activity WHERE guild_id = ? AND id = ?"),
       markUndone: db.prepare("UPDATE dashboard_activity SET undone_at = ? WHERE guild_id = ? AND id = ? AND undone_at IS NULL"),
       people: db.prepare(`
@@ -90,18 +95,24 @@ export class ActivityStore {
 
   // Newest first. `before` is the id to page back from; `next` is set while
   // older entries remain. Filters: userId (who did it), text (found in the
-  // summary or a line, any case).
-  page(guildId, { before, limit = ACTIVITY_PAGE, userId = null, text = null } = {}) {
+  // summary or a line, any case). `shown` limits the page to the newest
+  // `shown` entries of the server (null = all that are kept).
+  page(guildId, { before, limit = ACTIVITY_PAGE, userId = null, text = null, shown = null } = {}) {
     const start = Number.isSafeInteger(before) && before > 0 ? before : Number.MAX_SAFE_INTEGER;
+    const floor = Number.isSafeInteger(shown) && shown > 0 ? (this.#statements.floor.get(guildId, shown - 1)?.id ?? 0) : 0;
     const rows = this.#statements.page.all({
       guildId,
       before: start,
+      floor,
       limit: limit + 1,
       userId: userId || null,
       text: text ? String(text).trim().toLowerCase().slice(0, 100) || null : null,
     });
     const entries = rows.slice(0, limit).map(toEntry);
-    return { entries, next: rows.length > limit ? entries.at(-1).id : null };
+    const next = rows.length > limit ? entries.at(-1).id : null;
+    // On the last page: whether older entries are kept but not shown.
+    const capped = next === null && floor > 0 && Boolean(this.#statements.floor.get(guildId, shown));
+    return { entries, next, capped };
   }
 
   // One entry with its undo data ({ setting: { before, after } } or null).

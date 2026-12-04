@@ -102,7 +102,8 @@ import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeMusic } from "../music/config.js";
 import { checkPanelInput, InvalidPanel, panelMessage, panelsOf } from "../community/rolePanels.js";
 import { KeyedLock } from "../utils/keyedLock.js";
-import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel } from "./backup.js";
+import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel, validateBackup } from "./backup.js";
+import { AUTO_BACKUP_EVERY, AUTO_BACKUP_KEEP, AutoBackupStore, backUpNow, InvalidAutoBackup, startAutoBackups } from "./autoBackups.js";
 import { StickyStore } from "../sticky/stickyStore.js";
 import { FormFeedStore } from "../forms/formFeedStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
@@ -148,7 +149,7 @@ import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAs
 import { QuoteStore } from "../quotes/quoteStore.js";
 
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
-import { ActivityStore } from "./activityStore.js";
+import { ACTIVITY_KEEP, ACTIVITY_SHOWN_FREE, ActivityStore } from "./activityStore.js";
 import { exceedsLimit, limitOf, limitsOf, Plan, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
 import { ProApplicationStore } from "../plans/proApplications.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
@@ -415,6 +416,8 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   usePlanStore(plans);
   const cardBackgrounds = new CardBackgroundStore(db);
   useCardBackgrounds(cardBackgrounds);
+  // Automatic settings backups (Pro), made on each server's schedule.
+  const autoBackups = new AutoBackupStore(db);
   // The Developer section (developer.js): who may see it, and what they did there.
   const developers = createDeveloperCheck({ discord, developerIds: config.developerIds ?? [], logger });
   const devActions = new DevActionStore(db);
@@ -570,6 +573,15 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   }, 60 * 60 * 1000);
   cleanup.unref();
   app.addHook("onClose", async () => clearInterval(cleanup));
+  const stopAutoBackups = startAutoBackups({
+    store: autoBackups,
+    guildSettings,
+    planOf,
+    guildName: async (guildId) => (await discord.guild(guildId))?.name,
+    secret: config.sessionSecret,
+    logger,
+  });
+  app.addHook("onClose", async () => stopAutoBackups());
 
   // --- Logging in -----------------------------------------------------------
 
@@ -2651,7 +2663,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       const before = brandingOf(guildSettings, guildId);
       let plan;
       try {
-        plan = planBrandingChange(request.body, before);
+        plan = planBrandingChange(request.body, before, { pro: planOf(guildId) === Plan.PRO });
       } catch (error) {
         if (error instanceof InvalidBranding) {
           return reply.code(400).send({ error: "invalid", message: error.message });
@@ -2666,17 +2678,18 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
           return profileRefused(reply, error);
         }
       }
-      const saved = { color: plan.saved.color ?? null };
-      if (saved.color === null) {
+      const saved = { color: plan.saved.color ?? null, footer: plan.saved.footer ?? null };
+      if (saved.color === null && saved.footer === null) {
         await guildSettings.clear(guildId, Setting.BRANDING);
       } else {
-        await guildSettings.set(guildId, Setting.BRANDING, saved);
+        await guildSettings.set(guildId, Setting.BRANDING, saved.footer === null ? { color: saved.color } : saved);
       }
       const changed = [
         plan.profile.nick !== undefined && (plan.profile.nick === null ? "Nickname reset" : `Nickname: ${plan.profile.nick}`),
         plan.profile.avatar !== undefined && (plan.profile.avatar === null ? "Avatar reset" : "New avatar"),
         plan.profile.banner !== undefined && (plan.profile.banner === null ? "Banner reset" : "New banner"),
         saved.color !== before.color && (saved.color === null ? "Embed colour reset" : `Embed colour: #${saved.color.toString(16).padStart(6, "0")}`),
+        saved.footer !== before.footer && (saved.footer === null ? "Embed footer removed" : `Embed footer: ${saved.footer}`),
       ].filter(Boolean);
       await logAction(guildId, session, "**Bot branding changed**", changed);
       const [current, user] = await Promise.all([member ?? discord.botMember(guildId), discord.botUser()]);
@@ -3809,6 +3822,12 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       }
       throw error;
     }
+    return restoreBackup(access, backup, { dryRun: body.dryRun !== false, reply, what: "a backup" });
+  });
+
+  // What restoring `backup` would change (dryRun), or restores it. Shared by
+  // uploaded files and automatic backups.
+  async function restoreBackup({ guildId, session }, backup, { dryRun, reply, what }) {
     const [guild, channels] = await Promise.all([discord.guild(guildId), discord.channels(guildId)]);
     let plan;
     try {
@@ -3833,7 +3852,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       skipped: plan.skipped.map((entry) => ({ ...entry, label: settingLabel(entry.setting) })),
       unchanged: plan.unchanged,
     };
-    if (body.dryRun !== false) {
+    if (dryRun) {
       return { dryRun: true, ...summary };
     }
     for (const [setting, value] of Object.entries(plan.apply)) {
@@ -3849,10 +3868,103 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
     await logAction(
       guildId,
       session,
-      `**Settings restored from a backup** (${summary.changes.length} changed, ${summary.skipped.length} skipped)`,
+      `**Settings restored from ${what}** (${summary.changes.length} changed, ${summary.skipped.length} skipped)`,
       summary.changes.map((change) => change.label),
     );
     return { dryRun: false, ...summary };
+  }
+
+  // --- Automatic backups (Pro) ------------------------------------------------
+
+  const autoBackupState = (guildId) => ({
+    schedule: autoBackups.schedule(guildId),
+    backups: autoBackups.list(guildId),
+    keep: AUTO_BACKUP_KEEP,
+    pro: planOf(guildId) === Plan.PRO,
+  });
+
+  app.get("/api/guilds/:id/backup/auto", async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    return autoBackupState(access.guildId);
+  });
+
+  // { every: "daily" | "weekly" | null }. Turning it on needs Pro and makes
+  // the first backup at once; turning it off never does.
+  app.put("/api/guilds/:id/backup/auto", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const every = request.body?.every ?? null;
+    if (every !== null && !Object.hasOwn(AUTO_BACKUP_EVERY, every)) {
+      return reply.code(400).send({ error: "invalid-schedule", ...apiMessage("autoBackupEvery") });
+    }
+    if (every !== null && planOf(guildId) !== Plan.PRO) {
+      return reply.code(403).send({ error: "pro-only", ...apiMessage("proOnly") });
+    }
+    const before = autoBackups.schedule(guildId)?.every ?? null;
+    try {
+      autoBackups.setSchedule(guildId, every, { by: session.userId });
+    } catch (error) {
+      if (error instanceof InvalidAutoBackup) {
+        return reply.code(400).send({ error: "invalid-schedule", ...apiMessage("autoBackupEvery") });
+      }
+      throw error;
+    }
+    if (every !== null && before === null) {
+      const guild = await discord.guild(guildId);
+      backUpNow({ store: autoBackups, guildSettings, guildId, guildName: guild?.name, secret: config.sessionSecret });
+    }
+    if (before !== every) {
+      await logAction(guildId, session, "**Automatic backups changed**", [`Automatic backups: ${before ?? "off"} → ${every ?? "off"}`]);
+    }
+    return autoBackupState(guildId);
+  });
+
+  app.get("/api/guilds/:id/backup/auto/:backup", async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const found = autoBackups.get(access.guildId, Number.parseInt(request.params.backup, 10));
+    if (!found) {
+      return reply.code(404).send({ error: "not-found", ...apiMessage("autoBackupGone") });
+    }
+    const day = new Date(found.createdAt).toISOString().slice(0, 10);
+    return reply
+      .header("Content-Type", "application/json; charset=utf-8")
+      .header("Content-Disposition", `attachment; filename="settings-${access.guildId}-${day}-auto.json"`)
+      .send(JSON.stringify(found.backup, null, 2));
+  });
+
+  // { dryRun }: the same review and restore as an uploaded file.
+  app.post("/api/guilds/:id/backup/auto/:backup/restore", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const dryRun = request.body?.dryRun;
+    if (dryRun !== undefined && typeof dryRun !== "boolean") {
+      return reply.code(400).send({ error: "invalid-backup", ...apiMessage("autoBackupGone") });
+    }
+    const found = autoBackups.get(access.guildId, Number.parseInt(request.params.backup, 10));
+    if (!found) {
+      return reply.code(404).send({ error: "not-found", ...apiMessage("autoBackupGone") });
+    }
+    let backup;
+    try {
+      backup = validateBackup(found.backup);
+    } catch (error) {
+      if (error instanceof InvalidBackup) {
+        return reply.code(400).send({ error: "invalid-backup", message: error.message });
+      }
+      throw error;
+    }
+    return restoreBackup(access, backup, { dryRun: dryRun !== false, reply, what: "an automatic backup" });
   });
 
   // --- Permissions ----------------------------------------------------------
@@ -3908,9 +4020,17 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
       return reply.code(400).send({ error: "bad-user" });
     }
     const text = typeof request.query?.q === "string" ? request.query.q.slice(0, 100) : null;
-    const page = activity.page(access.guildId, { before: Number.isSafeInteger(before) ? before : undefined, userId: user, text });
+    const pro = planOf(access.guildId) === Plan.PRO;
+    const page = activity.page(access.guildId, {
+      before: Number.isSafeInteger(before) ? before : undefined,
+      userId: user,
+      text,
+      shown: pro ? null : ACTIVITY_SHOWN_FREE,
+    });
+    // Free servers are told when older entries are kept for Pro.
+    const result = { ...page, shown: pro ? ACTIVITY_KEEP : ACTIVITY_SHOWN_FREE };
     // The people filter only needs loading with the first page.
-    return Number.isSafeInteger(before) ? page : { ...page, people: activity.people(access.guildId) };
+    return Number.isSafeInteger(before) ? result : { ...result, people: activity.people(access.guildId) };
   });
 
   // Puts back what a settings change replaced. A setting someone changed

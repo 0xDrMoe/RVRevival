@@ -2531,5 +2531,7 @@
   "purgeTooMany": "Ce serveur peut supprimer jusqu'à {max} messages à la fois.{note}",
   "musicQueueTooBig": "La file peut contenir jusqu'à {max} titres sur ce serveur.{note}",
   "leaderboardPeriod_quarter": "90 derniers jours (Pro)",
-  "leaderboardPeriodPro": "Le classement sur 90 jours fait partie de Pro, qui garde 90 jours d'historique d'XP. Les serveurs gratuits gardent 30 jours : essaie le classement de la semaine ou du mois."
+  "leaderboardPeriodPro": "Le classement sur 90 jours fait partie de Pro, qui garde 90 jours d'historique d'XP. Les serveurs gratuits gardent 30 jours : essaie le classement de la semaine ou du mois.",
+
+  "scheduleBadIntervalPro": "Répète au plus toutes les 15 minutes et au moins une fois par an, comme `30m` ou `1d`."
 }

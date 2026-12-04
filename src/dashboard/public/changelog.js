@@ -17,6 +17,25 @@
 
 export const CHANGELOG = [
   {
+    version: "2.24.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Pro servers can add their own footer text to the bot's embeds, next to their embed colour.",
+          "Automatic settings backups on Pro: daily or weekly, the newest 10 kept, restored with one click.",
+          "Pro servers' feeds are checked every 2 minutes, and scheduled messages can repeat every 15 or 30 minutes.",
+          "A 3-hour repeat for scheduled messages.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["The Activity page keeps more history: free servers see the latest 500 changes, Pro servers up to 2,000."],
+      },
+    ],
+  },
+  {
     version: "2.23.0",
     date: "2026-12-04",
     changes: [

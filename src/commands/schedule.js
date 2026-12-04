@@ -27,6 +27,7 @@ import {
   MAX_INTERVAL_MS,
   MAX_SCHEDULED_LENGTH,
   MIN_INTERVAL_MS,
+  minIntervalFor,
 } from "../scheduled/scheduler.js";
 import { formatDuration, parseDuration } from "../utils/duration.js";
 
@@ -117,8 +118,8 @@ export function createScheduleCommand({ store, forcedLanguage, now = Date.now })
         }
         const every = interaction.options.getString("every");
         const intervalMs = every ? parseDuration(every) : null;
-        if (every && (!intervalMs || intervalMs < MIN_INTERVAL_MS || intervalMs > MAX_INTERVAL_MS)) {
-          return answer(Status.REFUSED, "scheduleBadInterval");
+        if (every && (!intervalMs || intervalMs < minIntervalFor(guildId) || intervalMs > MAX_INTERVAL_MS)) {
+          return answer(Status.REFUSED, minIntervalFor(guildId) < MIN_INTERVAL_MS ? "scheduleBadIntervalPro" : "scheduleBadInterval");
         }
         if (store.count(guildId) >= limitOf(guildId, "scheduledMessages")) {
           return answer(Status.REFUSED, "scheduleFull", limitValues(language, guildId, "scheduledMessages"));

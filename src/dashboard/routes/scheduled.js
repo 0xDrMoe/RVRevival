@@ -3,7 +3,7 @@
 //
 // Registered by buildDashboard (../app.js).
 
-import { MAX_DELAY_MS, MAX_INTERVAL_MS, MAX_SCHEDULED_LENGTH, MIN_INTERVAL_MS } from "../../scheduled/scheduler.js";
+import { MAX_DELAY_MS, MAX_INTERVAL_MS, MAX_SCHEDULED_LENGTH, minIntervalFor } from "../../scheduled/scheduler.js";
 import { limitOf, planOf } from "../../plans/plans.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
@@ -56,7 +56,7 @@ export function registerScheduledRoutes(app, { discord, scheduledMessages, requi
       return refuse("scheduledTime");
     }
     const intervalMs = body.intervalMs ?? null;
-    if (intervalMs !== null && (!Number.isSafeInteger(intervalMs) || intervalMs < MIN_INTERVAL_MS || intervalMs > MAX_INTERVAL_MS)) {
+    if (intervalMs !== null && (!Number.isSafeInteger(intervalMs) || intervalMs < minIntervalFor(guildId) || intervalMs > MAX_INTERVAL_MS)) {
       return refuse("scheduledRepeat");
     }
     if (scheduledMessages.count(guildId) >= limitOf(guildId, "scheduledMessages")) {

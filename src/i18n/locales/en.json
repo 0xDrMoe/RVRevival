@@ -2531,5 +2531,7 @@
   "purgeTooMany": "This server can delete up to {max} messages at once.{note}",
   "musicQueueTooBig": "The queue can hold up to {max} songs on this server.{note}",
   "leaderboardPeriod_quarter": "Last 90 days (Pro)",
-  "leaderboardPeriodPro": "The 90-day leaderboard is part of Pro, which keeps 90 days of XP history. Free servers keep 30 days: try the week or month board."
+  "leaderboardPeriodPro": "The 90-day leaderboard is part of Pro, which keeps 90 days of XP history. Free servers keep 30 days: try the week or month board.",
+
+  "scheduleBadIntervalPro": "Repeat at most once every 15 minutes and at least once a year, like `30m` or `1d`."
 }

@@ -111,9 +111,13 @@ const RESPONDER_MATCHES = ["contains", "word", "exact", "starts"];
 // Scheduled messages (scheduled/scheduler.js). The repeat choices on the page.
 const MAX_SCHEDULED_LENGTH = 2000;
 const HOUR_MS = 60 * 60 * 1000;
+// `pro`: only on Pro servers (scheduler.js PRO_MIN_INTERVAL_MS).
 const REPEATS = [
   { key: "scheduledRepeat_none", ms: null },
+  { key: "scheduledRepeat_15min", ms: HOUR_MS / 4, pro: true },
+  { key: "scheduledRepeat_30min", ms: HOUR_MS / 2, pro: true },
   { key: "scheduledRepeat_hour", ms: HOUR_MS },
+  { key: "scheduledRepeat_3h", ms: 3 * HOUR_MS },
   { key: "scheduledRepeat_6h", ms: 6 * HOUR_MS },
   { key: "scheduledRepeat_day", ms: 24 * HOUR_MS },
   { key: "scheduledRepeat_week", ms: 7 * 24 * HOUR_MS },
@@ -9384,7 +9388,9 @@ async function showScheduled(guildId) {
   const repeat = h(
     "select",
     { id: "scheduledRepeat" },
-    REPEATS.map((entry, index) => h("option", { value: String(index) }, t(entry.key))),
+    REPEATS.map((entry, index) =>
+      h("option", { value: String(index), disabled: entry.pro && guildPlan() !== Plan.PRO }, entry.pro ? `${t(entry.key)} (Pro)` : t(entry.key)),
+    ),
   );
   const content = h("textarea", {
     id: "scheduledContent",
@@ -16599,7 +16605,8 @@ async function showBackup(guildId) {
 
   const itemList = (items, line) => h("ul", { class: "backup-list" }, ...items.map((item) => h("li", {}, line(item))));
 
-  function showPlan(plan) {
+  // `plan` is the review of a restore; `restore()` does it for real.
+  function showPlan(plan, restore, where = review) {
     const parts = [];
     if (plan.changes.length === 0) {
       parts.push(h("p", { class: "muted" }, t("backupNothing")));
@@ -16623,7 +16630,7 @@ async function showBackup(guildId) {
         }
         setBusy(confirmButton, true);
         try {
-          const result = await api(`/api/guilds/${guildId}/backup/restore`, { method: "POST", body: { ...upload, dryRun: false } });
+          const result = await restore();
           toast(t("backupRestored", { count: result.changes.length }));
           await showBackup(guildId);
         } catch (error) {
@@ -16633,8 +16640,59 @@ async function showBackup(guildId) {
       });
       parts.push(h("div", { class: "toolbar" }, h("span", { class: "grow" }), confirmButton));
     }
-    review.replaceChildren(...parts);
-    review.hidden = false;
+    where.replaceChildren(...parts);
+    where.hidden = false;
+  }
+
+  // Automatic backups (Pro): how often, and the saved ones to restore.
+  const autoBox = h("div", { class: "stack" });
+  const autoReview = h("div", { class: "backup-review", hidden: true });
+  const autoCard = card(t("autoBackupTitle"), "archive", "purple", autoBox, autoReview);
+  function drawAuto(state) {
+    const every = h(
+      "select",
+      { id: "autoBackupEvery", disabled: !state.pro && !state.schedule },
+      ...["off", "daily", "weekly"].map((value) =>
+        h("option", { value, selected: (state.schedule?.every ?? "off") === value, disabled: value !== "off" && !state.pro }, t(`autoBackupEvery_${value}`)),
+      ),
+    );
+    every.addEventListener("change", async () => {
+      setBusy(every, true);
+      try {
+        drawAuto(await api(`/api/guilds/${guildId}/backup/auto`, { method: "PUT", body: { every: every.value === "off" ? null : every.value } }));
+        toast(t("saved"));
+      } catch (error) {
+        failed(error);
+        setBusy(every, false);
+      }
+    });
+    const rows = state.backups.map((backup) => {
+      const check = h("button", { type: "button", class: "ghost small" }, icon("upload", "icon small"), t("autoBackupRestore"));
+      check.addEventListener("click", async () => {
+        setBusy(check, true);
+        try {
+          const url = `/api/guilds/${guildId}/backup/auto/${backup.id}/restore`;
+          showPlan(await api(url, { method: "POST", body: { dryRun: true } }), () => api(url, { method: "POST", body: { dryRun: false } }), autoReview);
+          autoReview.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+        } catch (error) {
+          failed(error);
+        } finally {
+          setBusy(check, false);
+        }
+      });
+      return h(
+        "li",
+        { class: "toolbar" },
+        h("span", { class: "grow" }, h("strong", {}, formatDate(backup.createdAt)), " ", h("span", { class: "muted" }, t("autoBackupSettings", { count: backup.settings }))),
+        h("a", { class: "button ghost small", href: `/api/guilds/${guildId}/backup/auto/${backup.id}`, download: "" }, icon("download", "icon small"), t("backupDownload")),
+        check,
+      );
+    });
+    autoBox.replaceChildren(
+      h("p", { class: "help" }, t(state.pro ? "autoBackupHelp" : "autoBackupHelpFree", { keep: state.keep })),
+      h("div", { class: "toolbar" }, h("label", { for: "autoBackupEvery" }, t("autoBackupEveryLabel")), every, state.pro ? null : proBadge()),
+      rows.length > 0 ? h("ul", { class: "backup-list" }, ...rows) : h("p", { class: "muted" }, t("autoBackupNone")),
+    );
   }
 
   file.addEventListener("change", async () => {
@@ -16664,7 +16722,10 @@ async function showBackup(guildId) {
     }
     upload = { file: text, fileName: chosen.name };
     try {
-      showPlan(await api(`/api/guilds/${guildId}/backup/restore`, { method: "POST", body: { ...upload, dryRun: true } }));
+      const chosenUpload = upload;
+      showPlan(await api(`/api/guilds/${guildId}/backup/restore`, { method: "POST", body: { ...chosenUpload, dryRun: true } }), () =>
+        api(`/api/guilds/${guildId}/backup/restore`, { method: "POST", body: { ...chosenUpload, dryRun: false } }),
+      );
     } catch (error) {
       failed(error);
     }
@@ -16680,9 +16741,16 @@ async function showBackup(guildId) {
         data,
         card(t("backupDownloadTitle"), "download", "cyan", h("p", { class: "help" }, t("backupDownloadHelp")), h("div", { class: "toolbar" }, download)),
         card(t("backupRestoreTitle"), "upload", "amber", field("backupFile", "backupFileHelp", file), review),
+        autoCard,
       ),
     ),
   );
+  try {
+    drawAuto(await api(`/api/guilds/${guildId}/backup/auto`));
+  } catch (error) {
+    autoCard.hidden = true;
+    failed(error);
+  }
 }
 
 // --- Branding ----------------------------------------------------------------------
@@ -16749,6 +16817,10 @@ async function showBranding(guildId) {
   const colorInput = h("input", { id: "brandingColor", type: "color", "aria-label": t("brandingColor") });
   const colorState = h("p", { class: "help" });
   const saveButton = h("button", { class: "primary", type: "button" }, icon("check", "icon small"), t("brandingSave"));
+  // Pro: the server's own line under the bot's everyday embeds.
+  const footerPro = guildPlan() === Plan.PRO;
+  const footerInput = h("input", { id: "brandingFooterText", type: "text", maxLength: 100, autocomplete: "off", disabled: !footerPro && !saved.footer, placeholder: t("brandingFooterPlaceholder") });
+  footerInput.addEventListener("input", () => refresh());
 
   // Preview: the bot's profile card, and an embed in the chosen colour.
   const previewBanner = h("div", { class: "brand-banner" });
@@ -16812,11 +16884,16 @@ async function showBranding(guildId) {
     if ("color" in draft && draft.color !== saved.color) {
       body.color = draft.color;
     }
+    const footer = footerInput.value.trim() || null;
+    if (footer !== (saved.footer ?? null)) {
+      body.footer = footer;
+    }
     return body;
   }
 
   function fill() {
     draft = {};
+    footerInput.value = saved.footer ?? "";
     nickname.value = saved.nickname ?? "";
     nickname.placeholder = saved.defaults.name;
     colorInput.value = saved.color === null ? BRANDING_FALLBACK_COLOR : hexColor(saved.color);
@@ -16933,6 +17010,13 @@ async function showBranding(guildId) {
               h("button", { type: "button", class: "ghost small", onclick: () => setColor(null) }, icon("refresh", "icon small"), t("brandingColorDefault")),
             ),
             colorState,
+          ),
+          card(
+            t("brandingFooter"),
+            "message",
+            "amber",
+            field("brandingFooterText", footerPro ? "brandingFooterHelp" : "brandingFooterHelpFree", footerInput),
+            footerPro ? null : proBadge(),
           ),
         ),
         card(
@@ -17195,6 +17279,7 @@ async function showActivity(guildId) {
   const list = h("ul", { class: "activity" });
   const empty = h("p", { class: "muted empty", hidden: true }, t("activityNone"));
   const more = h("button", { class: "ghost", type: "button", hidden: true }, t("loadMore"));
+  const capped = h("p", { class: "help center", hidden: true }, t("activityProHistory"));
   const person = h("select", { "aria-label": t("activityFilterPerson") }, h("option", { value: "" }, t("activityEveryone")));
   const search = h("input", { type: "search", placeholder: t("activitySearch"), "aria-label": t("activitySearch"), maxLength: 100 });
   let before = null;
@@ -17234,6 +17319,7 @@ async function showActivity(guildId) {
       empty.hidden = list.children.length > 0;
       before = page.next;
       more.hidden = !page.next;
+      capped.hidden = !page.capped;
     } finally {
       setBusy(more, false);
     }
@@ -17246,7 +17332,7 @@ async function showActivity(guildId) {
   person.addEventListener("change", () => load({ restart: true }).catch(failed));
   more.addEventListener("click", () => load().catch(failed));
   const filters = h("div", { class: "toolbar activity-filters" }, person, search);
-  show(guildLayout(data, "activity", pageHero("activity", t("activityIntro"), data), h("section", { class: "card" }, filters, empty, list, h("div", { class: "center" }, more))));
+  show(guildLayout(data, "activity", pageHero("activity", t("activityIntro"), data), h("section", { class: "card" }, filters, empty, list, h("div", { class: "center" }, more), capped)));
   await load({ restart: true });
 }
 
