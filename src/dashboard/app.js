@@ -147,7 +147,7 @@ import { QuoteStore } from "../quotes/quoteStore.js";
 
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { ActivityStore } from "./activityStore.js";
-import { exceedsLimit, limitOf, limitsOf, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
+import { exceedsLimit, limitOf, limitsOf, Plan, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
 import { apiMessage, planLimitMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
@@ -1043,6 +1043,16 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
 
   // --- API ------------------------------------------------------------------
 
+  // A server's plan as its badge shows it: "pro", "trial" or "free".
+  const planBadgeOf = (guildId) => {
+    try {
+      const plan = plans.get(guildId);
+      return plan.plan === Plan.PRO ? (plan.source === "trial" ? "trial" : "pro") : "free";
+    } catch {
+      return "free";
+    }
+  };
+
   app.get("/api/me", async (request, reply) => {
     const session = requireSession(request, reply);
     if (!session) {
@@ -1059,7 +1069,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
           if (!access) {
             return undefined;
           }
-          return { id: guild.id, name: guild.name, icon: guild.icon, botPresent, access };
+          return { id: guild.id, name: guild.name, icon: guild.icon, botPresent, access, plan: botPresent ? planBadgeOf(guild.id) : null };
         }),
       );
       return {

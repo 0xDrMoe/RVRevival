@@ -38,7 +38,7 @@ import {
 } from "./automodPresets.js";
 import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
 import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
-import { limitFor, Plan, PLAN_LIMITS, proRaises } from "./planLimits.js";
+import { limitFor, Plan, PLAN_LIMITS, PRO_PRICES, proRaises } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
 import { contextsUsing, exampleValues, fillVariables, findVariableProblems, variablesFor } from "./variables.js";
@@ -520,8 +520,23 @@ function planNoteText(key, count) {
 // Sets a list's count pill ("3/25") and, once the list is full on the free
 // plan, puts a note after the pill's toolbar saying what Pro allows.
 const limitNotes = new WeakMap();
+const limitHints = new WeakMap();
 function showLimitCount(pill, key, count, max = planLimit(key)) {
   pill.textContent = t("tagsCount", { count, max });
+  // "Free: 25 · Pro: 50" beside the count, on servers Pro would give more.
+  const hintText = t("planLimitHint", { free: formatNumber(PLAN_LIMITS[key].free), pro: formatNumber(PLAN_LIMITS[key].pro) });
+  pill.title = hintText;
+  if (!limitHints.has(pill)) {
+    limitHints.set(pill, h("a", { class: "plan-hint", href: "/pro?section=compare" }));
+  }
+  const hint = limitHints.get(pill);
+  hint.textContent = hintText;
+  hint.hidden = !proRaises(guildPlan(), key) || count >= max;
+  if (pill.isConnected && hint.previousElementSibling !== pill) {
+    pill.after(hint);
+  } else if (!pill.isConnected) {
+    requestAnimationFrame(() => pill.isConnected && hint.previousElementSibling !== pill && pill.after(hint));
+  }
   if (!limitNotes.has(pill)) {
     limitNotes.set(pill, h("p", { class: "help plan-note", hidden: true }));
   }
@@ -542,6 +557,15 @@ function showLimitCount(pill, key, count, max = planLimit(key)) {
 }
 // "Pro" next to a server's name.
 const proBadge = () => h("span", { class: "pro-badge", title: t("planProTitle") }, icon("sparkles", "icon small"), t("planBadgePro"));
+// A server's plan as a small badge: "pro", "trial" or "free".
+const planChip = (plan) =>
+  plan === "pro"
+    ? proBadge()
+    : plan === "trial"
+      ? h("span", { class: "pro-badge trial", title: t("planTrialTitle") }, icon("sparkles", "icon small"), t("planBadgeTrial"))
+      : h("span", { class: "plan-free-chip", title: t("planFreeTitle") }, t("planBadgeFree"));
+// The open server's plan as a badge.
+const guildPlanChip = (plan) => planChip(plan?.id === Plan.PRO ? (plan.source === "trial" ? "trial" : "pro") : "free");
 
 const factValue = (value, emptyKey = "notSet") => (value ? { value } : { value: t(emptyKey), state: "unset" });
 
@@ -1764,6 +1788,64 @@ function landingSection(id, title, intro, ...children) {
   );
 }
 
+// Limits the landing page's Pro section shows, free -> Pro.
+const LANDING_PRO_LIMITS = ["feeds", "tags", "ticketPanels", "colorRoles", "quotes", "playlists"];
+
+// The landing page's Free and Pro section: every feature is free, Pro raises
+// how much a server can keep, for a small price.
+function landingPricing(stagger) {
+  const money = (period) => formatMoney(PRO_PRICES[period].amount, PRO_PRICES[period].currency);
+  const saving = yearlySaving(PRO_PRICES);
+  const proHref = state.me ? "/pro" : "/auth/login?next=%2Fpro";
+  const compareHref = state.me ? "/pro?section=compare" : "/guide?topic=plans";
+  const list = (keys) => h("ul", { class: "landing-plan-list" }, keys.map(([key, values]) => h("li", {}, icon("check"), t(key, values))));
+  return landingSection(
+    "pricing",
+    t("landingPricingTitle"),
+    t("landingPricingIntro"),
+    h(
+      "div",
+      { class: "landing-plans" },
+      h(
+        "article",
+        { class: "landing-plan reveal", style: stagger(0) },
+        h("h3", {}, t("planCompareFree")),
+        h("p", { class: "landing-plan-price" }, h("strong", {}, formatMoney(0, PRO_PRICES.month.currency)), h("span", {}, t("landingPlanForever"))),
+        h("p", { class: "landing-plan-for" }, t("landingPlanFreeFor")),
+        list([["landingPlanFree1"], ["landingPlanFree2"], ["landingPlanFree3"], ["landingPlanFree4"]]),
+      ),
+      h(
+        "article",
+        { class: "landing-plan pro reveal", style: stagger(1) },
+        ...landingButterflies(2, "landing-plan-fly"),
+        h("h3", {}, "Rabble ", proBadge()),
+        h("p", { class: "landing-plan-price" }, h("strong", {}, money("month")), h("span", {}, t("proPerMonth"))),
+        h("p", { class: "landing-plan-for" }, t("landingPlanYearly", { price: money("year"), percent: saving })),
+        list([["landingPlanPro1"], ["landingPlanPro2", { count: 3 }], ["landingPlanPro3"], ["landingPlanPro4", { days: 7 }]]),
+        h(
+          "div",
+          { class: "landing-plan-limits" },
+          LANDING_PRO_LIMITS.map((key) =>
+            h(
+              "span",
+              {},
+              h("span", { class: "muted" }, PLAN_LIMITS[key].label.replace(/ \(.*\)$/, "")),
+              h("span", {}, formatNumber(PLAN_LIMITS[key].free), " → ", h("strong", {}, formatNumber(PLAN_LIMITS[key].pro))),
+            ),
+          ),
+        ),
+        h(
+          "div",
+          { class: "landing-actions" },
+          h("a", { class: "button primary big", href: proHref }, icon("sparkles"), t("landingGetPro")),
+          h("a", { class: "button ghost big", href: compareHref }, icon("list"), t("planCompare")),
+        ),
+      ),
+    ),
+    h("p", { class: "landing-plan-note reveal" }, t("landingPricingNote")),
+  );
+}
+
 // Jumps to a section without touching the URL hash, which is the router's.
 const landingJump = (id, label) =>
   h(
@@ -1803,7 +1885,12 @@ function siteFooter() {
         h("a", { href: state.me ? "/servers" : "/auth/login" }, t("landingDashboard")),
         h("a", { href: "/changelog" }, t("navChangelog")),
       ),
-      column(t("footerHelp"), h("a", { href: "/guide" }, t("page_guide")), h("a", { href: "/status" }, t("navStatus"))),
+      column(
+        t("footerHelp"),
+        h("a", { href: "/guide" }, t("page_guide")),
+        h("a", { href: state.me ? "/pro" : "/guide?topic=plans" }, t("footerPricing")),
+        h("a", { href: "/status" }, t("navStatus")),
+      ),
       column(t("footerLegal"), h("a", { href: "/terms" }, t("landingTerms")), h("a", { href: "/privacy" }, t("landingPrivacy"))),
     ),
   );
@@ -1998,6 +2085,7 @@ function showLanding(failedLogin = false) {
       { class: "topnav-links" },
       landingJump("features", t("landingNavFeatures")),
       landingJump("steps", t("landingNavSteps")),
+      landingJump("pricing", t("landingNavPricing")),
       landingJump("faq", t("landingNavFaq")),
       h("a", { class: "link-button topnav-guide", href: "/guide" }, t("page_guide")),
       h("a", { class: "link-button topnav-guide", href: "/status" }, t("navStatus")),
@@ -2112,6 +2200,7 @@ function showLanding(failedLogin = false) {
         ),
       ),
     ),
+    landingPricing(stagger),
     landingSection(
       "faq",
       t("landingFaqTitle"),
@@ -2191,8 +2280,9 @@ async function showServers({ refresh = false } = {}) {
       banner: bannerFor(guild.id),
       badge: h(
         "span",
-        { class: `badge ${guild.access === "manage" ? "badge-accent" : "badge-pink"}` },
-        t(guild.access === "manage" ? "accessManage" : "accessCases"),
+        { class: "server-badges" },
+        h("span", { class: `badge ${guild.access === "manage" ? "badge-accent" : "badge-pink"}` }, t(guild.access === "manage" ? "accessManage" : "accessCases")),
+        guild.plan ? planChip(guild.plan) : null,
       ),
     }),
   );
@@ -2233,8 +2323,8 @@ async function showServers({ refresh = false } = {}) {
     ),
     noMatch,
     readyCards.length > 0 ? h("div", { class: "server-grid" }, readyCards) : h("p", { class: "muted empty" }, t("serversNone")),
-    inviteCards.length > 0 ? h("h2", { class: "section-title" }, t("serversWithoutBot")) : null,
-    inviteCards.length > 0 ? h("div", { class: "server-grid" }, inviteCards) : null,
+    // show() would print a null as "null", so the invite part is left out when empty.
+    ...(inviteCards.length > 0 ? [h("h2", { class: "section-title" }, t("serversWithoutBot")), h("div", { class: "server-grid" }, inviteCards)] : []),
   );
 }
 
@@ -2257,11 +2347,69 @@ async function showPro() {
   const draw = (data) => body.replaceChildren(...proContent(data, wanted, draw));
   draw(pro);
   show(hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body);
+  // "Compare Free and Pro" links open the page at the table.
+  if (params.get("section") === "compare") {
+    requestAnimationFrame(() => document.getElementById("pro-compare")?.scrollIntoView({ block: "start" }));
+  }
+}
+
+// Money in the currency's smallest unit (cents) as "$4.99".
+function formatMoney(amount, currency) {
+  if (!Number.isInteger(amount) || typeof currency !== "string") {
+    return "";
+  }
+  const code = currency.toUpperCase();
+  const digits = new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits;
+  return new Intl.NumberFormat(state.language, { style: "currency", currency: code }).format(amount / 10 ** digits);
+}
+
+// How much the yearly price saves against twelve months, in whole percent.
+function yearlySaving(prices) {
+  const { month, year } = prices ?? {};
+  if (!month || !year || month.currency !== year.currency || month.amount <= 0) {
+    return 0;
+  }
+  return Math.max(0, Math.round((1 - year.amount / (month.amount * 12)) * 100));
+}
+
+// The Free vs Pro table: what both plans share, then every limit by group.
+function planComparison(prices) {
+  const yes = () => h("span", { class: "plan-yes" }, icon("check", "icon small"), h("span", { class: "visually-hidden" }, t("planCompareYes")));
+  const row = (label, free, pro, className = "") => h("tr", { class: className }, h("th", { scope: "row" }, label), h("td", {}, free), h("td", { class: "plan-pro-col" }, pro));
+  const groups = new Map();
+  for (const entry of Object.values(PLAN_LIMITS)) {
+    groups.set(entry.group, [...(groups.get(entry.group) ?? []), entry]);
+  }
+  const value = (entry, amount) => (entry.label.endsWith("(hours)") ? t("planCompareDays", { count: formatNumber(amount / 24) }) : formatNumber(amount));
+  const label = (entry) => entry.label.replace(" (hours)", "");
+  const fromPrice = prices?.month ? t("planComparePrice", { price: formatMoney(prices.month.amount, prices.month.currency) }) : t("planBadgePro");
+  return h(
+    "div",
+    { class: "plan-compare-wrap" },
+    h(
+      "table",
+      { class: "plan-compare" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("planCompareWhat"))), h("th", { scope: "col" }, t("planCompareFree")), h("th", { scope: "col", class: "plan-pro-col" }, proBadge()))),
+      h(
+        "tbody",
+        {},
+        row(t("planComparePriceRow"), t("planCompareFreePrice"), fromPrice),
+        row(t("planCompareFeatures"), yes(), yes()),
+        row(t("planCompareSafety"), t("planCompareSame"), t("planCompareSame")),
+        row(t("planCompareAds"), yes(), yes()),
+        ...[...groups].flatMap(([group, entries]) => [
+          h("tr", { class: "plan-compare-group" }, h("th", { scope: "rowgroup", colspan: "3" }, group)),
+          ...entries.map((entry) => row(label(entry), value(entry, entry.free), h("strong", {}, value(entry, entry.pro)))),
+        ]),
+      ),
+    ),
+  );
 }
 
 function proContent(data, wanted, draw) {
   const used = data.picks.filter((pick) => pick.counted).length;
   const room = data.servers - used;
+  const prices = data.prices ?? {};
   const busyButton = (label, iconName, className, run) =>
     h(
       "button",
@@ -2287,36 +2435,127 @@ function proContent(data, wanted, draw) {
     const { url } = await api(path, { method: "POST", body });
     location.href = url;
   };
-  const buyRow = h(
-    "div",
-    { class: "toolbar" },
-    data.buy.discord ? h("a", { class: "button primary", href: data.buy.discord, target: "_blank", rel: "noopener" }, icon("external", "icon small"), t("proBuyDiscord")) : null,
-    data.buy.card ? busyButton(t(data.buy.yearly ? "proBuyCardMonthly" : "proBuyCard"), "creditCard", data.buy.discord ? "ghost" : "primary", openStripe("/api/pro/checkout", { period: "month" })) : null,
-    data.buy.card && data.buy.yearly ? busyButton(t("proBuyCardYearly"), "creditCard", "ghost", openStripe("/api/pro/checkout", { period: "year" })) : null,
-    data.billingPortal ? busyButton(t("proBilling"), "sliders", "ghost", openStripe("/api/pro/portal")) : null,
-  );
-  const providerName = (provider) => t(provider === "discord" ? "proFromDiscord" : "proFromCard");
-  const subscriptionItem = (entry) =>
-    h(
-      "li",
-      { class: `pro-subscription${entry.active ? "" : " ended"}` },
-      h("strong", {}, providerName(entry.provider)),
-      h("span", { class: "muted" }, t("proSubscriptionServers", { count: entry.servers })),
+  const checkout = (period) => openStripe("/api/pro/checkout", { period });
+  const periodPrice = (period) => (prices[period] ? formatMoney(prices[period].amount, prices[period].currency) : "");
+  const saving = yearlySaving(prices);
+  const active = data.subscriptions.filter((entry) => entry.active);
+  const subscribed = active.length > 0;
+  const canBuy = data.buy.card || data.buy.discord;
+
+  // One plan to choose: its price, what it includes and its button.
+  const planOption = (period, featured) => {
+    const price = prices[period];
+    const perMonth = period === "year" && price ? formatMoney(Math.round(price.amount / 12), price.currency) : null;
+    return h(
+      "article",
+      { class: `pro-option${featured ? " featured" : ""}` },
       h(
-        "span",
-        { class: `badge${entry.active ? " badge-accent" : ""}` },
-        entry.active ? (entry.endsAt ? t("proEndsOn", { date: formatDate(entry.endsAt) }) : t("proActive")) : t("proEnded"),
+        "div",
+        { class: "pro-option-head" },
+        h("h3", {}, t(period === "year" ? "proYearly" : "proMonthly")),
+        period === "year" && saving > 0 ? h("span", { class: "badge badge-accent" }, t("proSave", { percent: saving })) : null,
+      ),
+      price
+        ? h("p", { class: "pro-price" }, h("strong", {}, periodPrice(period)), h("span", { class: "muted" }, t(period === "year" ? "proPerYear" : "proPerMonth")))
+        : null,
+      h("p", { class: "help" }, period === "year" ? (perMonth ? t("proYearlyNote", { price: perMonth }) : t("proYearlyNoteShort")) : t("proMonthlyNote")),
+      h(
+        "ul",
+        { class: "pro-option-list" },
+        [t("proIncludesServers", { count: data.perSubscription }), t("proIncludesLimits"), t("proIncludesMove"), t("proIncludesCancel")].map((text) => h("li", {}, icon("check", "icon small"), text)),
+      ),
+      busyButton(
+        subscribed ? t(period === "year" ? "proAddYearly" : "proAddMonthly") : t(period === "year" ? "proSubscribeYearly" : "proSubscribeMonthly"),
+        "creditCard",
+        featured && !subscribed ? "primary" : "ghost",
+        checkout(period),
       ),
     );
-  const yours = card(
-    t("proYoursTitle"),
-    "sparkles",
-    "purple",
-    h("p", {}, data.servers > 0 ? t("proServersUsed", { used, total: data.servers }) : t("proNone", { count: data.perSubscription })),
-    data.subscriptions.length > 0 ? h("ul", { class: "pro-subscriptions" }, data.subscriptions.map(subscriptionItem)) : null,
-    data.buy.discord || data.buy.card ? buyRow : h("p", { class: "help" }, t("planBuySoon")),
-    h("p", { class: "help" }, t("proHow", { count: data.perSubscription })),
-  );
+  };
+  const periods = data.buy.card ? (data.buy.yearly ? ["month", "year"] : ["month"]) : [];
+  const options = periods.length
+    ? h("div", { class: "pro-options" }, periods.map((period) => planOption(period, period === "year" || periods.length === 1)))
+    : null;
+  const discordBuy = data.buy.discord
+    ? h("a", { class: "button ghost", href: data.buy.discord, target: "_blank", rel: "noopener" }, icon("external", "icon small"), t("proBuyDiscord"))
+    : null;
+  const priceNote = data.buy.card ? h("p", { class: "help" }, icon("lock", "icon small"), " ", t("proPriceNote")) : null;
+
+  // One subscription the person has: which plan, its price and what happens next.
+  const subscriptionItem = (entry) => {
+    const name =
+      entry.provider === "discord"
+        ? t("proFromDiscord")
+        : entry.period === "year"
+          ? t("proPlanYearly")
+          : entry.period === "month"
+            ? t("proPlanMonthly")
+            : t("proFromCard");
+    const price = entry.amount !== null && entry.currency ? `${formatMoney(entry.amount, entry.currency)} ${t(entry.period === "year" ? "proPerYear" : "proPerMonth")}` : null;
+    const day = (ms) => formatShortDate(ms);
+    let status;
+    let line;
+    if (!entry.active) {
+      status = h("span", { class: "badge" }, t("proEnded"));
+      line = entry.endsAt ? t("proEndedOn", { date: day(entry.endsAt) }) : null;
+    } else if (entry.paymentIssue) {
+      status = h("span", { class: "badge badge-danger" }, t("proPaymentIssue"));
+      line = t("proPaymentIssueLine");
+    } else if (entry.cancels && entry.renewsAt) {
+      status = h("span", { class: "badge badge-warn" }, t("proCancels"));
+      line = t("proCancelsLine", { date: day(entry.renewsAt) });
+    } else if (entry.renewsAt) {
+      status = h("span", { class: "badge badge-accent" }, t("proActive"));
+      line = price ? t("proRenewsLine", { date: day(entry.renewsAt), price }) : t("proRenewsLineNoPrice", { date: day(entry.renewsAt) });
+    } else {
+      status = h("span", { class: "badge badge-accent" }, t("proActive"));
+      line = entry.endsAt ? t("proCancelsLine", { date: day(entry.endsAt) }) : entry.provider === "discord" ? t("proDiscordLine") : null;
+    }
+    return h(
+      "li",
+      { class: `pro-subscription${entry.active ? "" : " ended"}` },
+      h(
+        "div",
+        { class: "pro-subscription-main" },
+        h("strong", {}, name),
+        status,
+        price ? h("span", { class: "pro-subscription-price" }, price) : null,
+      ),
+      h("div", { class: "pro-subscription-meta" }, line ? h("span", {}, line) : null, h("span", { class: "muted" }, t("proSubscriptionServers", { count: entry.servers }))),
+    );
+  };
+
+  const portal = data.billingPortal ? busyButton(t("proManageBilling"), "sliders", "primary", openStripe("/api/pro/portal")) : null;
+  const yours = subscribed
+    ? card(
+        t("proYourPlanTitle"),
+        "sparkles",
+        "purple",
+        h("p", { class: "pro-lead" }, t("proYouHave", { count: active.length, servers: data.servers })),
+        h("ul", { class: "pro-subscriptions" }, data.subscriptions.map(subscriptionItem)),
+        portal || discordBuy ? h("div", { class: "toolbar" }, portal, active.some((entry) => entry.provider === "discord") ? discordBuy : null) : null,
+        portal ? h("p", { class: "help" }, t("proManageHelp")) : null,
+        options
+          ? h(
+              "details",
+              { class: "pro-more" },
+              h("summary", {}, icon("plus", "icon small"), t("proMoreServers", { count: data.perSubscription })),
+              h("p", { class: "help" }, t("proMoreServersHelp", { count: data.perSubscription })),
+              options,
+              priceNote,
+            )
+          : null,
+      )
+    : card(
+        t("proChooseTitle"),
+        "sparkles",
+        "purple",
+        h("p", { class: "pro-lead" }, data.subscriptions.length ? t("proNoActive") : t("proOnFree")),
+        canBuy ? options : h("p", { class: "help" }, t("planBuySoon")),
+        discordBuy ? h("div", { class: "toolbar" }, discordBuy) : null,
+        priceNote,
+        data.subscriptions.length ? h("ul", { class: "pro-subscriptions" }, data.subscriptions.map(subscriptionItem)) : null,
+      );
 
   const picked = new Map(data.picks.map((pick) => [pick.guildId, pick]));
   const manageable = (state.me?.guilds ?? []).filter((guild) => guild.botPresent && guild.access === "manage");
@@ -2325,11 +2564,17 @@ function proContent(data, wanted, draw) {
     ...data.picks.filter((pick) => !manageable.some((guild) => guild.id === pick.guildId)).map((pick) => ({ guild: { id: pick.guildId, name: pick.name ?? pick.guildId, icon: pick.icon }, pick })),
   ];
   const serverRow = ({ guild, pick }) => {
-    const status = pick ? (pick.counted ? h("span", { class: "badge badge-accent" }, t("proOnServer")) : h("span", { class: "badge" }, t("proWaiting"))) : null;
+    const status = pick
+      ? pick.counted
+        ? proBadge()
+        : h("span", { class: "badge badge-warn", title: t("proWaitingHelp") }, t("proWaiting"))
+      : guild.plan === "pro" || guild.plan === "trial"
+        ? h("span", { class: "badge" }, t(guild.plan === "trial" ? "planBadgeTrial" : "proProOther"))
+        : h("span", { class: "badge plan-free-badge" }, t("planBadgeFree"));
     const action = pick
       ? busyButton(t("proRemove"), null, "ghost small", async () => draw(await api(`/api/pro/servers/${guild.id}`, { method: "DELETE" })))
       : room > 0 && manageable.some((entry) => entry.id === guild.id)
-        ? busyButton(t("proUseHere"), "sparkles", "primary small", async () => {
+        ? busyButton(t("proUseHere"), "sparkles", guild.plan === "pro" ? "ghost small" : "primary small", async () => {
             await api(`/api/guilds/${guild.id}/pro`, { method: "POST", body: {} });
             toast(t("proAdded", { name: guild.name }));
             draw(await api("/api/pro"));
@@ -2344,15 +2589,54 @@ function proContent(data, wanted, draw) {
       action,
     );
   };
+  const meter =
+    data.servers > 0
+      ? h(
+          "div",
+          { class: "pro-meter" },
+          h("div", { class: "pro-meter-text" }, h("strong", {}, t("proSlotsUsed", { used, total: data.servers })), h("span", { class: "muted" }, room > 0 ? t("proSlotsLeft", { count: room }) : t("proSlotsFull"))),
+          h("div", { class: "pro-meter-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(data.servers), "aria-valuenow": String(used) }, h("span", { style: `width: ${Math.min(100, (used / data.servers) * 100)}%` })),
+        )
+      : h("p", { class: "help" }, t("proServersNoSub", { count: data.perSubscription, days: data.trialDays ?? 7 }));
   const servers = card(
     t("proServersTitle"),
     "layers",
     "accent",
-    h("p", { class: "help" }, t("proServersHelp")),
+    meter,
+    data.servers > 0 ? h("p", { class: "help" }, t("proServersHelp")) : null,
     rows.length > 0 ? h("ul", { class: "pro-servers" }, rows.map(serverRow)) : h("p", { class: "muted empty" }, t("proNoServers")),
   );
-  const compare = h("p", { class: "help" }, h("a", { href: "/guide?topic=plans" }, t("planCompare")));
-  return [yours, servers, compare];
+
+  const compare = card(t("proCompareTitle"), "list", "cyan", h("p", { class: "help" }, t("proCompareIntro")), planComparison(prices));
+  compare.id = "pro-compare";
+
+  const faq = [
+    ["proFaqServers", { count: data.perSubscription }],
+    ["proFaqMore", { count: data.perSubscription }],
+    ["proFaqBilling", {}],
+    ["proFaqSwitch", {}],
+    ["proFaqCancel", {}],
+    ["proFaqFailed", {}],
+    ["proFaqTrial", { days: data.trialDays ?? 7 }],
+    ...(data.buy.discord ? [["proFaqDiscord", {}]] : []),
+  ];
+  const howItWorks = card(
+    t("proHowTitle"),
+    "book",
+    "green",
+    h(
+      "div",
+      { class: "pro-faq" },
+      faq.map(([key, values], index) => h("details", index < 2 ? { open: true } : {}, h("summary", {}, t(`${key}_q`)), h("p", {}, t(`${key}_a`, values)))),
+      h(
+        "details",
+        {},
+        h("summary", {}, t("proFaqRefund_q")),
+        h("p", {}, t("proFaqRefund_a"), " ", h("a", { href: "/terms" }, t("landingTerms")), "."),
+      ),
+    ),
+  );
+  return [yours, servers, compare, howItWorks];
 }
 
 // --- Developer section -----------------------------------------------------------
@@ -2984,7 +3268,7 @@ function guildSwitcher(data) {
       },
     },
     guildIcon(guild, "sm"),
-    h("span", { class: "switcher-text" }, h("strong", {}, guild.name, data.plan?.id === Plan.PRO ? proBadge() : null), h("span", { class: "muted" }, counts.join(" · "))),
+    h("span", { class: "switcher-text" }, h("strong", {}, guild.name, guildPlanChip(data.plan)), h("span", { class: "muted" }, counts.join(" · "))),
     icon("chevronDown", "icon small"),
   );
   return h("div", { class: "switcher-wrap" }, button, menu);
@@ -10889,23 +11173,30 @@ function planCard(data) {
             },
           },
           icon("sparkles", "icon small"),
-          t("planTrialButton", { days: plan.trialDays ?? 14 }),
+          t("planTrialButton", { days: plan.trialDays ?? 7 }),
         )
       : null;
   return card(
     pro ? t("planTitlePro") : t("planTitleFree"),
     "sparkles",
     "purple",
-    h("p", {}, pro ? proBadge() : null, " ", status),
+    h("p", {}, guildPlanChip(plan), " ", status),
     h("p", { class: "help" }, t("planPromise")),
-    h("ul", { class: "plan-perks" }, ["planPerkLimits", "planPerkHistory", "planPerkSupport"].map((key) => h("li", {}, t(key)))),
+    h(
+      "ul",
+      { class: "plan-perks" },
+      h("li", {}, t("planPerkLimits")),
+      h("li", {}, t("planPerkHistory", { days: formatNumber(PLAN_LIMITS.leaderboardDays.pro) })),
+      h("li", {}, t("planPerkPrice", { price: formatMoney(PRO_PRICES.month.amount, PRO_PRICES.month.currency), count: 3 })),
+      h("li", {}, t("planPerkSupport")),
+    ),
     h(
       "div",
       { class: "toolbar" },
       getPro,
       trialButton,
       !pro && plan.trialAvailable && !data.isOwner ? h("span", { class: "help" }, t("planTrialOwner")) : null,
-      h("a", { class: "button ghost small", href: "/guide?topic=plans" }, t("planCompare")),
+      h("a", { class: "button ghost small", href: "/pro?section=compare" }, t("planCompare")),
       plan.fromYou ? h("a", { class: "button ghost small", href: "/pro" }, t("planManageYours")) : null,
       plan.canBuy ? null : h("span", { class: "help grow" }, t("planBuySoon")),
     ),

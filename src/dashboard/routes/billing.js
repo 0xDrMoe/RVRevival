@@ -13,8 +13,10 @@
 // Registered by buildDashboard (../app.js).
 
 import { discordStoreUrl, syncEntitlements } from "../../plans/discordEntitlements.js";
-import { BillingPeriod, createStripe, handleStripeEvent, verifyStripeSignature } from "../../plans/stripe.js";
+import { BillingPeriod, createStripe, handleStripeEvent, syncStripeSubscription, verifyStripeSignature } from "../../plans/stripe.js";
 import { ProServerRefused, SERVERS_PER_SUBSCRIPTION } from "../../plans/subscriptions.js";
+import { TRIAL_DAYS } from "../../plans/plans.js";
+import { PRO_PRICES } from "../public/planLimits.js";
 import { apiMessage } from "../apiMessages.js";
 
 export const STRIPE_HOOK_PATH = "/hooks/stripe";
@@ -23,6 +25,8 @@ const STRIPE_BODY_LIMIT = 256 * 1024;
 // Ask Discord about one person's subscriptions at most this often.
 const DISCORD_SYNC_MS = 60 * 1000;
 const DISCORD_ID = /^\d{17,20}$/;
+// Stripe's prices are read again after this long.
+const PRICES_MS = 6 * 60 * 60 * 1000;
 
 // Options: config (url, clientId, proSkuId, stripe), discord, plans (PlanStore),
 // and from buildDashboard requireSession, requireGuild, knownGuilds,
@@ -39,6 +43,35 @@ export function registerBillingRoutes(app, options) {
       })) : null;
   const storeUrl = config.proSkuId ? discordStoreUrl(config.clientId, config.proSkuId) : null;
   const syncedAt = new Map();
+  // Card subscriptions saved before the Pro page showed their price and
+  // renewal date, read again from Stripe once each.
+  const filledIn = new Set();
+  let priceCache = null;
+
+  // What each period costs: Stripe's own prices when the key may read them,
+  // else PRO_PRICES. Only the periods Checkout sells.
+  async function prices() {
+    if (!stripe) {
+      return {};
+    }
+    if (!priceCache || Date.now() - priceCache.at > PRICES_MS) {
+      const read = typeof stripe.prices === "function" ? await stripe.prices().catch(() => ({})) : {};
+      priceCache = { at: Date.now(), read };
+    }
+    const sold = Object.values(BillingPeriod).filter((period) => typeof stripe.sells !== "function" || stripe.sells(period));
+    return Object.fromEntries(sold.map((period) => [period, priceCache.read[period] ?? PRO_PRICES[period]]));
+  }
+
+  async function fillIn(userId) {
+    if (!stripe) {
+      return;
+    }
+    const missing = subscriptions.forUser(userId).filter((entry) => entry.provider === "stripe" && entry.active && entry.period === null && !filledIn.has(entry.externalId));
+    for (const entry of missing.slice(0, 5)) {
+      filledIn.add(entry.externalId);
+      await syncStripeSubscription(entry.externalId, { stripe, subscriptions }).catch((error) => logger.warn("Couldn't read a Pro subscription from Stripe", { userId, error }));
+    }
+  }
 
   // Catches up on what Discord says about this person's Pro, now and then.
   async function syncDiscord(userId) {
@@ -59,12 +92,14 @@ export function registerBillingRoutes(app, options) {
   }
 
   async function proState(session) {
-    await syncDiscord(session.userId);
+    await Promise.all([syncDiscord(session.userId), fillIn(session.userId)]);
     const guilds = await knownGuilds(session).catch(() => []);
     const byId = new Map(guilds.map((guild) => [guild.id, guild]));
     const botGuilds = await discord.botGuildIds().catch(() => new Set());
     return {
       buy: { discord: storeUrl, card: Boolean(stripe), yearly: Boolean(stripe?.sells(BillingPeriod.YEAR)) },
+      prices: await prices(),
+      trialDays: TRIAL_DAYS,
       perSubscription: SERVERS_PER_SUBSCRIPTION,
       servers: subscriptions.servers(session.userId),
       billingPortal: Boolean(stripe && subscriptions.customerOf(session.userId)),
@@ -73,6 +108,13 @@ export function registerBillingRoutes(app, options) {
         active: entry.active,
         servers: entry.servers,
         endsAt: entry.endsAt,
+        period: entry.period,
+        amount: entry.amount,
+        currency: entry.currency,
+        renewsAt: entry.renewsAt,
+        cancels: entry.cancels,
+        // A payment failed and the provider is trying again.
+        paymentIssue: entry.active && entry.providerStatus === "past_due",
         createdAt: entry.createdAt,
       })),
       picks: subscriptions.picks(session.userId).map((pick) => {

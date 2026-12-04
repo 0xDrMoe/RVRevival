@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "2.21.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "A clearer Pro page: monthly and yearly prices, your plan with its renewal date, how many Pro servers you use, a full Free vs Pro table and answers about billing.",
+          "A Free and Pro section on the home page, with Pricing in the top bar and footer.",
+          "Every server shows its plan (Free, Pro or Trial) in the server list, the sidebar and the Overview, and limited lists show the free and Pro limits.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.20.0",
     date: "2026-12-04",
     changes: [

@@ -877,9 +877,35 @@ const MIGRATIONS = [
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS pro_servers_by_guild ON pro_servers (guild_id);
   `,
+  // 57: what the Pro page shows about each subscription (plans/subscriptions.js):
+  // `period` "month" or "year", `amount` in the currency's smallest unit
+  // (cents) and `currency`, `renews_at` (the end of the paid period, ms),
+  // `cancels` 1 when it's set to end at `renews_at` instead of renewing, and
+  // `provider_status` the provider's own word for it (Stripe's "past_due"
+  // means a payment failed and Stripe is retrying).
+  // Written as a function so a column that's already there is skipped.
+  (db) =>
+    addColumns(db, "subscriptions", {
+      period: "TEXT",
+      amount: "INTEGER",
+      currency: "TEXT",
+      renews_at: "INTEGER",
+      cancels: "INTEGER NOT NULL DEFAULT 0",
+      provider_status: "TEXT",
+    }),
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
+
+// Adds each column a table doesn't have yet ({ name: "TYPE ..." }).
+function addColumns(db, table, columns) {
+  const have = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((column) => column.name));
+  for (const [name, type] of Object.entries(columns)) {
+    if (!have.has(name)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`);
+    }
+  }
+}
 
 // Runs `work` in a transaction: all of it is saved, or none of it.
 export function inTransaction(db, work) {
@@ -921,7 +947,12 @@ export function openDatabase(file = ":memory:") {
   }
   for (let next = version; next < MIGRATIONS.length; next += 1) {
     inTransaction(db, () => {
-      db.exec(MIGRATIONS[next]);
+      const migration = MIGRATIONS[next];
+      if (typeof migration === "function") {
+        migration(db);
+      } else {
+        db.exec(migration);
+      }
       db.exec(`PRAGMA user_version = ${next + 1}`);
     });
   }

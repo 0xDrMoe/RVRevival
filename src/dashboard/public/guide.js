@@ -18,8 +18,11 @@
 // Command pages also have command, related and usages (see guideCommands.js).
 
 import { COMMAND_PARTS } from "./guideCommands.js";
-import { PLAN_LIMITS } from "./planLimits.js";
+import { PLAN_LIMITS, PRO_PRICES } from "./planLimits.js";
 import { VARIABLE_CONTEXTS, VARIABLES, contextsUsing } from "./variables.js";
+
+// A Pro price in US dollars, "$4.99".
+const usd = ({ amount }) => `$${(amount / 100).toFixed(2)}`;
 
 const FEATURE_PARTS = [
   {
@@ -224,7 +227,7 @@ const FEATURE_PARTS = [
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
           "**Try Pro.** The server owner can start one free 7-day trial per server from that card. Nothing is charged, and it ends by itself.",
-          "**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe in Discord or with a card. Each subscription covers 3 servers you manage.",
+          `**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe with a card: ${usd(PRO_PRICES.month)} a month, or ${usd(PRO_PRICES.year)} a year. Each subscription covers 3 servers you manage.`,
           "**Pick your servers.** On the same page, press **Use Pro here** next to a server. You can move Pro to another server any time.",
           "**Partner, small and non-profit servers** can ask the Rabble team for Pro for free.",
         ],
@@ -236,7 +239,9 @@ const FEATURE_PARTS = [
           "A server with more than its plan allows (say, from before these limits, or after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
           "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
           "Reaching a limit says so where it happens, in Discord and on the dashboard, with what Pro allows.",
-          "Cancel any time: a Discord subscription in Discord's **User Settings > Subscriptions**, a card subscription with **Billing and cancel** on the Pro page. Pro stays until the end of the month or year you paid for. By card you can pay monthly or yearly.",
+          "**Billing.** Pro is paid at the start of each month or year and renews by itself on the same date. Stripe handles the payment, sends receipts and adds any sales tax, VAT or GST for where you live; prices are in US dollars and checkout may show your own currency.",
+          "**Manage billing** on the Pro page changes your card, switches between monthly and yearly, shows invoices and cancels. Cancelling stops the next payment; Pro stays until the end of the month or year you paid for.",
+          "Need Pro on more than 3 servers? Each extra subscription adds 3 more.",
         ],
       },
     ],
