@@ -11,20 +11,39 @@
 // provider "stripe").
 //
 // Needs STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID in .env
-// (config.js stripeSettings). Card details never reach Rabble.
+// (config.js stripeSettings). STRIPE_MANAGED_PAYMENTS=on turns on Managed
+// Payments: Stripe is the merchant of record and handles sales tax, VAT and
+// GST, so Checkout must not set tax or payment method options itself (it
+// doesn't). Card details never reach Rabble.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Provider, SERVERS_PER_SUBSCRIPTION, SubscriptionStatus } from "./subscriptions.js";
 
 const API = "https://api.stripe.com/v1";
 // The Stripe API version these requests and the fields read below are written for.
-export const STRIPE_API_VERSION = "2025-06-30.basil";
+export const STRIPE_API_VERSION = "2026-11-18.endive";
+// Tags our Checkout Sessions in the Stripe Dashboard (integration_identifier).
+export const CHECKOUT_IDENTIFIER = "rabble_pro_kqzmvtwe";
 // How old a webhook's signature may be (Stripe's own default).
 export const SIGNATURE_TOLERANCE_SECONDS = 300;
 // Statuses that keep Pro. past_due keeps it while Stripe retries the card.
 const KEEPS_PRO = new Set(["active", "trialing", "past_due"]);
-// Events that change a subscription.
-export const STRIPE_EVENTS = Object.freeze(["checkout.session.completed", "customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"]);
+// Events that change a subscription: each one is resolved to its subscription,
+// which is read again from Stripe.
+export const STRIPE_EVENTS = Object.freeze([
+  "checkout.session.completed",
+  "checkout.session.async_payment_succeeded",
+  "customer.subscription.created",
+  "customer.subscription.updated",
+  "customer.subscription.deleted",
+  "invoice.paid",
+  "invoice.payment_failed",
+]);
+// Money at risk: logged for the developers to act on in the Stripe Dashboard
+// (refunds, disputes, fraud warnings). A refund or dispute that ends the
+// subscription arrives as customer.subscription.* too.
+export const STRIPE_RISK_EVENTS = Object.freeze(["charge.refunded", "charge.dispute.created", "radar.early_fraud_warning.created"]);
+export const STRIPE_WEBHOOK_EVENTS = Object.freeze([...STRIPE_EVENTS, ...STRIPE_RISK_EVENTS]);
 
 const SNOWFLAKE = /^\d{17,20}$/;
 
@@ -101,8 +120,9 @@ export function stripeForm(values, prefix = "", form = new URLSearchParams()) {
   return form;
 }
 
-// Options: secretKey, priceId, fetch (replaceable in tests).
-export function createStripe({ secretKey, priceId, fetch = globalThis.fetch }) {
+// Options: secretKey, priceId, managedPayments (Stripe as merchant of
+// record), fetch (replaceable in tests).
+export function createStripe({ secretKey, priceId, managedPayments = false, fetch = globalThis.fetch }) {
   async function request(method, path, values) {
     const response = await fetch(`${API}${path}`, {
       method,
@@ -129,6 +149,10 @@ export function createStripe({ secretKey, priceId, fetch = globalThis.fetch }) {
       const session = await request("POST", "/checkout/sessions", {
         mode: "subscription",
         line_items: [{ price: priceId, quantity: 1 }],
+        // No payment_method_types and no tax settings: Stripe picks payment
+        // methods from the Dashboard, and Managed Payments handles tax.
+        managed_payments: managedPayments ? { enabled: "true" } : undefined,
+        integration_identifier: CHECKOUT_IDENTIFIER,
         success_url: successUrl,
         cancel_url: cancelUrl,
         client_reference_id: String(userId),
@@ -148,19 +172,47 @@ export function createStripe({ secretKey, priceId, fetch = globalThis.fetch }) {
   };
 }
 
+const idOf = (value) => (typeof value === "string" ? value : (value?.id ?? null));
+
+// The subscription an event is about: a Checkout Session's, an invoice's
+// (parent.subscription_details since the 2025 API versions), or the
+// subscription itself.
+export function eventSubscriptionId(event) {
+  const object = event?.data?.object ?? {};
+  if (event?.type?.startsWith("checkout.session.")) {
+    return idOf(object.subscription);
+  }
+  if (event?.type?.startsWith("invoice.")) {
+    return idOf(object.parent?.subscription_details?.subscription) ?? idOf(object.subscription);
+  }
+  if (event?.type?.startsWith("customer.subscription.")) {
+    return idOf(object.id);
+  }
+  return null;
+}
+
 // Handles one verified webhook event: reads the subscription it's about again
-// from Stripe and saves it. Returns the saved subscription, or null when the
-// event isn't about a Pro subscription.
-export async function handleStripeEvent(event, { stripe, subscriptions }) {
+// from Stripe and saves it. Who it belongs to comes from our own record of
+// that subscription first, then the Discord user ID Checkout put on it, then
+// the person whose Stripe customer it is. Returns the saved subscription, or
+// null when the event isn't about a Pro subscription. Risk events are only
+// logged (`onRisk`).
+export async function handleStripeEvent(event, { stripe, subscriptions, onRisk = () => {} }) {
+  if (STRIPE_RISK_EVENTS.includes(event?.type)) {
+    const object = event.data?.object ?? {};
+    onRisk({ type: event.type, id: object.id ?? null, charge: idOf(object.charge), customer: idOf(object.customer), amount: object.amount ?? null });
+    return null;
+  }
   if (!STRIPE_EVENTS.includes(event?.type)) {
     return null;
   }
-  const object = event.data?.object ?? {};
-  const id = event.type === "checkout.session.completed" ? object.subscription : object.id;
-  const subscriptionId = typeof id === "string" ? id : id?.id;
+  const subscriptionId = eventSubscriptionId(event);
   if (!subscriptionId) {
     return null;
   }
-  const record = stripeSubscription(await stripe.subscription(subscriptionId));
+  const subscription = await stripe.subscription(subscriptionId);
+  const known = subscriptions.get("stripe", subscriptionId)?.userId ?? subscriptions.userOfCustomer?.(idOf(subscription?.customer)) ?? null;
+  const userId = known ?? subscription?.metadata?.user_id;
+  const record = stripeSubscription(subscription ? { ...subscription, metadata: { ...subscription.metadata, user_id: userId } } : subscription);
   return record ? subscriptions.save(record) : null;
 }

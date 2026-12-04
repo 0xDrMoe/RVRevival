@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "2.18.1",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Paying for Pro by card supports Stripe as the merchant of record, which handles sales tax, VAT and GST and sends receipts.",
+          "Renewals, failed payments, refunds and disputes are now followed, so Pro stays in step with each subscription.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.18.0",
     date: "2026-12-04",
     changes: [

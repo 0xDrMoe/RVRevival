@@ -84,7 +84,8 @@ function aiSettings(env) {
 
 // Optional: ways to buy Pro (plans/). DISCORD_PRO_SKU_ID is the app
 // subscription SKU sold in Discord. STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
-// and STRIPE_PRICE_ID together turn on paying by card on the dashboard.
+// and STRIPE_PRICE_ID together turn on paying by card on the dashboard;
+// STRIPE_MANAGED_PAYMENTS=on makes Stripe the merchant of record (stripe.js).
 export function proSkuId(env = process.env) {
   const value = env.DISCORD_PRO_SKU_ID?.trim();
   if (!value) {
@@ -107,7 +108,7 @@ export function stripeSettings(env = process.env) {
     throw new ConfigError("Paying by card needs all three of STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID (or none of them).");
   }
   if (!/^(sk|rk)_(test|live)_\w+$/.test(secretKey)) {
-    throw new ConfigError("STRIPE_SECRET_KEY should be a secret or restricted key, starting with sk_live_ or sk_test_.");
+    throw new ConfigError("STRIPE_SECRET_KEY should be a secret or restricted key, starting with rk_live_ (restricted, recommended) or sk_live_ (rk_test_ or sk_test_ for testing).");
   }
   if (!/^whsec_\w+$/.test(webhookSecret)) {
     throw new ConfigError("STRIPE_WEBHOOK_SECRET should be the webhook's signing secret, starting with whsec_.");
@@ -115,7 +116,9 @@ export function stripeSettings(env = process.env) {
   if (!/^price_\w+$/.test(priceId)) {
     throw new ConfigError("STRIPE_PRICE_ID should be the Pro price's ID, starting with price_.");
   }
-  return { secretKey, webhookSecret, priceId };
+  // Managed Payments: Stripe is the merchant of record (turned on in the Stripe Dashboard too).
+  const managedPayments = /^(on|true|1|yes)$/i.test(env.STRIPE_MANAGED_PAYMENTS?.trim() ?? "");
+  return { secretKey, webhookSecret, priceId, managedPayments };
 }
 
 const liveCredentials = (env) => ({ twitch: appCredentials(env, "TWITCH", "Twitch"), kick: appCredentials(env, "KICK", "Kick") });
