@@ -10,7 +10,7 @@
 // keep Pro, and the others are back on free until they pay again or change
 // their picks. Nothing is ever deleted because a subscription ended.
 //
-// Saved in data/bot.db (migration 56). The bot writes Discord's changes, the
+// Saved in data/bot.db (migrations 56 and 57). The bot writes Discord's changes, the
 // dashboard writes Stripe's and the picks; both read on every check.
 
 export const Provider = Object.freeze({ DISCORD: "discord", STRIPE: "stripe" });
@@ -49,6 +49,12 @@ const toSubscription = (row) => ({
   servers: row.servers,
   endsAt: row.ends_at,
   customerId: row.customer_id,
+  period: row.period ?? null,
+  amount: row.amount ?? null,
+  currency: row.currency ?? null,
+  renewsAt: row.renews_at ?? null,
+  cancels: row.cancels === 1,
+  providerStatus: row.provider_status ?? null,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -61,10 +67,13 @@ export class SubscriptionStore {
     this.#now = now;
     this.#statements = {
       upsert: db.prepare(
-        `INSERT INTO subscriptions (provider, external_id, user_id, status, servers, ends_at, customer_id, created_at, updated_at)
-         VALUES (:provider, :externalId, :userId, :status, :servers, :endsAt, :customerId, :at, :at)
+        `INSERT INTO subscriptions (provider, external_id, user_id, status, servers, ends_at, customer_id, period, amount, currency, renews_at, cancels, provider_status, created_at, updated_at)
+         VALUES (:provider, :externalId, :userId, :status, :servers, :endsAt, :customerId, :period, :amount, :currency, :renewsAt, :cancels, :providerStatus, :at, :at)
          ON CONFLICT (provider, external_id) DO UPDATE SET user_id = excluded.user_id, status = excluded.status, servers = excluded.servers,
-           ends_at = excluded.ends_at, customer_id = COALESCE(excluded.customer_id, subscriptions.customer_id), updated_at = excluded.updated_at`,
+           ends_at = excluded.ends_at, customer_id = COALESCE(excluded.customer_id, subscriptions.customer_id),
+           period = COALESCE(excluded.period, subscriptions.period), amount = COALESCE(excluded.amount, subscriptions.amount),
+           currency = COALESCE(excluded.currency, subscriptions.currency), renews_at = excluded.renews_at, cancels = excluded.cancels,
+           provider_status = excluded.provider_status, updated_at = excluded.updated_at`,
       ),
       get: db.prepare("SELECT * FROM subscriptions WHERE provider = ? AND external_id = ?"),
       forUser: db.prepare("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY created_at DESC, id DESC"),
@@ -81,16 +90,47 @@ export class SubscriptionStore {
     };
   }
 
-  // Saves what a provider says about one subscription. `customerId` left
-  // out keeps the one saved. Returns the saved subscription.
-  save({ provider, externalId, userId, status, servers = SERVERS_PER_SUBSCRIPTION, endsAt = null, customerId = null }) {
+  // Saves what a provider says about one subscription. `customerId`,
+  // `period`, `amount` and `currency` left out keep the ones saved. Returns
+  // the saved subscription.
+  save({
+    provider,
+    externalId,
+    userId,
+    status,
+    servers = SERVERS_PER_SUBSCRIPTION,
+    endsAt = null,
+    customerId = null,
+    period = null,
+    amount = null,
+    currency = null,
+    renewsAt = null,
+    cancels = false,
+    providerStatus = null,
+  }) {
     if (!PROVIDERS.includes(provider) || typeof externalId !== "string" || !externalId || !SNOWFLAKE.test(String(userId))) {
       throw new TypeError("A subscription needs a provider, its ID there and the buyer's Discord user ID.");
     }
     if (!Object.values(SubscriptionStatus).includes(status) || !Number.isInteger(servers) || servers < 1) {
       throw new TypeError("A subscription's status is active or ended, for one server or more.");
     }
-    this.#statements.upsert.run({ provider, externalId, userId: String(userId), status, servers, endsAt, customerId, at: this.#now() });
+    const whole = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
+    this.#statements.upsert.run({
+      provider,
+      externalId,
+      userId: String(userId),
+      status,
+      servers,
+      endsAt,
+      customerId,
+      period: period === "month" || period === "year" ? period : null,
+      amount: whole(amount),
+      currency: typeof currency === "string" && /^[a-z]{3}$/i.test(currency) ? currency.toLowerCase() : null,
+      renewsAt: whole(renewsAt),
+      cancels: cancels ? 1 : 0,
+      providerStatus: typeof providerStatus === "string" ? providerStatus.slice(0, 32) : null,
+      at: this.#now(),
+    });
     return toSubscription(this.#statements.get.get(provider, externalId));
   }
 

@@ -173,6 +173,15 @@ describe("Pro bought with a card (Stripe)", () => {
     const base = { id: "sub_1", customer: "cus_1", metadata: { user_id: USER }, items: { data: [{ quantity: 2 }] } };
     expect(stripeSubscription({ ...base, status: "active" })).toMatchObject({ status: "active", servers: 2 * SERVERS_PER_SUBSCRIPTION, customerId: "cus_1", endsAt: null });
     expect(stripeSubscription({ ...base, status: "past_due" }).status).toBe("active");
+    // What the Pro page shows: the plan's period and price, when it renews, and a cancel at the period's end.
+    const yearly = {
+      ...base,
+      status: "active",
+      items: { data: [{ quantity: 1, current_period_end: 1_900_000_000, price: { unit_amount: 4999, currency: "usd", recurring: { interval: "year" } } }] },
+    };
+    expect(stripeSubscription(yearly)).toMatchObject({ period: "year", amount: 4999, currency: "usd", renewsAt: 1_900_000_000_000, cancels: false, endsAt: null, providerStatus: "active" });
+    expect(stripeSubscription({ ...yearly, cancel_at_period_end: true })).toMatchObject({ status: "active", cancels: true, endsAt: 1_900_000_000_000, renewsAt: 1_900_000_000_000 });
+    expect(stripeSubscription({ ...yearly, cancel_at: 1_850_000_000 })).toMatchObject({ cancels: true, endsAt: 1_850_000_000_000 });
     expect(stripeSubscription({ ...base, status: "canceled", ended_at: 1_800_000_000 })).toMatchObject({ status: "ended", endsAt: 1_800_000_000_000 });
     expect(stripeSubscription({ ...base, status: "active", metadata: {} })).toBeNull();
     expect(stripeForm({ a: [{ b: 1 }], c: { d: "x" }, e: undefined }).toString()).toBe("a%5B0%5D%5Bb%5D=1&c%5Bd%5D=x");
@@ -401,6 +410,47 @@ describe("the dashboard's Pro page", () => {
     for (const period of ["week", 12, { a: 1 }]) {
       expect((await send(cookies, "POST", "/api/pro/checkout", { period })).statusCode).toBe(400);
     }
+  });
+
+  it("shows each card subscription's plan, price and renewal, and what Pro costs", async () => {
+    await start({ yearly: true });
+    const cookies = await login();
+    const fresh = (await send(cookies, "GET", "/api/pro")).json();
+    // Stripe's prices can't be read here, so the page shows the usual ones.
+    expect(fresh).toMatchObject({ prices: { month: { amount: 499, currency: "usd" }, year: { amount: 4999, currency: "usd" } }, trialDays: 7 });
+    stripe.subscription.mockResolvedValue({
+      id: "sub_7",
+      status: "active",
+      customer: "cus_1",
+      cancel_at_period_end: true,
+      metadata: { user_id: USER },
+      items: { data: [{ quantity: 1, current_period_end: 1_900_000_000, price: { unit_amount: 499, currency: "usd", recurring: { interval: "month" } } }] },
+    });
+    const body = JSON.stringify({ id: "evt_7", type: "customer.subscription.updated", data: { object: { id: "sub_7" } } });
+    expect((await hook(body, sign(body))).statusCode).toBe(200);
+    const state = (await send(cookies, "GET", "/api/pro")).json();
+    expect(state.subscriptions).toEqual([
+      expect.objectContaining({ provider: "stripe", active: true, period: "month", amount: 499, currency: "usd", renewsAt: 1_900_000_000_000, cancels: true, paymentIssue: false }),
+    ]);
+  });
+
+  it("fills in a card subscription saved before the Pro page showed prices", async () => {
+    await start();
+    new SubscriptionStore(db).save({ provider: Provider.STRIPE, externalId: "sub_old", userId: USER, status: "active", customerId: "cus_1" });
+    stripe.subscription.mockResolvedValue({
+      id: "sub_old",
+      status: "past_due",
+      customer: "cus_1",
+      metadata: { user_id: USER },
+      items: { data: [{ quantity: 1, current_period_end: 1_900_000_000, price: { unit_amount: 4999, currency: "usd", recurring: { interval: "year" } } }] },
+    });
+    const cookies = await login();
+    const state = (await send(cookies, "GET", "/api/pro")).json();
+    expect(stripe.subscription).toHaveBeenCalledWith("sub_old");
+    expect(state.subscriptions[0]).toMatchObject({ period: "year", amount: 4999, paymentIssue: true });
+    // Read once, not on every visit.
+    await send(cookies, "GET", "/api/pro");
+    expect(stripe.subscription).toHaveBeenCalledTimes(1);
   });
 
   it("says buying is coming soon without keys, and refuses card routes", async () => {

@@ -11885,10 +11885,291 @@ dialog.appearance::backdrop {
 }
 
 .pro-subscription {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.pro-subscription-main,
+.pro-subscription-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 12px;
+  gap: 4px 10px;
+}
+
+.pro-subscription-price {
+  margin-inline-start: auto;
+  font-weight: 650;
+}
+
+.pro-subscription-meta {
+  font-size: 0.9rem;
+}
+
+.pro-lead {
+  font-size: 1.02rem;
+  margin-top: 0;
+}
+
+.badge-warn {
+  background: rgb(245 158 11 / 12%);
+  border-color: rgb(245 158 11 / 30%);
+  color: color-mix(in srgb, #d97706 85%, var(--ink));
+}
+
+.badge-danger {
+  background: rgb(239 68 68 / 12%);
+  border-color: rgb(239 68 68 / 30%);
+  color: color-mix(in srgb, #dc2626 85%, var(--ink));
+}
+
+/* The plans to choose from. */
+.pro-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  margin-block: 12px;
+}
+
+.pro-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.pro-option.featured {
+  border-color: color-mix(in srgb, #7c3aed 55%, var(--border));
+  box-shadow: 0 0 0 1px color-mix(in srgb, #7c3aed 30%, transparent), 0 12px 30px -18px #7c3aed;
+}
+
+.pro-option-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pro-option-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.pro-price {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+}
+
+.pro-price strong {
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+
+.pro-option .help {
+  margin: 0;
+}
+
+.pro-option-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  flex: 1;
+}
+
+.pro-option-list li {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.pro-option-list .icon,
+.plan-yes .icon {
+  color: #22c55e;
+  flex: none;
+  margin-top: 3px;
+}
+
+.pro-option > button {
+  justify-content: center;
+}
+
+.pro-more {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+}
+
+.pro-more summary {
+  cursor: pointer;
+  font-weight: 600;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+
+/* "1 of 3 used" over the server list. */
+.pro-meter {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.pro-meter-text {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.pro-meter-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.pro-meter-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #7c3aed, #d946ef);
+  transition: width 0.4s ease;
+}
+
+/* Free vs Pro. */
+.plan-compare-wrap {
+  overflow-x: auto;
+}
+
+.plan-compare {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.plan-compare th,
+.plan-compare td {
+  padding: 7px 10px;
+  text-align: start;
+  border-bottom: 1px solid var(--border);
+}
+
+.plan-compare td {
+  text-align: center;
+  white-space: nowrap;
+}
+
+.plan-compare thead th:not(:first-child) {
+  text-align: center;
+}
+
+.plan-compare tbody th {
+  font-weight: 500;
+}
+
+.plan-compare .plan-pro-col {
+  background: color-mix(in srgb, #7c3aed 7%, transparent);
+}
+
+.plan-compare-group th {
+  padding-top: 14px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.plan-yes {
+  display: inline-flex;
+}
+
+.plan-free-badge {
+  font-size: 0.7rem;
+}
+
+/* "Free" next to a server's name, and "Free: 25 · Pro: 50" by a count. */
+.plan-free-chip {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 650;
+  vertical-align: middle;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  white-space: nowrap;
+}
+
+.pro-badge.trial {
+  background: linear-gradient(135deg, #0ea5e9, #7c3aed);
+}
+
+.server-badges {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+  margin-top: 8px;
+}
+
+.server-body .server-badges .badge {
+  margin-top: 0;
+}
+
+.server-badges .pro-badge,
+.server-badges .plan-free-chip {
+  margin-inline-start: 0;
+}
+
+.plan-hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.plan-hint:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.pro-faq {
+  display: grid;
+  gap: 6px;
+}
+
+.pro-faq details {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+
+.pro-faq summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.pro-faq p {
+  margin: 8px 0 2px;
+  color: var(--muted);
+  line-height: 1.55;
 }
 
 .pro-subscription.ended {
@@ -11959,5 +12240,157 @@ dialog.appearance::backdrop {
 @media (max-width: 520px) {
   .dev-plan-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The landing page's Free and Pro section. */
+.landing-plans {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  gap: 18px;
+  align-items: stretch;
+}
+
+.landing-plan {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  margin: 0;
+  padding: 26px;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 6px);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  backdrop-filter: blur(10px);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.landing-plan:hover {
+  transform: translateY(-4px);
+}
+
+.landing-plan.pro {
+  border-color: color-mix(in srgb, #7c3aed 50%, var(--border));
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, #d946ef 16%, transparent), transparent 60%),
+    radial-gradient(90% 80% at 0% 100%, color-mix(in srgb, #7c3aed 18%, transparent), transparent 60%),
+    color-mix(in srgb, var(--surface) 85%, transparent);
+  box-shadow: 0 18px 40px -22px #7c3aed;
+}
+
+.landing-plan.pro:hover {
+  box-shadow: 0 24px 50px -20px #7c3aed;
+}
+
+.landing-plan h3 {
+  margin: 0;
+  font-size: 1.2rem;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.landing-plan-price {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+}
+
+.landing-plan-price strong {
+  font-size: 2.6rem;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+
+.landing-plan-price span,
+.landing-plan-for {
+  color: var(--muted);
+  margin: 0;
+}
+
+.landing-plan-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.landing-plan-list li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.landing-plan-list .icon {
+  color: #22c55e;
+  flex: none;
+  margin-top: 2px;
+}
+
+.landing-plan-limits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, #7c3aed 8%, transparent);
+  border: 1px solid color-mix(in srgb, #7c3aed 22%, transparent);
+  font-size: 0.9rem;
+}
+
+.landing-plan-limits > span {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.landing-plan .landing-actions {
+  margin-top: 4px;
+}
+
+.landing-plan-note {
+  margin: 14px auto 0;
+  max-width: 720px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.landing-plan-fly {
+  position: absolute;
+  z-index: -1;
+  --flap: 0.4s;
+  opacity: 0.55;
+  pointer-events: none;
+  animation: fly-drift 24s ease-in-out infinite;
+}
+
+.landing-plan-fly .fly {
+  width: 30px;
+  height: 24px;
+}
+
+.landing-plan-fly-1 { top: 10%; right: 8%; }
+.landing-plan-fly-2 { bottom: 12%; right: 30%; animation-delay: -11s; opacity: 0.35; }
+
+@media (max-width: 860px) {
+  .landing-plans {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-plan,
+  .landing-plan:hover {
+    transform: none;
+    transition: none;
+  }
+
+  .landing-plan-fly {
+    animation: none;
   }
 }

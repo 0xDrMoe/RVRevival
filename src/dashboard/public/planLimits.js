@@ -67,6 +67,15 @@ export const PLAN_LIMITS = Object.freeze({
 
 export const LIMIT_KEYS = Object.freeze(Object.keys(PLAN_LIMITS));
 
+// What Pro costs, in the currency's smallest unit (cents), shown on the
+// landing page and on the Pro page when Stripe's own prices can't be read.
+// Keep these the same as the prices in the Stripe Dashboard: Checkout always
+// charges Stripe's.
+export const PRO_PRICES = Object.freeze({
+  month: Object.freeze({ amount: 499, currency: "usd" }),
+  year: Object.freeze({ amount: 4999, currency: "usd" }),
+});
+
 export const isPlan = (value) => PLANS.includes(value);
 export const normalizePlan = (value) => (value === Plan.PRO ? Plan.PRO : Plan.FREE);
 

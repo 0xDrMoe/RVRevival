@@ -95,17 +95,32 @@ export function stripeSubscription(subscription) {
   if (!subscription?.id || !SNOWFLAKE.test(String(userId ?? ""))) {
     return null;
   }
-  const quantity = subscription.items?.data?.[0]?.quantity;
+  const item = subscription.items?.data?.[0];
+  const quantity = item?.quantity;
   const keeps = KEEPS_PRO.has(subscription.status);
   const endedAt = subscription.ended_at ?? subscription.canceled_at;
+  const seconds = (value) => (Number.isFinite(value) ? value * 1000 : null);
+  // The paid period's end: on each item since the 2025 API versions.
+  const periodEnd = seconds(item?.current_period_end ?? subscription.current_period_end);
+  // Set to stop at the end of the period (cancelled in the billing portal).
+  const cancelAt = seconds(subscription.cancel_at) ?? (subscription.cancel_at_period_end === true ? periodEnd : null);
+  const price = item?.price ?? item?.plan;
+  const interval = price?.recurring?.interval ?? price?.interval;
   return {
     provider: Provider.STRIPE,
     externalId: String(subscription.id),
     userId: String(userId),
     status: keeps ? SubscriptionStatus.ACTIVE : SubscriptionStatus.ENDED,
     servers: SERVERS_PER_SUBSCRIPTION * (Number.isInteger(quantity) && quantity > 0 ? quantity : 1),
-    endsAt: keeps ? null : Number.isFinite(endedAt) ? endedAt * 1000 : null,
+    // A cancelled subscription keeps Pro until the end of what was paid.
+    endsAt: keeps ? cancelAt : seconds(endedAt),
     customerId: typeof subscription.customer === "string" ? subscription.customer : (subscription.customer?.id ?? null),
+    period: interval === "month" || interval === "year" ? interval : null,
+    amount: Number.isInteger(price?.unit_amount) ? price.unit_amount : Number.isInteger(price?.amount) ? price.amount : null,
+    currency: typeof price?.currency === "string" ? price.currency : null,
+    renewsAt: keeps ? (cancelAt ?? periodEnd) : null,
+    cancels: keeps && cancelAt !== null,
+    providerStatus: typeof subscription.status === "string" ? subscription.status : null,
   };
 }
 
@@ -192,6 +207,21 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
       return session.url;
     },
     subscription: (id) => request("GET", `/subscriptions/${encodeURIComponent(id)}`),
+    // What each period costs, { month: { amount, currency }, year: ... },
+    // read from Stripe (needs Read on Prices; the page falls back to
+    // PRO_PRICES without it).
+    async prices() {
+      const result = {};
+      for (const [period, id] of Object.entries(prices)) {
+        if (id) {
+          const price = await request("GET", `/prices/${encodeURIComponent(id)}`);
+          if (Number.isInteger(price?.unit_amount) && typeof price?.currency === "string") {
+            result[period] = { amount: price.unit_amount, currency: price.currency };
+          }
+        }
+      }
+      return result;
+    },
   };
 }
 
@@ -230,9 +260,12 @@ export async function handleStripeEvent(event, { stripe, subscriptions, onRisk =
     return null;
   }
   const subscriptionId = eventSubscriptionId(event);
-  if (!subscriptionId) {
-    return null;
-  }
+  return subscriptionId ? syncStripeSubscription(subscriptionId, { stripe, subscriptions }) : null;
+}
+
+// Reads one subscription from Stripe and saves it (from a webhook, or to fill
+// in what an older save didn't keep). Returns the saved subscription, or null.
+export async function syncStripeSubscription(subscriptionId, { stripe, subscriptions }) {
   const subscription = await stripe.subscription(subscriptionId);
   const known = subscriptions.get("stripe", subscriptionId)?.userId ?? subscriptions.userOfCustomer?.(idOf(subscription?.customer)) ?? null;
   const userId = known ?? subscription?.metadata?.user_id;
