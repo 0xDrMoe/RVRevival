@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "2.20.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Pro limits are now about double the free ones. Servers already past them keep everything they have.",
+          "The free Pro trial now lasts 7 days.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.19.1",
     date: "2026-12-04",
     changes: [{ title: "Fixed", items: ["Fixed an issue that could stop some people from subscribing to Pro by card."] }],

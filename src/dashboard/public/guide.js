@@ -223,7 +223,7 @@ const FEATURE_PARTS = [
         who: "Server owners and admins. The plan is per server; the **Plan** card on the Overview shows it.",
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
-          "**Try Pro.** The server owner can start one free 14-day trial per server from that card. Nothing is charged, and it ends by itself.",
+          "**Try Pro.** The server owner can start one free 7-day trial per server from that card. Nothing is charged, and it ends by itself.",
           "**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe in Discord or with a card. Each subscription covers 3 servers you manage.",
           "**Pick your servers.** On the same page, press **Use Pro here** next to a server. You can move Pro to another server any time.",
           "**Partner, small and non-profit servers** can ask the Rabble team for Pro for free.",
