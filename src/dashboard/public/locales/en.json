@@ -3079,6 +3079,8 @@
   "proIntro": "Pro raises the limits on servers you pick and supports the bot. Every feature stays free.",
   "proBuyDiscord": "Subscribe in Discord",
   "proBuyCard": "Subscribe with a card",
+  "proBuyCardMonthly": "Monthly with a card",
+  "proBuyCardYearly": "Yearly with a card",
   "proBilling": "Billing and cancel",
   "proFromDiscord": "Discord subscription",
   "proFromCard": "Card subscription",

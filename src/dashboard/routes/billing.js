@@ -5,14 +5,15 @@
 //                                    picked, and the ways to buy
 //   POST   /api/guilds/:id/pro       puts their Pro on a server they manage
 //   DELETE /api/pro/servers/:guildId takes it off again
-//   POST   /api/pro/checkout         a Stripe Checkout page to subscribe by card
+//   POST   /api/pro/checkout         a Stripe Checkout page to subscribe by card,
+//                                    { period: "month" | "year" } (month if left out)
 //   POST   /api/pro/portal           a Stripe billing portal page (card, cancel)
 //   POST   /hooks/stripe             Stripe's webhook (signed, no login)
 //
 // Registered by buildDashboard (../app.js).
 
 import { discordStoreUrl, syncEntitlements } from "../../plans/discordEntitlements.js";
-import { createStripe, handleStripeEvent, verifyStripeSignature } from "../../plans/stripe.js";
+import { BillingPeriod, createStripe, handleStripeEvent, verifyStripeSignature } from "../../plans/stripe.js";
 import { ProServerRefused, SERVERS_PER_SUBSCRIPTION } from "../../plans/subscriptions.js";
 import { apiMessage } from "../apiMessages.js";
 
@@ -30,7 +31,12 @@ const DISCORD_ID = /^\d{17,20}$/;
 export function registerBillingRoutes(app, options) {
   const { config, discord, plans, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger } = options;
   const subscriptions = plans.subscriptions;
-  const stripe = config.stripe ? (options.stripe ?? createStripe({ secretKey: config.stripe.secretKey, priceId: config.stripe.priceId, managedPayments: config.stripe.managedPayments === true })) : null;
+  const stripe = config.stripe ? (options.stripe ?? createStripe({
+        secretKey: config.stripe.secretKey,
+        priceId: config.stripe.priceId,
+        yearlyPriceId: config.stripe.yearlyPriceId ?? null,
+        managedPayments: config.stripe.managedPayments === true,
+      })) : null;
   const storeUrl = config.proSkuId ? discordStoreUrl(config.clientId, config.proSkuId) : null;
   const syncedAt = new Map();
 
@@ -58,7 +64,7 @@ export function registerBillingRoutes(app, options) {
     const byId = new Map(guilds.map((guild) => [guild.id, guild]));
     const botGuilds = await discord.botGuildIds().catch(() => new Set());
     return {
-      buy: { discord: storeUrl, card: Boolean(stripe) },
+      buy: { discord: storeUrl, card: Boolean(stripe), yearly: Boolean(stripe?.sells(BillingPeriod.YEAR)) },
       perSubscription: SERVERS_PER_SUBSCRIPTION,
       servers: subscriptions.servers(session.userId),
       billingPortal: Boolean(stripe && subscriptions.customerOf(session.userId)),
@@ -130,8 +136,13 @@ export function registerBillingRoutes(app, options) {
     if (!stripe) {
       return reply.code(404).send({ error: "no-card", ...apiMessage("proNoCard") });
     }
+    const period = request.body?.period ?? BillingPeriod.MONTH;
+    if (!Object.values(BillingPeriod).includes(period) || !stripe.sells(period)) {
+      return reply.code(400).send({ error: "bad-period" });
+    }
     try {
       const url = await stripe.checkout({
+        period,
         userId: session.userId,
         successUrl: `${config.url}/pro?paid=1`,
         cancelUrl: `${config.url}/pro`,

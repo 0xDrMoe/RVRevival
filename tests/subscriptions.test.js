@@ -206,6 +206,16 @@ describe("Pro bought with a card (Stripe)", () => {
     expect(managedForm.get("managed_payments[enabled]")).toBe("true");
     expect(managedForm.get("customer")).toBe("cus_1");
 
+    expect(stripe.sells("month")).toBe(true);
+    expect(stripe.sells("year")).toBe(false);
+    await expect(stripe.checkout({ userId: USER, period: "year" })).rejects.toThrow(TypeError);
+    const yearly = createStripe({ secretKey: "sk_test_1", priceId: "price_1", yearlyPriceId: "price_2", fetch });
+    expect(yearly.sells("year")).toBe(true);
+    await yearly.checkout({ userId: USER, successUrl: "https://a/pro?paid=1", cancelUrl: "https://a/pro", period: "year" });
+    expect(new URLSearchParams(fetch.mock.calls.at(-1)[1].body).get("line_items[0][price]")).toBe("price_2");
+    await yearly.checkout({ userId: USER, successUrl: "https://a/pro?paid=1", cancelUrl: "https://a/pro" });
+    expect(new URLSearchParams(fetch.mock.calls.at(-1)[1].body).get("line_items[0][price]")).toBe("price_1");
+
     const failing = createStripe({ secretKey: "sk_test_1", priceId: "price_1", fetch: async () => ({ ok: false, status: 400, json: async () => ({ error: { message: "No such price" } }) }) });
     await expect(failing.checkout({ userId: USER })).rejects.toMatchObject({ name: "StripeError", status: 400 });
   });
@@ -249,7 +259,10 @@ describe("Pro bought with a card (Stripe)", () => {
 
   it("reads the keys from .env, all three or none", () => {
     expect(stripeSettings({})).toBeUndefined();
-    expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c" })).toEqual({ secretKey: "sk_live_a", webhookSecret: "whsec_b", priceId: "price_c", managedPayments: false });
+    expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c" })).toEqual({ secretKey: "sk_live_a", webhookSecret: "whsec_b", priceId: "price_c", yearlyPriceId: null, managedPayments: false });
+    expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: " price_d " }).yearlyPriceId).toBe("price_d");
+    expect(() => stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: "pro_yearly" })).toThrow(/STRIPE_PRICE_ID_YEARLY/);
+    expect(() => stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: "price_c" })).toThrow(/different price/);
     expect(stripeSettings({ STRIPE_SECRET_KEY: "rk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_MANAGED_PAYMENTS: "on" }).managedPayments).toBe(true);
     expect(() => stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a" })).toThrow(ConfigError);
     expect(() => stripeSettings({ STRIPE_SECRET_KEY: "pk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c" })).toThrow(/sk_live_/);
@@ -266,9 +279,10 @@ describe("the dashboard's Pro page", () => {
   let stripe;
   let discord;
 
-  async function start({ card = true, sku = SKU } = {}) {
+  async function start({ card = true, sku = SKU, yearly = false } = {}) {
     db = openDatabase();
     stripe = {
+      sells: (period) => period === "month" || (yearly && period === "year"),
       checkout: vi.fn(async () => "https://checkout.stripe.com/c/1"),
       portal: vi.fn(async () => "https://billing.stripe.com/p/1"),
       subscription: vi.fn(async (id) => ({ id, status: "active", customer: "cus_1", metadata: { user_id: USER } })),
@@ -335,11 +349,13 @@ describe("the dashboard's Pro page", () => {
     await start();
     const cookies = await login();
     const empty = (await send(cookies, "GET", "/api/pro")).json();
-    expect(empty).toMatchObject({ buy: { discord: `https://discord.com/application-directory/100000000000000001/store/${SKU}`, card: true }, servers: 0, picks: [], billingPortal: false });
+    expect(empty).toMatchObject({ buy: { discord: `https://discord.com/application-directory/100000000000000001/store/${SKU}`, card: true, yearly: false }, servers: 0, picks: [], billingPortal: false });
     expect(discord.entitlements).toHaveBeenCalledTimes(1);
     expect((await send(cookies, "POST", `/api/guilds/${G1}/pro`, {})).json()).toMatchObject({ error: "no-servers", key: "api_proNoSubscription" });
     expect((await send(cookies, "POST", "/api/pro/checkout", {})).json()).toEqual({ url: "https://checkout.stripe.com/c/1" });
-    expect(stripe.checkout).toHaveBeenCalledWith(expect.objectContaining({ userId: USER, successUrl: `${URL_ORIGIN}/pro?paid=1`, customerId: null }));
+    expect(stripe.checkout).toHaveBeenCalledWith(expect.objectContaining({ userId: USER, successUrl: `${URL_ORIGIN}/pro?paid=1`, customerId: null, period: "month" }));
+    // No yearly price set: only monthly.
+    expect((await send(cookies, "POST", "/api/pro/checkout", { period: "year" })).json()).toEqual({ error: "bad-period" });
 
     const body = JSON.stringify({ id: "evt_1", type: "checkout.session.completed", data: { object: { subscription: "sub_1" } } });
     expect((await hook(body, "t=1,v1=00")).statusCode).toBe(400);
@@ -360,10 +376,21 @@ describe("the dashboard's Pro page", () => {
     expect((await send(cookies, "DELETE", `/api/pro/servers/${G1}`)).statusCode).toBe(404);
   });
 
+  it("offers a yearly subscription when it has a yearly price", async () => {
+    await start({ yearly: true });
+    const cookies = await login();
+    expect((await send(cookies, "GET", "/api/pro")).json().buy).toMatchObject({ card: true, yearly: true });
+    expect((await send(cookies, "POST", "/api/pro/checkout", { period: "year" })).json()).toEqual({ url: "https://checkout.stripe.com/c/1" });
+    expect(stripe.checkout).toHaveBeenLastCalledWith(expect.objectContaining({ userId: USER, period: "year" }));
+    for (const period of ["week", 12, { a: 1 }]) {
+      expect((await send(cookies, "POST", "/api/pro/checkout", { period })).statusCode).toBe(400);
+    }
+  });
+
   it("says buying is coming soon without keys, and refuses card routes", async () => {
     await start({ card: false, sku: null });
     const cookies = await login();
-    expect((await send(cookies, "GET", "/api/pro")).json().buy).toEqual({ discord: null, card: false });
+    expect((await send(cookies, "GET", "/api/pro")).json().buy).toEqual({ discord: null, card: false, yearly: false });
     expect((await send(cookies, "POST", "/api/pro/checkout", {})).statusCode).toBe(404);
     expect((await send(cookies, "POST", "/api/pro/portal", {})).statusCode).toBe(404);
     expect((await hook("{}", "t=1,v1=00")).statusCode).toBe(404);

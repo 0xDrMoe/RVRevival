@@ -236,7 +236,7 @@ const FEATURE_PARTS = [
           "A server with more than its plan allows (say, from before these limits, or after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
           "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
           "Reaching a limit says so where it happens, in Discord and on the dashboard, with what Pro allows.",
-          "Cancel any time: a Discord subscription in Discord's **User Settings > Subscriptions**, a card subscription with **Billing and cancel** on the Pro page. Pro stays until the end of the month you paid for.",
+          "Cancel any time: a Discord subscription in Discord's **User Settings > Subscriptions**, a card subscription with **Billing and cancel** on the Pro page. Pro stays until the end of the month or year you paid for. By card you can pay monthly or yearly.",
         ],
       },
     ],
