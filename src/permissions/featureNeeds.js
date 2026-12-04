@@ -226,6 +226,10 @@ export function featureNeeds(settings = {}) {
   });
 
   safely(() => {
+    // The Pro supporter role (plans/supporterRoles.js), on the Overview's plan card.
+    if (isId(settings[Setting.PRO_SUPPORTER_ROLE])) {
+      add("overview", ["ManageRoles"]);
+    }
     const birthdays = settings[Setting.BIRTHDAYS];
     add("birthdays", POST, birthdays?.channelId ?? null);
     if (isId(birthdays?.roleId)) {
@@ -339,6 +343,7 @@ export function givenRoles(settings = {}) {
   add(settings[Setting.WEEKLY_BOARD_ROLE], "weeklyBoard", "levels");
   add(settings[Setting.QUARANTINE_ROLE], "quarantine", "moderation");
   add(settings[Setting.BIRTHDAYS]?.roleId, "birthday", "birthdays");
+  add(settings[Setting.PRO_SUPPORTER_ROLE], "proSupporter", "overview");
   for (const color of Array.isArray(settings[Setting.COLORS]) ? settings[Setting.COLORS] : []) {
     add(color?.roleId, "color", "colors");
   }

@@ -146,7 +146,7 @@ const STYLES = ["clean", "rumble", "glass", "soft", "neon"];
 const PRO_STYLES = ["regal", "aurora"];
 // Whether the signed-in person may use the Pro styles. Unknown (not signed in
 // yet) counts as yes, so a saved Pro style doesn't flash away while /api/me loads.
-const proStylesUnlocked = () => !state.me || state.me.supporter?.active === true || (state.me.guilds ?? []).some((guild) => guild.plan === Plan.PRO);
+const proStylesUnlocked = () => !state.me || state.me.supporter?.active === true || (state.me.guilds ?? []).some((guild) => guild.plan === Plan.PRO || guild.plan === "trial");
 // Listed once their easter egg is found (fun.js SECRET_STYLES).
 const unlockedStyles = () => {
   const found = foundSecrets();
@@ -2364,6 +2364,21 @@ async function showPro() {
   const wanted = params.get("server");
   if (params.get("paid") === "1") {
     toast(t("proPaidThanks"));
+    remember("proRef", null);
+    history.replaceState(null, "", "/pro");
+  }
+  // A referral link: remembered so it counts when they subscribe later.
+  const ref = params.get("ref");
+  if (ref && /^[a-z2-9]{8}$/.test(ref)) {
+    remember("proRef", ref);
+  }
+  const gift = params.get("gift");
+  if (gift === "paid") {
+    toast(t("proGiftPaid"));
+  } else if (gift && /^[A-Za-z0-9-]{12,24}$/.test(gift)) {
+    remember("proGiftCode", gift);
+  }
+  if (ref || gift) {
     history.replaceState(null, "", "/pro");
   }
   const body = h("div", { class: "pro-page" });
@@ -2464,7 +2479,8 @@ function proContent(data, wanted, draw) {
     const { url } = await api(path, { method: "POST", body });
     location.href = url;
   };
-  const checkout = (period) => openStripe("/api/pro/checkout", { period });
+  // A referral link's code (/pro?ref=...), remembered until they subscribe.
+  const checkout = (period) => openStripe("/api/pro/checkout", { period, ref: recall("proRef") ?? undefined });
   const periodPrice = (period) => (prices[period] ? formatMoney(prices[period].amount, prices[period].currency) : "");
   const saving = yearlySaving(prices);
   const active = data.subscriptions.filter((entry) => entry.active);
@@ -2515,7 +2531,11 @@ function proContent(data, wanted, draw) {
     const name =
       entry.provider === "discord"
         ? t("proFromDiscord")
-        : entry.period === "year"
+        : entry.provider === "gift"
+          ? t("proFromGift")
+          : entry.provider === "reward"
+            ? t("proFromReward")
+            : entry.period === "year"
           ? t("proPlanYearly")
           : entry.period === "month"
             ? t("proPlanMonthly")
@@ -2524,7 +2544,10 @@ function proContent(data, wanted, draw) {
     const day = (ms) => formatShortDate(ms);
     let status;
     let line;
-    if (!entry.active) {
+    if (!entry.active && entry.startsAt && entry.startsAt > Date.now()) {
+      status = h("span", { class: "badge" }, t("proStartsLater"));
+      line = t("proStartsLine", { start: day(entry.startsAt), end: day(entry.endsAt) });
+    } else if (!entry.active) {
       status = h("span", { class: "badge" }, t("proEnded"));
       line = entry.endsAt ? t("proEndedOn", { date: day(entry.endsAt) }) : null;
     } else if (entry.paymentIssue) {
@@ -2674,7 +2697,152 @@ function proContent(data, wanted, draw) {
   }
   compare.classList.add("pro-span");
   howItWorks.classList.add("pro-span");
-  return [yours, servers, compare, howItWorks];
+  const extras = proExtras(data, draw, busyButton, openStripe);
+  for (const extra of extras) {
+    extra.classList.add("pro-span");
+  }
+  return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, servers, ...extras, compare, howItWorks];
+}
+
+// The launch offer, above everything while it's on.
+function launchBanner(launch) {
+  const banner = h("div", { class: "pro-launch pro-span", role: "note" }, icon("gift", "icon"), h("div", {}, h("strong", {}, t("proLaunchTitle")), h("p", {}, t("proLaunchText", { date: formatShortDate(launch.endsAt - 1) }))));
+  return banner;
+}
+
+// Gifts, referrals, the early-supporter badge and the free Pro program.
+function proExtras(data, draw, busyButton, openStripe) {
+  const cards = [];
+  const copyButton = (text) => busyButton(t("appealsCopyLink"), "copy", "ghost small", async () => {
+    await navigator.clipboard.writeText(text);
+    toast(t("appealsLinkCopied"));
+  });
+
+  // Gifts: buy a code for someone, and redeem one.
+  const codeInput = h("input", { id: "giftCode", type: "text", autocomplete: "off", spellcheck: "false", placeholder: "RBL-XXXX-XXXX-XXXX", maxlength: 24, value: recall("proGiftCode") ?? "" });
+  const redeem = h(
+    "div",
+    { class: "pro-redeem" },
+    field("proRedeemLabel", "proRedeemHelp", codeInput),
+    busyButton(t("proRedeem"), "gift", "primary small", async () => {
+      const next = await api("/api/pro/redeem", { method: "POST", body: { code: codeInput.value } });
+      remember("proGiftCode", null);
+      toast(t("proRedeemed"));
+      draw(next);
+    }),
+  );
+  const giftButtons = (data.buy.gifts ?? []).map((period) =>
+    busyButton(t(period === "year" ? "proGiftYear" : "proGiftMonth"), "gift", "ghost", openStripe("/api/pro/gift-checkout", { period })),
+  );
+  const bought = (data.gifts ?? []).map((gift) =>
+    h(
+      "li",
+      { class: "pro-gift" },
+      h("code", {}, gift.code),
+      h("span", { class: "muted" }, t(gift.period === "year" ? "proGiftYearShort" : "proGiftMonthShort")),
+      gift.redeemed ? h("span", { class: "badge" }, t("proGiftRedeemed")) : h("span", { class: "badge badge-accent" }, t("proGiftReady")),
+      gift.redeemed ? null : copyButton(`${location.origin}/pro?gift=${gift.code}`),
+    ),
+  );
+  cards.push(
+    card(
+      t("proGiftsTitle"),
+      "gift",
+      "pink",
+      h("p", { class: "help" }, t("proGiftsIntro", { count: data.perSubscription })),
+      giftButtons.length ? h("div", { class: "toolbar" }, giftButtons) : h("p", { class: "help" }, t("proGiftsSoon")),
+      bought.length ? h("ul", { class: "pro-gifts" }, bought) : null,
+      redeem,
+    ),
+  );
+
+  // Referrals: a free month for each new subscriber their link brings.
+  if (data.referral && (data.buy.card || data.buy.discord)) {
+    cards.push(
+      card(
+        t("proReferTitle"),
+        "users",
+        "green",
+        h("p", { class: "help" }, t("proReferIntro")),
+        h("div", { class: "pro-refer" }, h("input", { type: "text", readonly: true, value: data.referral.link, "aria-label": t("proReferTitle"), onfocus: (event) => event.currentTarget.select() }), copyButton(data.referral.link)),
+        h("p", { class: "muted" }, t("proReferCounts", { total: formatNumber(data.referral.total), rewarded: formatNumber(data.referral.rewarded) })),
+      ),
+    );
+  }
+
+  // Early supporters keep their badge for life.
+  if (data.earlySupporter) {
+    cards.unshift(h("div", { class: "pro-early", role: "note" }, h("span", { class: "pro-badge" }, icon("sparkles", "icon small"), t("proEarlyBadge")), h("span", {}, t("proEarlyText"))));
+  }
+
+  cards.push(freeProProgram());
+  return cards;
+}
+
+// The free Pro program: non-profit, education, partner and community servers ask for Pro.
+function freeProProgram() {
+  const manageable = (state.me?.guilds ?? []).filter((guild) => guild.botPresent && guild.access === "manage" && guild.plan !== Plan.PRO);
+  const status = h("p", { class: "help", "aria-live": "polite" });
+  const server = h("select", { id: "programServer" }, manageable.map((guild) => h("option", { value: guild.id }, guild.name)));
+  const kind = h("select", { id: "programKind" }, ["nonprofit", "education", "partner", "community"].map((value) => h("option", { value }, t(`programKind_${value}`))));
+  const about = h("textarea", { id: "programAbout", rows: 4, maxlength: 1000, placeholder: t("programAboutPlaceholder") });
+  const link = h("input", { id: "programLink", type: "url", placeholder: "https://", maxlength: 300 });
+  const showLatest = async () => {
+    if (!server.value) {
+      return;
+    }
+    try {
+      const { application } = await api(`/api/guilds/${server.value}/pro-application`);
+      status.textContent = application ? t(`programStatus_${application.status}`, { date: formatShortDate(application.decidedAt ?? application.createdAt) }) : "";
+    } catch {
+      status.textContent = "";
+    }
+  };
+  server.addEventListener("change", showLatest);
+  showLatest();
+  const send = h(
+    "button",
+    {
+      type: "button",
+      class: "primary small",
+      disabled: manageable.length === 0,
+      onclick: async (event) => {
+        const button = event.currentTarget;
+        setBusy(button, true);
+        try {
+          await api(`/api/guilds/${server.value}/pro-application`, { method: "POST", body: { kind: kind.value, about: about.value, link: link.value.trim() || null } });
+          about.value = "";
+          link.value = "";
+          toast(t("programSent"));
+          await showLatest();
+        } catch (error) {
+          failed(error);
+        } finally {
+          setBusy(button, false);
+        }
+      },
+    },
+    icon("send", "icon small"),
+    t("programSend"),
+  );
+  return card(
+    t("programTitle"),
+    "globe",
+    "blue",
+    h("p", { class: "help" }, t("programIntro")),
+    manageable.length === 0
+      ? h("p", { class: "muted" }, t("programNoServers"))
+      : h(
+          "div",
+          { class: "pro-program" },
+          field("programServer", null, server),
+          field("programKind", null, kind),
+          field("programAbout", "programAboutHelp", about),
+          field("programLink", "programLinkHelp", link),
+          h("div", { class: "toolbar" }, send),
+          status,
+        ),
+  );
 }
 
 // --- Developer section -----------------------------------------------------------
@@ -2734,6 +2902,10 @@ async function devPage(activePath, intro, load) {
 
 async function showDevOverview() {
   await devPage("/dev", t("devOverviewIntro"), async (body, page) => {
+    // The free Pro program's requests, under the numbers (not refreshed with them).
+    const requests = h("div", { class: "dev-requests" });
+    page.append(requests);
+    devApplications(requests);
     const refresh = async () => {
       if (!page.isConnected) {
         return;
@@ -2749,6 +2921,70 @@ async function showDevOverview() {
     };
     await refresh();
   });
+}
+
+// Free Pro requests (plans/proApplications.js): approve gives the server Pro with no end date.
+async function devApplications(box) {
+  let data;
+  try {
+    data = await api("/api/dev/pro-applications");
+  } catch (error) {
+    failed(error);
+    return;
+  }
+  const row = (entry, decided) =>
+    h(
+      "li",
+      { class: "dev-request" },
+      h(
+        "div",
+        { class: "dev-request-head" },
+        h("strong", {}, entry.guildName ?? entry.guildId),
+        h("span", { class: "badge" }, t(`programKind_${entry.kind}`)),
+        decided ? h("span", { class: `badge ${entry.status === "approved" ? "badge-accent" : ""}` }, t(`devRequest_${entry.status}`)) : null,
+        h("span", { class: "muted" }, formatShortDate(entry.createdAt)),
+      ),
+      h("p", { class: "dev-request-about" }, entry.about),
+      entry.link ? h("a", { href: entry.link, target: "_blank", rel: "noopener noreferrer" }, entry.link) : null,
+      decided
+        ? null
+        : h(
+            "div",
+            { class: "toolbar" },
+            ...["approved", "declined"].map((decision) =>
+              h(
+                "button",
+                {
+                  type: "button",
+                  class: decision === "approved" ? "primary small" : "ghost small",
+                  onclick: async (event) => {
+                    setBusy(event.currentTarget, true);
+                    try {
+                      await api(`/api/dev/pro-applications/${entry.id}`, { method: "POST", body: { decision } });
+                      toast(t(decision === "approved" ? "devRequestApproved" : "devRequestDeclined"));
+                      devApplications(box);
+                    } catch (error) {
+                      failed(error);
+                    }
+                  },
+                },
+                t(decision === "approved" ? "devRequestApprove" : "devRequestDecline"),
+              ),
+            ),
+          ),
+    );
+  box.replaceChildren(
+    card(
+      t("devRequestsTitle", { count: formatNumber(data.pending.length) }),
+      "inbox",
+      "blue",
+      h("p", { class: "help" }, t("devRequestsHelp")),
+      data.pending.length ? h("ul", { class: "dev-requests-list" }, data.pending.map((entry) => row(entry, false))) : h("p", { class: "muted" }, t("devRequestsNone")),
+      data.decided.length
+        ? h("details", {}, h("summary", {}, t("devRequestsDecided")), h("ul", { class: "dev-requests-list" }, data.decided.map((entry) => row(entry, true))))
+        : null,
+    ),
+  );
 }
 
 function devOverviewContent(data) {
@@ -11375,7 +11611,27 @@ function planCard(data) {
       plan.fromYou ? h("a", { class: "button ghost small", href: "/pro" }, t("planManageYours")) : null,
       plan.canBuy ? null : h("span", { class: "help grow" }, t("planBuySoon")),
     ),
+    pro && !data.devView ? supporterRoleField(data) : null,
   );
+}
+
+// The Pro supporter role: the bot gives it to whoever gives this server Pro
+// with their subscription (plans/supporterRoles.js).
+function supporterRoleField(data) {
+  const roles = data.roles
+    .filter((role) => role.id !== data.guild.id && !role.managed && (BigInt(role.permissions ?? 0) & MODERATOR_PERMISSION_BITS) === 0n)
+    .map((role) => roleItem(role));
+  const select = picker({ id: "proSupporterRoleId", options: roles, value: data.settings?.proSupporterRoleId ?? null, emptyLabel: t("communityOff") });
+  select.addEventListener("change", async () => {
+    try {
+      await api(`/api/guilds/${data.guild.id}/settings`, { method: "PUT", body: { proSupporterRoleId: select.value || null } });
+      data.settings.proSupporterRoleId = select.value || null;
+      toast(t("saved"));
+    } catch (error) {
+      failed(error);
+    }
+  });
+  return field("proSupporterRole", "proSupporterRoleHelp", select);
 }
 
 // "ManageRoles" -> "Manage Roles".

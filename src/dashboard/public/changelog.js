@@ -17,6 +17,22 @@
 
 export const CHANGELOG = [
   {
+    version: "2.23.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Gift Pro: buy a month or a year of Pro as a code for another server owner, who redeems it on the Pro page.",
+          "Referrals: share your link, and get a free month for every new subscriber it brings.",
+          "A free Pro program: non-profit, education, partner and community servers can ask for Pro on the Pro page.",
+          "A supporter role in the Rabble support server for everyone with Pro, and an optional Pro supporter role in your own server for whoever gives it Pro.",
+          "A launch offer for first-time subscribers, and an Early supporter badge for life.",
+        ],
+      },
+    ],
+  },
+  {
     version: "2.22.0",
     date: "2026-12-04",
     changes: [

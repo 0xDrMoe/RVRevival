@@ -126,6 +126,7 @@ export const DevAction = Object.freeze({
   INVITE: "invite",
   INVITE_REFUSED: "invite-refused",
   PLAN: "plan",
+  APPLICATION: "application",
 });
 
 export class DevActionStore {
@@ -292,7 +293,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, applications, logger }) {
   const health = new BotHealthStore(db);
   const ownerNames = new Map();
 
@@ -479,6 +480,38 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
     });
     logger.info("Developer changed a server's plan", { userId: session.userId, guildId, from: before.plan, to: saved.plan, expiresAt: saved.expiresAt });
     return saved;
+  });
+
+  // The free Pro program's requests (plans/proApplications.js).
+  app.get("/api/dev/pro-applications", devLimit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session) {
+      return reply;
+    }
+    const guildNames = new Map(health.guilds().map((row) => [row.id, row.name]));
+    const named = (entry) => ({ ...entry, guildName: guildNames.get(entry.guildId) ?? null, plan: plans.get(entry.guildId).plan });
+    return { pending: applications.pending().map(named), decided: applications.decided().map(named) };
+  });
+
+  app.post("/api/dev/pro-applications/:id", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session) {
+      return reply;
+    }
+    const decision = request.body?.decision;
+    if (!["approved", "declined"].includes(decision) || !/^\d{1,12}$/.test(request.params.id)) {
+      return reply.code(400).send({ error: "bad-decision" });
+    }
+    const decided = applications.decide(Number(request.params.id), decision, { by: session.userId });
+    if (!decided) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    if (decision === "approved") {
+      plans.grant(decided.guildId, "pro", { by: session.userId, note: `Free Pro program: ${decided.kind}` });
+    }
+    devActions.record({ userId: session.userId, userName: session.username, action: DevAction.APPLICATION, guildId: decided.guildId, details: { decision, kind: decided.kind } });
+    logger.info("Developer decided a free Pro request", { userId: session.userId, guildId: decided.guildId, decision });
+    return decided;
   });
 
   app.get("/api/dev/actions", devLimit, async (request, reply) => {

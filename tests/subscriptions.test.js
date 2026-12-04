@@ -284,7 +284,15 @@ describe("Pro bought with a card (Stripe)", () => {
 
   it("reads the keys from .env, all three or none", () => {
     expect(stripeSettings({})).toBeUndefined();
-    expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c" })).toEqual({ secretKey: "sk_live_a", webhookSecret: "whsec_b", priceId: "price_c", yearlyPriceId: null, managedPayments: false });
+    expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c" })).toEqual({
+      secretKey: "sk_live_a",
+      webhookSecret: "whsec_b",
+      priceId: "price_c",
+      yearlyPriceId: null,
+      managedPayments: false,
+      giftPriceIds: { month: null, year: null },
+      launchCoupon: null,
+    });
     expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: " price_d " }).yearlyPriceId).toBe("price_d");
     expect(() => stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: "pro_yearly" })).toThrow(/STRIPE_PRICE_ID_YEARLY/);
     expect(() => stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: "price_c" })).toThrow(/different price/);
@@ -456,7 +464,7 @@ describe("the dashboard's Pro page", () => {
   it("says buying is coming soon without keys, and refuses card routes", async () => {
     await start({ card: false, sku: null });
     const cookies = await login();
-    expect((await send(cookies, "GET", "/api/pro")).json().buy).toEqual({ discord: null, card: false, yearly: false });
+    expect((await send(cookies, "GET", "/api/pro")).json().buy).toEqual({ discord: null, card: false, yearly: false, gifts: [] });
     expect((await send(cookies, "POST", "/api/pro/checkout", {})).statusCode).toBe(404);
     expect((await send(cookies, "POST", "/api/pro/portal", {})).statusCode).toBe(404);
     expect((await hook("{}", "t=1,v1=00")).statusCode).toBe(404);
