@@ -507,7 +507,7 @@ describe("the Developer section of the dashboard", () => {
     expect(guilds.find((guild) => guild.id === MANAGED).plan).toBe("pro");
     expect(guilds.find((guild) => guild.id === NOT_IN).plan).toBe("free");
     // The server's own dashboard reads it, with Pro's limits.
-    expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "pro", source: "grant", limits: { feeds: 50 }, trialAvailable: false });
+    expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "pro", source: "grant", limits: { feeds: 20 }, trialAvailable: false });
 
     expect((await plan({ plan: "free" })).json()).toMatchObject({ plan: "free", trialAvailable: true });
     expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "free", limits: { feeds: 10 } });
@@ -524,7 +524,7 @@ describe("the Developer section of the dashboard", () => {
     const owner = await login();
     const started = await send(owner, "POST", `/api/guilds/${MANAGED}/plan/trial`);
     expect(started.statusCode).toBe(200);
-    expect(started.json().plan).toMatchObject({ id: "pro", source: "trial", trialAvailable: false, trialDays: 14 });
+    expect(started.json().plan).toMatchObject({ id: "pro", source: "trial", trialAvailable: false, trialDays: 7 });
     const again = await send(owner, "POST", `/api/guilds/${MANAGED}/plan/trial`);
     expect(again.statusCode).toBe(409);
     expect(again.json()).toMatchObject({ error: "trial-has-pro", key: "api_trialHasPro" });

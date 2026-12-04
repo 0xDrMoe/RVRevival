@@ -202,11 +202,11 @@ describe("/purge", () => {
 
   it("stops reading once it has enough, and deletes in batches of 100", async () => {
     usePlanStore({ plan: () => "pro" });
-    const { command, interaction, channel } = setup({ subcommand: "any", amount: 250 });
+    const { command, interaction, channel } = setup({ subcommand: "any", amount: 150 });
     pagedChannel(channel);
-    expect(await command.execute(interaction)).toMatchObject({ status: Status.SUCCESS, values: { count: 250 } });
-    expect(channel.messages.fetch).toHaveBeenCalledTimes(3);
-    expect(channel.bulkDelete.mock.calls.map(([chunk]) => chunk.length)).toEqual([100, 100, 50]);
+    expect(await command.execute(interaction)).toMatchObject({ status: Status.SUCCESS, values: { count: 150 } });
+    expect(channel.messages.fetch).toHaveBeenCalledTimes(2);
+    expect(channel.bulkDelete.mock.calls.map(([chunk]) => chunk.length)).toEqual([100, 50]);
   });
 
   it("deletes only messages after one, or between two, keeping those", async () => {

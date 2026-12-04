@@ -25,7 +25,7 @@ export { ceilingFor, exceedsLimit, limitFor, limitsFor, Plan, PLAN_LIMITS, proRa
 
 export const ProSource = Object.freeze({ GRANT: "grant", TRIAL: "trial", SUBSCRIPTION: "subscription" });
 export const PRO_SOURCES = Object.freeze(Object.values(ProSource));
-export const TRIAL_DAYS = 14;
+export const TRIAL_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const MAX_PLAN_NOTE = 200;
 

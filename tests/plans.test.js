@@ -45,8 +45,13 @@ describe("plan limits", () => {
     expect(limitFor(Plan.FREE, "autoCloseHours")).toBe(14 * 24);
     expect(limitFor(Plan.FREE, "purgeMessages")).toBe(100);
     expect(limitFor(Plan.FREE, "musicQueue")).toBe(500);
-    expect(limitFor(Plan.PRO, "feeds")).toBe(50);
+    expect(limitFor(Plan.PRO, "feeds")).toBe(20);
+    // Saved lists are still read up to what earlier versions allowed.
     expect(ceilingFor("feeds")).toBe(50);
+    for (const entry of Object.values(PLAN_LIMITS)) {
+      expect(entry.pro).toBeGreaterThan(entry.free);
+      expect(entry.kept).toBeGreaterThanOrEqual(entry.pro);
+    }
     // Unknown plans count as free, unknown limits are a mistake.
     expect(limitFor("gold", "feeds")).toBe(10);
     expect(() => limitFor(Plan.FREE, "nope")).toThrow(/nope/);
@@ -122,7 +127,7 @@ describe("each server's plan", () => {
     expect(planOf(GUILD_ID)).toBe(Plan.FREE);
     expect(limitOf(GUILD_ID, "tags")).toBe(25);
     usePlanStore({ plan: (id) => (id === GUILD_ID ? Plan.PRO : Plan.FREE) });
-    expect(limitOf(GUILD_ID, "tags")).toBe(100);
+    expect(limitOf(GUILD_ID, "tags")).toBe(50);
     expect(limitOf(OTHER_ID, "tags")).toBe(25);
     expect(planOf(null)).toBe(Plan.FREE);
     usePlanStore({
@@ -134,8 +139,8 @@ describe("each server's plan", () => {
   });
 
   it("says Pro raises a limit only to servers without it", () => {
-    expect(proNote("en", OTHER_ID, "tags")).toBe(" Pro raises this to 100.");
-    expect(limitValues("en", OTHER_ID, "tags", { name: "x" })).toEqual({ name: "x", max: 25, note: " Pro raises this to 100." });
+    expect(proNote("en", OTHER_ID, "tags")).toBe(" Pro raises this to 50.");
+    expect(limitValues("en", OTHER_ID, "tags", { name: "x" })).toEqual({ name: "x", max: 25, note: " Pro raises this to 50." });
     expect(refusesMore(OTHER_ID, "tags", 26, 0)).toBe(true);
     usePlanStore({ plan: () => Plan.PRO });
     expect(proNote("en", GUILD_ID, "tags")).toBe("");
@@ -156,12 +161,12 @@ describe("plan limits on dashboard settings", () => {
       error = caught;
     }
     expect(error).toBeInstanceOf(InvalidSetting);
-    expect(error).toMatchObject({ key: "api_planLimit", values: { limit: 50, pro: 250 } });
+    expect(error).toMatchObject({ key: "api_planLimit", values: { limit: 50, pro: 100 } });
   });
 
   it("lets Pro add more, and lets a server over its limit keep what it has", () => {
-    expect(() => checkPlanLimits(Setting.AUTOMOD, automod(200), { plan: Plan.PRO })).not.toThrow();
-    expect(() => checkPlanLimits(Setting.AUTOMOD, automod(251), { plan: Plan.PRO })).toThrow(expect.objectContaining({ key: "api_planLimitPro" }));
+    expect(() => checkPlanLimits(Setting.AUTOMOD, automod(100), { plan: Plan.PRO })).not.toThrow();
+    expect(() => checkPlanLimits(Setting.AUTOMOD, automod(101), { plan: Plan.PRO })).toThrow(expect.objectContaining({ key: "api_planLimitPro" }));
     const saved = () => automod(80);
     expect(() => checkPlanLimits(Setting.AUTOMOD, automod(80), { saved })).not.toThrow();
     expect(() => checkPlanLimits(Setting.AUTOMOD, automod(70), { saved })).not.toThrow();

@@ -11,14 +11,16 @@
 // working. It just can't add more until it's back under the limit
 // (exceedsLimit below). Nothing is ever deleted because of a plan.
 //
-// `pro` is never below what the bot allowed before plans existed, so the
-// code that reads saved lists (the normalize* functions) can trim to
-// ceilingFor(key) without cutting anything a server already saved.
+// `kept` (the last value of each line) is never below what the bot allowed
+// before, so the code that reads saved lists (the normalize* functions) can
+// trim to ceilingFor(key) without cutting anything a server already saved.
 
 export const Plan = Object.freeze({ FREE: "free", PRO: "pro" });
 export const PLANS = Object.freeze(Object.values(Plan));
 
-const limit = (free, pro, label, group) => Object.freeze({ free, pro, label, group });
+// `kept`: the most saved lists are trimmed to when read, never below what an
+// earlier version allowed, so lowering a limit never cuts what a server saved.
+const limit = (free, pro, label, group, kept = pro) => Object.freeze({ free, pro, label, group, kept: Math.max(kept, pro) });
 
 export const LimitGroup = Object.freeze({
   COMMUNITY: "Community",
@@ -30,36 +32,37 @@ export const LimitGroup = Object.freeze({
 
 // Each limit: the free and Pro value, and how the Guide names it.
 export const PLAN_LIMITS = Object.freeze({
-  feeds: limit(10, 50, "Feeds", LimitGroup.COMMUNITY),
-  formFeeds: limit(10, 25, "Form feeds", LimitGroup.COMMUNITY),
-  tags: limit(25, 100, "Tags (saved answers)", LimitGroup.COMMUNITY),
-  autoResponders: limit(25, 100, "Auto-responders", LimitGroup.COMMUNITY),
-  scheduledMessages: limit(25, 100, "Scheduled messages", LimitGroup.COMMUNITY),
-  rolePanels: limit(5, 25, "Role panels", LimitGroup.COMMUNITY),
-  autoroles: limit(5, 20, "Autoroles (for members, and for bots)", LimitGroup.COMMUNITY),
-  colorRoles: limit(25, 100, "Color roles", LimitGroup.COMMUNITY),
-  levelRewards: limit(10, 50, "Level rewards", LimitGroup.COMMUNITY),
-  statCounters: limit(5, 15, "Stat counters", LimitGroup.COMMUNITY),
-  quotes: limit(1_000, 10_000, "Saved quotes", LimitGroup.COMMUNITY),
-  remindersPerMember: limit(5, 25, "Reminders per member", LimitGroup.COMMUNITY),
-  ticketPanels: limit(5, 20, "Ticket panels", LimitGroup.TICKETS),
-  ticketCategories: limit(10, 25, "Ticket categories per panel", LimitGroup.TICKETS),
-  autoCloseHours: limit(14 * 24, 30 * 24, "Ticket auto-close (hours)", LimitGroup.TICKETS),
-  aiPanels: limit(5, 20, "AI assistant panels", LimitGroup.TICKETS),
-  aiArticles: limit(50, 250, "AI knowledge articles", LimitGroup.TICKETS),
-  dashboardRoles: limit(5, 25, "Dashboard roles", LimitGroup.TICKETS),
-  aiAccessRoles: limit(5, 25, "Staff assist access roles", LimitGroup.TICKETS),
-  bannedWords: limit(50, 250, "Banned words", LimitGroup.MODERATION),
-  allowedDomains: limit(50, 200, "Allowed link domains", LimitGroup.MODERATION),
-  exemptChannels: limit(25, 100, "Automod exempt channels", LimitGroup.MODERATION),
-  exemptRoles: limit(25, 100, "Automod exempt roles", LimitGroup.MODERATION),
-  purgeMessages: limit(100, 500, "Messages per /purge", LimitGroup.MODERATION),
-  massBan: limit(50, 200, "Accounts per /massban", LimitGroup.MODERATION),
-  musicQueue: limit(500, 1_000, "Music queue (songs)", LimitGroup.MUSIC),
-  playlists: limit(5, 25, "Playlists per person", LimitGroup.MUSIC),
-  playlistSongs: limit(100, 250, "Songs per playlist", LimitGroup.MUSIC),
-  leaderboardDays: limit(30, 90, "Leaderboard history (days)", LimitGroup.HISTORY),
-  reportDays: limit(30, 90, "Message report history (days)", LimitGroup.HISTORY),
+  feeds: limit(10, 20, "Feeds", LimitGroup.COMMUNITY, 50),
+  formFeeds: limit(10, 20, "Form feeds", LimitGroup.COMMUNITY, 25),
+  tags: limit(25, 50, "Tags (saved answers)", LimitGroup.COMMUNITY, 100),
+  autoResponders: limit(25, 50, "Auto-responders", LimitGroup.COMMUNITY, 100),
+  scheduledMessages: limit(25, 50, "Scheduled messages", LimitGroup.COMMUNITY, 100),
+  rolePanels: limit(5, 10, "Role panels", LimitGroup.COMMUNITY, 25),
+  autoroles: limit(5, 10, "Autoroles (for members, and for bots)", LimitGroup.COMMUNITY, 20),
+  colorRoles: limit(25, 50, "Color roles", LimitGroup.COMMUNITY, 100),
+  levelRewards: limit(10, 20, "Level rewards", LimitGroup.COMMUNITY, 50),
+  statCounters: limit(5, 10, "Stat counters", LimitGroup.COMMUNITY, 15),
+  quotes: limit(1_000, 2_000, "Saved quotes", LimitGroup.COMMUNITY, 10_000),
+  remindersPerMember: limit(5, 10, "Reminders per member", LimitGroup.COMMUNITY, 25),
+  ticketPanels: limit(5, 10, "Ticket panels", LimitGroup.TICKETS, 20),
+  ticketCategories: limit(10, 20, "Ticket categories per panel", LimitGroup.TICKETS, 25),
+  autoCloseHours: limit(14 * 24, 30 * 24, "Ticket auto-close (hours)", LimitGroup.TICKETS, 30 * 24),
+  aiPanels: limit(5, 10, "AI assistant panels", LimitGroup.TICKETS, 20),
+  aiArticles: limit(50, 100, "AI knowledge articles", LimitGroup.TICKETS, 250),
+  dashboardRoles: limit(5, 10, "Dashboard roles", LimitGroup.TICKETS, 25),
+  aiAccessRoles: limit(5, 10, "Staff assist access roles", LimitGroup.TICKETS, 25),
+  bannedWords: limit(50, 100, "Banned words", LimitGroup.MODERATION, 250),
+  allowedDomains: limit(50, 100, "Allowed link domains", LimitGroup.MODERATION, 200),
+  exemptChannels: limit(25, 50, "Automod exempt channels", LimitGroup.MODERATION, 100),
+  exemptRoles: limit(25, 50, "Automod exempt roles", LimitGroup.MODERATION, 100),
+  purgeMessages: limit(100, 200, "Messages per /purge", LimitGroup.MODERATION, 500),
+  massBan: limit(50, 100, "Accounts per /massban", LimitGroup.MODERATION, 200),
+  musicQueue: limit(500, 1_000, "Music queue (songs)", LimitGroup.MUSIC, 1_000),
+  playlists: limit(5, 10, "Playlists per person", LimitGroup.MUSIC, 25),
+  playlistSongs: limit(100, 200, "Songs per playlist", LimitGroup.MUSIC, 250),
+  // Stays 90 on Pro: the 90-day leaderboard needs it.
+  leaderboardDays: limit(30, 90, "Leaderboard history (days)", LimitGroup.HISTORY, 90),
+  reportDays: limit(30, 60, "Message report history (days)", LimitGroup.HISTORY, 90),
 });
 
 export const LIMIT_KEYS = Object.freeze(Object.keys(PLAN_LIMITS));
@@ -79,8 +82,14 @@ export function limitFor(plan, key) {
 // Every limit on a plan, { feeds: 10, tags: 25, ... }.
 export const limitsFor = (plan) => Object.fromEntries(LIMIT_KEYS.map((key) => [key, limitFor(plan, key)]));
 
-// The most any plan allows: what saved lists are trimmed to when read.
-export const ceilingFor = (key) => limitFor(Plan.PRO, key);
+// What saved lists are trimmed to when read: at least what any plan allows.
+export function ceilingFor(key) {
+  const entry = PLAN_LIMITS[key];
+  if (!entry) {
+    throw new Error(`Unknown plan limit "${key}"`);
+  }
+  return entry.kept;
+}
 
 // Whether a new count (or value) is refused: it's over the plan's limit AND
 // bigger than what the server already had. So a server over its limit can keep
