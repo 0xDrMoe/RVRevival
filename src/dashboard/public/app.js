@@ -2190,6 +2190,13 @@ function showLanding(failedLogin = false) {
         ),
       ),
     ),
+    // The no-sale promise gets its own banner so nobody has to dig for it.
+    h(
+      "aside",
+      { class: "landing-nosale tone-green reveal", "aria-label": t("landingNoSale_title") },
+      iconChip("lock", "green", "lg"),
+      h("div", {}, h("strong", {}, t("landingNoSale_title")), h("span", {}, t("landingNoSale_text"))),
+    ),
     landingSection(
       "features",
       t("landingFeaturesTitle"),
