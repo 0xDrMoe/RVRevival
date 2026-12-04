@@ -5,7 +5,7 @@ import { buildDashboard } from "../src/dashboard/app.js";
 import { ConfigError, proSkuId, stripeSettings } from "../src/config.js";
 import { discordStoreUrl, entitlementSubscription, saveEntitlement, syncEntitlements } from "../src/plans/discordEntitlements.js";
 import { PlanStore, Plan, ProSource } from "../src/plans/plans.js";
-import { createStripe, handleStripeEvent, stripeForm, stripeSubscription, verifyStripeSignature } from "../src/plans/stripe.js";
+import { createStripe, eventSubscriptionId, handleStripeEvent, STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS, stripeForm, stripeSubscription, verifyStripeSignature } from "../src/plans/stripe.js";
 import { MAX_PRO_SERVERS, Provider, ProServerRefused, SERVERS_PER_SUBSCRIPTION, SubscriptionStore } from "../src/plans/subscriptions.js";
 import { CaseStore } from "../src/moderation/caseStore.js";
 import { GuildSettings } from "../src/settings/guildSettings.js";
@@ -191,9 +191,20 @@ describe("Pro bought with a card (Stripe)", () => {
     expect(form.get("subscription_data[metadata][user_id]")).toBe(USER);
     expect(form.get("client_reference_id")).toBe(USER);
     expect(form.has("customer")).toBe(false);
+    expect(form.has("managed_payments[enabled]")).toBe(false);
+    expect(form.get("integration_identifier")).toMatch(/^rabble_pro_[a-z]{8}$/);
+    // Stripe picks payment methods, and Managed Payments handles tax.
+    expect([...form.keys()].some((key) => /payment_method_types|automatic_tax|tax_id_collection/.test(key))).toBe(false);
+    expect(init.headers["Stripe-Version"]).toBe(STRIPE_API_VERSION);
     await stripe.portal({ customerId: "cus_1", returnUrl: "https://a/pro" });
     expect(new URLSearchParams(fetch.mock.calls[1][1].body).get("customer")).toBe("cus_1");
     expect(await stripe.subscription("sub_1")).toEqual({ id: "sub_1" });
+
+    const managed = createStripe({ secretKey: "rk_live_1", priceId: "price_1", managedPayments: true, fetch });
+    await managed.checkout({ userId: USER, successUrl: "https://a/pro?paid=1", cancelUrl: "https://a/pro", customerId: "cus_1" });
+    const managedForm = new URLSearchParams(fetch.mock.calls.at(-1)[1].body);
+    expect(managedForm.get("managed_payments[enabled]")).toBe("true");
+    expect(managedForm.get("customer")).toBe("cus_1");
 
     const failing = createStripe({ secretKey: "sk_test_1", priceId: "price_1", fetch: async () => ({ ok: false, status: 400, json: async () => ({ error: { message: "No such price" } }) }) });
     await expect(failing.checkout({ userId: USER })).rejects.toMatchObject({ name: "StripeError", status: 400 });
@@ -207,12 +218,39 @@ describe("Pro bought with a card (Stripe)", () => {
     stripe.subscription.mockResolvedValueOnce({ id: "sub_9", status: "canceled", metadata: { user_id: USER } });
     await handleStripeEvent({ type: "customer.subscription.deleted", data: { object: { id: "sub_9" } } }, { stripe, subscriptions });
     expect(subscriptions.get("stripe", "sub_9")).toMatchObject({ status: "ended", customerId: "cus_9" });
+
+    // An invoice (2025+ API shape) and a subscription without metadata: the
+    // subscription's owner comes from our own record of it.
+    stripe.subscription.mockResolvedValueOnce({ id: "sub_9", status: "past_due", customer: "cus_9", metadata: {} });
+    const invoice = { type: "invoice.payment_failed", data: { object: { parent: { subscription_details: { subscription: "sub_9" } } } } };
+    expect(eventSubscriptionId(invoice)).toBe("sub_9");
+    expect(await handleStripeEvent(invoice, { stripe, subscriptions })).toMatchObject({ userId: USER, status: "active" });
+    // A new subscription for a known customer, without metadata.
+    stripe.subscription.mockResolvedValueOnce({ id: "sub_10", status: "active", customer: "cus_9", metadata: {} });
+    expect(await handleStripeEvent({ type: "invoice.paid", data: { object: { subscription: "sub_10" } } }, { stripe, subscriptions })).toMatchObject({ userId: USER, externalId: "sub_10" });
+    // Someone else's metadata never moves a known subscription.
+    stripe.subscription.mockResolvedValueOnce({ id: "sub_10", status: "active", customer: "cus_9", metadata: { user_id: OTHER } });
+    expect(await handleStripeEvent({ type: "customer.subscription.updated", data: { object: { id: "sub_10" } } }, { stripe, subscriptions })).toMatchObject({ userId: USER });
+
+    const onRisk = vi.fn();
+    expect(await handleStripeEvent({ type: "charge.dispute.created", data: { object: { id: "dp_1", charge: "ch_1", amount: 300 } } }, { stripe, subscriptions, onRisk })).toBeNull();
+    expect(onRisk).toHaveBeenCalledWith({ type: "charge.dispute.created", id: "dp_1", charge: "ch_1", customer: null, amount: 300 });
+    expect(STRIPE_WEBHOOK_EVENTS).toEqual(expect.arrayContaining(["invoice.paid", "charge.refunded", "radar.early_fraud_warning.created"]));
     closeDatabase(db);
+  });
+
+  it("lists every webhook event it handles in the setup steps", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const steps = await readFile(new URL("../.env.example", import.meta.url), "utf8");
+    for (const event of STRIPE_WEBHOOK_EVENTS) {
+      expect(steps, event).toContain(event);
+    }
   });
 
   it("reads the keys from .env, all three or none", () => {
     expect(stripeSettings({})).toBeUndefined();
-    expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c" })).toEqual({ secretKey: "sk_live_a", webhookSecret: "whsec_b", priceId: "price_c" });
+    expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c" })).toEqual({ secretKey: "sk_live_a", webhookSecret: "whsec_b", priceId: "price_c", managedPayments: false });
+    expect(stripeSettings({ STRIPE_SECRET_KEY: "rk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_MANAGED_PAYMENTS: "on" }).managedPayments).toBe(true);
     expect(() => stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a" })).toThrow(ConfigError);
     expect(() => stripeSettings({ STRIPE_SECRET_KEY: "pk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c" })).toThrow(/sk_live_/);
     expect(proSkuId({ DISCORD_PRO_SKU_ID: SKU })).toBe(SKU);

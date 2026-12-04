@@ -30,7 +30,7 @@ const DISCORD_ID = /^\d{17,20}$/;
 export function registerBillingRoutes(app, options) {
   const { config, discord, plans, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger } = options;
   const subscriptions = plans.subscriptions;
-  const stripe = config.stripe ? (options.stripe ?? createStripe({ secretKey: config.stripe.secretKey, priceId: config.stripe.priceId })) : null;
+  const stripe = config.stripe ? (options.stripe ?? createStripe({ secretKey: config.stripe.secretKey, priceId: config.stripe.priceId, managedPayments: config.stripe.managedPayments === true })) : null;
   const storeUrl = config.proSkuId ? discordStoreUrl(config.clientId, config.proSkuId) : null;
   const syncedAt = new Map();
 
@@ -180,7 +180,8 @@ export function registerBillingRoutes(app, options) {
         return reply.code(400).send({ error: "bad-json" });
       }
       try {
-        const saved = await handleStripeEvent(event, { stripe, subscriptions });
+        const onRisk = (details) => logger.warn("Stripe reported a refund, dispute or fraud warning: check it in the Stripe Dashboard", details);
+        const saved = await handleStripeEvent(event, { stripe, subscriptions, onRisk });
         if (saved) {
           logger.info("Pro subscription by card changed", { userId: saved.userId, status: saved.status, event: event.type });
         }

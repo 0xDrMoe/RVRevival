@@ -70,6 +70,7 @@ export class SubscriptionStore {
       forUser: db.prepare("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY created_at DESC, id DESC"),
       servers: db.prepare(`SELECT COALESCE(SUM(servers), 0) AS servers FROM subscriptions WHERE user_id = :userId AND ${ACTIVE}`),
       customer: db.prepare("SELECT customer_id FROM subscriptions WHERE user_id = ? AND provider = 'stripe' AND customer_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1"),
+      customerUser: db.prepare("SELECT user_id FROM subscriptions WHERE provider = 'stripe' AND customer_id = ? ORDER BY updated_at DESC LIMIT 1"),
       picks: db.prepare(`SELECT * FROM (${COUNTED_PICKS}) WHERE user_id = :userId ORDER BY added_at, guild_id`),
       pickCount: db.prepare("SELECT COUNT(*) AS total FROM pro_servers WHERE user_id = ?"),
       hasPick: db.prepare("SELECT 1 FROM pro_servers WHERE user_id = ? AND guild_id = ?"),
@@ -115,6 +116,11 @@ export class SubscriptionStore {
   // The person's Stripe customer, for the billing portal, or null.
   customerOf(userId) {
     return this.#statements.customer.get(String(userId))?.customer_id ?? null;
+  }
+
+  // Whose Stripe customer this is, or null.
+  userOfCustomer(customerId) {
+    return customerId ? (this.#statements.customerUser.get(String(customerId))?.user_id ?? null) : null;
   }
 
   // The servers a person picked, oldest pick first: [{ guildId, addedAt, counted }].
