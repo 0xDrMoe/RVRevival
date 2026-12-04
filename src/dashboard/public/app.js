@@ -38,6 +38,7 @@ import {
 } from "./automodPresets.js";
 import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
 import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
+import { PARTNERS } from "./partners.js";
 import { limitFor, Plan, PLAN_LIMITS, PRO_PRICES, proRaises } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
@@ -1885,6 +1886,118 @@ function landingPricing(stagger) {
   );
 }
 
+// --- Partners: communities that fly with Rabble (partners.js). ------------
+// The home page shows a compact card per partner; /partners shows the full
+// card with every link and how to become one.
+const PARTNER_LINK_ICONS = { website: "globe", discord: "message", twitch: "tv", youtube: "play", tiktok: "music" };
+
+// "2026-12" as "December 2026" in the reader's language.
+const partnerSince = (since) => {
+  const [year, month] = since.split("-").map(Number);
+  return new Intl.DateTimeFormat(state.language, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)));
+};
+
+function partnerCard(partner, { full = false, style } = {}) {
+  const [main, ...more] = partner.links;
+  const linkButton = (link, className) =>
+    h(
+      "a",
+      { class: className, href: link.url, target: "_blank", rel: "noopener", dir: "auto" },
+      icon(PARTNER_LINK_ICONS[link.kind] ?? "external", "icon small"),
+      t(`partnerLink_${link.kind}`),
+    );
+  return h(
+    "article",
+    { class: `partner-card tone-${partner.tone} reveal${full ? " full" : ""}`, id: full ? `partner-${partner.id}` : null, style },
+    h(
+      "div",
+      { class: "partner-head" },
+      h("img", { class: "partner-logo", src: partner.logo, alt: "", width: 64, height: 64, loading: "lazy", decoding: "async" }),
+      h(
+        "div",
+        { class: "partner-name" },
+        h("h3", { dir: "auto" }, partner.name),
+        partner.by ? h("span", { class: "muted", dir: "auto" }, t("partnerBy", { name: partner.by })) : null,
+      ),
+    ),
+    h("p", { class: "partner-tagline" }, t(`partner_${partner.id}_tagline`)),
+    full ? h("p", { class: "partner-text" }, t(`partner_${partner.id}_text`)) : null,
+    h(
+      "div",
+      { class: "partner-links" },
+      linkButton(main, "button primary small"),
+      ...(full ? more : more.slice(0, 1)).map((link) => linkButton(link, "button ghost small")),
+    ),
+    full ? h("p", { class: "partner-since muted" }, t("partnerSince", { date: partnerSince(partner.since) })) : null,
+  );
+}
+
+// The home page's partners section. Nothing shows while there are none.
+function landingPartners(stagger) {
+  if (!PARTNERS.length) {
+    return null;
+  }
+  return landingSection(
+    "partners",
+    t("landingPartnersTitle"),
+    t("landingPartnersIntro"),
+    h("div", { class: "partner-grid" }, PARTNERS.map((partner, index) => partnerCard(partner, { style: stagger(index) }))),
+    h(
+      "p",
+      { class: "landing-partners-more reveal" },
+      h("a", { class: "button ghost", href: "/partners" }, icon("handshake"), t("landingPartnersAll")),
+    ),
+  );
+}
+
+// Where "Become a partner" goes: PARTNER_APPLY_URL, else the contact address,
+// sent with the public stats. Null hides the button and keeps the text.
+function partnerApplyLink(stats) {
+  const url = stats?.partnerApply;
+  return typeof url === "string" && /^(https:\/\/|mailto:)/.test(url) ? url : null;
+}
+
+// /partners: every partner in full, then how to become one.
+async function showPartners() {
+  await loadMeQuietly();
+  const applyButton = h("a", { class: "button primary", href: "/", hidden: true, rel: "noopener" }, icon("send"), t("partnersApply"));
+  const page = h(
+    "div",
+    { class: "public-page partners-page" },
+    publicBar(),
+    h("h1", {}, t("partnersTitle")),
+    h("p", { class: "landing-intro" }, t("partnersIntro")),
+    PARTNERS.length
+      ? h("div", { class: "partner-grid full" }, PARTNERS.map((partner) => partnerCard(partner, { full: true })))
+      : h("p", { class: "muted empty" }, t("partnersEmpty")),
+    h(
+      "section",
+      { class: "card partners-join tone-purple", "aria-labelledby": "partners-join-title" },
+      iconChip("handshake", "purple", "lg"),
+      h(
+        "div",
+        {},
+        h("h2", { id: "partners-join-title" }, t("partnersJoinTitle")),
+        h("p", {}, t("partnersJoinText")),
+        h("ul", { class: "landing-plan-list" }, ["partnersPerkListed", "partnersPerkRole", "partnersPerkTeam"].map((key) => h("li", {}, icon("check"), t(key)))),
+        h("div", { class: "landing-actions" }, applyButton),
+      ),
+    ),
+    siteFooter(),
+  );
+  show(page);
+  // The cards fade in on the home page; here they're simply there.
+  page.querySelectorAll(".reveal").forEach((element) => element.classList.remove("reveal"));
+  const link = partnerApplyLink(await loadPublicStats().catch(() => null));
+  if (link) {
+    applyButton.href = link;
+    if (link.startsWith("https://")) {
+      applyButton.target = "_blank";
+    }
+    applyButton.hidden = false;
+  }
+}
+
 // Jumps to a section without touching the URL hash, which is the router's.
 const landingJump = (id, label) =>
   h(
@@ -1923,6 +2036,7 @@ function siteFooter() {
         h("a", { href: "/" }, t("topHome")),
         h("a", { href: state.me ? "/servers" : "/auth/login" }, t("landingDashboard")),
         h("a", { href: "/changelog" }, t("navChangelog")),
+        h("a", { href: "/partners" }, t("navPartners")),
       ),
       column(
         t("footerHelp"),
@@ -2247,6 +2361,7 @@ function showLanding(failedLogin = false) {
       ),
     ),
     landingPricing(stagger),
+    landingPartners(stagger),
     landingSection(
       "faq",
       t("landingFaqTitle"),
@@ -18016,6 +18131,8 @@ async function route() {
       await showStatus();
     } else if (path === "/changelog") {
       await showChangelog();
+    } else if (path === "/partners") {
+      await showPartners();
     } else if (path === "/dev") {
       await showDevOverview();
     } else if (path === "/dev/servers") {
@@ -18061,7 +18178,7 @@ function navigate(url, { replace = false } = {}) {
 
 // Pages the app draws itself. Every other address on the site (/auth/login,
 // /terms, files) is a normal link that loads from the server.
-const APP_PATH = /^\/(?:|servers|guide|status|changelog|dev(?:\/servers|\/log)?|appeal\/\d{17,20}|g\/\d{17,20}(?:\/\w+)?)\/?$/;
+const APP_PATH = /^\/(?:|servers|guide|status|changelog|partners|dev(?:\/servers|\/log)?|appeal\/\d{17,20}|g\/\d{17,20}(?:\/\w+)?)\/?$/;
 
 // Same-site links to app pages open without reloading the page.
 function onLinkClick(event) {

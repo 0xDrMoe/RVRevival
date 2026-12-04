@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.1.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Partners: a section on the home page and a new Partners page featuring communities that use Rabble, with a way to apply to become one.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.0.1",
     date: "2026-12-04",
     changes: [{ title: "Changed", items: ["Home page and status page totals for members, commands, cases and tickets are now rounded down to the nearest hundred."] }],
