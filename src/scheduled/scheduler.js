@@ -11,6 +11,7 @@ import { getDiscordErrorCode } from "../utils/discordErrors.js";
 import { canPost } from "../utils/rateLimits.js";
 import { ceilingFor, Plan } from "../dashboard/public/planLimits.js";
 import { planOf } from "../plans/plans.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 export const MIN_INTERVAL_MS = 60 * 60 * 1000;
 // Pro servers may repeat as often as every 15 minutes.
@@ -81,7 +82,7 @@ export function createScheduledMessageScheduler({ client, store, logger, interva
     running = true;
     try {
       const at = now();
-      for (const scheduled of store.due(at)) {
+      for (const scheduled of store.due(at).filter((row) => servesGuild(row.guildId))) {
         if (scheduled.intervalMs) {
           store.reschedule(scheduled.id, nextRun(scheduled.nextAt, scheduled.intervalMs, at));
         } else {

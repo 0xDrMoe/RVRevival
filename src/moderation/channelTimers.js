@@ -8,6 +8,7 @@ import { buildActionLogEmbed, noModLog } from "./modLog.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { formatDuration } from "../utils/duration.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 export const ChannelTimerKind = Object.freeze({ UNLOCK: "unlock", SLOWMODE: "slowmode" });
 
@@ -140,7 +141,7 @@ export function createChannelTimerScheduler({ client, store, unlock, modLog = no
     }
     running = true;
     try {
-      for (const entry of store.due(now())) {
+      for (const entry of store.due(now()).filter((row) => servesGuild(row.guildId))) {
         // Cleared first, so a crash can't loop on it.
         store.clear(entry.channelId, entry.kind);
         await run(entry).catch((error) =>

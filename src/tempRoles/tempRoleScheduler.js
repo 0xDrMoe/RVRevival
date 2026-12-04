@@ -5,6 +5,7 @@
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { markLoggedMemberChange } from "../logs/recentIds.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 // Options: client, store (TempRoleStore), modLog, logger
 export function createTempRoleScheduler({ client, store, modLog = noModLog, logger, intervalMs = 30_000, now = Date.now }) {
@@ -45,7 +46,7 @@ export function createTempRoleScheduler({ client, store, modLog = noModLog, logg
     }
     running = true;
     try {
-      for (const entry of store.due(now())) {
+      for (const entry of store.due(now()).filter((row) => servesGuild(row.guildId))) {
         // Deleted first, so a crash can't loop on it.
         store.delete(entry.id);
         await expire(entry).catch((error) => logger.error("Ending a temporary role crashed", { guildId: entry.guildId, error }));

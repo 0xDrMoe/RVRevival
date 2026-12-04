@@ -5,6 +5,7 @@
 import { RESTJSONErrorCodes } from "discord.js";
 import { getDiscordErrorCode } from "../utils/discordErrors.js";
 import { CaseAction } from "./caseStore.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 // Options:
 //   client       the discord.js client
@@ -64,7 +65,7 @@ export function createTempBanScheduler({ client, moderation, botActions, logger,
     }
     running = true;
     try {
-      for (const moderationCase of store.dueUnbans(now())) {
+      for (const moderationCase of store.dueUnbans(now()).filter((row) => servesGuild(row.guildId))) {
         await liftBan(moderationCase).catch((error) =>
           logger.error("Lifting a temporary ban crashed", { guildId: moderationCase.guildId, error }),
         );

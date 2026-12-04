@@ -259,6 +259,7 @@ const NAV = [
       { id: "logging", icon: "list", tone: "amber", manage: true, on: (s) => Boolean(s.logsChannelId || s.serverLogChannelId) },
       { id: "access", icon: "key", tone: "purple", manage: true },
       { id: "branding", icon: "palette", tone: "pink", manage: true },
+      { id: "custombot", icon: "bot", tone: "purple", manage: true },
       { id: "backup", icon: "archive", tone: "cyan", manage: true },
     ],
   },
@@ -16814,6 +16815,148 @@ async function shrinkImage(file, [width, height]) {
 
 // The Branding page: the bot's nickname, avatar and banner in this
 // server (Discord's per-server profile), and the embed colour.
+// --- Custom bot (Pro) ----------------------------------------------------------------
+// The server's own bot: its token, its status, and the link to invite it
+// (routes/customBot.js). Only the server's owner can change it.
+
+async function showCustomBot(guildId) {
+  const data = await loadManagedGuild(guildId);
+  if (!data) {
+    return;
+  }
+  const body = h("div", { class: "stack" });
+  const button = (label, iconName, className, run) => {
+    const element = h("button", { type: "button", class: className }, icon(iconName, "icon small"), label);
+    element.addEventListener("click", async () => {
+      setBusy(element, true);
+      try {
+        await run();
+      } catch (error) {
+        failed(error);
+      } finally {
+        setBusy(element, false);
+      }
+    });
+    return element;
+  };
+
+  const statusOf = (bot) => {
+    if (!bot.enabled) {
+      return ["off", t("customBotPaused")];
+    }
+    if (bot.live) {
+      return ["on", t("customBotRunning")];
+    }
+    if (bot.lastError) {
+      return ["off", bot.lastError];
+    }
+    if (bot.heartbeatAt && !bot.inGuild) {
+      return ["soon", t("customBotNotInvited")];
+    }
+    return ["soon", t("customBotStarting")];
+  };
+
+  const steps = () =>
+    card(
+      t("customBotHowTitle"),
+      "book",
+      "blue",
+      h(
+        "ol",
+        { class: "steps-list" },
+        ...["customBotStep1", "customBotStep2", "customBotStep3", "customBotStep4", "customBotStep5"].map((key) => h("li", {}, t(key))),
+      ),
+      h("a", { class: "button ghost small", href: "https://discord.com/developers/applications", target: "_blank", rel: "noopener" }, icon("external", "icon small"), t("customBotPortal")),
+    );
+
+  function tokenForm(state, replacing) {
+    const input = h("input", { id: "customBotToken", type: "password", autocomplete: "off", spellcheck: "false", "data-1p-ignore": "", "data-lpignore": "true", maxLength: 200, placeholder: t("customBotTokenPlaceholder") });
+    const save = button(t(replacing ? "customBotReplace" : "customBotSave"), "key", "primary", async () => {
+      const result = await api(`/api/guilds/${guildId}/custom-bot`, { method: "PUT", body: { token: input.value.trim() } });
+      input.value = "";
+      toast(t("customBotSaved"));
+      draw(result);
+      if (result.missingIntents?.length > 0) {
+        toast(t("customBotIntents", { intents: result.missingIntents.map((name) => t(`customBotIntent_${name}`)).join(", ") }), "error");
+      }
+    });
+    return card(
+      t(replacing ? "customBotReplaceTitle" : "customBotTokenTitle"),
+      "key",
+      "amber",
+      field("customBotToken", "customBotTokenHelp", input),
+      h("div", { class: "toolbar" }, h("span", { class: "grow" }), save),
+    );
+  }
+
+  function statusCard(state) {
+    const bot = state.bot;
+    const [tone, text] = statusOf(bot);
+    const actions = state.isOwner
+      ? [
+          h("a", { class: "button primary small", href: bot.inviteUrl, target: "_blank", rel: "noopener" }, icon("plus", "icon small"), t("customBotInvite")),
+          button(t(bot.enabled ? "customBotPause" : "customBotStart"), bot.enabled ? "x" : "check", "ghost small", async () =>
+            draw(await api(`/api/guilds/${guildId}/custom-bot`, { method: "PATCH", body: { enabled: !bot.enabled } })),
+          ),
+          button(t("customBotRemove"), "x", "ghost small danger", async () => {
+            if (!confirm(t("customBotRemoveConfirm"))) {
+              return;
+            }
+            draw(await api(`/api/guilds/${guildId}/custom-bot`, { method: "DELETE" }));
+            toast(t("customBotRemoved"));
+          }),
+        ]
+      : [];
+    return card(
+      t("customBotStatusTitle"),
+      "bot",
+      "purple",
+      h(
+        "div",
+        { class: "toolbar" },
+        bot.avatarUrl ? h("img", { class: "avatar", src: bot.avatarUrl, alt: "", width: 40, height: 40 }) : icon("bot", "icon"),
+        h("span", { class: "grow" }, h("strong", {}, bot.name), " ", h("span", { class: `status ${tone}` }, text)),
+      ),
+      h("p", { class: "help" }, t(bot.live ? "customBotLiveHelp" : "customBotWaitHelp")),
+      actions.length > 0 ? h("div", { class: "toolbar" }, ...actions) : null,
+    );
+  }
+
+  function draw(state) {
+    const parts = [];
+    if (!state.available) {
+      parts.push(card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotUnavailable"))));
+    } else if (!state.bot && !state.pro) {
+      parts.push(
+        card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotProHelp")), h("div", { class: "toolbar" }, proBadge(), h("a", { class: "button primary small", href: "/pro" }, icon("sparkles", "icon small"), t("customBotGetPro")))),
+        steps(),
+      );
+    } else {
+      if (state.bot) {
+        parts.push(statusCard(state));
+      }
+      if (!state.isOwner) {
+        parts.push(card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotOwnerOnly"))));
+      } else if (state.pro) {
+        parts.push(tokenForm(state, Boolean(state.bot)));
+      } else {
+        parts.push(card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotProEnded")), proBadge()));
+      }
+      if (!state.bot) {
+        parts.push(steps());
+      }
+    }
+    body.replaceChildren(...parts);
+  }
+
+  show(guildLayout(data, "custombot", pageHero("custombot", t("custombotIntro"), data), withGuide("custombot", data, body)));
+  try {
+    draw(await api(`/api/guilds/${guildId}/custom-bot`));
+  } catch (error) {
+    failed(error);
+  }
+}
+
 async function showBranding(guildId) {
   const data = await loadManagedGuild(guildId);
   if (!data) {
@@ -17755,6 +17898,7 @@ const SHOW_PAGE = {
   automation: showAutomation,
   backup: showBackup,
   branding: showBranding,
+  custombot: showCustomBot,
   moderation: showModeration,
   logging: showLogging,
   access: showAccess,

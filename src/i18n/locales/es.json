@@ -2541,5 +2541,7 @@
   "quoteTheme_gold": "Oro",
   "quoteTheme_aurora": "Aurora",
   "quoteTheme_neon": "Neón",
-  "quoteTheme_midnight": "Medianoche"
+  "quoteTheme_midnight": "Medianoche",
+
+  "customBotInCharge": "Este servidor ya usa su propio bot. Usa sus comandos en lugar de los de Rabble."
 }

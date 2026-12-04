@@ -114,6 +114,7 @@ import { noTicketAssistant } from "../ai/ticketAssistant.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { accentColor } from "../branding/branding.js";
 import { sendDm } from "../utils/dms.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 const COMMAND_NAME = "tickets";
 
@@ -717,7 +718,7 @@ export function createTicketsCommand({
   // Warns, then closes, tickets that went quiet, on servers with auto-close
   // on. Run every few minutes. Never throws.
   async function sweepIdle(client) {
-    for (const ticket of tickets.allOpen()) {
+    for (const ticket of tickets.allOpen().filter((row) => servesGuild(row.guildId))) {
       try {
         const support = normalizeTicketSupport(guildSettings.get(ticket.guildId, Setting.TICKET_SUPPORT));
         // A server whose plan allows less than it saved (Pro ended) closes at its plan's limit.

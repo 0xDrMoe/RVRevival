@@ -161,10 +161,13 @@ import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
 import { registerCounterRoutes } from "./routes/counters.js";
 import { registerScheduledRoutes } from "./routes/scheduled.js";
+import { registerCustomBotRoutes } from "./routes/customBot.js";
+import { CustomBotStore } from "../customBots/customBotStore.js";
+import { routeDiscordByGuild } from "../customBots/discordRouter.js";
 import { errorReference } from "../utils/errorReference.js";
 import { serverCheckup } from "./checkup.js";
 import { CommandUsageStore } from "../stats/commandUsage.js";
-import { canManage, DiscordApiError } from "./discordApi.js";
+import { canManage, createDiscordApi, DiscordApiError } from "./discordApi.js";
 import { listMembers, memberSummary, parseListQuery } from "./memberList.js";
 import { SESSION_DAYS, SessionStore } from "./sessions.js";
 import { buildDashboardLogEmbed } from "./logEmbed.js";
@@ -390,7 +393,14 @@ const sameText = (a, b) =>
 //   store           CaseStore on the same database
 //   logger
 // `feedFetchOptions` replaces fetch and DNS for feeds in tests, `live` the Twitch and Kick APIs.
-export async function buildDashboard({ config, db, discord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient }) {
+export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken }) {
+  // Servers with their own bot (Pro): the dashboard uses that bot's token for them.
+  const customBots = new CustomBotStore(db, { key: config.customBotKey ?? null });
+  const discord = routeDiscordByGuild(rabbleDiscord, {
+    store: customBots,
+    create: customDiscord ?? ((token) => createDiscordApi({ config: { ...config, token } })),
+    logger,
+  });
   const live = liveApis ?? createLiveApis(config.live);
   const sessions = new SessionStore(db, { secret: config.sessionSecret });
   const memberEvents = new MemberEventStore(db);
@@ -1955,6 +1965,7 @@ export async function buildDashboard({ config, db, discord, guildSettings, store
   }
 
   registerScheduledRoutes(app, { discord, scheduledMessages, requireGuild, caseNumber, peopleNames, logAction, canMentionEveryone });
+  registerCustomBotRoutes(app, { discord, customBots, config, requireGuild, logAction, logger, ...(checkBotToken ? { checkToken: checkBotToken } : {}) });
 
   // --- Test messages ------------------------------------------------------------
   //

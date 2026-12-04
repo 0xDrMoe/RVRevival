@@ -20,6 +20,7 @@ import { derivedSetting, Setting } from "../settings/guildSettings.js";
 import { MAX_PING_ROLES, pingMentions, pingRoleIds, requestedPingRoles } from "../utils/pingRoles.js";
 import { deleteMessage } from "../utils/rateLimits.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
+import { servedGuilds } from "../guilds/guildScope.js";
 
 export const AUTOMATION_LIMITS = Object.freeze({
   channels: 10, // per list (publish, threads, auto-delete, slowmode, reactions)
@@ -430,7 +431,7 @@ export function createChannelAutomation({ guildSettings, store, logger, forcedLa
 
   async function sweep() {
     await remindBumps().catch((error) => logger.warn("Bump reminders failed", { error }));
-    for (const guild of client?.guilds?.cache?.values?.() ?? []) {
+    for (const guild of servedGuilds(client)) {
       for (const rule of config(guild.id).autoDelete) {
         // Short timers are swept every minute, long ones less often.
         const every = Math.min(30 * 60_000, Math.max(SWEEP_INTERVAL_MS, (rule.minutes * 60_000) / 4));

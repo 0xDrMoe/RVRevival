@@ -21,6 +21,7 @@ import { createBatchSender } from "../utils/rateLimits.js";
 import { addRoles, removeRoles } from "../utils/memberRoles.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
 import { proGuildIds } from "../plans/plans.js";
+import { servedGuilds } from "../guilds/guildScope.js";
 
 const ANNOUNCE_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 const VOICE_TICK_MS = 60 * 1000;
@@ -250,7 +251,7 @@ export function createLeveling({ guildSettings, store, logger, forcedLanguage, r
           prunedDay = today;
           store.prune(now(), proGuildIds());
         }
-        for (const guild of client.guilds.cache.values()) {
+        for (const guild of servedGuilds(client)) {
           await awardVoice(guild).catch((error) => logger.error("Giving voice XP crashed", { guildId: guild.id, error }));
         }
       } finally {

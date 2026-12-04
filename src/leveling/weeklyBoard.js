@@ -15,6 +15,7 @@ import { Setting } from "../settings/guildSettings.js";
 import { openDatabase } from "../storage/database.js";
 import { normalizeLeveling } from "./config.js";
 import { dayNumber } from "./levelStore.js";
+import { servedGuilds } from "../guilds/guildScope.js";
 
 export const BOARD_SIZE = 10;
 export const CHECK_EVERY_MS = 10 * 60 * 1000;
@@ -136,7 +137,7 @@ export function createWeeklyBoard({ client, guildSettings, levels, store, logger
     running = true;
     try {
       const week = weekNumber(now());
-      for (const guild of client.guilds.cache.values()) {
+      for (const guild of servedGuilds(client)) {
         await postFor(guild, week).catch((error) => logger.warn("Couldn't post the weekly leaderboard; check the bot's permissions in that channel", { guildId: guild.id, error }));
       }
     } finally {

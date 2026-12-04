@@ -3,7 +3,8 @@
 import { forgetPanelsIn } from "./tickets/panels.js";
 import { ReportStore } from "./moderation/reports.js";
 import { AltHints } from "./moderation/altHints.js";
-import { ChannelType, Client, Events, GatewayCloseCodes, GatewayIntentBits, Options, Partials, Routes } from "discord.js";
+import { ChannelType, Client, Events, GatewayCloseCodes, GatewayIntentBits, MessageFlags, Options, Partials, Routes } from "discord.js";
+import { pickLanguage, translate } from "./i18n/i18n.js";
 import { createAutomod } from "./automod/automod.js";
 import { normalizeAutomod } from "./automod/config.js";
 import { createCountryChannelGuard } from "./channels/countryChannelGuard.js";
@@ -105,6 +106,9 @@ import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } 
 import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
 import { autoRegisterOn, registrationPayload, syncCommands } from "./commands/registration.js";
 import { createDepartedGuildCleanup, DepartedGuilds } from "./guilds/departedGuilds.js";
+import { scopeClientEvents, servedGuilds, useGuildScope } from "./guilds/guildScope.js";
+import { CUSTOM_BOT_HEARTBEAT_MS, CustomBotStore } from "./customBots/customBotStore.js";
+import { parseVaultKey } from "./customBots/vault.js";
 import { logger, onProblem, registerSecret } from "./utils/logger.js";
 import { BotHealthStore, createProblemCounter, GUILD_SYNC_MS, guildRow, healthReport } from "./stats/botHealth.js";
 import { isRenameLimited } from "./utils/rateLimits.js";
@@ -177,8 +181,13 @@ const REST_OPTIONS = {
   invalidRequestWarningInterval: 500,
 };
 
+// The runner (customBots/runner.js) starts this file once per custom bot with
+// CUSTOM_BOT_GUILD_ID set: that process uses the server's own bot token and
+// looks after that one server. Without it, this is Rabble itself.
+const CUSTOM_GUILD_ID = /^\d{17,20}$/.test(process.env.CUSTOM_BOT_GUILD_ID?.trim() ?? "") ? process.env.CUSTOM_BOT_GUILD_ID.trim() : null;
+
 async function start() {
-  const config = loadBotConfig();
+  let config = loadBotConfig();
   registerSecret(config.token);
   for (const secret of liveSecrets(config.live)) {
     registerSecret(secret);
@@ -189,6 +198,32 @@ async function start() {
 
   // Settings and moderation cases live in data/bot.db (SQLite).
   const db = openDatabase(DEFAULT_DATABASE_FILE);
+  // Servers with their own bot (Pro). Rabble steps back in a server while its
+  // custom bot is running there; a custom bot's process serves only its server.
+  const customBots = new CustomBotStore(db, { key: parseVaultKey(process.env.CUSTOM_BOT_KEY) });
+  const isCustom = CUSTOM_GUILD_ID !== null;
+  let liveCustomGuilds = new Set();
+  if (isCustom) {
+    const token = customBots.token(CUSTOM_GUILD_ID);
+    if (!token) {
+      throw new ConfigError(`No custom bot is set up for server ${CUSTOM_GUILD_ID}, or CUSTOM_BOT_KEY is missing.`);
+    }
+    registerSecret(token);
+    // Selling Pro and the support server's roles are Rabble's own jobs.
+    config = { ...config, token, proSkuId: undefined, supporterRole: null };
+    useGuildScope((guildId) => guildId === CUSTOM_GUILD_ID);
+  } else {
+    const readLive = () => {
+      try {
+        liveCustomGuilds = customBots.liveGuildIds();
+      } catch (error) {
+        logger.warn("Couldn't read which servers run their own bot", { error });
+      }
+    };
+    readLive();
+    setInterval(readLive, 30_000).unref();
+    useGuildScope((guildId) => !liveCustomGuilds.has(guildId));
+  }
   const guildSettings = await GuildSettings.load(db);
   // Each server's plan (free or Pro) and its limits.
   const plans = new PlanStore(db);
@@ -232,10 +267,20 @@ async function start() {
     countSafely("server list", () => botHealth.syncGuilds([...readyClient.guilds.cache.values()].map(guildRow)));
   let guildListSync;
   // The Discord ping goes with it, for the landing page (`client` is set by connect() below).
-  const heartbeat = setInterval(() => {
-    countSafely("heartbeat", () => botStats.heartbeat(Date.now(), client?.ws.ping));
-    countSafely("health report", () => botHealth.writeHealth(healthReport({ client, problems, startedAt: processStartedAt })));
-  }, HEARTBEAT_MS);
+  const reportCustom = () =>
+    countSafely("custom bot heartbeat", () =>
+      customBots.heartbeat(CUSTOM_GUILD_ID, {
+        inGuild: Boolean(client?.isReady?.() && client.guilds.cache.has(CUSTOM_GUILD_ID)),
+        name: client?.user?.username ?? null,
+        avatar: client?.user?.avatar ?? null,
+      }),
+    );
+  const heartbeat = isCustom
+    ? setInterval(reportCustom, CUSTOM_BOT_HEARTBEAT_MS)
+    : setInterval(() => {
+        countSafely("heartbeat", () => botStats.heartbeat(Date.now(), client?.ws.ping));
+        countSafely("health report", () => botHealth.writeHealth(healthReport({ client, problems, startedAt: processStartedAt })));
+      }, HEARTBEAT_MS);
   heartbeat.unref();
   // Join-to-create voice channels (/voice).
   const tempVoiceChannels = new TempVoiceStore(db);
@@ -254,6 +299,9 @@ async function start() {
   // Keeps SQLite's query plans good as tables grow.
   const commandUsage = new CommandUsageStore(db);
   const dbHousekeeping = setInterval(() => {
+    if (isCustom) {
+      return;
+    }
     optimizeDatabase(db);
     countSafely("command usage cleanup", () => commandUsage.prune());
   }, 6 * 60 * 60 * 1000);
@@ -266,12 +314,16 @@ async function start() {
     logger.error(`${error.message} Using ${DEFAULT_KEEP_DAYS} days.`);
   }
   const backups = createBackupScheduler({ db, health: botHealth, logger, ...backupOptions });
-  backups.start();
+  if (!isCustom) {
+    backups.start();
+  }
   // Data of servers that removed the bot is deleted after 30 days (guilds/departedGuilds.js).
+  // A server with its own bot may have removed Rabble on purpose: it isn't gone.
   const departedGuilds = createDepartedGuildCleanup({
     store: new DepartedGuilds(db),
     logger,
     onPurged: (guildId) => guildSettings.refreshGuild(guildId),
+    keepIds: () => customBots.guildIds(),
   });
   const forcedLanguage = config.forcedLanguage;
 
@@ -517,7 +569,15 @@ async function start() {
   let livePoller;
 
   function connect(intents) {
-    client = new Client({ intents, partials: PARTIALS, sweepers: SWEEPERS, rest: REST_OPTIONS });
+    client = scopeClientEvents(new Client({ intents, partials: PARTIALS, sweepers: SWEEPERS, rest: REST_OPTIONS }), {
+      // Rabble's own commands in a server that runs its own bot: say which bot to use.
+      onDropped: (event, [interaction]) => {
+        if (event === Events.InteractionCreate && !isCustom && interaction?.isRepliable?.() && !interaction.isAutocomplete?.()) {
+          const language = pickLanguage(interaction.locale, config.forcedLanguage);
+          interaction.reply({ content: translate(language, "customBotInCharge"), flags: MessageFlags.Ephemeral }).catch(() => {});
+        }
+      },
+    });
     const readsContent = intents.includes(GatewayIntentBits.MessageContent);
     const seesMembers = intents.includes(GatewayIntentBits.GuildMembers);
 
@@ -539,6 +599,12 @@ async function start() {
         messageContentInLogs: readsContent,
         memberEventsInLogs: seesMembers,
       });
+      if (isCustom) {
+        reportCustom();
+        if (!readyClient.guilds.cache.has(CUSTOM_GUILD_ID)) {
+          logger.warn("The custom bot isn't in its server yet. Invite it from the dashboard's Custom bot page.", { guildId: CUSTOM_GUILD_ID });
+        }
+      }
       tempBans?.stop();
       tempBans = createTempBanScheduler({ client: readyClient, moderation, botActions, logger });
       tempBans.start();
@@ -570,8 +636,10 @@ async function start() {
       feedPoller = createFeedPoller({ client: readyClient, store: feeds, logger, forcedLanguage });
       feedPoller.start();
       supporterRoles?.stop();
-      supporterRoles = createSupporterRoles({ client: readyClient, plans, guildSettings, supportServer: config.supporterRole, logger });
-      supporterRoles.start();
+      if (!isCustom) {
+        supporterRoles = createSupporterRoles({ client: readyClient, plans, guildSettings, supportServer: config.supporterRole, logger });
+        supporterRoles.start();
+      }
       livePoller?.stop();
       if (Object.keys(live).length > 0) {
         livePoller = createLivePoller({ client: readyClient, store: feeds, providers: live, logger, forcedLanguage });
@@ -590,7 +658,7 @@ async function start() {
       // Color panels catch up with colors changed on the dashboard.
       clearInterval(colorPanelSweep);
       colorPanelSweep = setInterval(() => {
-        colors.sweepPanels([...readyClient.guilds.cache.values()]).catch((error) => logger.error("Couldn't update color panels", { error }));
+        colors.sweepPanels(servedGuilds(readyClient)).catch((error) => logger.error("Couldn't update color panels", { error }));
       }, 60 * 1000);
       colorPanelSweep.unref();
       // Lockdowns asked for on the dashboard, and lockdowns whose time is up.
@@ -609,24 +677,27 @@ async function start() {
           });
       }, 3_000);
       raidSweep.unref();
-      countSafely("start time", () => botStats.started());
-      syncGuildList(readyClient);
-      countSafely("health report", () => botHealth.writeHealth(healthReport({ client: readyClient, problems, startedAt: processStartedAt })));
-      clearInterval(guildListSync);
-      // Member counts change all the time; the list is rewritten every few minutes.
-      guildListSync = setInterval(() => syncGuildList(readyClient), GUILD_SYNC_MS);
-      guildListSync.unref();
-      inviteTracker.primeAll([...readyClient.guilds.cache.values()]).catch((error) => logger.error("Couldn't load invites", { error }));
-      departedGuilds.start(readyClient);
+      if (!isCustom) {
+        countSafely("start time", () => botStats.started());
+        syncGuildList(readyClient);
+        countSafely("health report", () => botHealth.writeHealth(healthReport({ client: readyClient, problems, startedAt: processStartedAt })));
+        clearInterval(guildListSync);
+        // Member counts change all the time; the list is rewritten every few minutes.
+        guildListSync = setInterval(() => syncGuildList(readyClient), GUILD_SYNC_MS);
+        guildListSync.unref();
+        departedGuilds.start(readyClient);
+      }
+      inviteTracker.primeAll(servedGuilds(readyClient)).catch((error) => logger.error("Couldn't load invites", { error }));
       // Registers the slash commands again when they changed since the last
-      // registration (commands/registration.js).
-      syncCommands({ application: readyClient.application, health: botHealth, logger, payload: registrationPayload(logger), auto: autoRegisterOn() }).catch((error) =>
+      // registration (commands/registration.js). A custom bot keeps its own
+      // record, under its server's name.
+      syncCommands({ application: readyClient.application, health: isCustom ? customHealth(botHealth, CUSTOM_GUILD_ID) : botHealth, logger, payload: registrationPayload(logger), auto: isCustom || autoRegisterOn() }).catch((error) =>
         logger.error("Couldn't check the slash command registration", { error }),
       );
     });
 
     client.on(Events.InteractionCreate, (interaction) => {
-      if (interaction.isChatInputCommand()) {
+      if (interaction.isChatInputCommand() && !isCustom) {
         countSafely("command count", () => botStats.countCommand());
       }
       if (interaction.guildId && (interaction.isChatInputCommand() || interaction.isContextMenuCommand())) {
@@ -702,7 +773,7 @@ async function start() {
     );
     client.on(Events.GuildCreate, safely("being added to a server", (guild) => guildJoin.guildJoined(guild)));
     // Pro bought (or ended) in Discord. Without DISCORD_PRO_SKU_ID nothing is sold there.
-    if (config.proSkuId) {
+    if (config.proSkuId && !isCustom) {
       const entitlementChanged = (deleted) => (entitlement) =>
         countSafely("a Pro subscription", () => {
           const saved = saveEntitlement(plans.subscriptions, entitlement, config.proSkuId, { deleted });
@@ -714,11 +785,17 @@ async function start() {
       client.on(Events.EntitlementUpdate, (_before, entitlement) => entitlementChanged(false)(entitlement));
       client.on(Events.EntitlementDelete, entitlementChanged(true));
     }
-    client.on(Events.GuildCreate, (guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
-    client.on(Events.GuildUpdate, (_old, guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
-    client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));
-    client.on(Events.GuildCreate, (guild) => countSafely("returning server", () => departedGuilds.guildJoined(guild)));
-    client.on(Events.GuildDelete, (guild) => countSafely("departed server", () => departedGuilds.guildLeft(guild)));
+    if (!isCustom) {
+      client.on(Events.GuildCreate, (guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
+      client.on(Events.GuildUpdate, (_old, guild) => countSafely("server list", () => botHealth.saveGuild(guildRow(guild))));
+      client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));
+      client.on(Events.GuildCreate, (guild) => countSafely("returning server", () => departedGuilds.guildJoined(guild)));
+      client.on(Events.GuildDelete, (guild) => countSafely("departed server", () => departedGuilds.guildLeft(guild)));
+    } else {
+      // Joining or leaving its server shows on the dashboard at once.
+      client.on(Events.GuildCreate, reportCustom);
+      client.on(Events.GuildDelete, reportCustom);
+    }
     // The join log and invite records happen for everyone, raiders included.
     client.on(Events.GuildMemberAdd, safely("a member joining", (member) => serverLog.memberJoined(member)));
     client.on(Events.GuildMemberAdd, safely("saving who invited a member", (member) => inviteStats.memberJoined(member)));
@@ -950,6 +1027,9 @@ async function start() {
       clearInterval(dbHousekeeping);
       backups.stop();
       departedGuilds.stop();
+      if (isCustom) {
+        countSafely("custom bot stop", () => customBots.stopped(CUSTOM_GUILD_ID));
+      }
       await client?.destroy().catch(() => {});
       closeDatabase(db);
       process.exit(0);
@@ -973,10 +1053,27 @@ async function start() {
     } catch (error) {
       await client.destroy().catch(() => {});
       if (!isDisallowedIntentsError(error) || index === PRIVILEGED_INTENT_SETS.length - 1) {
+        if (isCustom) {
+          // Shown on the dashboard's Custom bot page.
+          const refused = error?.code === "TokenInvalid" || /token/i.test(error?.message ?? "");
+          countSafely("custom bot error", () =>
+            customBots.stopped(CUSTOM_GUILD_ID, refused ? "Discord refused the bot's token. Reset it in the Developer Portal and save the new one." : String(error?.message ?? error)),
+          );
+        }
         throw error;
       }
     }
   }
+}
+
+// The command registration record for a custom bot: the same report names,
+// kept apart per server.
+function customHealth(health, guildId) {
+  const name = (key) => `custom:${guildId}:${key}`;
+  return {
+    readHealth: (key) => health.readHealth(name(key)),
+    writeHealth: (report, now, key) => health.writeHealth(report, now, name(key)),
+  };
 }
 
 // Discord closes the connection with code 4014 when a privileged intent isn't enabled.

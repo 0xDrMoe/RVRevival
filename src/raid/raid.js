@@ -21,6 +21,7 @@ import { KeyedLock } from "../utils/keyedLock.js";
 import { RaidEvent, RequestAction } from "./raidStore.js";
 import { RecentIds } from "../logs/recentIds.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
+import { servedGuilds } from "../guilds/guildScope.js";
 
 export const GateAction = Object.freeze({ KICK: "kick", BAN: "ban", ALERT: "alert" });
 export const GATE_ACTIONS = Object.values(GateAction);
@@ -368,7 +369,7 @@ export function createLockdowns({ guildSettings, modLog = noModLog, raidStore = 
       }
       raidStore.finish(request.id, result, now());
     }
-    for (const guild of client.guilds.cache.values()) {
+    for (const guild of servedGuilds(client)) {
       const saved = guildSettings.get(guild.id, Setting.LOCKDOWN);
       if (saved?.endsAt && saved.endsAt <= now()) {
         await end(guild, { reason: "Its time was up" }).catch((error) => logger?.error("Couldn't end a lockdown on time", { guildId: guild.id, error }));
