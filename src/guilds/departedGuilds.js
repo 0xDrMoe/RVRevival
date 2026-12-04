@@ -146,10 +146,20 @@ export class DepartedGuilds {
 // connect and purges every PURGE_CHECK_MS.
 // `onPurged(guildId)` runs after a server's data is deleted (the bot's
 // settings cache drops it).
-export function createDepartedGuildCleanup({ store, logger, graceDays = DEPARTED_GRACE_DAYS, now = Date.now, onPurged = () => {} }) {
+// `keepIds()` → servers to treat as current although the bot isn't in them
+// (servers that run their own custom bot instead).
+export function createDepartedGuildCleanup({ store, logger, graceDays = DEPARTED_GRACE_DAYS, now = Date.now, onPurged = () => {}, keepIds = () => [] }) {
   let timer;
   let client;
-  const currentIds = () => [...(client?.guilds.cache.keys() ?? [])];
+  const kept = () => {
+    try {
+      return [...keepIds()];
+    } catch (error) {
+      logger.warn("Couldn't read the servers to keep", { error });
+      return [];
+    }
+  };
+  const currentIds = () => [...new Set([...(client?.guilds.cache.keys() ?? []), ...kept()])];
 
   const purge = () => {
     try {
@@ -185,7 +195,7 @@ export function createDepartedGuildCleanup({ store, logger, graceDays = DEPARTED
     },
     // Events.GuildDelete. An outage (guild.available false) isn't a removal.
     guildLeft(guild) {
-      if (guild?.available === false) {
+      if (guild?.available === false || kept().includes(guild.id)) {
         return;
       }
       store.markLeft(guild.id, now());

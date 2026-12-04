@@ -11,6 +11,7 @@ import { PENDING_FIRST_READ } from "./feedStore.js";
 import { buildFeedPost, readFeed } from "./feeds.js";
 import { canPost, CANT_POST } from "../utils/rateLimits.js";
 import { proGuildIds as allProGuildIds } from "../plans/plans.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 export const CHECK_EVERY_MS = 10 * 60 * 1000;
 // Pro servers' feeds are checked this often instead.
@@ -100,7 +101,9 @@ export function createFeedPoller({ client, store, logger, forcedLanguage, fetchF
       const due = new Map();
       // Pro servers' feeds first, every PRO_CHECK_EVERY_MS; then everyone's.
       for (const feed of [...store.dueIn(proGuildIds(), now() - PRO_CHECK_EVERY_MS, PER_TICK), ...store.due(now() - CHECK_EVERY_MS, PER_TICK, now() - LIVE_CHECK_EVERY_MS)]) {
-        due.set(feed.id, feed);
+        if (servesGuild(feed.guildId)) {
+          due.set(feed.id, feed);
+        }
       }
       for (const feed of [...due.values()].slice(0, PER_TICK * 2)) {
         const key = `${feed.kind} ${feed.url}`;

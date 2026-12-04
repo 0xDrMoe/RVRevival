@@ -2541,5 +2541,7 @@
   "quoteTheme_gold": "ذهبي",
   "quoteTheme_aurora": "شفق",
   "quoteTheme_neon": "نيون",
-  "quoteTheme_midnight": "منتصف الليل"
+  "quoteTheme_midnight": "منتصف الليل",
+
+  "customBotInCharge": "يستخدم هذا الخادم بوته الخاص الآن. استخدم أوامره بدلًا من أوامر Rabble."
 }

@@ -14,7 +14,7 @@ export const G1 = "900000000000000001";
 export const G2 = "900000000000000002";
 export const ORIGIN = "https://dash.example.com";
 
-export async function proDashboard({ config = {}, stripe = undefined, discordExtra = {}, developerIds = [] } = {}) {
+export async function proDashboard({ config = {}, stripe = undefined, discordExtra = {}, developerIds = [], dashboardExtra = {} } = {}) {
   const db = openDatabase();
   const discord = {
     clientId: "100000000000000001",
@@ -54,6 +54,7 @@ export async function proDashboard({ config = {}, stripe = undefined, discordExt
     store: new CaseStore(db),
     logger: fakeLogger(),
     stripe,
+    ...dashboardExtra,
   });
   async function login() {
     const begin = await app.inject({ method: "GET", url: "/auth/login" });

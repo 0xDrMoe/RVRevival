@@ -7,6 +7,7 @@
 import { pickLanguage } from "../i18n/i18n.js";
 import { buildFeedPost } from "./feeds.js";
 import { canPost, CANT_POST } from "../utils/rateLimits.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 export const LIVE_CHECK_EVERY_MS = 2 * 60 * 1000;
 const POST_ERROR = "Couldn't post in the channel";
@@ -47,7 +48,7 @@ export function createLivePoller({ client, store, providers, logger, forcedLangu
   }
 
   async function checkKind(kind, api) {
-    const feeds = store.listKind(kind).filter((feed) => client.guilds.cache.has(feed.guildId));
+    const feeds = store.listKind(kind).filter((feed) => client.guilds.cache.has(feed.guildId) && servesGuild(feed.guildId));
     if (feeds.length === 0) {
       return;
     }

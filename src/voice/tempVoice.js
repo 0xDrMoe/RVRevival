@@ -17,6 +17,7 @@ import { Setting } from "../settings/guildSettings.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { createRateLimiter } from "../utils/rateLimits.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 export const MAX_TEMP_CHANNELS = 50;
 export const MAX_NAME_TEMPLATE_LENGTH = 80;
@@ -154,7 +155,7 @@ export function createTempVoice({ guildSettings, store, logger, now = Date.now }
 
     // After a restart: forget channels that are gone and delete empty ones.
     async sweep(client) {
-      for (const saved of store.all()) {
+      for (const saved of store.all().filter((row) => servesGuild(row.guildId))) {
         const channel = client.guilds.cache.get(saved.guildId)?.channels.cache.get(saved.channelId);
         if (!channel) {
           store.remove(saved.channelId);

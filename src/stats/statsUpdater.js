@@ -13,6 +13,7 @@ import { createMemberLoader } from "../guilds/memberCache.js";
 import { Setting } from "../settings/guildSettings.js";
 import { retryAfterMs } from "../utils/rateLimits.js";
 import { counterName, guildCounts, normalizeCounters } from "./statsCounters.js";
+import { servedGuilds } from "../guilds/guildScope.js";
 
 export const RENAME_EVERY_MS = 5 * 60 * 1000;
 // How often a server's whole member list is fetched to count bots.
@@ -165,7 +166,7 @@ export function createStatsUpdater({ guildSettings, logger, now = Date.now, inte
     }
     running = true;
     try {
-      for (const guild of client.guilds.cache.values()) {
+      for (const guild of servedGuilds(client)) {
         await refresh(guild).catch((error) => logger.error("Updating stats channels crashed", { guildId: guild.id, error }));
       }
     } finally {

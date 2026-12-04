@@ -3,6 +3,7 @@
 // back. Also forgets giveaways that ended more than 30 days ago.
 
 import { endGiveaway, KEEP_ENDED_MS } from "./giveaways.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 // Options:
 //   client, store (GiveawayStore), logger, forcedLanguage
@@ -16,7 +17,7 @@ export function createGiveawayScheduler({ client, store, logger, forcedLanguage,
     }
     running = true;
     try {
-      for (const giveaway of store.due(now())) {
+      for (const giveaway of store.due(now()).filter((row) => servesGuild(row.guildId))) {
         const guild = client.guilds.cache.get(giveaway.guildId);
         await endGiveaway({ giveaway, guild, store, logger, forcedLanguage, now, random }).catch((error) => {
           logger.error("Ending a giveaway crashed", { guildId: giveaway.guildId, giveaway: giveaway.id, error });

@@ -12,6 +12,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { Setting } from "../settings/guildSettings.js";
 import { fillVariables } from "../dashboard/public/variables.js";
 import { reportIfMissing } from "../permissions/botAccess.js";
+import { servedGuilds } from "../guilds/guildScope.js";
 
 export const MAX_BIRTHDAY_MESSAGE_LENGTH = 1000;
 export const DEFAULT_TIMEZONE = "UTC";
@@ -165,7 +166,7 @@ export function createBirthdays({ client, guildSettings, store, logger, forcedLa
     }
     running = true;
     try {
-      for (const guild of client.guilds.cache.values()) {
+      for (const guild of servedGuilds(client)) {
         const config = birthdaySettings(guildSettings, guild.id);
         if (!config) {
           continue;

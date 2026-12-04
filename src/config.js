@@ -1,6 +1,7 @@
 // Reads settings from environment variables. `npm start` and `npm run register`
 // load them from the .env file.
 
+import { parseVaultKey, VaultError } from "./customBots/vault.js";
 import { SUPPORTED_LANGUAGES } from "./i18n/i18n.js";
 
 export class ConfigError extends Error {
@@ -31,6 +32,19 @@ function botToken(env) {
     throw new ConfigError('DISCORD_TOKEN doesn\'t look like a bot token. Paste it without quotes or a "Bot " prefix.');
   }
   return token;
+}
+
+// Optional: CUSTOM_BOT_KEY, 32 bytes (64 hex characters or base64). Without
+// it the Custom bot page says custom bots aren't set up.
+export function customBotKey(env) {
+  try {
+    return parseVaultKey(env.CUSTOM_BOT_KEY);
+  } catch (error) {
+    if (error instanceof VaultError) {
+      throw new ConfigError(error.message);
+    }
+    throw error;
+  }
 }
 
 function botLanguage(env) {
@@ -300,5 +314,7 @@ export function loadDashboardConfig(env = process.env) {
     stripe: stripeSettings(env),
     // The launch offer's end and the early-supporter badge's cut-off (or null).
     launchEndsAt: launchOfferEnds(env),
+    // The key custom bot tokens are encrypted with (CUSTOM_BOT_KEY), or null: no custom bots.
+    customBotKey: customBotKey(env),
   };
 }

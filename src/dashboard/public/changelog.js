@@ -17,6 +17,23 @@
 
 export const CHANGELOG = [
   {
+    version: "2.26.0",
+    date: "2026-12-04",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Custom bots on Pro: run every feature under your own bot, with its own name, picture and profile everywhere in Discord. Your settings and data stay the same.",
+          "If a custom bot stops, Rabble takes over again by itself while it's still in the server.",
+        ],
+      },
+      {
+        title: "Security",
+        items: ["Custom bot tokens are checked with Discord and stored encrypted."],
+      },
+    ],
+  },
+  {
     version: "2.25.0",
     date: "2026-12-04",
     changes: [

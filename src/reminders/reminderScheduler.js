@@ -10,6 +10,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { nextRepeat, SNOOZE_WINDOW_MS } from "./reminderStore.js";
 import { sendDm as sendUserDm } from "../utils/dms.js";
+import { servesGuild } from "../guilds/guildScope.js";
 
 // Snooze buttons under a sent reminder: rsz:<reminder id>:<minutes>.
 export const SNOOZE_PREFIX = "rsz:";
@@ -93,7 +94,7 @@ export function createReminderScheduler({ client, store, logger, forcedLanguage,
     }
     running = true;
     try {
-      for (const reminder of store.due(now())) {
+      for (const reminder of store.due(now()).filter((row) => servesGuild(row.guildId))) {
         // Marked sent (or moved to its next time) first, so a crash can't
         // send it twice; a reminder that can't be delivered anywhere is
         // dropped rather than retried forever.

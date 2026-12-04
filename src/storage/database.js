@@ -979,6 +979,27 @@ const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS auto_backups_by_guild ON auto_backups (guild_id, id);
   `,
+  // 61: custom bots, a Pro extra (customBots/customBotStore.js): a server's
+  // own bot application, its token encrypted with CUSTOM_BOT_KEY (AES-256-GCM),
+  // who set it up, and what the bot's process last reported (heartbeat_at,
+  // in_guild, last_error). One per server.
+  `
+  CREATE TABLE IF NOT EXISTS custom_bots (
+    guild_id      TEXT    PRIMARY KEY,
+    owner_id      TEXT    NOT NULL,
+    app_id        TEXT    NOT NULL,
+    bot_user_id   TEXT    NOT NULL,
+    bot_name      TEXT    NOT NULL,
+    bot_avatar    TEXT,
+    token         TEXT    NOT NULL,
+    enabled       INTEGER NOT NULL DEFAULT 1,
+    created_at    INTEGER NOT NULL,
+    updated_at    INTEGER NOT NULL,
+    heartbeat_at  INTEGER,
+    in_guild      INTEGER NOT NULL DEFAULT 0,
+    last_error    TEXT
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
