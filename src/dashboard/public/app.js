@@ -2346,7 +2346,7 @@ async function showPro() {
   const body = h("div", { class: "pro-page" });
   const draw = (data) => body.replaceChildren(...proContent(data, wanted, draw));
   draw(pro);
-  show(hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body);
+  show(h("div", { class: "pro-wrap" }, hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body));
   // "Compare Free and Pro" links open the page at the table.
   if (params.get("section") === "compare") {
     requestAnimationFrame(() => document.getElementById("pro-compare")?.scrollIntoView({ block: "start" }));
@@ -2383,13 +2383,21 @@ function planComparison(prices) {
   const value = (entry, amount) => (entry.label.endsWith("(hours)") ? t("planCompareDays", { count: formatNumber(amount / 24) }) : formatNumber(amount));
   const label = (entry) => entry.label.replace(" (hours)", "");
   const fromPrice = prices?.month ? t("planComparePrice", { price: formatMoney(prices.month.amount, prices.month.currency) }) : t("planBadgePro");
+  const head = () =>
+    h("thead", {}, h("tr", {}, h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("planCompareWhat"))), h("th", { scope: "col" }, t("planCompareFree")), h("th", { scope: "col", class: "plan-pro-col" }, proBadge())));
+  const groupRows = ([group, entries]) => [
+    h("tr", { class: "plan-compare-group" }, h("th", { scope: "rowgroup", colspan: "3" }, group)),
+    ...entries.map((entry) => row(label(entry), value(entry, entry.free), h("strong", {}, value(entry, entry.pro)))),
+  ];
+  const [first, ...rest] = [...groups];
+  // Two tables side by side on wide screens, one after the other on narrow ones.
   return h(
     "div",
     { class: "plan-compare-wrap" },
     h(
       "table",
       { class: "plan-compare" },
-      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("planCompareWhat"))), h("th", { scope: "col" }, t("planCompareFree")), h("th", { scope: "col", class: "plan-pro-col" }, proBadge()))),
+      head(),
       h(
         "tbody",
         {},
@@ -2397,12 +2405,10 @@ function planComparison(prices) {
         row(t("planCompareFeatures"), yes(), yes()),
         row(t("planCompareSafety"), t("planCompareSame"), t("planCompareSame")),
         row(t("planCompareAds"), yes(), yes()),
-        ...[...groups].flatMap(([group, entries]) => [
-          h("tr", { class: "plan-compare-group" }, h("th", { scope: "rowgroup", colspan: "3" }, group)),
-          ...entries.map((entry) => row(label(entry), value(entry, entry.free), h("strong", {}, value(entry, entry.pro)))),
-        ]),
+        ...(first ? groupRows(first) : []),
       ),
     ),
+    rest.length ? h("table", { class: "plan-compare" }, head(), h("tbody", {}, ...rest.flatMap(groupRows))) : null,
   );
 }
 
@@ -2636,6 +2642,15 @@ function proContent(data, wanted, draw) {
       ),
     ),
   );
+  // Wide screens: the plan and the servers side by side once subscribed (the
+  // price cards need the full width before that, and the servers then run in
+  // columns across the page).
+  if (!subscribed) {
+    yours.classList.add("pro-span");
+    servers.classList.add("pro-span");
+  }
+  compare.classList.add("pro-span");
+  howItWorks.classList.add("pro-span");
   return [yours, servers, compare, howItWorks];
 }
 
