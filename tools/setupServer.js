@@ -5,6 +5,8 @@
 //   npm run setup:server -- <server id> --dry-run   (shows what it would do)
 //   npm run setup:server -- <server id>
 //
+// Re-running edits the welcome, rules and FAQ messages Rabble posted before,
+// so they follow the layout and DASHBOARD_URL.
 // Options: --dry-run, --no-community (skip Community and Onboarding).
 // Rabble needs Administrator in that server while this runs. It's safe to run
 // again: it never deletes anything and only changes what differs.
