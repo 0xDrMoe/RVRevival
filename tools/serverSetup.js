@@ -52,7 +52,7 @@ const overwriteKey = (list) => JSON.stringify(
   list.map((o) => [String(o.id), Number(o.type), String(BigInt(o.allow ?? 0)), String(BigInt(o.deny ?? 0))]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
 );
 
-export async function setupServer({ api, guildId, layout, dashboardUrl = "https://rabble.cedartechsolutions.ca", community = true, dryRun = false, log = console.log }) {
+export async function setupServer({ api, guildId, layout, dashboardUrl = "https://rabble.bot", community = true, dryRun = false, log = console.log }) {
   if (!isRealId(guildId)) throw new SetupError(`"${guildId}" isn't a server ID. In Discord, turn on Developer Mode, right-click the server icon and pick Copy Server ID.`);
   const summary = { created: 0, updated: 0, warnings: [], guildId, supporterRoleId: null };
   const warn = (text) => { summary.warnings.push(text); log(`  ! ${text}`); };
