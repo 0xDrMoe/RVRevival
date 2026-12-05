@@ -31,7 +31,7 @@ export const PARTNERS = [
     logo: "/partner-logos/alsbutterflies.svg",
     since: "2026-12",
     links: [
-      { kind: "website", url: "https://sweetal.cedartechsolutions.ca" },
+      { kind: "website", url: "https://sweetal.rabble.bot" },
       { kind: "discord", url: "https://discord.gg/alsbutterflies" },
       { kind: "twitch", url: "https://twitch.tv/sweet_algc" },
       { kind: "youtube", url: "https://www.youtube.com/@ButterflyAL2" },
