@@ -2015,9 +2015,18 @@ const landingJump = (id, label) =>
 // tests/dashboardGuide.test.js checks every id is real.
 const landingGuideHref = (id) => guideLink(null, id);
 
+// The public stats, fetched once per page load for the footer.
+let footerStats = null;
+
 // The footer on every public page: the landing page, the guide, status and
-// the changelog.
+// the changelog. "Support server" (/discord) shows once the public stats say
+// it leads somewhere.
 function siteFooter() {
+  const supportLink = h("a", { href: "/discord", hidden: true, rel: "noopener" }, t("footerSupportServer"));
+  footerStats ??= loadPublicStats().catch(() => null);
+  footerStats.then((stats) => {
+    supportLink.hidden = !stats?.supportServer;
+  });
   const column = (title, ...links) => h("div", { class: "site-footer-column" }, h("h3", {}, title), ...links);
   return h(
     "footer",
@@ -2043,6 +2052,7 @@ function siteFooter() {
         h("a", { href: "/guide" }, t("page_guide")),
         h("a", { href: state.me ? "/pro" : "/guide?topic=plans" }, t("footerPricing")),
         h("a", { href: "/status" }, t("navStatus")),
+        supportLink,
       ),
       column(t("footerLegal"), h("a", { href: "/terms" }, t("landingTerms")), h("a", { href: "/privacy" }, t("landingPrivacy"))),
     ),

@@ -474,6 +474,16 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     app.get(path, sendPage);
   }
 
+  // <site>/discord: a short, permanent link to the Rabble support server
+  // (SUPPORT_INVITE_URL). A 302, not a 301, so browsers don't remember it and
+  // a new invite takes effect at once. Unset: the usual 404.
+  app.get("/discord", (request, reply) => {
+    if (!config.supportInvite) {
+      return reply.callNotFound();
+    }
+    return reply.header("Cache-Control", "no-store").redirect(config.supportInvite, 302);
+  });
+
   // For search engines: the public pages, and the ones not worth crawling.
   const robots = publicRobots(baseUrl);
   const sitemap = publicSitemap(baseUrl);
@@ -1149,6 +1159,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       inviteUrl,
       // The /partners page's "Become a partner" link (PARTNER_APPLY_URL), or null.
       partnerApply: config.partnerApply ?? null,
+      // Whether /discord leads anywhere (SUPPORT_INVITE_URL is set).
+      supportServer: Boolean(config.supportInvite),
       aiReady: config.aiReady !== false,
     };
     publicStats = { value, expiresAt: Date.now() + PUBLIC_STATS_MS };

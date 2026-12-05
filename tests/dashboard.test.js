@@ -239,6 +239,27 @@ describe("dashboard", () => {
     expect(sitemap.body).not.toContain("/g/");
   });
 
+  it("sends /discord to the support server's invite, and is a 404 until one is set", async () => {
+    const unset = await app.inject({ method: "GET", url: "/discord", headers: { accept: "text/html" } });
+    expect(unset.statusCode).toBe(404);
+    expect(unset.headers["content-type"]).toContain("text/html");
+
+    const invite = "https://discord.gg/rabble";
+    const other = await buildDashboard({ config: { ...config, supportInvite: invite }, db, discord, guildSettings, store, logger: fakeLogger() });
+    try {
+      const response = await other.inject({ method: "GET", url: "/discord" });
+      expect(response.statusCode).toBe(302);
+      expect(response.headers.location).toBe(invite);
+      expect(response.headers["cache-control"]).toBe("no-store");
+      expect((await other.inject({ method: "GET", url: "/discord?ref=x" })).headers.location).toBe(invite);
+      expect((await other.inject({ method: "GET", url: "/api/public/stats" })).json().supportServer).toBe(true);
+    } finally {
+      await other.close();
+    }
+    const sitemap = await app.inject({ method: "GET", url: "/sitemap.xml" });
+    expect(sitemap.body).not.toContain("/discord");
+  });
+
   it("answers uptime monitors, with a 503 while the bot is offline", async () => {
     const offline = await app.inject({ method: "GET", url: "/healthz/bot" });
     expect(offline.statusCode).toBe(503);
@@ -314,6 +335,7 @@ describe("dashboard", () => {
       uptime: { percent: 100, days: expect.any(Array) },
       inviteUrl: expect.stringContaining(`client_id=${config.clientId}`),
       partnerApply: null,
+      supportServer: false,
       aiReady: true,
     });
     expect(response.body).not.toContain("secret reason");
@@ -2428,6 +2450,12 @@ describe("dashboard helpers", () => {
     expect(loadDashboardConfig({ ...env, LEGAL_CONTACT: "  team@example.com " }).legalContact).toBe("team@example.com");
     expect(() => loadDashboardConfig({ ...env, DASHBOARD_URL: "http://rabble.example.com" })).toThrow(/https/);
     expect(() => loadDashboardConfig({ ...env, DASHBOARD_SESSION_SECRET: "short" })).toThrow(/32/);
+    expect(loadDashboardConfig(env).supportInvite).toBeNull();
+    expect(loadDashboardConfig({ ...env, SUPPORT_INVITE_URL: " https://discord.gg/abc123/ " }).supportInvite).toBe("https://discord.gg/abc123");
+    expect(loadDashboardConfig({ ...env, SUPPORT_INVITE_URL: "https://discord.com/invite/abc-123" }).supportInvite).toBe("https://discord.com/invite/abc-123");
+    for (const wrong of ["http://discord.gg/abc", "https://evil.example/discord.gg/abc", "https://discord.gg.evil.example/abc", "https://discord.gg/abc?x=1", "discord.gg/abc"]) {
+      expect(() => loadDashboardConfig({ ...env, SUPPORT_INVITE_URL: wrong }), wrong).toThrow(/SUPPORT_INVITE_URL/);
+    }
   });
 });
 

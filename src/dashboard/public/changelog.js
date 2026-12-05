@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.3.0",
+    date: "2026-12-05",
+    changes: [
+      {
+        title: "Added",
+        items: ["A short link to the Rabble support server at rabble.bot/discord, also linked in the site footer."],
+      },
+    ],
+  },
+  {
     version: "3.2.1",
     date: "2026-12-05",
     changes: [

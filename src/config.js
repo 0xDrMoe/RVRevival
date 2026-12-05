@@ -288,6 +288,22 @@ export function partnerApplyUrl(env = process.env) {
   return /^[^\s@<>"'?&]+@[^\s@<>"'?&]+\.[^\s@<>"'?&]+$/.test(contact) ? `mailto:${contact}?subject=${encodeURIComponent("Rabble partnership")}` : null;
 }
 
+// Where <site>/discord sends people: SUPPORT_INVITE_URL, an invite to the
+// Rabble support server. Only https:// Discord invite links (discord.gg/<code>
+// or discord.com/invite/<code>), so the address can never send people to
+// another site. Empty: null, and /discord is a 404.
+const DISCORD_INVITE = /^https:\/\/(?:discord\.gg|(?:www\.)?discord(?:app)?\.com\/invite)\/[A-Za-z0-9-]{2,64}\/?$/;
+export function supportInviteUrl(env = process.env) {
+  const url = env.SUPPORT_INVITE_URL?.trim();
+  if (!url) {
+    return null;
+  }
+  if (!DISCORD_INVITE.test(url)) {
+    throw new ConfigError("SUPPORT_INVITE_URL should be a Discord invite link like https://discord.gg/abc123 (or empty).");
+  }
+  return url.replace(/\/$/, "");
+}
+
 // Settings for running the web dashboard (npm run dashboard).
 // DEVELOPER_IDS: Discord user IDs, separated by commas or spaces, who may use
 // the dashboard's Developer section besides the bot's owner and its Developer
@@ -319,6 +335,8 @@ export function loadDashboardConfig(env = process.env) {
     legalContact: env.LEGAL_CONTACT?.trim() || DEFAULT_LEGAL_CONTACT,
     // The /partners page's "Become a partner" link, or null.
     partnerApply: partnerApplyUrl(env),
+    // Where /discord goes (the support server's invite), or null.
+    supportInvite: supportInviteUrl(env),
     // Lets the Feeds page add Twitch and Kick channels.
     live: liveCredentials(env),
     // Whether the AI assistant is on for this bot, and its limit, for the AI assistant page.
