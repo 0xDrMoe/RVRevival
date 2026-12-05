@@ -48,7 +48,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Leveling](#leveling) | `/rank`, `/leaderboard`, `/levels`, or the dashboard's Leveling page | Everyone (`/rank`, `/leaderboard`), Manage Server (`/levels`) |
 | [Country roles](#country-roles) | `/country`, `/country-staff`, `/country-help` | Everyone (`/country`), the staff role (`/country-staff`), Manage Server (`/country-help`) |
 | [Permissions](#permissions) | The dashboard's Permissions page | The server owner or whoever added the bot |
-| [Web dashboard](#web-dashboard) | https://rabble.cedartechsolutions.ca | Manage Server, or a dashboard role |
+| [Web dashboard](#web-dashboard) | https://rabble.bot | Manage Server, or a dashboard role |
 
 Every reply is translated into English, Spanish, German, French, Portuguese, Italian or Arabic (see [Languages](#languages)).
 
@@ -777,7 +777,7 @@ A website where admins log in with Discord and manage the bot without slash comm
 - **Search engines and caching:** `/robots.txt` keeps crawlers out of `/api/`, `/auth/` and the server pages, and `/sitemap.xml` lists the public pages, every guide part and every guide topic. The home page carries JSON-LD data describing the bot, and guide pages carry their breadcrumbs. `app.js` and `style.css` are linked with `?v=<hash of src/dashboard/public>`, so browsers cache them for a year and still get the new ones after a deploy; fonts, the favicon and the link preview image are cached for a week; the page itself always revalidates. Every link preview uses the image `og-image.jpg`, with the address from `DASHBOARD_URL` filled in by the server, and every response is compressed (brotli or gzip).
 - **Servers:** every server you can open, with a search box. Servers without the bot get an invite link.
 - **Overview:** member and online counts, total cases, cases in the last 7 and 30 days, running temporary bans, a **Server checkup** (invite permissions the bot's roles are missing, roles it's set to give that are at or above its highest role, and channel settings whose channel was deleted, each with a Fix link), which features are on (each links to its page; Automod, Leveling and, for the owner, Anti-nuke have a switch on the tile), a setup checklist (hidden once everything is done), a chart of cases per day for the last 30 days (click the legend to hide actions), cases per action, the latest cases, the busiest moderators (each links to their cases), the most moderated members (each links to their history) and the top commands of the last 30 days (only counts per command and day are kept, for 35 days). The checkup and top commands come in the same request as the chart.
-- **Guide:** how to use the bot and every feature, in English: who can use what, each command with an example, setup steps, Discord's own features to try first, and troubleshooting. It's split into pages: the first page has a card per part (Getting started, Moderation, Protection, Community, Messages, Settings, Reference) and a search over every topic, each part has its own page listing its topics, and each topic has its own page with the other topics in its part and Previous and Next links (`/g/<id>/guide?part=<id>`, `?topic=<id>`). Ctrl+K finds parts and topics, and each settings page has a **How it works** button that opens its topic. The text lives in `src/dashboard/public/guide.js`; a test fails if a slash command or subcommand is missing from it. The same text is in Discord with `/guide` (see [Guide](#guide)). The guide is also public: `https://rabble.cedartechsolutions.ca/guide` shows the same pages without logging in, without the server sidebar. The landing page links to it from step 3 of the setup steps and the footer; each feature card opens its guide topic (or part) and each command on a card opens its command reference page.
+- **Guide:** how to use the bot and every feature, in English: who can use what, each command with an example, setup steps, Discord's own features to try first, and troubleshooting. It's split into pages: the first page has a card per part (Getting started, Moderation, Protection, Community, Messages, Settings, Reference) and a search over every topic, each part has its own page listing its topics, and each topic has its own page with the other topics in its part and Previous and Next links (`/g/<id>/guide?part=<id>`, `?topic=<id>`). Ctrl+K finds parts and topics, and each settings page has a **How it works** button that opens its topic. The text lives in `src/dashboard/public/guide.js`; a test fails if a slash command or subcommand is missing from it. The same text is in Discord with `/guide` (see [Guide](#guide)). The guide is also public: `https://rabble.bot/guide` shows the same pages without logging in, without the server sidebar. The landing page links to it from step 3 of the setup steps and the footer; each feature card opens its guide topic (or part) and each command on a card opens its command reference page.
 - **Activity:** every change made on the dashboard, newest first, with who made it and what changed. Kept even when there's no logs channel (the newest 500 per server). Filter by person or search the text. Settings changes have an **Undo** button that puts back what they replaced; any setting changed again since is left alone and listed, the undo is itself listed (and can be undone), and each change can be undone once.
 - **Cases:** every moderation case, newest first. Search reasons and names, pick one or more actions, and filter by member ID, moderator ID and date range; clicking a name shows only their cases. Active filters show as chips you can remove. **Export CSV** downloads the filtered list (up to 10,000 cases). Reasons can be edited (the mod-log post is updated too) and cases deleted.
 - **Members:** find someone by the start of their username or nickname, or paste a user ID to find someone who left. Each person's page shows when their account was made (flagged if under 7 days old), when they joined, how many times they joined, their roles, a timeout or temporary ban in progress, Discord's ban reason if they're banned, every case as a timeline, their support tickets (with links to the threads), their level and leaderboard place, and their recent joins and leaves (the bot keeps the newest 50 per person). Each case in **Cases** has a *History* link to it.
@@ -809,7 +809,7 @@ Every change made on the dashboard is listed on the **Activity** page and posted
 
 **How it works.** It's a second process (`npm run dashboard`, pm2 app `rv-dashboard`) that shares `data/bot.db` with the bot. It only listens on `127.0.0.1:3080`; nginx (or Caddy) puts it on the internet with HTTPS. Logging in uses Discord OAuth2 with the `identify` and `guilds` scopes only, so it can see your name, avatar and server list, nothing else. Permissions are re-checked against Discord on every request (your server list is re-read at most every 5 minutes, or when you press *Refresh list*). Logins last 7 days. The session cookie is HTTP-only and Secure, and changes are only accepted from the dashboard's own address.
 
-**Terms of Service and Privacy Policy.** The dashboard serves them at `/terms` and `/privacy` (sources in `src/dashboard/legal/`), linked from the landing page's footer. Discord asks for both before it verifies a bot: in the Developer Portal > your application > *General Information*, set **Terms of Service URL** to `https://rabble.cedartechsolutions.ca/terms` and **Privacy Policy URL** to `https://rabble.cedartechsolutions.ca/privacy`. The pages give `support@cedartechsolutions.ca` as the contact; set `LEGAL_CONTACT` in `.env` (an email address, a web address such as a Discord invite, or plain text) to show something else. The text was written from what the bot actually stores, but it's a template, not legal advice. When a feature starts storing something new, update the Privacy Policy and its date.
+**Terms of Service and Privacy Policy.** The dashboard serves them at `/terms` and `/privacy` (sources in `src/dashboard/legal/`), linked from the landing page's footer. Discord asks for both before it verifies a bot: in the Developer Portal > your application > *General Information*, set **Terms of Service URL** to `https://rabble.bot/terms` and **Privacy Policy URL** to `https://rabble.bot/privacy`. The pages give `support@cedartechsolutions.ca` as the contact; set `LEGAL_CONTACT` in `.env` (an email address, a web address such as a Discord invite, or plain text) to show something else. The text was written from what the bot actually stores, but it's a template, not legal advice. When a feature starts storing something new, update the Privacy Policy and its date.
 
 **Developer section** (`/dev`, for the people who run the bot, not server staff). The account menu shows **Developer** to the bot application's owner, the Admin and Developer members of its Developer Portal team, and anyone listed in `DEVELOPER_IDS` in `.env` (user IDs, comma-separated); everyone else gets a 404 from every `/api/dev` route. It has three pages:
 - **Master dashboard**: online status, servers (and how many joined this week and month), members, ping, 30-day uptime, commands per day and the top commands, errors per hour with the latest error messages, bot and dashboard memory, shards, which features servers use, the biggest servers and the latest developer actions. Reloads every minute. The bot writes its health report with each heartbeat (`bot_health`) and its server list when it connects, every 10 minutes and on join/leave (`bot_guilds`), since the dashboard is a separate process.
@@ -818,12 +818,12 @@ Every change made on the dashboard is listed on the **Activity** page and posted
 
 **Setting it up on the VPS** (once):
 
-1. **DNS.** At the DNS provider for `cedartechsolutions.ca`, add an `A` record: name `rabble`, value the VPS's public IP address. (Add an `AAAA` record too if the VPS has IPv6.)
-2. **Discord.** In the [Developer Portal](https://discord.com/developers/applications) > your application > **OAuth2**: copy the **Client Secret** (Reset Secret if you don't have it), and under **Redirects** add `https://rabble.cedartechsolutions.ca/auth/callback`, then save.
+1. **DNS.** At the DNS provider for `rabble.bot` (Porkbun), add two `A` records, one with the host left blank (the root, `rabble.bot`) and one with host `www`, both with the VPS's public IP address as the value. Delete any parking `ALIAS`/`CNAME` records for the same names first. (Add `AAAA` records too if the VPS has IPv6.)
+2. **Discord.** In the [Developer Portal](https://discord.com/developers/applications) > your application > **OAuth2**: copy the **Client Secret** (Reset Secret if you don't have it), and under **Redirects** add `https://rabble.bot/auth/callback`, then save.
 3. **`.env`.** Add these lines to the bot's `.env` on the VPS:
    ```
    DISCORD_CLIENT_SECRET=<the client secret>
-   DASHBOARD_URL=https://rabble.cedartechsolutions.ca
+   DASHBOARD_URL=https://rabble.bot
    DASHBOARD_SESSION_SECRET=<output of: openssl rand -hex 32>
    ```
 4. **Start it** next to the bot:
@@ -832,12 +832,16 @@ Every change made on the dashboard is listed on the **Activity** page and posted
    pm2 save
    ```
 5. **HTTPS.** Ports 80 and 443 must be open (`sudo ufw allow 80,443/tcp` if ufw is on).
-   - **With nginx** (what the VPS uses): put this in `/etc/nginx/sites-available/rabble`, run `sudo ln -s /etc/nginx/sites-available/rabble /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx`, then get the certificate with `sudo apt install -y certbot python3-certbot-nginx && sudo certbot --nginx -d rabble.cedartechsolutions.ca`:
+   - **With nginx** (what the VPS uses): put this in `/etc/nginx/sites-available/rabble`, run `sudo ln -s /etc/nginx/sites-available/rabble /etc/nginx/sites-enabled/ && sudo nginx -t && sudo systemctl reload nginx`, then get the certificate with `sudo apt install -y certbot python3-certbot-nginx && sudo certbot --nginx -d rabble.bot -d www.rabble.bot --redirect`:
      ```
      server {
          listen 80;
          listen [::]:80;
-         server_name rabble.cedartechsolutions.ca;
+         server_name rabble.bot www.rabble.bot;
+
+         if ($host = www.rabble.bot) {
+             return 301 https://rabble.bot$request_uri;
+         }
 
          location / {
              proxy_pass http://127.0.0.1:3080;
@@ -851,12 +855,14 @@ Every change made on the dashboard is listed on the **Activity** page and posted
      ```
    - **With Caddy** (if nothing else uses ports 80 and 443): install it (see https://caddyserver.com/docs/install#debian-ubuntu-raspbian), put this in `/etc/caddy/Caddyfile` and run `sudo systemctl reload caddy`. Caddy gets and renews the certificate by itself.
      ```
-     rabble.cedartechsolutions.ca {
+     rabble.bot {
          encode gzip
          reverse_proxy 127.0.0.1:3080
      }
      ```
-6. Open https://rabble.cedartechsolutions.ca and log in.
+6. Open https://rabble.bot and log in.
+
+**Old addresses.** The site used to live at `rabble.cedartechsolutions.ca` (and before that `rumbleverse.cedartechsolutions.ca`). Keep their nginx server blocks and certificates, but make them `return 308 https://rabble.bot$request_uri;` instead of proxying, so old links, transcript links and form hooks keep working. 308 keeps the method and body, so POSTs from old Google Forms scripts still arrive; Stripe does not follow redirects, so its webhook endpoint must be changed to `https://rabble.bot/hooks/stripe` by hand.
 
 After that, updates are the usual `git pull && npm ci`, then `pm2 restart rv-bot rv-dashboard`.
 
@@ -1050,7 +1056,7 @@ Replies use each user's Discord language when it's supported, otherwise English.
 | Temporary bans aren't lifted | The bot needs **Ban Members**; it keeps retrying and warns once in the console. |
 | Dashboard login says "Invalid OAuth2 redirect_uri" | Add `<DASHBOARD_URL>/auth/callback` exactly under OAuth2 > Redirects in the Developer Portal. |
 | Dashboard login loops back to the login page | `DASHBOARD_URL` must match the address in the browser exactly (https, no trailing slash). |
-| The dashboard site doesn't load | Check `pm2 logs rv-dashboard`, that the DNS record points at the VPS (`dig rabble.cedartechsolutions.ca`), and `sudo journalctl -u caddy` for certificate errors. |
+| The dashboard site doesn't load | Check `pm2 logs rv-dashboard`, that the DNS record points at the VPS (`dig rabble.bot`), and `sudo journalctl -u caddy` for certificate errors. |
 | A server is missing from the dashboard | You need Manage Server there; press *Refresh list* after getting it. |
 
 Set `LOG_LEVEL=debug` for more detail.

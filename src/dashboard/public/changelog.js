@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.2.1",
+    date: "2026-12-05",
+    changes: [
+      {
+        title: "Changed",
+        items: ["The website and dashboard moved to rabble.bot. Old links keep working and take you to the new address."],
+      },
+    ],
+  },
+  {
     version: "3.2.0",
     date: "2026-12-04",
     changes: [

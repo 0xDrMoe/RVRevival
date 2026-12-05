@@ -207,7 +207,7 @@ describe("support server setup", () => {
     await run(api);
     const welcome = state.messages.get(named(state, "welcome").id)[0];
     expect(welcome.content).toContain(`<#${named(state, "help").id}>`);
-    expect(welcome.content).toContain("https://rabble.cedartechsolutions.ca/guide");
+    expect(welcome.content).toContain("https://rabble.bot/guide");
     expect(welcome.content).not.toMatch(/\{[#\w]/);
     expect(welcome.allowed_mentions).toEqual({ parse: [] });
     expect(state.messages.get(named(state, "rules").id)).toHaveLength(1);
@@ -273,6 +273,6 @@ describe("support server setup", () => {
   });
 
   it("keeps every first message under Discord's 2,000 characters", () => {
-    for (const [key, text] of Object.entries(layout.MESSAGES)) expect(text.replaceAll("{dashboard}", "https://rabble.cedartechsolutions.ca").length, key).toBeLessThan(1900);
+    for (const [key, text] of Object.entries(layout.MESSAGES)) expect(text.replaceAll("{dashboard}", "https://rabble.bot").length, key).toBeLessThan(1900);
   });
 });
