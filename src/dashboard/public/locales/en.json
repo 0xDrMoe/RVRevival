@@ -1920,6 +1920,7 @@
   "footerNav": "Site links",
   "footerProduct": "Product",
   "footerHelp": "Help",
+  "footerSupportServer": "Support server",
   "footerLegal": "Legal",
   "statusTitle": "Rabble status",
   "statusIntro": "Whether the bot is online right now, and how it did over the last 30 days. This page refreshes every minute.",
