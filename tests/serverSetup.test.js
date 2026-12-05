@@ -60,8 +60,9 @@ function fakeDiscord({ admin = true, community = false, onboarding = null, failF
       }
       const messages = path.match(/^\/channels\/(\d+)\/messages$/);
       if (messages) {
-        state.messages.set(messages[1], [{ id: id(), ...body }]);
-        return {};
+        const message = { id: id(), author: { id: BOT }, ...body };
+        state.messages.set(messages[1], [message, ...(state.messages.get(messages[1]) ?? [])]);
+        return message;
       }
       throw new Error(`unexpected POST ${path}`);
     },
@@ -80,6 +81,8 @@ function fakeDiscord({ admin = true, community = false, onboarding = null, failF
         for (const { id: cid, position } of body) channel(cid).position = position;
         return {};
       }
+      const edit = path.match(/^\/channels\/(\d+)\/messages\/(\d+)$/);
+      if (edit) return Object.assign(state.messages.get(edit[1]).find((m) => m.id === edit[2]), body);
       const ch = path.match(/^\/channels\/(\d+)$/);
       if (ch) return Object.assign(channel(ch[1]), structuredClone(body));
       throw new Error(`unexpected PATCH ${path}`);
@@ -212,6 +215,35 @@ describe("support server setup", () => {
     expect(welcome.allowed_mentions).toEqual({ parse: [] });
     expect(state.messages.get(named(state, "rules").id)).toHaveLength(1);
     expect(state.messages.get(named(state, "faq").id)).toHaveLength(1);
+  });
+
+  it("updates Rabble's own messages on a re-run, and nobody else's", async () => {
+    const { api, state } = fakeDiscord();
+    await run(api, { dashboardUrl: "https://old.example.com" });
+    const welcome = state.messages.get(named(state, "welcome").id)[0];
+    const welcomeId = welcome.id;
+    expect(welcome.content).toContain("https://old.example.com/guide");
+    // Someone else posted in #rules and #faq after Rabble, and #faq's own message is gone.
+    const rules = state.messages.get(named(state, "rules").id);
+    rules.unshift({ id: "800000000000000001", author: { id: "900000000000000001" }, content: "pinned note from Moe" });
+    state.messages.set(named(state, "faq").id, [{ id: "800000000000000002", author: { id: "900000000000000001" }, content: "Moe's own FAQ" }]);
+
+    state.writes.length = 0;
+    const summary = await run(api);
+    expect(welcome.id).toBe(welcomeId);
+    expect(welcome.content).toContain("https://rabble.bot/guide");
+    expect(welcome.content).not.toContain("old.example.com");
+    expect(rules[1].content).toContain("https://discord.com/guidelines");
+    expect(rules[0].content).toBe("pinned note from Moe");
+    expect(state.messages.get(named(state, "faq").id)).toEqual([{ id: "800000000000000002", author: { id: "900000000000000001" }, content: "Moe's own FAQ" }]);
+    expect(state.writes.filter(([method]) => method === "POST")).toEqual([]);
+    expect(summary.updated).toBe(1); // only #welcome had a link that changed
+  });
+
+  it("warns when the dashboard address is still the old one", async () => {
+    const { api } = fakeDiscord();
+    const summary = await run(api, { dashboardUrl: "https://rabble.cedartechsolutions.ca" });
+    expect(summary.warnings.some((w) => w.includes("DASHBOARD_URL"))).toBe(true);
   });
 
   it("changes nothing when run again", async () => {

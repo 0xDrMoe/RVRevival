@@ -22,6 +22,8 @@ const VERIFICATION_MEDIUM = 2;
 const CONTENT_FILTER_ALL = 2;
 const NOTIFY_MENTIONS = 1;
 const SUPPRESS_EMBEDS = 1 << 2;
+// How far back a channel is searched for the message Rabble posted.
+const MESSAGES_CHECKED = 50;
 
 export class SetupError extends Error {}
 
@@ -317,9 +319,13 @@ export async function setupServer({ api, guildId, layout, dashboardUrl = "https:
   }
 
   // ---- First messages -----------------------------------------------------
+  // Posted into an empty channel. On later runs, the message Rabble posted
+  // there is edited to match the layout and the current dashboard address.
+  // Messages by anyone else are never touched.
   const messages = layout.CATEGORIES.flatMap((c) => c.channels).filter((spec) => spec.message && layout.MESSAGES?.[spec.message]);
   if (messages.length) {
-    log("\nMessages");
+    log(`\nMessages (links go to ${dashboardUrl})`);
+    if (/cedartechsolutions|rumbleverse/i.test(dashboardUrl)) warn(`DASHBOARD_URL is still ${dashboardUrl}. Set it to https://rabble.bot in .env and run this again to update the links.`);
     const linkTo = (name) => {
       const id = placed.get(name)?.channel.id;
       return id && isRealId(id) ? `<#${id}>` : `#${name}`;
@@ -328,9 +334,17 @@ export async function setupServer({ api, guildId, layout, dashboardUrl = "https:
       const { channel, created } = placed.get(spec.name);
       const content = layout.MESSAGES[spec.message].replaceAll("{dashboard}", dashboardUrl).replace(/\{#([\w-]+)\}/g, (_, name) => linkTo(name));
       if (content.length > 2000) throw new SetupError(`The ${spec.message} message is ${content.length} characters; Discord allows 2,000.`);
-      const empty = created || !(await api.get(`/channels/${channel.id}/messages?limit=1`)).length;
-      if (!empty) continue;
-      await change("create", `post the ${spec.message} message in #${spec.name}`, () => api.post(`/channels/${channel.id}/messages`, { content, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS }));
+      const recent = created ? [] : await api.get(`/channels/${channel.id}/messages?limit=${MESSAGES_CHECKED}`);
+      // Newest first from Discord, so the last of Rabble's is the one it posted first.
+      const mine = recent.filter((message) => message.author?.id === me.id).at(-1);
+      const body = { content, allowed_mentions: { parse: [] }, flags: SUPPRESS_EMBEDS };
+      if (mine) {
+        if (mine.content !== content) await change("update", `update the ${spec.message} message in #${spec.name}`, () => api.patch(`/channels/${channel.id}/messages/${mine.id}`, body));
+      } else if (!recent.length) {
+        await change("create", `post the ${spec.message} message in #${spec.name}`, () => api.post(`/channels/${channel.id}/messages`, body));
+      } else {
+        log(`  #${spec.name} already has messages that Rabble didn't post, so none was added`);
+      }
     }
   }
 
