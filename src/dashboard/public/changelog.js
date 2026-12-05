@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "3.3.1",
+    date: "2026-12-05",
+    changes: [{ title: "Changed", items: ["Updated a partner's website link on the Partners page."] }],
+  },
+  {
     version: "3.3.0",
     date: "2026-12-05",
     changes: [
