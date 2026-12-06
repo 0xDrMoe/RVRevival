@@ -24,12 +24,23 @@ export const CHANGELOG = [
         title: "Added",
         items: [
           "Pricing: the Pro page is open to everyone, with plans, the Free and Pro comparison and billing questions, before you log in.",
+          "Add to Discord on the website now brings you straight to your new server's dashboard, with the Setup steps first.",
+          "Weekly report: last week's joins and leaves, cases, tickets and top commands, posted for staff every Monday. Pick its channel on the Logging page.",
+          "Trials: a reminder two days before a Pro trial ends and when it has ended, by DM and on the Plan card.",
+          "A Vote link on the website and in `/botinfo`, where the bot is listed on a bot list.",
         ],
       },
       {
         title: "Changed",
         items: [
           "Website: pages load their numbers with fewer requests, and search engines and link previews can read every public page.",
+          "The Plan card shows Get Pro during a trial.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: [
+          "Fixed an issue where logging in from a pricing button didn't return to the Pro page.",
         ],
       },
     ],

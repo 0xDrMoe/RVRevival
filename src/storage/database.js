@@ -1124,6 +1124,13 @@ const MIGRATIONS = [
     addColumns(db, "guild_plans", { trial_notice: "INTEGER NOT NULL DEFAULT 0" });
     db.prepare("UPDATE guild_plans SET trial_notice = 2 WHERE trial_used_at IS NOT NULL AND (source IS NULL OR source != 'trial' OR expires_at IS NULL OR expires_at <= ?)").run(Date.now());
   },
+  // 66: the last week each server's weekly report covered (stats/weeklyReport.js).
+  `
+  CREATE TABLE IF NOT EXISTS weekly_report_posts (
+    guild_id TEXT    PRIMARY KEY,
+    week     INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

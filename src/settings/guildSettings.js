@@ -66,6 +66,7 @@ export const Setting = Object.freeze({
   LEVELING: "leveling", // leveling and XP, an object (see leveling/config.js)
   WEEKLY_BOARD_CHANNEL: "weeklyBoardChannelId", // where the weekly leaderboard is posted each Monday; unset = not posted (see leveling/weeklyBoard.js)
   WEEKLY_BOARD_ROLE: "weeklyBoardRoleId", // role the week's top member holds until the next post; unset = none
+  WEEKLY_REPORT_CHANNEL: "weeklyReportChannelId", // staff channel for the weekly server report each Monday; unset = not posted (see stats/weeklyReport.js)
   TICKETS: "tickets", // the main ticket panel, { channelId, messageId, staffRoleIds, openRoleIds, title, message } (see tickets/panels.js)
   TICKET_PANEL: "ticketPanel", // how the ticket panel looks and what tickets start with, an object (see tickets/panel.js)
   TICKET_CATEGORIES: "ticketCategories", // the main panel's kinds of ticket, [{ id, label, emoji, description, staffRoleIds, openRoleIds, style, intro, nameFormat, pingStaff, questions }] (see tickets/categories.js)

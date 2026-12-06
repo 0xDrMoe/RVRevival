@@ -131,6 +131,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.LEVELING]: { kind: "leveling", label: "Leveling" },
   [Setting.WEEKLY_BOARD_CHANNEL]: { kind: "channel", types: POSTING_CHANNELS, label: "Weekly leaderboard channel" },
   [Setting.WEEKLY_BOARD_ROLE]: { kind: "givableRole", label: "Weekly top member role" },
+  [Setting.WEEKLY_REPORT_CHANNEL]: { kind: "channel", types: POSTING_CHANNELS, label: "Weekly report channel" },
   [Setting.JOIN_GATE]: { kind: "joinGate", label: "Raid protection" },
   // Only the server owner may change this (checked by the dashboard route).
   [Setting.ANTI_NUKE]: { kind: "antiNuke", label: "Anti-nuke", ownerOnly: true },

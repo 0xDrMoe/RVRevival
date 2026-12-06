@@ -6083,6 +6083,13 @@ async function showLogging(guildId) {
         field("ticketLogChannel", "ticketLogChannelHelp", channelPicker("ticketLogChannelId")),
         testRow(guildId, data, "logs", "testLogsHelp"),
       ),
+      card(
+        t("weeklyReportTitle"),
+        "chart",
+        "green",
+        h("p", { class: "help" }, t("weeklyReportHelp")),
+        field("weeklyReportChannel", "weeklyReportChannelHelp", channelPicker("weeklyReportChannelId", t("weeklyReportOff"))),
+      ),
       card(t("logQuickTitle"), "zap", "purple", h("p", { class: "help" }, t("logQuickHelp")), h("div", { class: "switch-grid" }, quickGroups.map((group) => group.element))),
       onlyIn("advanced", card(t("logRoutesTitle"), "list", "blue", h("p", { class: "help" }, t("logRoutesHelp")), routes.element)),
       onlyIn(
@@ -6147,6 +6154,7 @@ async function showLogging(guildId) {
       logsChannelId: selectValue("logsChannelId"),
       modLogChannelId: selectValue("modLogChannelId"),
       serverLogChannelId: selectValue("serverLogChannelId"),
+      weeklyReportChannelId: selectValue("weeklyReportChannelId"),
       disabledLogEvents: (form) => {
         const off = [...form.querySelectorAll('input[name="logEvent"]')].filter((box) => !box.checked).map((box) => box.value);
         return off.length > 0 ? off : null;

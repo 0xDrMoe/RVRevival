@@ -729,6 +729,7 @@ const FEATURE_PARTS = [
             ["**Server log: members**", "Joins (account age, look-alike warnings, the invite used and who made it), leaves (how long they stayed, roles, nickname), nickname, role and timeout changes (and who made them), username, display name and avatar changes, and boosts."],
             ["**Server log: voice**", "Joins, leaves (with time spent), moves between channels (and who moved them), and server mutes and deafens (and who did them)."],
             ["**Server log: server changes**", "Channels and categories, permission overwrites, roles (each permission added or removed), server settings, emojis, stickers and sounds, invites, webhooks, threads, scheduled events, bots and apps, and Discord AutoMod rules. Each says what changed, before → after, and who did it."],
+            ["**Weekly report** (optional)", "Every Monday (UTC), last week's numbers in a staff channel you pick on the Logging page: members joined and left, cases by action, tickets opened and closed, and the most used commands. Counts only. A week with nothing to report isn't posted."],
           ],
         },
         commands: [

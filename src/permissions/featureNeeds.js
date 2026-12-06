@@ -80,6 +80,8 @@ export function featureNeeds(settings = {}) {
       // "Who did it" in the server log comes from the audit log.
       add("logging", ["ViewAuditLog"], SERVER, true);
     }
+    // The weekly server report is an ordinary post in its channel.
+    add("logging", POST, settings[Setting.WEEKLY_REPORT_CHANNEL] ?? null);
   });
 
   // Welcome page: welcome and leave messages, milestones, invite tracking.
