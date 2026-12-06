@@ -18719,6 +18719,9 @@ function guideTopicBody(topic, guildId) {
   );
 }
 
+// A command reference part (guideCommands.js): every topic is one command.
+const isCommandPart = (part) => part.sections.length > 0 && part.sections.every((section) => section.command);
+
 // The guide's first page: one card per part, and a search over every topic.
 function guideHome(data) {
   const guildId = data?.guild?.id ?? null;
@@ -18732,15 +18735,43 @@ function guideHome(data) {
       guideEnglish("span", { class: "muted" }, part.about),
       h("span", { class: "guide-count" }, t("guideTopicCount", { count: part.sections.length })),
     );
+  // A command category: its name, then every command in it as a link to that
+  // command's page, so the first page shows which category each command is in.
+  const commandCard = (part) =>
+    h(
+      "section",
+      { class: `card guide-part-card guide-command-card tone-${part.tone}` },
+      h(
+        "a",
+        { class: "guide-command-head", href: guidePartLink(guildId, part.id) },
+        iconChip(part.icon, part.tone, "lg"),
+        h(
+          "span",
+          { class: "grow" },
+          guideEnglish("strong", {}, part.part),
+          h("span", { class: "guide-count" }, t("guideCommandCount", { count: part.sections.length })),
+        ),
+        icon("chevronRight", "icon small"),
+      ),
+      guideEnglish(
+        "nav",
+        { class: "guide-command-chips", "aria-label": part.part },
+        part.sections.map((section) => h("a", { class: "guide-sibling", href: guideLink(guildId, section.id), title: section.summary }, section.command)),
+      ),
+    );
   // The feature parts first, then each group (the command reference) under its heading.
   const groups = [...new Set(GUIDE.map((part) => part.group ?? ""))];
   const parts = h(
     "div",
     { class: "guide-groups" },
-    groups.flatMap((group) => [
-      group ? guideEnglish("h2", { class: "guide-group-title" }, group) : null,
-      h("div", { class: "guide-parts" }, GUIDE.filter((part) => (part.group ?? "") === group).map(partCard)),
-    ]),
+    groups.flatMap((group) => {
+      const inGroup = GUIDE.filter((part) => (part.group ?? "") === group);
+      const commands = inGroup.every(isCommandPart);
+      return [
+        group ? guideEnglish("h2", { class: "guide-group-title" }, group) : null,
+        h("div", { class: `guide-parts${commands ? " guide-command-parts" : ""}` }, inGroup.map(commands ? commandCard : partCard)),
+      ];
+    }),
   );
   const results = h("div", { class: "guide-list", hidden: true });
   const empty = h("p", { class: "muted empty", hidden: true }, t("guideNoMatch"));
@@ -18791,6 +18822,8 @@ function guideTopicPage(data, topic) {
       {},
       hero(topic.title, guideText(topic.summary), topic.tone, {
         iconName: topic.icon,
+        // The category, right above the name: "Commands: moderation" over "/warn".
+        eyebrow: part.part,
         extra: topic.comingSoon && !aiReady() ? [h("span", { class: "status soon" }, t("comingSoon")), openPage] : openPage,
       }),
     ),

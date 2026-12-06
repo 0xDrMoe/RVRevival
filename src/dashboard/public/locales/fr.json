@@ -1111,6 +1111,7 @@
   "guidePrevious": "Précédent",
   "guideNext": "Suivant",
   "guideTopicCount": "{count} sujets",
+  "guideCommandCount": "{count} commandes",
   "guideEnglishNote": "Le guide est en anglais pour le moment. Les commandes et les noms des pages sont les mêmes dans toutes les langues.",
   "search_activity": "historique modifications journal audit qui",
   "search_cases": "avertissement ban expulsion exclusion sanctions warn kick",

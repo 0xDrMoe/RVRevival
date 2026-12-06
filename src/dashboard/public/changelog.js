@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.8.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Guide: the first page lists every command under its category, on the website and in `/help` and `/guide`, so you can see where each command belongs.",
+          "Guide: each page shows its category above the title.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.7.0",
     date: "2026-12-06",
     changes: [

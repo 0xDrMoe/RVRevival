@@ -98,16 +98,17 @@ const COMMAND_TEXT = /<\/([^:>]+):\d+>|`\/([a-z0-9_-]+(?: [a-z0-9_-]+){0,2})`/g;
 const measure = (text) => text.replace(COMMAND_TEXT, (_, mention, code) => "x".repeat((mention ?? code).length + 25)).length;
 
 // Lines packed into as few fields as fit. A field's name gets "(2)" and so on
-// when its lines spill over.
-function packFields(name, lines) {
+// when its lines spill over. `separator` joins the lines: a new line each, or
+// a space for a run of short entries like command names.
+function packFields(name, lines, separator = "\n") {
   const fields = [];
   let value = "";
   for (const line of lines.map((entry) => clip(linkCommands(entry), FIELD_LIMIT))) {
-    if (value && measure(value) + 1 + measure(line) > FIELD_LIMIT) {
+    if (value && measure(value) + separator.length + measure(line) > FIELD_LIMIT) {
       fields.push(value);
       value = "";
     }
-    value = value ? `${value}\n${line}` : line;
+    value = value ? `${value}${separator}${line}` : line;
   }
   if (value) {
     fields.push(value);
@@ -121,6 +122,18 @@ function tableFields(table) {
     table.head.filter(Boolean).join(" · ") || "\u200b",
     table.rows.map((row) => `• ${row.join(" · ")}`),
   );
+}
+
+// A command reference part (guideCommands.js): every topic is one command.
+export const isCommandPart = (part) => part.sections.length > 0 && part.sections.every((topic) => topic.command);
+
+// A command part on the contents page: how many commands it has, then every
+// one of them by name, so the contents show which category each command is in.
+function commandPartFields(part, text) {
+  const count = `*${text("guideCommandCount", { count: part.sections.length })}*`;
+  const commands = part.sections.map((topic) => `\`${topic.command}\``);
+  // The count rides on the first command, so it is measured with the field.
+  return packFields(`${emojiOf(part.icon)} ${part.part}`, [`${count}\n${commands[0]}`, ...commands.slice(1)], " ");
 }
 
 const TOPICS = new Map(GUIDE.flatMap((part) => part.sections).map((topic) => [topic.id, topic]));
@@ -253,10 +266,16 @@ function embedFor(page, text) {
       .setTitle(`📖 ${text("guideTitle")}`)
       .setDescription(text("guideHomeIntro"))
       .addFields(
-        GUIDE.map((part) => ({
-          name: `${emojiOf(part.icon)} ${part.part}`,
-          value: clip(`${part.about}\n*${text("guideTopicCount", { count: part.sections.length })}*`, FIELD_LIMIT),
-        })),
+        GUIDE.flatMap((part) =>
+          isCommandPart(part)
+            ? commandPartFields(part, text)
+            : [
+                {
+                  name: `${emojiOf(part.icon)} ${part.part}`,
+                  value: clip(`${part.about}\n*${text("guideTopicCount", { count: part.sections.length })}*`, FIELD_LIMIT),
+                },
+              ],
+        ),
       );
   }
   return embed;

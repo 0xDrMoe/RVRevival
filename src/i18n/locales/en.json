@@ -1333,6 +1333,7 @@
   "guidePage": "Page {page} of {pages}",
   "guideEnglishNote": "The guide is in English for now",
   "guideTopicCount": "{count} topics",
+  "guideCommandCount": "{count} commands",
   "guideTopics": "Topics",
   "guideWho": "Who:",
   "guideNative": "Discord can do this:",
