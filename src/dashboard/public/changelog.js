@@ -17,6 +17,21 @@
 
 export const CHANGELOG = [
   {
+    version: "3.4.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Event calendar: a calendar picture the bot keeps in a channel of your choice, with buttons to turn the months and a menu to open any event. Set it up with /calendar or on the new Events page.",
+          "Events and RSVPs: staff and event manager roles add events with /event, and members answer Going, Maybe or Can't go. Times show in each member's own time zone.",
+          "Event reminders in a channel with a role ping, calendar themes, a custom title, week start and 12 or 24-hour clock.",
+          "Pro: up to 3 calendars and 60 upcoming events, six more calendar themes, your own accent colour, repeating events, limited spots with a waitlist, reminders by DM and matching Discord events.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.3.1",
     date: "2026-12-05",
     changes: [{ title: "Changed", items: ["Updated a partner's website link on the Partners page."] }],

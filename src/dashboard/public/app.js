@@ -234,6 +234,7 @@ const NAV = [
       { id: "starboard", icon: "star", tone: "amber", manage: true, on: (s) => Boolean(s.starboard?.channelId) },
       { id: "quotes", icon: "message", tone: "blue", manage: true, on: (s) => s.quotes?.enabled !== false },
       { id: "counters", icon: "chart", tone: "blue", manage: true },
+      { id: "events", icon: "calendar", tone: "purple", manage: true, on: (s) => (s.eventCalendars?.calendars ?? []).length > 0 },
     ],
   },
   {
@@ -1589,6 +1590,7 @@ const LANDING_PERMISSIONS = [
   ["message", "accent", "landingPermMessages", ["ViewChannel", "SendMessages", "EmbedLinks", "AttachFiles", "ReadMessageHistory", "AddReactions"]],
   ["ticket", "cyan", "landingPermThreads", ["ManageThreads", "CreatePublicThreads", "CreatePrivateThreads", "SendMessagesInThreads"]],
   ["volume", "green", "landingPermVoice", ["Connect", "MoveMembers", "Speak"]],
+  ["calendar", "purple", "landingPermEvents", ["ManageEvents", "CreateEvents"]],
   ["smile", "amber", "landingPermExpressions", ["CreateGuildExpressions"]],
 ];
 
@@ -16483,6 +16485,430 @@ async function showStickies(guildId) {
   await load();
 }
 
+// --- Events ------------------------------------------------------------------------
+
+// Event calendars: a month picture the bot keeps in a channel, with buttons to
+// turn the months and a menu to open an event and RSVP. The calendars and the
+// event manager roles are one setting (eventCalendars); the events are rows of
+// their own (/api/guilds/:id/events). The bot draws and posts, so every save
+// here ends by asking it to draw the calendars again.
+
+// The looks a calendar can have (events/options.js CALENDAR_THEMES).
+const CALENDAR_LOOKS = [
+  { id: "rabble", pro: false },
+  { id: "light", pro: false },
+  { id: "midnight", pro: false },
+  { id: "aurora", pro: true },
+  { id: "sunset", pro: true },
+  { id: "neon", pro: true },
+  { id: "sakura", pro: true },
+  { id: "forest", pro: true },
+  { id: "monarch", pro: true },
+];
+const EVENT_REPEATS = ["none", "daily", "weekly", "biweekly", "monthly"];
+const DEFAULT_CALENDAR_LOOK = { theme: "rabble", accent: null, title: null, weekStart: "sunday", clock: "12" };
+const newCalendarId = () => [...crypto.getRandomValues(new Uint8Array(4))].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+async function showEvents(guildId) {
+  const data = await loadManagedGuild(guildId);
+  if (!data) {
+    return;
+  }
+  const pro = guildPlan() === Plan.PRO;
+  const saved = () => ({
+    managerRoleIds: data.settings.eventCalendars?.managerRoleIds ?? [],
+    calendars: data.settings.eventCalendars?.calendars ?? [],
+  });
+  const channelName = (id) => {
+    const channel = data.channels.find((item) => item.id === id);
+    return channel ? `#${channel.name}` : t("unknownOption", { id });
+  };
+  const proNote = (key) => (pro ? null : h("span", { class: "help event-pro-note" }, proBadge(), " ", t(key)));
+
+  // Saves the whole setting, then has the bot draw the calendars again.
+  async function saveSetting(value) {
+    const result = await api(`/api/guilds/${guildId}/settings`, { method: "PUT", body: { eventCalendars: value.managerRoleIds.length === 0 && value.calendars.length === 0 ? null : value } });
+    data.settings = result.settings;
+    state.cache = { guildId, data, at: Date.now() };
+    state.shell?.nav.replaceChildren(...navLinks(data, "events").filter(Boolean));
+    await api(`/api/guilds/${guildId}/calendars/refresh`, { method: "POST" });
+  }
+
+  // --- Calendars ---
+  const calendarList = h("ul", { class: "ticket-list" });
+  const calendarEmpty = h("p", { class: "muted empty" }, t("eventsNoCalendars"));
+  const calendarCount = h("span", { class: "count-pill" });
+  const addCalendar = h("button", { class: "ghost small", type: "button" }, icon("plus", "icon small"), t("eventsAddCalendar"));
+  const editor = h("div", { class: "event-editor", hidden: true });
+  let editing = null;
+
+  function openEditor(calendar) {
+    const isNew = !calendar;
+    const draft = calendar ?? { id: newCalendarId(), name: "", channelId: null, reminderChannelId: null, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", look: { ...DEFAULT_CALENDAR_LOOK } };
+    const look = { ...DEFAULT_CALENDAR_LOOK, ...(draft.look ?? {}) };
+    editing = draft.id;
+    const name = h("input", { id: "calName", type: "text", maxLength: 40, required: true, value: draft.name, placeholder: t("eventsCalendarNamePlaceholder") });
+    const channel = picker({ id: "calChannel", options: postableChannels(data), value: draft.channelId, emptyLabel: t("embedPickChannel") });
+    channel.required = true;
+    const reminderChannel = picker({ id: "calReminderChannel", options: postableChannels(data), value: draft.reminderChannelId, emptyLabel: t("eventsSameChannel") });
+    const zone = timeZonePicker({ id: "calTimeZone", value: draft.timeZone, labelKey: "eventsTimeZone", helpKey: "eventsTimeZoneHelp" });
+    const theme = h(
+      "select",
+      { id: "calTheme" },
+      CALENDAR_LOOKS.map((entry) =>
+        h("option", { value: entry.id, selected: look.theme === entry.id, disabled: entry.pro && !pro && look.theme !== entry.id }, entry.pro ? `${t(`eventsTheme_${entry.id}`)} (${t("planBadgePro")})` : t(`eventsTheme_${entry.id}`)),
+      ),
+    );
+    const useAccent = h("input", { id: "calUseAccent", type: "checkbox", checked: Boolean(look.accent), disabled: !pro && !look.accent });
+    const accent = h("input", { id: "calAccent", type: "color", value: look.accent ?? "#a855f7", "aria-label": t("eventsAccent"), disabled: !pro && !look.accent });
+    const title = h("input", { id: "calTitle", type: "text", maxLength: 40, value: look.title ?? "", placeholder: t("eventsTitlePlaceholder") });
+    const weekStart = h("select", { id: "calWeekStart" }, ["sunday", "monday"].map((value) => h("option", { value, selected: look.weekStart === value }, t(`eventsWeek_${value}`))));
+    const clock = h("select", { id: "calClock" }, ["12", "24"].map((value) => h("option", { value, selected: look.clock === value }, t(`eventsClock_${value}`))));
+    const preview = h("img", { class: "event-preview", alt: t("eventsPreviewAlt"), loading: "lazy" });
+    const readLook = () => ({ theme: theme.value, accent: useAccent.checked ? accent.value.toLowerCase() : null, title: title.value.trim() || null, weekStart: weekStart.value, clock: clock.value });
+    let previewTimer = null;
+    const drawPreview = () => {
+      clearTimeout(previewTimer);
+      previewTimer = setTimeout(() => {
+        const tried = readLook();
+        const query = new URLSearchParams({ theme: tried.theme, accent: tried.accent ?? "", title: tried.title ?? "", weekStart: tried.weekStart, clock: tried.clock, name: name.value.trim() });
+        preview.src = `/api/guilds/${guildId}/calendars/${isNew ? "new" : draft.id}/preview.png?${query}`;
+      }, 350);
+    };
+    const saveButton = h("button", { class: "primary", type: "submit" }, icon("check", "icon small"), t("eventsSaveCalendar"));
+    const form = h(
+      "form",
+      {
+        class: "event-form",
+        oninput: drawPreview,
+        onchange: drawPreview,
+        onsubmit: async (event) => {
+          event.preventDefault();
+          const entry = { id: draft.id, name: name.value.trim(), channelId: channel.value, reminderChannelId: reminderChannel.value || null, timeZone: form.querySelector("#calTimeZone").value, look: readLook() };
+          const current = saved();
+          const calendars = isNew ? [...current.calendars, entry] : current.calendars.map((item) => (item.id === entry.id ? entry : item));
+          setBusy(saveButton, true);
+          try {
+            await saveSetting({ ...current, calendars });
+            toast(t(isNew ? "eventsCalendarAdded" : "eventsCalendarSaved"));
+            closeEditor();
+            drawCalendars();
+            await loadEvents();
+          } catch (error) {
+            failed(error);
+          } finally {
+            setBusy(saveButton, false);
+          }
+        },
+      },
+      h(
+        "div",
+        { class: "event-editor-grid" },
+        h(
+          "div",
+          { class: "event-editor-fields" },
+          h("h3", { class: "event-editor-title" }, t(isNew ? "eventsNewCalendar" : "eventsEditCalendar")),
+          field("eventsCalendarName", "eventsCalendarNameHelp", name),
+          field("eventsChannel", "eventsChannelHelp", channel),
+          field("eventsReminderChannel", "eventsReminderChannelHelp", reminderChannel),
+          zone,
+          h("h3", { class: "event-editor-title" }, t("eventsLook")),
+          field("eventsTheme", pro ? "eventsThemeHelp" : "eventsThemeHelpFree", theme),
+          h("div", { class: "field" }, h("span", { class: "field-label" }, t("eventsAccent")), h("div", { class: "toolbar" }, h("label", { class: "switch" }, useAccent, h("span", {}, t("eventsUseAccent"))), accent), proNote("eventsAccentPro")),
+          field("eventsTitle", "eventsTitleHelp", title),
+          h("div", { class: "event-pair" }, field("eventsWeekStart", null, weekStart), field("eventsClock", null, clock)),
+        ),
+        h("div", { class: "event-preview-box" }, h("span", { class: "field-label" }, t("eventsPreview")), preview, h("span", { class: "help" }, t("eventsPreviewHelp"))),
+      ),
+      h("div", { class: "toolbar" }, h("span", { class: "grow" }), h("button", { class: "ghost", type: "button", onclick: () => closeEditor() }, t("cancel")), saveButton),
+    );
+    editor.replaceChildren(form);
+    editor.hidden = false;
+    drawPreview();
+    name.focus();
+  }
+
+  function closeEditor() {
+    editing = null;
+    editor.hidden = true;
+    editor.replaceChildren();
+  }
+
+  async function removeCalendar(calendar) {
+    if (!confirm(t("eventsRemoveCalendarConfirm", { name: calendar.name }))) {
+      return;
+    }
+    try {
+      const current = saved();
+      await saveSetting({ ...current, calendars: current.calendars.filter((item) => item.id !== calendar.id) });
+      toast(t("eventsCalendarRemoved"));
+      if (editing === calendar.id) {
+        closeEditor();
+      }
+      drawCalendars();
+      await loadEvents();
+    } catch (error) {
+      failed(error);
+    }
+  }
+
+  function drawCalendars() {
+    const { calendars } = saved();
+    calendarList.replaceChildren(
+      ...calendars.map((calendar) =>
+        h(
+          "li",
+          { class: "sent-row" },
+          iconChip("calendar", "purple", "sm"),
+          h(
+            "span",
+            { class: "ticket-main" },
+            h("span", { class: "ticket-subject" }, h("strong", {}, calendar.name)),
+            h("span", { class: "muted small-text" }, [channelName(calendar.channelId), calendar.timeZone, t(`eventsTheme_${calendar.look?.theme ?? "rabble"}`)].join(" · ")),
+          ),
+          h(
+            "span",
+            { class: "row-actions" },
+            h("button", { class: "ghost small", type: "button", onclick: () => openEditor(calendar) }, t("embedEdit")),
+            h("button", { class: "ghost small", type: "button", onclick: () => removeCalendar(calendar) }, t("tagRemove")),
+          ),
+        ),
+      ),
+    );
+    calendarEmpty.hidden = calendars.length > 0;
+    showLimitCount(calendarCount, "calendars", calendars.length);
+    addCalendar.disabled = calendars.length >= planLimit("calendars");
+    drawCalendarPicker();
+  }
+  addCalendar.addEventListener("click", () => openEditor(null));
+
+  // --- Event managers ---
+  const managerList = checkList({ name: "eventManagers", items: data.roles.map((role) => roleItem(role, { dot: true })), checked: saved().managerRoleIds, filterKey: "filterRoles" });
+  const saveManagers = h("button", { class: "primary", type: "button" }, t("save"));
+  saveManagers.addEventListener("click", async () => {
+    const managerRoleIds = [...managerList.querySelectorAll('input[name="eventManagers"]:checked')].map((box) => box.value);
+    setBusy(saveManagers, true);
+    try {
+      await saveSetting({ ...saved(), managerRoleIds });
+      toast(t("saved"));
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(saveManagers, false);
+    }
+  });
+
+  // --- Events ---
+  const eventList = h("ul", { class: "ticket-list" });
+  const eventEmpty = h("p", { class: "muted empty" }, t("eventsNone"));
+  const eventCount = h("span", { class: "count-pill" });
+  const eventTitle = h("input", { id: "eventTitle", type: "text", maxLength: 100, required: true, placeholder: t("eventsEventTitlePlaceholder") });
+  const eventCalendar = h("select", { id: "eventCalendar" });
+  const eventDate = h("input", { id: "eventDate", type: "date", required: true });
+  const eventTime = h("input", { id: "eventTime", type: "time", required: true });
+  const eventDuration = h("input", { id: "eventDuration", type: "number", min: 5, max: 10080, step: 5, value: 60, required: true });
+  const eventDescription = h("textarea", { id: "eventDescription", rows: 3, maxLength: 1000 });
+  const eventLocation = h("input", { id: "eventLocation", type: "text", maxLength: 100, placeholder: t("eventsLocationPlaceholder") });
+  const eventReminder = h("input", { id: "eventReminder", type: "number", min: 5, max: 10080, step: 5, placeholder: t("eventsReminderNone") });
+  const eventRepeat = h("select", { id: "eventRepeat" });
+  const eventCapacity = h("input", { id: "eventCapacity", type: "number", min: 1, max: 10000, placeholder: t("eventsCapacityNone") });
+  const eventDiscord = h("input", { id: "eventDiscord", type: "checkbox" });
+  const eventRoles = h("div", {});
+  const eventHeading = h("h3", { class: "event-editor-title" }, t("eventsNewEvent"));
+  const saveEvent = h("button", { class: "primary", type: "submit" }, icon("check", "icon small"), t("eventsSaveEvent"));
+  const cancelEvent = h("button", { class: "ghost", type: "button", hidden: true }, t("cancel"));
+  let events = [];
+  let editingEvent = null;
+
+  function drawCalendarPicker() {
+    const { calendars } = saved();
+    const keep = eventCalendar.value;
+    eventCalendar.replaceChildren(...calendars.map((calendar) => h("option", { value: calendar.id, selected: calendar.id === keep }, `${calendar.name} (${calendar.timeZone})`)));
+    eventForm.hidden = calendars.length === 0;
+    needCalendar.hidden = calendars.length > 0;
+  }
+
+  function fillEventForm(event) {
+    editingEvent = event?.id ?? null;
+    eventHeading.textContent = event ? t("eventsEditEvent", { number: event.id }) : t("eventsNewEvent");
+    cancelEvent.hidden = !event;
+    eventTitle.value = event?.title ?? "";
+    if (event) {
+      eventCalendar.value = event.calendarId;
+    }
+    eventDate.value = event?.date ?? "";
+    eventTime.value = event?.time ?? "";
+    eventDuration.value = event?.durationMinutes ?? 60;
+    eventDescription.value = event?.description ?? "";
+    eventLocation.value = event?.location ?? "";
+    eventReminder.value = event?.remindMinutes ?? "";
+    const repeat = event?.repeat ?? "none";
+    eventRepeat.replaceChildren(...EVENT_REPEATS.map((value) => h("option", { value, selected: repeat === value, disabled: value !== "none" && !pro && repeat !== value }, t(`eventsRepeat_${value}`))));
+    eventCapacity.value = event?.capacity ?? "";
+    eventCapacity.disabled = !pro && !event?.capacity;
+    eventDiscord.checked = event?.discordSync === true;
+    eventDiscord.disabled = !pro && !event?.discordSync;
+    eventRoles.replaceChildren(checkList({ name: "eventPingRoles", items: roleOptions(data), checked: event?.pingRoleIds ?? [], filterKey: "filterRoles" }));
+  }
+
+  const numberOrNull = (input) => (input.value.trim() === "" ? null : Number(input.value));
+  const eventForm = h(
+    "form",
+    {
+      class: "event-form",
+      onsubmit: async (submit) => {
+        submit.preventDefault();
+        const body = {
+          calendarId: eventCalendar.value,
+          title: eventTitle.value,
+          date: eventDate.value,
+          time: eventTime.value,
+          durationMinutes: Number(eventDuration.value),
+          description: eventDescription.value,
+          location: eventLocation.value,
+          remindMinutes: numberOrNull(eventReminder),
+          pingRoleIds: [...eventRoles.querySelectorAll('input[name="eventPingRoles"]:checked')].map((box) => box.value),
+          repeat: eventRepeat.value,
+          capacity: numberOrNull(eventCapacity),
+          discordSync: eventDiscord.checked,
+        };
+        setBusy(saveEvent, true);
+        try {
+          if (editingEvent) {
+            await api(`/api/guilds/${guildId}/events/${editingEvent}`, { method: "PATCH", body });
+          } else {
+            await api(`/api/guilds/${guildId}/events`, { method: "POST", body });
+          }
+          toast(t(editingEvent ? "eventsEventSaved" : "eventsEventAdded"));
+          fillEventForm(null);
+          await loadEvents();
+        } catch (error) {
+          failed(error);
+        } finally {
+          setBusy(saveEvent, false);
+        }
+      },
+    },
+    eventHeading,
+    field("eventsEventTitle", null, eventTitle),
+    field("eventsCalendar", "eventsCalendarHelp", eventCalendar),
+    h("div", { class: "event-pair three" }, field("eventsDate", null, eventDate), field("eventsTime", null, eventTime), field("eventsDuration", null, eventDuration)),
+    field("eventsDescription", null, eventDescription),
+    field("eventsLocation", null, eventLocation),
+    field("eventsReminder", "eventsReminderHelp", eventReminder),
+    h("div", { class: "field" }, h("span", { class: "field-label" }, t("eventsPingRoles")), eventRoles, h("span", { class: "help" }, t("eventsPingRolesHelp"))),
+    h("div", { class: "event-pair" }, field("eventsRepeat", null, eventRepeat), field("eventsCapacity", null, eventCapacity)),
+    h("label", { class: "switch" }, eventDiscord, h("span", {}, t("eventsDiscordSync"))),
+    h("span", { class: "help" }, t("eventsDiscordSyncHelp")),
+    proNote("eventsProExtras"),
+    h("div", { class: "toolbar" }, h("span", { class: "grow" }), cancelEvent, saveEvent),
+  );
+  const needCalendar = h("p", { class: "muted empty" }, t("eventsNeedCalendar"));
+  cancelEvent.addEventListener("click", () => fillEventForm(null));
+
+  // An event's start as the calendar's time zone has it (what staff typed).
+  const eventWhen = (event, timeZone) => {
+    const options = { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" };
+    try {
+      return new Date(event.startsAt).toLocaleString(state.language, { ...options, timeZone });
+    } catch {
+      return new Date(event.startsAt).toLocaleString(state.language, options);
+    }
+  };
+
+  async function loadEvents() {
+    const result = await api(`/api/guilds/${guildId}/events`);
+    events = result.events;
+    const { calendars } = saved();
+    eventList.replaceChildren(
+      ...events.map((event) =>
+        h(
+          "li",
+          { class: "sent-row" },
+          iconChip("calendar", "blue", "sm"),
+          h(
+            "span",
+            { class: "ticket-main" },
+            h("span", { class: "ticket-subject" }, h("strong", {}, `#${event.id} ${event.title}`)),
+            h(
+              "span",
+              { class: "muted small-text" },
+              [eventWhen(event, calendars.find((calendar) => calendar.id === event.calendarId)?.timeZone), calendars.find((calendar) => calendar.id === event.calendarId)?.name, event.repeat === "none" ? null : t(`eventsRepeat_${event.repeat}`)].filter(Boolean).join(" · "),
+            ),
+            h(
+              "span",
+              { class: "muted small-text" },
+              t("eventsAnswers", { going: formatNumber(event.counts.going), maybe: formatNumber(event.counts.maybe), no: formatNumber(event.counts.no) }),
+              event.capacity ? ` · ${t("eventsSpots", { count: formatNumber(event.capacity) })}` : "",
+              event.counts.waitlist > 0 ? ` · ${t("eventsWaiting", { count: formatNumber(event.counts.waitlist) })}` : "",
+            ),
+          ),
+          h(
+            "span",
+            { class: "row-actions" },
+            h(
+              "button",
+              {
+                class: "ghost small",
+                type: "button",
+                onclick: () => {
+                  fillEventForm(event);
+                  eventTitle.focus();
+                },
+              },
+              t("embedEdit"),
+            ),
+            h(
+              "button",
+              {
+                class: "ghost small",
+                type: "button",
+                onclick: async () => {
+                  if (!confirm(t("eventsDeleteConfirm", { title: event.title }))) {
+                    return;
+                  }
+                  try {
+                    await api(`/api/guilds/${guildId}/events/${event.id}`, { method: "DELETE" });
+                    toast(t("eventsEventDeleted"));
+                    if (editingEvent === event.id) {
+                      fillEventForm(null);
+                    }
+                    await loadEvents();
+                  } catch (error) {
+                    failed(error);
+                  }
+                },
+              },
+              t("tagRemove"),
+            ),
+          ),
+        ),
+      ),
+    );
+    eventEmpty.hidden = events.length > 0;
+    showLimitCount(eventCount, "calendarEvents", result.upcoming, result.max);
+  }
+
+  fillEventForm(null);
+  drawCalendars();
+  show(
+    guildLayout(
+      data,
+      "events",
+      pageHero("events", t("eventsIntro"), data),
+      withGuide(
+        "events",
+        data,
+        card(t("eventsCalendars"), "calendar", "purple", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("eventsCalendarsHelp")), calendarCount, addCalendar), calendarEmpty, calendarList, editor),
+        card(t("eventsUpcoming"), "list", "blue", h("div", { class: "toolbar" }, h("p", { class: "help grow" }, t("eventsUpcomingHelp")), eventCount), eventEmpty, eventList),
+        card(t("eventsEventCard"), "edit", "pink", needCalendar, eventForm),
+        card(t("eventsManagers"), "shield", "amber", h("p", { class: "help" }, t("eventsManagersHelp")), managerList, h("div", { class: "toolbar" }, h("span", { class: "grow" }), saveManagers)),
+      ),
+    ),
+  );
+  await loadEvents();
+}
+
 // --- Form feeds --------------------------------------------------------------------
 
 // Google Forms (or anything that can send a web request) posting each
@@ -18037,6 +18463,7 @@ const SHOW_PAGE = {
   feeds: showFeeds,
   counters: showCounters,
   sticky: showStickies,
+  events: showEvents,
   forms: showForms,
   automation: showAutomation,
   backup: showBackup,

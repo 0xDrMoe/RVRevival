@@ -155,6 +155,9 @@ import { ProApplicationStore } from "../plans/proApplications.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
 import { apiMessage, planLimitMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
+import { registerEventRoutes } from "./routes/events.js";
+import { EventStore } from "../events/eventStore.js";
+import { normalizeCalendars } from "../events/options.js";
 import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
@@ -421,6 +424,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const formFeeds = new FormFeedStore(db);
   const botStats = new BotStatsStore(db);
   const quotes = new QuoteStore(db);
+  const calendarEvents = new EventStore(db);
   const knowledge = new KnowledgeStore(db);
   const aiUsage = new AiUsageStore(db);
   // Each server's plan (free or Pro); developers change it on the Developer page.
@@ -825,6 +829,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     // Raid protection with every option filled in, or null when it's off.
     [Setting.JOIN_GATE]: guildSettings.get(guildId, Setting.JOIN_GATE) ? normalizeJoinGate(guildSettings.get(guildId, Setting.JOIN_GATE)) : null,
     [Setting.QUOTES]: normalizeQuoteOptions(guildSettings.get(guildId, Setting.QUOTES)),
+    [Setting.CALENDARS]: normalizeCalendars(guildSettings.get(guildId, Setting.CALENDARS)),
     [Setting.CARD_LOOK]: normalizeCardLook(guildSettings.get(guildId, Setting.CARD_LOOK)),
     [Setting.TICKET_AI]: normalizeTicketAi(guildSettings.get(guildId, Setting.TICKET_AI)),
     [Setting.COLORS]: normalizeColors(guildSettings.get(guildId, Setting.COLORS)),
@@ -3533,6 +3538,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   });
 
   registerQuoteRoutes(app, { quotes, guildSettings, discord, logger, requireGuild, logAction });
+  registerEventRoutes(app, { events: calendarEvents, guildSettings, discord, logger, requireGuild, caseNumber, logAction });
 
   // Makes a pack's roles one after another in the background (Discord paces
   // role creation), then moves them together.

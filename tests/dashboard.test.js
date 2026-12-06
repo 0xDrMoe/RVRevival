@@ -2237,6 +2237,62 @@ describe("dashboard", () => {
     expect((await write(cookies, "DELETE", `${url}/${TEXT_ID}`)).statusCode).toBe(404);
   });
 
+  it("saves event calendars and adds, changes and deletes their events", async () => {
+    const cookies = await login();
+    const calendar = { id: "0a1b2c3d", name: "Community", channelId: TEXT_ID, reminderChannelId: null, timeZone: "Europe/Berlin", look: { theme: "midnight", accent: null, title: null, weekStart: "monday", clock: "24" } };
+    const settingsUrl = `/api/guilds/${GUILD_ID}/settings`;
+    // Pro looks, a voice channel and a second calendar are refused on the free plan.
+    expect((await write(cookies, "PUT", settingsUrl, { eventCalendars: { managerRoleIds: [], calendars: [{ ...calendar, look: { ...calendar.look, theme: "neon" } }] } })).statusCode).toBe(400);
+    expect((await write(cookies, "PUT", settingsUrl, { eventCalendars: { managerRoleIds: [], calendars: [{ ...calendar, look: { ...calendar.look, accent: "#ff0000" } }] } })).statusCode).toBe(400);
+    expect((await write(cookies, "PUT", settingsUrl, { eventCalendars: { managerRoleIds: [], calendars: [{ ...calendar, channelId: VOICE_ID }] } })).statusCode).toBe(400);
+    expect((await write(cookies, "PUT", settingsUrl, { eventCalendars: { managerRoleIds: [], calendars: [calendar, { ...calendar, id: "0a1b2c3e" }] } })).statusCode).toBe(400);
+    const saved = await write(cookies, "PUT", settingsUrl, { eventCalendars: { managerRoleIds: [ROLE_ID], calendars: [calendar] } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().settings.eventCalendars).toEqual({ managerRoleIds: [ROLE_ID], calendars: [calendar] });
+
+    const url = `/api/guilds/${GUILD_ID}/events`;
+    const date = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const typed = { calendarId: calendar.id, title: " Game  night ", date, time: "20:00", durationMinutes: 90, description: "Bring snacks", remindMinutes: 30, pingRoleIds: [ROLE_ID] };
+    expect((await write(cookies, "POST", url, { ...typed, calendarId: "ffffffff" })).statusCode).toBe(400);
+    expect((await write(cookies, "POST", url, { ...typed, title: "" })).json()).toMatchObject({ error: "invalid-event", key: "api_eventBad_title" });
+    expect((await write(cookies, "POST", url, { ...typed, date: "2020-01-01" })).json()).toMatchObject({ key: "api_eventBad_past" });
+    expect((await write(cookies, "POST", url, { ...typed, pingRoleIds: [GUILD_ID] })).json()).toMatchObject({ key: "api_eventBad_roles" });
+    // Repeats, limited spots and Discord events are Pro extras.
+    for (const extra of [{ repeat: "weekly" }, { capacity: 10 }, { discordSync: true }]) {
+      expect((await write(cookies, "POST", url, { ...typed, ...extra })).statusCode, JSON.stringify(extra)).toBe(403);
+    }
+    const added = await write(cookies, "POST", url, typed);
+    expect(added.statusCode).toBe(200);
+    const { event } = added.json();
+    expect(event).toMatchObject({ calendarId: calendar.id, title: "Game night", date, time: "20:00", durationMinutes: 90, description: "Bring snacks", remindMinutes: 30, pingRoleIds: [ROLE_ID], repeat: "none", capacity: null, discordSync: false });
+    expect(event.counts).toEqual({ going: 0, maybe: 0, no: 0, waitlist: 0 });
+    // The bot is asked to draw the calendar again.
+    expect(db.prepare("SELECT refresh_at FROM calendar_posts WHERE guild_id = ? AND calendar_id = ?").get(GUILD_ID, calendar.id).refresh_at).toBeGreaterThan(0);
+
+    const changed = await write(cookies, "PATCH", `${url}/${event.id}`, { time: "21:30", remindMinutes: null, location: "Voice 1" });
+    expect(changed.json().event).toMatchObject({ title: "Game night", date, time: "21:30", remindMinutes: null, location: "Voice 1", description: "Bring snacks" });
+    expect((await write(cookies, "PATCH", `${url}/${event.id}`, { repeat: "daily" })).statusCode).toBe(403);
+    expect((await write(cookies, "PATCH", `${url}/999`, { title: "Nope" })).statusCode).toBe(404);
+
+    const listed = (await app.inject({ method: "GET", url, cookies })).json();
+    expect(listed).toMatchObject({ upcoming: 1, max: 15, maxCalendars: 1, pro: false });
+    expect(listed.events.map((entry) => entry.id)).toEqual([event.id]);
+
+    const picture = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/calendars/${calendar.id}/preview.png?theme=sakura&title=Hello`, cookies });
+    expect(picture.statusCode).toBe(200);
+    expect(picture.headers["content-type"]).toBe("image/png");
+    expect(picture.rawPayload.subarray(1, 4).toString()).toBe("PNG");
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/calendars/new/preview.png`, cookies })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/calendars/ffffffff/preview.png`, cookies })).statusCode).toBe(404);
+    expect((await write(cookies, "POST", `/api/guilds/${GUILD_ID}/calendars/refresh`)).json()).toEqual({ ok: true, calendars: 1 });
+
+    expect((await write(cookies, "DELETE", `${url}/${event.id}`)).statusCode).toBe(200);
+    expect((await write(cookies, "DELETE", `${url}/${event.id}`)).statusCode).toBe(404);
+    expect((await app.inject({ method: "GET", url, cookies })).json().events).toEqual([]);
+    // Signed out, nothing is shown.
+    expect((await app.inject({ method: "GET", url })).statusCode).toBe(401);
+  });
+
   it("downloads a settings backup and restores it after a preview", async () => {
     await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, LOGS_ID);
     await guildSettings.set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);

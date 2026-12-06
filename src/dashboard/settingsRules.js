@@ -40,6 +40,7 @@ import { normalizeColors } from "../colors/colors.js";
 import { checkQuoteOptions, describeQuoteOptions, InvalidQuoteOptions, normalizeQuoteOptions } from "../quotes/options.js";
 import { checkTicketAi, describeTicketAi, InvalidTicketAi, normalizeTicketAi } from "../ai/options.js";
 import { checkCardLook, describeCardLook, InvalidCardLook } from "../images/cardLook.js";
+import { checkCalendars, describeCalendars, InvalidCalendars } from "../events/options.js";
 import { Setting } from "../settings/guildSettings.js";
 import { variableError } from "./public/variables.js";
 import { ceilingFor, exceedsLimit, limitFor, Plan, PLAN_LIMITS, proRaises } from "./public/planLimits.js";
@@ -139,6 +140,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.MUSIC]: { kind: "music", label: "Music" },
   [Setting.COLOR_OPTIONS]: { kind: "colorOptions", types: POSTING_CHANNELS, label: "Color roles" },
   [Setting.QUOTES]: { kind: "quotes", types: POSTING_CHANNELS, label: "Quotes" },
+  [Setting.CALENDARS]: { kind: "calendars", types: POSTING_CHANNELS, label: "Event calendars" },
   [Setting.CHANNEL_AUTOMATION]: { kind: "channelAutomation", label: "Channel automation" },
   [Setting.SETUP_SKIPPED]: { kind: "setupSteps", label: "Skipped setup steps" },
   [Setting.LOG_ROUTES]: { kind: "logRoutes", types: POSTING_CHANNELS, label: "Log channels per log type" },
@@ -395,6 +397,15 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
         return checkQuoteOptions(value, { isRole: roleOk, isChannel: (id) => channelOk(id, rule.types), pro: plan === Plan.PRO, saved: saved(setting) });
       } catch (error) {
         if (error instanceof InvalidQuoteOptions) {
+          throw new InvalidSetting(setting, error.message);
+        }
+        throw error;
+      }
+    case "calendars":
+      try {
+        return checkCalendars(value, { isRole: roleOk, isChannel: (id) => channelOk(id, rule.types), plan, limit: limitFor(plan, "calendars"), saved: saved(setting) });
+      } catch (error) {
+        if (error instanceof InvalidCalendars) {
           throw new InvalidSetting(setting, error.message);
         }
         throw error;
@@ -703,6 +714,9 @@ export function describeValue(setting, value) {
   }
   if (SETTING_RULES[setting]?.kind === "cardLook") {
     return describeCardLook(value);
+  }
+  if (SETTING_RULES[setting]?.kind === "calendars") {
+    return describeCalendars(value);
   }
   if (SETTING_RULES[setting]?.kind === "quotes") {
     return describeQuoteOptions(value);

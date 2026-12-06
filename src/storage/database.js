@@ -1025,6 +1025,63 @@ const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS recent_messages_by_guild ON recent_messages (guild_id, created_at);
   CREATE INDEX IF NOT EXISTS recent_messages_by_channel ON recent_messages (channel_id);
   `,
+  // 63: event calendars (events/eventStore.js). An event is one row; a
+  // repeating event's row moves on to its next date when one ends, and its
+  // RSVPs start again. calendar_posts is where each calendar's message is and
+  // when it should be redrawn (the dashboard asks by setting refresh_at).
+  // discord_dirty and calendar_discord_deletes are the dashboard asking the bot
+  // to change or delete an event's matching Discord event.
+  `
+  CREATE TABLE IF NOT EXISTS calendar_events (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id         TEXT    NOT NULL,
+    calendar_id      TEXT    NOT NULL,
+    title            TEXT    NOT NULL,
+    description      TEXT,
+    location         TEXT,
+    starts_at        INTEGER NOT NULL,
+    duration_ms      INTEGER NOT NULL,
+    repeat           TEXT    NOT NULL DEFAULT 'none',
+    repeat_day       INTEGER,
+    capacity         INTEGER,
+    remind_minutes   INTEGER,
+    ping_role_ids    TEXT,
+    reminded_for     INTEGER,
+    discord_sync     INTEGER NOT NULL DEFAULT 0,
+    discord_event_id TEXT,
+    discord_dirty    INTEGER NOT NULL DEFAULT 0,
+    created_by       TEXT    NOT NULL,
+    created_at       INTEGER NOT NULL,
+    updated_at       INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS calendar_events_by_guild ON calendar_events (guild_id, calendar_id, starts_at);
+  CREATE INDEX IF NOT EXISTS calendar_events_by_start ON calendar_events (starts_at);
+  CREATE TABLE IF NOT EXISTS calendar_rsvps (
+    event_id    INTEGER NOT NULL,
+    guild_id    TEXT    NOT NULL,
+    user_id     TEXT    NOT NULL,
+    status      TEXT    NOT NULL,
+    dm_reminder INTEGER NOT NULL DEFAULT 0,
+    updated_at  INTEGER NOT NULL,
+    PRIMARY KEY (event_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS calendar_rsvps_by_user ON calendar_rsvps (user_id);
+  CREATE TABLE IF NOT EXISTS calendar_posts (
+    guild_id    TEXT NOT NULL,
+    calendar_id TEXT NOT NULL,
+    channel_id  TEXT,
+    message_id  TEXT,
+    shown_day   TEXT,
+    refresh_at  INTEGER,
+    PRIMARY KEY (guild_id, calendar_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS calendar_posts_refresh ON calendar_posts (refresh_at) WHERE refresh_at IS NOT NULL;
+  CREATE TABLE IF NOT EXISTS calendar_discord_deletes (
+    guild_id         TEXT NOT NULL,
+    discord_event_id TEXT NOT NULL,
+    PRIMARY KEY (guild_id, discord_event_id)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
