@@ -1924,6 +1924,7 @@
   "footerProduct": "Product",
   "footerHelp": "Help",
   "footerSupportServer": "Support server",
+  "footerVote": "Vote for Rabble",
   "footerLegal": "Legal",
   "statusTitle": "Rabble status",
   "statusIntro": "Whether the bot is online right now, and how it did over the last 30 days. This page refreshes every minute.",

@@ -1445,6 +1445,7 @@
   "botInfoMemoryValue": "{mb} م.ب",
   "botInfoDashboard": "لوحة التحكم",
   "botInfoInvite": "أضف إلى خادم",
+  "botInfoVote": "صوّت",
   "botInfoPrivacy": "الخصوصية",
   "pingCommandDescription": "يعرض مدى سرعة استجابة البوت.",
   "pingMs": "{ms} م.ث",

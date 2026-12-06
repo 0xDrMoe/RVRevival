@@ -499,6 +499,15 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return reply.header("Cache-Control", "no-store").redirect(config.supportInvite, 302);
   });
 
+  // <site>/vote: a short link to the bot's voting page on a bot list
+  // (VOTE_URL), the same way. Unset: the usual 404.
+  app.get("/vote", (request, reply) => {
+    if (!config.voteUrl) {
+      return reply.callNotFound();
+    }
+    return reply.header("Cache-Control", "no-store").redirect(config.voteUrl, 302);
+  });
+
   // For search engines: the public pages, and the ones not worth crawling.
   const robots = publicRobots(baseUrl);
   const sitemap = publicSitemap(baseUrl);
@@ -1211,6 +1220,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       partnerApply: config.partnerApply ?? null,
       // Whether /discord leads anywhere (SUPPORT_INVITE_URL is set).
       supportServer: Boolean(config.supportInvite),
+      // Whether /vote leads anywhere (VOTE_URL is set).
+      voteLink: Boolean(config.voteUrl),
       aiReady: config.aiReady !== false,
     };
     publicStats = { value, expiresAt: Date.now() + PUBLIC_STATS_MS };

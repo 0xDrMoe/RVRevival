@@ -1445,6 +1445,7 @@
   "botInfoMemoryValue": "{mb} MB",
   "botInfoDashboard": "Painel",
   "botInfoInvite": "Adicionar ao servidor",
+  "botInfoVote": "Votar",
   "botInfoPrivacy": "Privacidade",
   "pingCommandDescription": "Mostra a rapidez com que o bot responde.",
   "pingMs": "{ms} ms",

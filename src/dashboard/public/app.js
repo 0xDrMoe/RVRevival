@@ -2128,9 +2128,12 @@ let footerStats = null;
 // it leads somewhere.
 function siteFooter() {
   const supportLink = h("a", { href: "/discord", hidden: true, rel: "noopener" }, t("footerSupportServer"));
+  // Shown once the stats say /vote leads somewhere (VOTE_URL).
+  const voteLink = h("a", { href: "/vote", hidden: true, rel: "noopener" }, t("footerVote"));
   footerStats ??= loadPublicStats().catch(() => null);
   footerStats.then((stats) => {
     supportLink.hidden = !stats?.supportServer;
+    voteLink.hidden = !stats?.voteLink;
   });
   const column = (title, ...links) => h("div", { class: "site-footer-column" }, h("h3", {}, title), ...links);
   return h(
@@ -2151,6 +2154,7 @@ function siteFooter() {
         h("a", { href: state.me ? "/servers" : "/auth/login" }, t("landingDashboard")),
         h("a", { href: "/changelog" }, t("navChangelog")),
         h("a", { href: "/partners" }, t("navPartners")),
+        voteLink,
       ),
       column(
         t("footerHelp"),
