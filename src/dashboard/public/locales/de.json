@@ -1111,6 +1111,7 @@
   "guidePrevious": "Zurück",
   "guideNext": "Weiter",
   "guideTopicCount": "{count} Themen",
+  "guideCommandCount": "{count} Befehle",
   "guideEnglishNote": "Die Anleitung ist vorerst auf Englisch. Befehle und Seitennamen sind in jeder Sprache gleich.",
   "search_activity": "verlauf änderungen protokoll audit wer",
   "search_cases": "verwarnung bann kick timeout strafen warn",

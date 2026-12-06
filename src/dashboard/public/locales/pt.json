@@ -1111,6 +1111,7 @@
   "guidePrevious": "Anterior",
   "guideNext": "Próximo",
   "guideTopicCount": "{count} tópicos",
+  "guideCommandCount": "{count} comandos",
   "guideEnglishNote": "Por enquanto o guia está em inglês. Os comandos e os nomes das páginas são os mesmos em todos os idiomas.",
   "search_activity": "histórico alterações registro auditoria quem",
   "search_cases": "aviso ban expulsão castigo punições warn kick",

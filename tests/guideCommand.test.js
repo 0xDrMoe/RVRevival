@@ -91,6 +91,25 @@ describe("/guide pages", () => {
     }
   });
 
+  it("lists every command under its category on the contents page", () => {
+    const { fields } = json(renderGuidePage(0)).embeds[0];
+    const commandParts = GUIDE.filter((part) => part.sections.every((topic) => topic.command));
+    expect(commandParts.length).toBeGreaterThan(0);
+    for (const part of commandParts) {
+      const shown = fields
+        .filter((field) => field.name.includes(part.part))
+        .map((field) => field.value)
+        .join(" ");
+      expect(shown, part.id).toContain(`${part.sections.length} commands`);
+      for (const topic of part.sections) {
+        expect(shown.split(/\s+/), `${part.id} ${topic.command}`).toContain(`\`${topic.command}\``);
+      }
+    }
+    // A feature part keeps its short description.
+    const feature = GUIDE.find((part) => !part.sections.some((topic) => topic.command));
+    expect(fields.find((field) => field.name.includes(feature.part)).value).toContain(feature.about);
+  });
+
   it("says the AI assistant is coming soon until the bot's AI_ASSISTANT is on", () => {
     const index = PAGES.findIndex((page) => page.key === "t.ai.0");
     const render = () => json(renderGuidePage(index, { language: "en", dashboardUrl: DASHBOARD, guildId: GUILD_ID })).embeds[0].description;

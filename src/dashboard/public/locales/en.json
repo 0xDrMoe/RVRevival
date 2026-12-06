@@ -1111,6 +1111,7 @@
   "guidePrevious": "Previous",
   "guideNext": "Next",
   "guideTopicCount": "{count} topics",
+  "guideCommandCount": "{count} commands",
   "guideEnglishNote": "The guide is in English for now. Commands and page names are the same in every language.",
   "search_activity": "audit history changes log who changed",
   "search_cases": "warn ban kick timeout mute punishments history",
