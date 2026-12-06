@@ -1,5 +1,6 @@
 // A calendar month as a picture: a title bar, the weekdays, and a box per
-// day with the day's events as coloured chips ("6pm Raid night"). Today is
+// day with the day's events as coloured chips ("6pm Raid night"), over a
+// colourful background with the theme's objects (calendarDecor.js). Today is
 // ringed. Built as SVG and turned into a PNG by images/renderer.js with the
 // bundled Noto Sans, like the rank card, so it looks the same everywhere.
 // Characters the font can't draw (emoji, Chinese, Arabic...) are left out of
@@ -7,6 +8,7 @@
 
 import { fitText, loadCardFonts } from "../images/cards.js";
 import { escapeXml, renderPng } from "../images/renderer.js";
+import { calendarDecor } from "./calendarDecor.js";
 import { CALENDAR_THEMES, Clock, DEFAULT_THEME, WeekStart } from "./options.js";
 import { clockText, dayKey, monthGrid, partsIn } from "./time.js";
 
@@ -65,7 +67,8 @@ function inkOn(hex) {
 //   timeZone, now, language
 //   fonts        from loadCardFonts()
 export function buildCalendarSvg({ month, occurrences = [], look, name = "Events", timeZone = "UTC", now = Date.now(), language = "en", fonts, layout = LAYOUT }) {
-  const theme = CALENDAR_THEMES[look?.theme] ?? CALENDAR_THEMES[DEFAULT_THEME];
+  const themeName = Object.hasOwn(CALENDAR_THEMES, look?.theme ?? "") ? look.theme : DEFAULT_THEME;
+  const theme = CALENDAR_THEMES[themeName];
   const accent = look?.accent ?? theme.accent;
   const bold = fonts.bold.metrics;
   const regular = fonts.regular.metrics;
@@ -92,8 +95,16 @@ export function buildCalendarSvg({ month, occurrences = [], look, name = "Events
   const monthLabel = `${months[month.month - 1]} ${month.year}`;
   const parts = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
-    `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${theme.bg[0]}"/><stop offset="1" stop-color="${theme.bg[1]}"/></linearGradient></defs>`,
-    `<rect width="${width}" height="${height}" rx="24" fill="url(#bg)"/>`,
+    "<defs>",
+    `<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">${theme.bg.map((color, index) => `<stop offset="${index / (theme.bg.length - 1)}" stop-color="${color}"/>`).join("")}</linearGradient>`,
+    ...theme.glows.map(([, , , color, strength], index) => `<radialGradient id="glow${index}"><stop offset="0" stop-color="${color}" stop-opacity="${strength}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`),
+    `<clipPath id="frame"><rect width="${width}" height="${height}" rx="24"/></clipPath>`,
+    "</defs>",
+    `<g clip-path="url(#frame)">`,
+    `<rect width="${width}" height="${height}" fill="url(#bg)"/>`,
+    ...theme.glows.map(([x, y, size], index) => `<circle cx="${Math.round(x * width)}" cy="${Math.round(y * height)}" r="${Math.round(size * width)}" fill="url(#glow${index})"/>`),
+    calendarDecor({ theme, themeName, month, width, height }),
+    "</g>",
     `<g font-family="${FAMILY}">`,
     `<rect x="${padding}" y="${padding + 14}" width="8" height="52" rx="4" fill="${accent}"/>`,
     `<text x="${padding + 24}" y="${padding + 56}" font-size="40" font-weight="700" fill="${theme.text}">${escapeXml(title)}</text>`,
@@ -112,7 +123,7 @@ export function buildCalendarSvg({ month, occurrences = [], look, name = "Events
       const key = dayKey(cell);
       const isToday = key === today;
       parts.push(
-        `<rect x="${x}" y="${y}" width="${cellWidth}" height="${layout.cellHeight}" rx="${layout.radius}" fill="${cell.inMonth ? theme.cell : theme.dim}" stroke="${isToday ? accent : theme.line}" stroke-width="${isToday ? 3 : 1}"/>`,
+        `<rect x="${x}" y="${y}" width="${cellWidth}" height="${layout.cellHeight}" rx="${layout.radius}" fill="${cell.inMonth ? theme.cell : theme.dim}" fill-opacity="${cell.inMonth ? theme.cellOpacity : theme.cellOpacity * 0.62}" stroke="${isToday ? accent : theme.line}" stroke-opacity="${isToday ? 1 : 0.55}" stroke-width="${isToday ? 3 : 1}"/>`,
       );
       if (isToday) {
         parts.push(`<circle cx="${x + 24}" cy="${y + 23}" r="16" fill="${accent}"/>`);

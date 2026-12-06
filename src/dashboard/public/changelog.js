@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.5.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Changed",
+        items: ["Event calendar: every theme is more colourful, with its own background objects such as butterflies, stars, petals and leaves behind the days."],
+      },
+    ],
+  },
+  {
     version: "3.4.1",
     date: "2026-12-06",
     changes: [{ title: "Fixed", items: ["Fixed an issue that could stop the bot from starting."] }],
