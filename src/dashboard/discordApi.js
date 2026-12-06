@@ -257,6 +257,28 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       return `https://discord.com/oauth2/authorize?${query}`;
     },
 
+    // Where the site's "Add to Discord" button sends people: adds the bot and
+    // logs them in at once, so Discord returns them to /auth/callback (with
+    // the server they picked) instead of leaving them on Discord. `guildId`
+    // preselects a server.
+    inviteUrl(state, permissions, guildId) {
+      const query = new URLSearchParams({
+        client_id: config.clientId,
+        response_type: "code",
+        redirect_uri: redirectUri,
+        scope: ["bot", "applications.commands", ...SCOPES].join(" "),
+        permissions,
+        state,
+      });
+      if (guildId) {
+        query.set("guild_id", guildId);
+      }
+      return `https://discord.com/oauth2/authorize?${query}`;
+    },
+
+    // The bot was just added somewhere: read its server list again.
+    forgetBotGuilds: () => botGuilds.forget("all"),
+
     // Swaps the code Discord sent back for an access token.
     async exchangeCode(code) {
       const body = new URLSearchParams({

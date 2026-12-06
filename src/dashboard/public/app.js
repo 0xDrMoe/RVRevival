@@ -1614,12 +1614,25 @@ const formatRoundedCount = (value) => {
 
 // The public numbers, from /api/public/stats. No login needed, and a failure
 // only hides the numbers.
-async function loadPublicStats() {
-  const response = await fetch("/api/public/stats", { credentials: "same-origin" });
-  if (!response.ok) {
-    throw new ApiError(response.status, {});
+// Several parts of a page ask at once (the numbers, the uptime bars, the top
+// bar's status): they share one request, and an answer stays good for 10 s.
+let publicStatsRequest = null;
+function loadPublicStats() {
+  if (!publicStatsRequest || Date.now() - publicStatsRequest.at > 10_000) {
+    const request = fetch("/api/public/stats", { credentials: "same-origin" }).then((response) => {
+      if (!response.ok) {
+        throw new ApiError(response.status, {});
+      }
+      return response.json();
+    });
+    publicStatsRequest = { at: Date.now(), request };
+    request.catch(() => {
+      if (publicStatsRequest?.request === request) {
+        publicStatsRequest = null;
+      }
+    });
   }
-  return response.json();
+  return publicStatsRequest.request;
 }
 
 // 99.96 → "99.9%": rounded down, so the page never claims more uptime than there was.
@@ -1928,8 +1941,8 @@ const LANDING_PRO_LIMITS = ["feeds", "tags", "ticketPanels", "colorRoles", "quot
 function landingPricing(stagger) {
   const money = (period) => formatMoney(PRO_PRICES[period].amount, PRO_PRICES[period].currency);
   const saving = yearlySaving(PRO_PRICES);
-  const proHref = state.me ? "/pro" : "/auth/login?next=%2Fpro";
-  const compareHref = state.me ? "/pro?section=compare" : "/guide?topic=plans";
+  const proHref = "/pro";
+  const compareHref = "/pro?section=compare";
   const list = (keys) => h("ul", { class: "landing-plan-list" }, keys.map(([key, values]) => h("li", {}, icon("check"), t(key, values))));
   return landingSection(
     "pricing",
@@ -2115,9 +2128,12 @@ let footerStats = null;
 // it leads somewhere.
 function siteFooter() {
   const supportLink = h("a", { href: "/discord", hidden: true, rel: "noopener" }, t("footerSupportServer"));
+  // Shown once the stats say /vote leads somewhere (VOTE_URL).
+  const voteLink = h("a", { href: "/vote", hidden: true, rel: "noopener" }, t("footerVote"));
   footerStats ??= loadPublicStats().catch(() => null);
   footerStats.then((stats) => {
     supportLink.hidden = !stats?.supportServer;
+    voteLink.hidden = !stats?.voteLink;
   });
   const column = (title, ...links) => h("div", { class: "site-footer-column" }, h("h3", {}, title), ...links);
   return h(
@@ -2138,11 +2154,12 @@ function siteFooter() {
         h("a", { href: state.me ? "/servers" : "/auth/login" }, t("landingDashboard")),
         h("a", { href: "/changelog" }, t("navChangelog")),
         h("a", { href: "/partners" }, t("navPartners")),
+        voteLink,
       ),
       column(
         t("footerHelp"),
         h("a", { href: "/guide" }, t("page_guide")),
-        h("a", { href: state.me ? "/pro" : "/guide?topic=plans" }, t("footerPricing")),
+        h("a", { href: "/pro" }, t("footerPricing")),
         h("a", { href: "/status" }, t("navStatus")),
         supportLink,
       ),
@@ -2715,7 +2732,7 @@ async function showServers({ refresh = false } = {}) {
   );
   const inviteCards = invitable.map((guild) =>
     serverCard(guild, {
-      href: `${state.me.inviteUrl}&guild_id=${guild.id}`,
+      href: `${state.me.inviteUrl}${state.me.inviteUrl.includes("?") ? "&guild_id=" : "?guild="}${guild.id}`,
       banner: "banner-muted",
       badge: h("span", { class: "badge" }, icon("plus", "icon small"), t("serversInvite")),
       extra: { target: "_blank", rel: "noopener" },
@@ -2760,7 +2777,33 @@ async function showServers({ refresh = false } = {}) {
 // Stripe), the billing portal, and which of their servers get it: each
 // subscription covers a few servers (routes/billing.js, plans/subscriptions.js).
 
+// What a visitor sees at /pro: the prices, the comparison and the billing
+// questions, with buttons that log them in and bring them back here.
+async function showProVisitor() {
+  const pro = await fetch("/api/public/pro", { credentials: "same-origin" }).then((response) => (response.ok ? response.json() : Promise.reject(new ApiError(response.status, {}))));
+  const params = new URLSearchParams(location.search);
+  // A referral or gift link is remembered through the login.
+  const ref = params.get("ref");
+  if (ref && /^[a-z2-9]{8}$/.test(ref)) {
+    remember("proRef", ref);
+  }
+  const gift = params.get("gift");
+  if (gift && /^[A-Za-z0-9-]{12,24}$/.test(gift)) {
+    remember("proGiftCode", gift);
+  }
+  const body = h("div", { class: "pro-page" }, ...proContent(pro, null, () => {}));
+  show(h("div", { class: "public-guide" }, publicBar(), h("div", { class: "pro-wrap" }, hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body), siteFooter()));
+  if (params.get("section") === "compare") {
+    requestAnimationFrame(() => document.getElementById("pro-compare")?.scrollIntoView({ block: "start" }));
+  }
+}
+
 async function showPro() {
+  await loadMeQuietly();
+  if (!state.me) {
+    await showProVisitor();
+    return;
+  }
   const [me, pro] = await Promise.all([api("/api/me"), api("/api/pro")]);
   state.me = me;
   renderChrome();
@@ -2884,7 +2927,13 @@ function proContent(data, wanted, draw) {
     location.href = url;
   };
   // A referral link's code (/pro?ref=...), remembered until they subscribe.
-  const checkout = (period) => openStripe("/api/pro/checkout", { period, ref: recall("proRef") ?? undefined });
+  // A visitor logs in first and comes back to this page to pay.
+  const checkout = (period) =>
+    data.visitor
+      ? async () => {
+          location.href = "/auth/login?next=%2Fpro";
+        }
+      : openStripe("/api/pro/checkout", { period, ref: recall("proRef") ?? undefined });
   const periodPrice = (period) => (prices[period] ? formatMoney(prices[period].amount, prices[period].currency) : "");
   const saving = yearlySaving(prices);
   const active = data.subscriptions.filter((entry) => entry.active);
@@ -2921,7 +2970,8 @@ function proContent(data, wanted, draw) {
       ),
     );
   };
-  const periods = data.buy.card ? (data.buy.yearly ? ["month", "year"] : ["month"]) : [];
+  // A visitor sees every price there is, even before card payments are set up.
+  const periods = data.visitor ? Object.keys(prices).filter((period) => period === "month" || period === "year") : data.buy.card ? (data.buy.yearly ? ["month", "year"] : ["month"]) : [];
   const options = periods.length
     ? h("div", { class: "pro-options" }, periods.map((period) => planOption(period, period === "year" || periods.length === 1)))
     : null;
@@ -3006,8 +3056,8 @@ function proContent(data, wanted, draw) {
         t("proChooseTitle"),
         "sparkles",
         "purple",
-        h("p", { class: "pro-lead" }, data.subscriptions.length ? t("proNoActive") : t("proOnFree")),
-        canBuy ? options : h("p", { class: "help" }, t("planBuySoon")),
+        h("p", { class: "pro-lead" }, data.visitor ? t("proVisitorLead", { days: data.trialDays ?? 7 }) : data.subscriptions.length ? t("proNoActive") : t("proOnFree")),
+        canBuy || data.visitor ? options : h("p", { class: "help" }, t("planBuySoon")),
         discordBuy ? h("div", { class: "toolbar" }, discordBuy) : null,
         priceNote,
         data.subscriptions.length ? h("ul", { class: "pro-subscriptions" }, data.subscriptions.map(subscriptionItem)) : null,
@@ -3104,6 +3154,9 @@ function proContent(data, wanted, draw) {
   const extras = proExtras(data, draw, busyButton, openStripe);
   for (const extra of extras) {
     extra.classList.add("pro-span");
+  }
+  if (data.visitor) {
+    return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, compare, howItWorks];
   }
   return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, servers, ...extras, compare, howItWorks];
 }
@@ -6030,6 +6083,13 @@ async function showLogging(guildId) {
         field("ticketLogChannel", "ticketLogChannelHelp", channelPicker("ticketLogChannelId")),
         testRow(guildId, data, "logs", "testLogsHelp"),
       ),
+      card(
+        t("weeklyReportTitle"),
+        "chart",
+        "green",
+        h("p", { class: "help" }, t("weeklyReportHelp")),
+        field("weeklyReportChannel", "weeklyReportChannelHelp", channelPicker("weeklyReportChannelId", t("weeklyReportOff"))),
+      ),
       card(t("logQuickTitle"), "zap", "purple", h("p", { class: "help" }, t("logQuickHelp")), h("div", { class: "switch-grid" }, quickGroups.map((group) => group.element))),
       onlyIn("advanced", card(t("logRoutesTitle"), "list", "blue", h("p", { class: "help" }, t("logRoutesHelp")), routes.element)),
       onlyIn(
@@ -6094,6 +6154,7 @@ async function showLogging(guildId) {
       logsChannelId: selectValue("logsChannelId"),
       modLogChannelId: selectValue("modLogChannelId"),
       serverLogChannelId: selectValue("serverLogChannelId"),
+      weeklyReportChannelId: selectValue("weeklyReportChannelId"),
       disabledLogEvents: (form) => {
         const off = [...form.querySelectorAll('input[name="logEvent"]')].filter((box) => !box.checked).map((box) => box.value);
         return off.length > 0 ? off : null;
@@ -11919,11 +11980,31 @@ async function showAccess(guildId) {
 
 // --- Overview ----------------------------------------------------------------
 
+// Just back from adding the bot (GET /invite ends at /g/<id>?added=1): Discord
+// can take a moment to list the new server, so its page gets a second and a
+// third try before saying it isn't there.
+async function loadOverview(guildId, tries) {
+  const load = () => Promise.all([loadGuild(guildId), api(`/api/guilds/${guildId}/stats?tz=${new Date().getTimezoneOffset()}`)]);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await load();
+    } catch (error) {
+      const notThereYet = error instanceof ApiError && (error.status === 403 || error.status === 404);
+      if (!notThereYet || attempt >= tries) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+}
+
 async function showOverview(guildId) {
-  const [data, stats] = await Promise.all([
-    loadGuild(guildId),
-    api(`/api/guilds/${guildId}/stats?tz=${new Date().getTimezoneOffset()}`),
-  ]);
+  const justAdded = new URLSearchParams(location.search).get("added") === "1";
+  const [data, stats] = await loadOverview(guildId, justAdded ? 3 : 1);
+  if (justAdded) {
+    history.replaceState(null, "", `/g/${guildId}`);
+    state.lastUrl = currentUrl();
+  }
   const { guild } = data;
   const casesLink = (params = {}) => {
     const query = new URLSearchParams(params);
@@ -12152,11 +12233,16 @@ async function showOverview(guildId) {
           extra: guildPlan() === Plan.PRO ? h("span", { class: "pro-hero-mark", title: t("planProTitle") }, butterfly("pro-fly"), proBadge()) : null,
         }),
       ),
+      // Fresh from Add to Discord: a welcome and the setup steps come first.
+      justAdded && manage
+        ? h("div", { class: "added-welcome", role: "status" }, butterfly("added-fly"), h("div", {}, h("strong", {}, t("addedTitle", { name: guild.name })), h("p", {}, t("addedText"))))
+        : null,
+      justAdded && manage ? setupCard(data, { open: true }) : null,
       tiles,
       stats.checkup ? checkupCard(stats.checkup, guildId) : null,
       manage ? featuresCard(data) : null,
       manage ? planCard(data) : null,
-      manage ? setupCard(data) : null,
+      manage && !justAdded ? setupCard(data) : null,
       card(t("chartTitle"), "chart", "pink", legend, chartBox),
       lists,
     ),
@@ -12172,8 +12258,16 @@ function planCard(data) {
   const statusKey =
     plan.source === "trial" ? "planStatusTrial" : plan.source === "grant" ? "planStatusGrant" : plan.source === "subscription" ? (plan.fromYou ? "planStatusYours" : "planStatusMember") : "planStatusPro";
   const status = pro ? t(statusKey, { until }) : t("planStatusFree");
+  // On a trial the button is there too: that's when keeping Pro is decided.
+  const onTrial = pro && plan.source === "trial";
+  const trialNote =
+    onTrial && plan.expiresAt && plan.expiresAt - Date.now() <= 2 * 24 * 60 * 60 * 1000
+      ? h("p", { class: "tip plan-trial-note" }, icon("clock"), h("span", {}, t("planTrialEndsSoon", { date: formatDate(plan.expiresAt) })))
+      : !pro && plan.trialEndedAt
+        ? h("p", { class: "tip plan-trial-note" }, icon("clock"), h("span", {}, t("planTrialEnded", { date: formatDate(plan.trialEndedAt) })))
+        : null;
   const getPro =
-    !pro && plan.canBuy && !data.devView
+    (!pro || onTrial) && plan.canBuy && !data.devView
       ? h("a", { class: "button primary small", href: `/pro?server=${data.guild.id}` }, icon("sparkles", "icon small"), t("planGetPro"))
       : null;
   const trialButton =
@@ -12208,6 +12302,7 @@ function planCard(data) {
     "sparkles",
     "purple",
     h("p", {}, guildPlanChip(plan), " ", status),
+    trialNote,
     h("p", { class: "help" }, t("planPromise")),
     h(
       "ul",
@@ -18866,9 +18961,7 @@ async function showGuide(guildId) {
 async function showPublicGuide() {
   await Promise.all([loadMeQuietly(), loadGuide()]);
   if (!state.me && state.publicAiReady === undefined) {
-    const stats = await fetch("/api/public/stats", { credentials: "same-origin" })
-      .then((response) => (response.ok ? response.json() : null))
-      .catch(() => null);
+    const stats = await loadPublicStats().catch(() => null);
     state.publicAiReady = stats?.aiReady === true;
   }
   show(h("div", { class: "public-guide" }, publicBar(), guideContent(null), siteFooter()));
@@ -18982,8 +19075,9 @@ function takeReturn() {
 // Finds out whether someone is logged in, without sending them to log in.
 async function loadMeQuietly() {
   if (!state.me) {
-    const response = await fetch("/api/me", { credentials: "same-origin" }).catch(() => null);
-    state.me = response?.ok ? await response.json().catch(() => null) : null;
+    const response = await fetch("/api/me?quiet=1", { credentials: "same-origin" }).catch(() => null);
+    const me = response?.ok ? await response.json().catch(() => null) : null;
+    state.me = me && !me.anonymous ? me : null;
     renderChrome();
   }
 }

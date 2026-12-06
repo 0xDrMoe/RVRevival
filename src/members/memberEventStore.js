@@ -29,6 +29,7 @@ export class MemberEventStore {
       perHour: db.prepare(`
         SELECT CAST((at - ?) / 3600000 AS INTEGER) AS hour, COUNT(*) AS total FROM member_events
         WHERE guild_id = ? AND kind = ? AND at >= ? GROUP BY hour`),
+      between: db.prepare("SELECT COUNT(*) AS total FROM member_events WHERE guild_id = ? AND kind = ? AND at >= ? AND at < ?"),
       latest: db.prepare("SELECT user_id, at FROM member_events WHERE guild_id = ? AND kind = ? ORDER BY at DESC, id DESC LIMIT ?"),
     };
   }
@@ -44,6 +45,11 @@ export class MemberEventStore {
   // [{ kind, at }], newest first.
   list(guildId, userId, limit = MAX_EVENTS_PER_MEMBER) {
     return this.#statements.list.all(guildId, userId, limit).map(({ kind, at }) => ({ kind, at }));
+  }
+
+  // How many joins (or leaves) from `from` up to, not including, `to`.
+  countBetween(guildId, kind, from, to) {
+    return Number(this.#statements.between.get(guildId, kind, from, to).total);
   }
 
   // [{ userId, leftAt }] for people whose last recorded event is leaving, newest first.

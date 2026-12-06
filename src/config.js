@@ -304,6 +304,20 @@ export function supportInviteUrl(env = process.env) {
   return url.replace(/\/$/, "");
 }
 
+// Where <site>/vote sends people and what /botinfo's Vote button opens:
+// VOTE_URL, the bot's voting page on a bot list (an https:// address). Empty:
+// null, /vote is a 404 and no Vote link shows anywhere.
+export function voteUrl(env = process.env) {
+  const url = env.VOTE_URL?.trim();
+  if (!url) {
+    return null;
+  }
+  if (!/^https:\/\/[^\s"'<>]+$/.test(url)) {
+    throw new ConfigError("VOTE_URL should be an https:// address like https://top.gg/bot/<id>/vote (or empty).");
+  }
+  return url;
+}
+
 // Settings for running the web dashboard (npm run dashboard).
 // DEVELOPER_IDS: Discord user IDs, separated by commas or spaces, who may use
 // the dashboard's Developer section besides the bot's owner and its Developer
@@ -337,6 +351,8 @@ export function loadDashboardConfig(env = process.env) {
     partnerApply: partnerApplyUrl(env),
     // Where /discord goes (the support server's invite), or null.
     supportInvite: supportInviteUrl(env),
+    // Where /vote goes (the bot's page on a bot list), or null.
+    voteUrl: voteUrl(env),
     // Lets the Feeds page add Twitch and Kick channels.
     live: liveCredentials(env),
     // Whether the AI assistant is on for this bot, and its limit, for the AI assistant page.

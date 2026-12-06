@@ -27,6 +27,7 @@ const CHANNEL_PAGES = {
   [Setting.LEAVE_CHANNEL]: "welcome",
   [Setting.COUNTRY_CHANNEL]: "country",
   [Setting.WEEKLY_BOARD_CHANNEL]: "levels",
+  [Setting.WEEKLY_REPORT_CHANNEL]: "logging",
 };
 
 const isId = (value) => typeof value === "string" && /^\d{17,20}$/.test(value);

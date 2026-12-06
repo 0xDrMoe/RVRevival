@@ -19,6 +19,7 @@ import {
 } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
+import { voteUrl } from "../config.js";
 import { inviteLink } from "../guilds/invite.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -81,15 +82,29 @@ export function buildBotInfoEmbed({ client, language, color, commandCount, stats
 }
 
 // Link buttons: the dashboard and Privacy Policy (when DASHBOARD_URL is set)
-// and the invite link.
-export function botInfoButtons({ clientId, dashboardUrl, language }) {
+// and the invite link. With a dashboard, the invite goes through its /invite
+// address, which brings the person to their new server's dashboard afterwards.
+// A VOTE_URL that isn't an address is reported by the config check at start;
+// here it only means no button.
+function safeVoteUrl() {
+  try {
+    return voteUrl();
+  } catch {
+    return null;
+  }
+}
+
+export function botInfoButtons({ clientId, dashboardUrl, language, voteLink = null }) {
   const text = (key) => translate(language, key);
   const buttons = [];
   if (dashboardUrl) {
     buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(dashboardUrl).setLabel(text("botInfoDashboard")).setEmoji("🦋"));
   }
   if (clientId) {
-    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(inviteLink(clientId)).setLabel(text("botInfoInvite")));
+    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(dashboardUrl ? `${dashboardUrl}/invite` : inviteLink(clientId)).setLabel(text("botInfoInvite")));
+  }
+  if (voteLink) {
+    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(voteLink).setLabel(text("botInfoVote")).setEmoji("⭐"));
   }
   if (dashboardUrl) {
     buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}/privacy`).setLabel(text("botInfoPrivacy")));
@@ -99,14 +114,15 @@ export function botInfoButtons({ clientId, dashboardUrl, language }) {
 
 // Options: guildSettings (for the Branding colour), forcedLanguage,
 // dashboardUrl, commandCount() (how many slash commands the bot has), now
-export function createBotInfoCommands({ guildSettings, forcedLanguage, dashboardUrl, commandCount = () => 0, now = Date.now }) {
+// `voteLink`: the bot's voting page on a bot list (VOTE_URL), for a Vote button.
+export function createBotInfoCommands({ guildSettings, forcedLanguage, dashboardUrl, commandCount = () => 0, now = Date.now, voteLink = safeVoteUrl() }) {
   async function botinfo(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const color = interaction.guildId ? accentColor(guildSettings, interaction.guildId, BRAND_COLOR) : BRAND_COLOR;
     const embed = buildBotInfoEmbed({ client: interaction.client, language, color, commandCount: commandCount() });
     await interaction.reply({
       embeds: [embed],
-      components: botInfoButtons({ clientId: interaction.client.user?.id ?? interaction.applicationId, dashboardUrl, language }),
+      components: botInfoButtons({ clientId: interaction.client.user?.id ?? interaction.applicationId, dashboardUrl, language, voteLink }),
       allowedMentions: { parse: [] },
       ...(interaction.options.getBoolean("private") ? { flags: MessageFlags.Ephemeral } : {}),
     });

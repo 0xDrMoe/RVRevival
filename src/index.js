@@ -10,6 +10,9 @@ import { normalizeAutomod } from "./automod/config.js";
 import { createCountryChannelGuard } from "./channels/countryChannelGuard.js";
 import { createCommands } from "./commands/index.js";
 import { PlanStore, useLaunchOfferEnd, usePlanStore } from "./plans/plans.js";
+import { createTrialReminders } from "./plans/trialReminders.js";
+import { createBotListPoster, topggToken } from "./stats/botLists.js";
+import { createWeeklyReport, WeeklyReportStore } from "./stats/weeklyReport.js";
 import { CardBackgroundStore, useCardBackgrounds } from "./images/cardLook.js";
 import { createSupporterRoles } from "./plans/supporterRoles.js";
 import { saveEntitlement, syncEntitlements } from "./plans/discordEntitlements.js";
@@ -255,6 +258,7 @@ async function start() {
   // Members' XP for leveling (/rank, /levels).
   const levels = new LevelStore(db);
   const weeklyBoards = new WeeklyBoardStore(db);
+  const weeklyReports = new WeeklyReportStore(db);
   // Commands run and uptime, for the dashboard's public landing page.
   const botStats = new BotStatsStore(db);
   // Outages and their timelines, for the /status page (stats/incidents.js).
@@ -550,6 +554,7 @@ async function start() {
     [Setting.WELCOME_CHANNEL, "The welcome channel was deleted; set a new one with /welcome channel"],
     [Setting.LEAVE_CHANNEL, "The leave channel was deleted; set a new one with /welcome leave-channel"],
     [Setting.WEEKLY_BOARD_CHANNEL, "The weekly leaderboard channel was deleted; pick a new one on the dashboard's Leveling page"],
+    [Setting.WEEKLY_REPORT_CHANNEL, "The weekly report channel was deleted; pick a new one on the dashboard's Logging page"],
   ];
 
   // Runs an event handler, logging instead of crashing if it fails.
@@ -581,6 +586,7 @@ async function start() {
   let scheduledMessageScheduler;
   let birthdays;
   let weeklyBoard;
+  let weeklyReport;
   let tempRoleScheduler;
   let channelTimerScheduler;
   let feedPoller;
@@ -590,6 +596,11 @@ async function start() {
   let colorPanelSweep;
   let raidSweep;
   let livePoller;
+  let trialReminders;
+  const botLists = createBotListPoster({ token: topggToken(), logger });
+  if (botLists.enabled) {
+    registerSecret(topggToken());
+  }
 
   function connect(intents) {
     client = scopeClientEvents(new Client({ intents, partials: PARTIALS, sweepers: SWEEPERS, rest: REST_OPTIONS }), {
@@ -652,6 +663,10 @@ async function start() {
       weeklyBoard?.stop();
       weeklyBoard = createWeeklyBoard({ client: readyClient, guildSettings, levels, store: weeklyBoards, logger, forcedLanguage });
       weeklyBoard.start();
+      // Last week's numbers for staff, every Monday (stats/weeklyReport.js).
+      weeklyReport?.stop();
+      weeklyReport = createWeeklyReport({ client: readyClient, guildSettings, store: weeklyReports, memberEvents, cases: store, tickets, commandUsage, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
+      weeklyReport.start();
       tempRoleScheduler?.stop();
       tempRoleScheduler = createTempRoleScheduler({ client: readyClient, store: tempRoles, modLog, logger });
       tempRoleScheduler.start();
@@ -726,6 +741,12 @@ async function start() {
         guildListSync = setInterval(() => syncGuildList(readyClient), GUILD_SYNC_MS);
         guildListSync.unref();
         departedGuilds.start(readyClient);
+        // The server count on bot lists (TOPGG_TOKEN); nothing without a token.
+        botLists.start(() => ({ servers: readyClient.guilds.cache.size, shards: readyClient.ws.shards?.size ?? 1 }));
+        // Tells a trial's starter when it's about to end and when it has ended.
+        trialReminders?.stop();
+        trialReminders = createTrialReminders({ client: readyClient, plans, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
+        trialReminders.start();
       }
       inviteTracker.primeAll(servedGuilds(readyClient)).catch((error) => logger.error("Couldn't load invites", { error }));
       // Registers the slash commands again when they changed since the last
@@ -1060,6 +1081,7 @@ async function start() {
       scheduledMessageScheduler?.stop();
       birthdays?.stop();
       weeklyBoard?.stop();
+      weeklyReport?.stop();
       tempRoleScheduler?.stop();
       channelTimerScheduler?.stop();
       feedPoller?.stop();
@@ -1078,6 +1100,8 @@ async function start() {
       storeSafely("saving recent messages", () => messageStore.flush());
       backups.stop();
       departedGuilds.stop();
+      botLists.stop();
+      trialReminders?.stop();
       if (isCustom) {
         countSafely("custom bot stop", () => customBots.stopped(CUSTOM_GUILD_ID));
       }

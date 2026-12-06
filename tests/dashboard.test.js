@@ -336,6 +336,7 @@ describe("dashboard", () => {
       inviteUrl: expect.stringContaining(`client_id=${config.clientId}`),
       partnerApply: null,
       supportServer: false,
+      voteLink: false,
       aiReady: true,
     });
     expect(response.body).not.toContain("secret reason");

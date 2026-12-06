@@ -226,7 +226,7 @@ const FEATURE_PARTS = [
         who: "Server owners and admins. The plan is per server; the **Plan** card on the Overview shows it.",
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
-          "**Try Pro.** The server owner can start one free 7-day trial per server from that card. Nothing is charged, and it ends by itself.",
+          "**Try Pro.** The server owner can start one free 7-day trial per server from that card. Nothing is charged, and it ends by itself. Rabble sends the owner a DM two days before the trial ends and when it has ended, and the card says so too.",
           `**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe with a card: ${usd(PRO_PRICES.month)} a month, or ${usd(PRO_PRICES.year)} a year. Each subscription covers 3 servers you manage.`,
           "**Pick your servers.** On the same page, press **Use Pro here** next to a server. You can move Pro to another server any time.",
           "**Partner, small and non-profit servers** can ask the Rabble team for Pro for free.",
@@ -729,6 +729,7 @@ const FEATURE_PARTS = [
             ["**Server log: members**", "Joins (account age, look-alike warnings, the invite used and who made it), leaves (how long they stayed, roles, nickname), nickname, role and timeout changes (and who made them), username, display name and avatar changes, and boosts."],
             ["**Server log: voice**", "Joins, leaves (with time spent), moves between channels (and who moved them), and server mutes and deafens (and who did them)."],
             ["**Server log: server changes**", "Channels and categories, permission overwrites, roles (each permission added or removed), server settings, emojis, stickers and sounds, invites, webhooks, threads, scheduled events, bots and apps, and Discord AutoMod rules. Each says what changed, before → after, and who did it."],
+            ["**Weekly report** (optional)", "Every Monday (UTC), last week's numbers in a staff channel you pick on the Logging page: members joined and left, cases by action, tickets opened and closed, and the most used commands. Counts only. A week with nothing to report isn't posted."],
           ],
         },
         commands: [
