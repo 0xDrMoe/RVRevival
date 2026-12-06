@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.13.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "`/role in`: give a role to, or take it from, every member who has another role. It shows how many members it changes and asks you to confirm first.",
+          "`/role change`: give a member one role and take another away in one command.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.12.0",
     date: "2026-12-06",
     changes: [

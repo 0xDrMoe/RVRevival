@@ -153,6 +153,8 @@ export function createCommands({
   const moderationOptions = { logger, guildSettings, forcedLanguage, moderation };
   // memberLoader is shared, so /roleinfo, /massrole and the stats counters load a
   // server's member list only once.
+  // /massrole also runs /role in, so both share the one job per server.
+  const massRole = createMassRoleCommand({ guildSettings, modLog, forcedLanguage, memberLoader });
   const commands = [
     createCountryCommand({ logger, guildSettings, forcedLanguage, roleService, confirmations: roleConfirmations }),
     createCountryStaffCommand({ logger, guildSettings, forcedLanguage, roleService }),
@@ -169,8 +171,8 @@ export function createCommands({
     createModstatsCommand(moderationOptions),
     createClearWarnsCommand({ moderation, modLog, forcedLanguage }),
     ...createChannelToolCommands({ guildSettings, modLog, forcedLanguage, channelTimers }),
-    ...createMemberToolCommands({ guildSettings, modLog, forcedLanguage }),
-    createMassRoleCommand({ guildSettings, modLog, forcedLanguage, memberLoader }),
+    ...createMemberToolCommands({ guildSettings, modLog, forcedLanguage, massRole }),
+    massRole,
     createWelcomeCommand({ guildSettings, forcedLanguage }),
     createTestCommand({ guildSettings, forcedLanguage }),
     createRolePanelCommand({ guildSettings, logger, forcedLanguage, confirmations: roleConfirmations }),
