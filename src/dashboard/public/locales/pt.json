@@ -228,6 +228,8 @@
   "setupSkipped": "Ignorado",
   "setupUndo": "Desfazer",
   "setupShow": "Mostrar",
+  "addedTitle": "O Rabble já está em {name}.",
+  "addedText": "Comece pelos passos de Configuração abaixo. Cada um leva um minuto, e você pode pular os que não precisar.",
   "moderationIntro": "Quem pode moderar e onde os casos de moderação são postados.",
   "sectionModLog": "Log de moderação",
   "loggingIntro": "Onde o bot guarda os registros e o que o log do servidor acompanha.",

@@ -13473,3 +13473,23 @@ dialog.appearance::backdrop {
   text-align: left;
   vertical-align: top;
 }
+
+/* --- Welcome after Add to Discord (Overview, /g/<id>?added=1) -------------- */
+.added-welcome {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius, 14px);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.added-welcome p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.added-welcome .added-fly {
+  flex: none;
+  width: 36px;
+  height: 36px;
+}

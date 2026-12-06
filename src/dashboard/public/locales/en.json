@@ -228,6 +228,8 @@
   "setupSkipped": "Skipped",
   "setupUndo": "Undo",
   "setupShow": "Show",
+  "addedTitle": "Rabble is now in {name}.",
+  "addedText": "Start with the Setup steps below. Each one takes a minute, and you can skip any you don't need.",
   "moderationIntro": "Who can moderate, and where moderation cases are posted.",
   "sectionModLog": "Mod log",
   "loggingIntro": "Where the bot keeps its records, and what the server log watches.",

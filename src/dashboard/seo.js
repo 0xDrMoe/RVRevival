@@ -164,6 +164,7 @@ export function publicRobots(baseUrl) {
     "User-agent: *",
     "Disallow: /api/",
     "Disallow: /auth/",
+    "Disallow: /invite",
     "Disallow: /g/",
     "Disallow: /servers",
     "Disallow: /hooks/",

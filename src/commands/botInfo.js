@@ -81,7 +81,8 @@ export function buildBotInfoEmbed({ client, language, color, commandCount, stats
 }
 
 // Link buttons: the dashboard and Privacy Policy (when DASHBOARD_URL is set)
-// and the invite link.
+// and the invite link. With a dashboard, the invite goes through its /invite
+// address, which brings the person to their new server's dashboard afterwards.
 export function botInfoButtons({ clientId, dashboardUrl, language }) {
   const text = (key) => translate(language, key);
   const buttons = [];
@@ -89,7 +90,7 @@ export function botInfoButtons({ clientId, dashboardUrl, language }) {
     buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(dashboardUrl).setLabel(text("botInfoDashboard")).setEmoji("🦋"));
   }
   if (clientId) {
-    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(inviteLink(clientId)).setLabel(text("botInfoInvite")));
+    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(dashboardUrl ? `${dashboardUrl}/invite` : inviteLink(clientId)).setLabel(text("botInfoInvite")));
   }
   if (dashboardUrl) {
     buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}/privacy`).setLabel(text("botInfoPrivacy")));

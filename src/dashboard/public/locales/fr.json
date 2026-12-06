@@ -228,6 +228,8 @@
   "setupSkipped": "Ignoré",
   "setupUndo": "Annuler",
   "setupShow": "Afficher",
+  "addedTitle": "Rabble est maintenant dans {name}.",
+  "addedText": "Commence par les étapes de configuration ci-dessous. Chacune prend une minute, et tu peux passer celles dont tu n'as pas besoin.",
   "moderationIntro": "Qui peut modérer, et où les cas sont publiées.",
   "sectionModLog": "Logs de modération",
   "loggingIntro": "Où le bot tient ses logs, et ce que surveille le logs du serveur.",

@@ -2728,7 +2728,7 @@ async function showServers({ refresh = false } = {}) {
   );
   const inviteCards = invitable.map((guild) =>
     serverCard(guild, {
-      href: `${state.me.inviteUrl}&guild_id=${guild.id}`,
+      href: `${state.me.inviteUrl}${state.me.inviteUrl.includes("?") ? "&guild_id=" : "?guild="}${guild.id}`,
       banner: "banner-muted",
       badge: h("span", { class: "badge" }, icon("plus", "icon small"), t("serversInvite")),
       extra: { target: "_blank", rel: "noopener" },
@@ -11968,11 +11968,31 @@ async function showAccess(guildId) {
 
 // --- Overview ----------------------------------------------------------------
 
+// Just back from adding the bot (GET /invite ends at /g/<id>?added=1): Discord
+// can take a moment to list the new server, so its page gets a second and a
+// third try before saying it isn't there.
+async function loadOverview(guildId, tries) {
+  const load = () => Promise.all([loadGuild(guildId), api(`/api/guilds/${guildId}/stats?tz=${new Date().getTimezoneOffset()}`)]);
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await load();
+    } catch (error) {
+      const notThereYet = error instanceof ApiError && (error.status === 403 || error.status === 404);
+      if (!notThereYet || attempt >= tries) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  }
+}
+
 async function showOverview(guildId) {
-  const [data, stats] = await Promise.all([
-    loadGuild(guildId),
-    api(`/api/guilds/${guildId}/stats?tz=${new Date().getTimezoneOffset()}`),
-  ]);
+  const justAdded = new URLSearchParams(location.search).get("added") === "1";
+  const [data, stats] = await loadOverview(guildId, justAdded ? 3 : 1);
+  if (justAdded) {
+    history.replaceState(null, "", `/g/${guildId}`);
+    state.lastUrl = currentUrl();
+  }
   const { guild } = data;
   const casesLink = (params = {}) => {
     const query = new URLSearchParams(params);
@@ -12201,11 +12221,16 @@ async function showOverview(guildId) {
           extra: guildPlan() === Plan.PRO ? h("span", { class: "pro-hero-mark", title: t("planProTitle") }, butterfly("pro-fly"), proBadge()) : null,
         }),
       ),
+      // Fresh from Add to Discord: a welcome and the setup steps come first.
+      justAdded && manage
+        ? h("div", { class: "added-welcome", role: "status" }, butterfly("added-fly"), h("div", {}, h("strong", {}, t("addedTitle", { name: guild.name })), h("p", {}, t("addedText"))))
+        : null,
+      justAdded && manage ? setupCard(data, { open: true }) : null,
       tiles,
       stats.checkup ? checkupCard(stats.checkup, guildId) : null,
       manage ? featuresCard(data) : null,
       manage ? planCard(data) : null,
-      manage ? setupCard(data) : null,
+      manage && !justAdded ? setupCard(data) : null,
       card(t("chartTitle"), "chart", "pink", legend, chartBox),
       lists,
     ),

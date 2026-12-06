@@ -93,7 +93,7 @@ import {
   saveMainPanel,
 } from "../tickets/panels.js";
 import { checkMessage, editableMessage, InvalidMessage, messageSummary, parseMessageLink } from "../messages/embedMessage.js";
-import { inviteLink } from "../guilds/invite.js";
+import { INVITE_PERMISSIONS, inviteLink } from "../guilds/invite.js";
 import { SentMessageStore } from "../messages/sentMessageStore.js";
 import { defaultFeedMessages } from "../feeds/feeds.js";
 import { FeedStore } from "../feeds/feedStore.js";
@@ -252,6 +252,9 @@ const STATE_COOKIE = "rv_oauth_state";
 // the Pro page a visitor pressed Subscribe on. Only these exact shapes, so a
 // link can never send someone to another site.
 const NEXT_COOKIE = "rv_next";
+// Set while someone is adding the bot through /invite, so backing out of
+// Discord's page isn't reported as a failed login.
+const INVITE_COOKIE = "rv_invite";
 export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare)?)$/;
 // How long a person's Discord server list (and their permissions) is trusted.
 const GUILD_LIST_MS = 5 * 60 * 1000;
@@ -444,7 +447,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const developers = createDeveloperCheck({ discord, developerIds: config.developerIds ?? [], logger });
   const devActions = new DevActionStore(db);
   const noteDevView = createViewNotes(devActions);
-  const inviteUrl = inviteLink(discord.clientId);
+  // The site's own Add to Discord address (GET /invite below) when Discord
+  // can send people back here; otherwise Discord's plain invite page.
+  const inviteUrl = typeof discord.inviteUrl === "function" ? `${config.url.replace(/\/+$/, "")}/invite` : inviteLink(discord.clientId);
   const secureCookies = config.url.startsWith("https://");
   const cookieOptions = { path: "/", httpOnly: true, secure: secureCookies, sameSite: "lax" };
 
@@ -629,12 +634,30 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return reply.redirect(discord.authorizeUrl(state));
   });
 
+  // Add to Discord, from the site: Discord adds the bot, logs the person in
+  // and sends them back to /auth/callback with the server they chose, so they
+  // land on that server's dashboard ready to set it up. ?guild= preselects a
+  // server (the server list's "Add" cards).
+  app.get("/invite", authLimit, async (request, reply) => {
+    if (typeof discord.inviteUrl !== "function") {
+      return reply.redirect(inviteLink(discord.clientId));
+    }
+    const state = randomBytes(16).toString("base64url");
+    reply.setCookie(STATE_COOKIE, state, { ...cookieOptions, signed: true, maxAge: 600 });
+    reply.setCookie(INVITE_COOKIE, "1", { ...cookieOptions, maxAge: 600 });
+    const guildId = DISCORD_ID.test(request.query?.guild ?? "") ? request.query.guild : undefined;
+    return reply.header("Cache-Control", "no-store").redirect(discord.inviteUrl(state, INVITE_PERMISSIONS, guildId));
+  });
+
   app.get("/auth/callback", authLimit, async (request, reply) => {
     const { code, state, error } = request.query ?? {};
     const saved = request.unsignCookie(request.cookies[STATE_COOKIE] ?? "");
     reply.clearCookie(STATE_COOKIE, cookieOptions);
+    const inviting = request.cookies[INVITE_COOKIE] === "1";
+    reply.clearCookie(INVITE_COOKIE, cookieOptions);
     if (error || !code || !saved.valid || !sameText(saved.value, state)) {
-      return reply.redirect("/?login=failed");
+      // Pressing Cancel on Discord's "add to server" page isn't a failed login.
+      return reply.redirect(inviting && error === "access_denied" ? "/" : "/?login=failed");
     }
     let token;
     let user;
@@ -659,6 +682,15 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     logger.info("Dashboard login", { userId: user.id });
     const next = request.unsignCookie(request.cookies[NEXT_COOKIE] ?? "");
     reply.clearCookie(NEXT_COOKIE, cookieOptions);
+    // Back from adding the bot: straight to the new server's dashboard. Only
+    // when this browser started at /invite, so a crafted link can't steer a
+    // plain login. The page itself checks they may manage that server.
+    const addedTo = inviting && DISCORD_ID.test(request.query?.guild_id ?? "") ? request.query.guild_id : null;
+    if (addedTo) {
+      discord.forgetBotGuilds?.();
+      logger.info("Bot added through the site", { userId: user.id, guildId: addedTo });
+      return reply.redirect(`/g/${addedTo}?added=1`);
+    }
     return reply.redirect(next.valid && SAFE_NEXT.test(next.value ?? "") ? next.value : "/servers");
   });
 

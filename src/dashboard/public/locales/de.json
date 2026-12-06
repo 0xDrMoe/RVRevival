@@ -228,6 +228,8 @@
   "setupSkipped": "Übersprungen",
   "setupUndo": "Rückgängig",
   "setupShow": "Anzeigen",
+  "addedTitle": "Rabble ist jetzt in {name}.",
+  "addedText": "Beginne mit den Einrichtungsschritten unten. Jeder dauert eine Minute, und du kannst alle überspringen, die du nicht brauchst.",
   "moderationIntro": "Wer moderieren darf und wo Moderationsfälle gepostet werden.",
   "sectionModLog": "Mod-Log",
   "loggingIntro": "Wo der Bot seine Logs führt und was das Server-Log beobachtet.",

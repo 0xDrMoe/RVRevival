@@ -228,6 +228,8 @@
   "setupSkipped": "Omitido",
   "setupUndo": "Deshacer",
   "setupShow": "Mostrar",
+  "addedTitle": "Rabble ya está en {name}.",
+  "addedText": "Empieza por los pasos de Configuración de abajo. Cada uno lleva un minuto y puedes saltarte los que no necesites.",
   "moderationIntro": "Quién puede moderar y dónde se publican los casos de moderación.",
   "sectionModLog": "Registro de moderación",
   "loggingIntro": "Dónde guarda el bot sus registros y qué vigila el registro del servidor.",
