@@ -643,7 +643,7 @@ export const COMMAND_PARTS = [
         ],
         tips: [
           "`/role in` changes about one member a second, one job per server at a time. Stop it with `/massrole cancel`; the final count is posted in the mod-log channel.",
-          "With `/role in`, only the server owner can give a role that has admin or moderator permissions.",
+          "A role with admin or moderator permissions (like Administrator, Manage Roles, Ban or Kick) can only be given by the server owner or an administrator. `/role in` never gives one, whoever asks. Taking one away is fine.",
           "To change every member, or only people or only bots, use `/massrole`.",
           "Refused for roles at or above your highest role or the bot's, `@everyone`, and roles that belong to a bot or a server boost.",
           "For a role that should come off by itself, use `/temprole`.",
@@ -704,7 +704,7 @@ export const COMMAND_PARTS = [
         tone: "green",
         related: "massrole",
         summary: "Gives a role to, or takes it from, many members at once, like Dyno's role all.",
-        who: "The mod role, or **Manage Roles**. Roles with admin or moderator permissions: only the server owner.",
+        who: "The mod role, or **Manage Roles**. Roles with admin or moderator permissions can't be given this way, by anyone.",
         usages: [
           {
             usage: "/massrole add role who [has-role]",

@@ -127,13 +127,17 @@ describe("/massrole", () => {
     expect(reply.editReply.mock.calls.at(-1)[0].content).toContain("gave <@&800000000000000001> to 2 of 2");
   });
 
-  it("refuses without Manage Roles, and roles with moderator powers unless you're the owner", async () => {
+  it("refuses without Manage Roles, and never gives a role with moderator powers, not even for the owner", async () => {
     const members = [fakeMember("1")];
     expect((await setup({ members, permissions: [] }).command.execute(setup({ members, permissions: [] }).interaction("add"))).key).toBe("modNoPermission");
     const risky = setup({ members, rolePermissions: [PermissionFlagsBits.BanMembers] });
     expect((await risky.command.execute(risky.interaction("add"))).key).toBe("massRoleTooPowerful");
     const owner = setup({ members, rolePermissions: [PermissionFlagsBits.BanMembers], userId: OWNER_ID });
-    expect((await owner.command.execute(owner.interaction("add"))).key).toBe("massRoleAddedDone");
+    expect((await owner.command.execute(owner.interaction("add"))).key).toBe("massRoleTooPowerful");
+    expect(members[0].roles.add).not.toHaveBeenCalled();
+    // Any permission on the shared staff list counts, like Manage Nicknames.
+    const mild = setup({ members, rolePermissions: [PermissionFlagsBits.ManageNicknames], userId: OWNER_ID });
+    expect((await mild.command.execute(mild.interaction("add"))).key).toBe("massRoleTooPowerful");
     // Taking a powerful role away is always fine.
     const removing = setup({ members: [fakeMember("1", { roleIds: [ROLE_ID] })], rolePermissions: [PermissionFlagsBits.BanMembers] });
     expect((await removing.command.execute(removing.interaction("remove"))).key).toBe("massRoleRemovedDone");
@@ -280,6 +284,10 @@ describe("/role in", () => {
 
     const risky = setupIn({ members: list, rolePermissions: [PermissionFlagsBits.KickMembers] });
     expect((await risky.command.roleIn(risky.ask())).key).toBe("massRoleTooPowerful");
+    const owner = setupIn({ members: list, rolePermissions: [PermissionFlagsBits.Administrator], userId: OWNER_ID });
+    expect((await owner.command.roleIn(owner.ask())).key).toBe("massRoleTooPowerful");
+    // Taking a powerful role away is fine.
+    expect((await owner.command.roleIn(owner.ask({ action: "remove" }))).key).toBe("roleInConfirmRemove");
     const noPermission = setupIn({ members: list, permissions: [] });
     expect((await noPermission.command.roleIn(noPermission.ask())).key).toBe("modNoPermission");
     const nobody = setupIn({ members: [fakeMember("3")] });
