@@ -107,6 +107,7 @@ import { AUTO_BACKUP_EVERY, AUTO_BACKUP_KEEP, AutoBackupStore, backUpNow, Invali
 import { StickyStore } from "../sticky/stickyStore.js";
 import { FormFeedStore } from "../forms/formFeedStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
+import { IncidentStore } from "../stats/incidents.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
 import { checkTicketSupport, normalizeTicketSupport } from "../tickets/support.js";
@@ -152,6 +153,7 @@ import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { ACTIVITY_KEEP, ACTIVITY_SHOWN_FREE, ActivityStore } from "./activityStore.js";
 import { exceedsLimit, limitOf, limitsOf, Plan, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
 import { ProApplicationStore } from "../plans/proApplications.js";
+import { registerIncidentRoutes } from "./routes/incidents.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
 import { apiMessage, planLimitMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
@@ -208,7 +210,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/dev", "/dev/servers", "/dev/log", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css)\?v=[0-9a-f]{12}$/;
 const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
 
@@ -423,6 +425,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const stickies = new StickyStore(db);
   const formFeeds = new FormFeedStore(db);
   const botStats = new BotStatsStore(db);
+  // Outages and their timelines, for /status and the Developer page.
+  const incidents = new IncidentStore(db);
   const quotes = new QuoteStore(db);
   const calendarEvents = new EventStore(db);
   const knowledge = new KnowledgeStore(db);
@@ -1176,7 +1180,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const proApplications = new ProApplicationStore(db);
   registerBillingRoutes(app, { db, config, discord, plans, applications: proApplications, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
   // The Developer section's routes (developer.js): bot developers only.
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, applications: proApplications, logger });
+  // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
+  registerIncidentRoutes(app, { incidents, botStats, developers, devActions, requireSession, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, incidents, plans, applications: proApplications, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);

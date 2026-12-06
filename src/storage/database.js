@@ -1082,9 +1082,83 @@ const MIGRATIONS = [
     PRIMARY KEY (guild_id, discord_event_id)
   ) WITHOUT ROWID;
   `,
+  // 64: incidents (stats/incidents.js): each outage or problem, why it
+  // happened and its timeline, for the /status page. An incident's stage
+  // (status) is its latest update's. auto = 1 when the bot's missed
+  // heartbeats opened it; back_at is when the heartbeats returned. An update
+  // with `auto` set is one the system made (which one), with no words of its
+  // own. The first incident, the outage of 6 December 2026, is written in on
+  // databases that were already counting uptime then.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS incidents (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        title       TEXT,
+        cause       TEXT,
+        status      TEXT    NOT NULL,
+        auto        INTEGER NOT NULL DEFAULT 0,
+        started_at  INTEGER NOT NULL,
+        back_at     INTEGER,
+        resolved_at INTEGER,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS incidents_by_end ON incidents (resolved_at, started_at);
+      CREATE TABLE IF NOT EXISTS incident_updates (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        incident_id INTEGER NOT NULL,
+        status      TEXT    NOT NULL,
+        note        TEXT    NOT NULL DEFAULT '',
+        auto        TEXT,
+        at          INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS incident_updates_by_incident ON incident_updates (incident_id, at);
+    `);
+    writeFirstIncident(db);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
+
+// The outage of 6 December 2026 (the bot didn't start after the 3.4.0 update,
+// fixed in 3.4.1), as the first incident on the /status page. Only where the
+// bot was already running then, and only once. The times are close, not
+// exact: nothing recorded them, so a developer can correct them on the
+// Developer page. If the bot hasn't restarted since, its start time is when
+// it came back.
+export function writeFirstIncident(db, now = Date.now()) {
+  const MINUTE = 60 * 1000;
+  const began = Date.UTC(2026, 11, 6, 3, 0);
+  const value = (name) => db.prepare("SELECT value FROM bot_stats WHERE name = ?").get(name)?.value;
+  const trackedSince = value("uptime_since");
+  if (trackedSince === undefined || trackedSince >= began || now <= began || db.prepare("SELECT 1 FROM incidents LIMIT 1").get()) {
+    return false;
+  }
+  const started = value("started_at");
+  const back = started > began + 33 * MINUTE && started < began + 6 * 60 * MINUTE ? started : began + 35 * MINUTE;
+  const resolved = back + 30 * MINUTE <= now ? back + 30 * MINUTE : null;
+  const { lastInsertRowid: id } = db
+    .prepare("INSERT INTO incidents (title, cause, status, auto, started_at, back_at, resolved_at, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)")
+    .run(
+      "Rabble was offline after an update",
+      "A mistake in the 3.4.0 update (the event calendar release) stopped the bot while it was starting up, so it never connected to Discord. Version 3.4.1 fixed it. Every release is now checked by starting the whole bot first, so a mistake like this is caught before it goes out.",
+      resolved ? "resolved" : "monitoring",
+      began,
+      back,
+      resolved,
+      now,
+      now,
+    );
+  const add = db.prepare("INSERT INTO incident_updates (incident_id, status, note, auto, at) VALUES (?, ?, ?, ?, ?)");
+  add.run(id, "investigating", "", "detected", began + 3 * MINUTE);
+  add.run(id, "identified", "The bot stopped right after the 3.4.0 update was installed. An error in that update kept it from starting.", null, began + 20 * MINUTE);
+  add.run(id, "fixing", "A fix (version 3.4.1) is ready and is being installed.", null, began + 33 * MINUTE);
+  add.run(id, "monitoring", "", "back", back);
+  if (resolved) {
+    add.run(id, "resolved", "", "stable", resolved);
+  }
+  return true;
+}
 
 // Adds each column a table doesn't have yet ({ name: "TYPE ..." }).
 function addColumns(db, table, columns) {

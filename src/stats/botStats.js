@@ -51,6 +51,11 @@ export class BotStatsStore {
     };
   }
 
+  // When the bot last wrote a heartbeat (undefined if it never has).
+  lastHeartbeat() {
+    return this.#statements.get.get(HEARTBEAT_AT)?.value;
+  }
+
   countCommand() {
     this.#statements.add.run(COMMANDS_RUN, 1);
   }

@@ -37,7 +37,8 @@ import { FeedStore } from "./feeds/feedStore.js";
 import { createFeedPoller } from "./feeds/feedPoller.js";
 import { createLiveApis, liveSecrets } from "./feeds/liveApis.js";
 import { createLivePoller } from "./feeds/livePoller.js";
-import { BotStatsStore, HEARTBEAT_MS } from "./stats/botStats.js";
+import { BotStatsStore, HEARTBEAT_MS, OFFLINE_AFTER_MS } from "./stats/botStats.js";
+import { IncidentStore } from "./stats/incidents.js";
 import { commandUsageName, CommandUsageStore } from "./stats/commandUsage.js";
 import { createStatsUpdater } from "./stats/statsUpdater.js";
 import { createMemberLoader } from "./guilds/memberCache.js";
@@ -256,6 +257,8 @@ async function start() {
   const weeklyBoards = new WeeklyBoardStore(db);
   // Commands run and uptime, for the dashboard's public landing page.
   const botStats = new BotStatsStore(db);
+  // Outages and their timelines, for the /status page (stats/incidents.js).
+  const incidents = new IncidentStore(db);
   // A busy database must never take the bot down over a counter.
   const countSafely = (what, work) => {
     try {
@@ -285,6 +288,8 @@ async function start() {
     ? setInterval(reportCustom, CUSTOM_BOT_HEARTBEAT_MS)
     : setInterval(() => {
         countSafely("heartbeat", () => botStats.heartbeat(Date.now(), client?.ws.ping));
+        // Moves an outage's incident on: back online, then resolved once it has stayed up.
+        countSafely("incidents", () => client?.isReady?.() && incidents.watch({ online: true }));
         countSafely("health report", () => botHealth.writeHealth(healthReport({ client, problems, startedAt: processStartedAt })));
       }, HEARTBEAT_MS);
   heartbeat.unref();
@@ -703,6 +708,16 @@ async function start() {
       }, 3_000);
       raidSweep.unref();
       if (!isCustom) {
+        // Starting after a long silence was an outage: it gets an incident even
+        // if the dashboard was down too and nothing noticed at the time.
+        countSafely("incidents", () => {
+          const last = botStats.lastHeartbeat();
+          const now = Date.now();
+          if (last !== undefined && now - last > OFFLINE_AFTER_MS) {
+            incidents.watch({ online: false, lastHeartbeat: last, now });
+          }
+          incidents.watch({ online: true, now });
+        });
         countSafely("start time", () => botStats.started());
         syncGuildList(readyClient);
         countSafely("health report", () => botHealth.writeHealth(healthReport({ client: readyClient, problems, startedAt: processStartedAt })));
