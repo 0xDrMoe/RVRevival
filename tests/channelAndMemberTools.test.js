@@ -34,7 +34,7 @@ function fakeChannel() {
   return channel;
 }
 
-function fakeInteraction(guild, { subcommand, channel, options = {}, target, role, permissions = [], roleIds = [], moderator } = {}) {
+function fakeInteraction(guild, { subcommand, channel, options = {}, target, role, roles, permissions = [], roleIds = [], moderator } = {}) {
   const member = moderator ?? fakeMember(MOD_ID, { position: 10, roleIds });
   return {
     locale: "en-US",
@@ -53,7 +53,7 @@ function fakeInteraction(guild, { subcommand, channel, options = {}, target, rol
       getString: (name) => options[name] ?? null,
       getMember: () => target ?? null,
       getUser: () => target?.user,
-      getRole: () => role,
+      getRole: (name) => roles?.[name] ?? role,
     },
     reply: vi.fn(async () => {}),
   };
@@ -252,6 +252,75 @@ describe("/role and /nick", () => {
     expect(await commands.get("role").execute(add)).toMatchObject({ key: "roleAlreadyHas" });
     const remove = fakeInteraction(guild, { subcommand: "remove", target: target(), role: role(), permissions: MANAGE_ROLES });
     expect(await commands.get("role").execute(remove)).toMatchObject({ key: "roleNotHas" });
+  });
+
+  describe("/role change", () => {
+    const OLD_ROLE_ID = "700000000000000006";
+    const change = (member, overrides = {}) =>
+      fakeInteraction(guild, {
+        subcommand: "change",
+        target: member,
+        roles: { add: role(), remove: role({ id: OLD_ROLE_ID }) },
+        permissions: MANAGE_ROLES,
+        ...overrides,
+      });
+
+    it("gives one role and takes the other, with one mod-log entry", async () => {
+      const member = target({ roleIds: [OLD_ROLE_ID] });
+      const outcome = await commands.get("role").execute(change(member, { options: { reason: "Passed trial" } }));
+      expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "roleChanged" });
+      expect(member.roles.add).toHaveBeenCalledWith(ROLE_ID, expect.stringContaining("Passed trial"));
+      expect(member.roles.remove).toHaveBeenCalledWith(OLD_ROLE_ID, expect.stringContaining("Passed trial"));
+      expect(modLog.post).toHaveBeenCalledTimes(1);
+    });
+
+    it("does the half that's left, and refuses when there's nothing to do", async () => {
+      const fresh = target();
+      expect(await commands.get("role").execute(change(fresh))).toMatchObject({ key: "roleChangedOnlyAdded" });
+      expect(fresh.roles.remove).not.toHaveBeenCalled();
+      const both = target({ roleIds: [ROLE_ID, OLD_ROLE_ID] });
+      expect(await commands.get("role").execute(change(both))).toMatchObject({ key: "roleChangedOnlyRemoved" });
+      expect(both.roles.add).not.toHaveBeenCalled();
+      const done = target({ roleIds: [ROLE_ID] });
+      expect(await commands.get("role").execute(change(done))).toMatchObject({ status: Status.REFUSED, key: "roleChangeNothing" });
+    });
+
+    it("refuses the same role twice and roles nobody may hand out", async () => {
+      const member = target({ roleIds: [OLD_ROLE_ID] });
+      const same = change(member, { roles: { add: role(), remove: role() } });
+      expect(await commands.get("role").execute(same)).toMatchObject({ key: "roleTwoDifferent" });
+      const managed = change(member, { roles: { add: role(), remove: role({ id: OLD_ROLE_ID, managed: true }) } });
+      expect(await commands.get("role").execute(managed)).toMatchObject({ key: "roleManaged" });
+      const high = change(member, { roles: { add: role({ position: 10 }), remove: role({ id: OLD_ROLE_ID }) } });
+      expect(await commands.get("role").execute(high)).toMatchObject({ key: "roleAboveYou" });
+      const everyone = change(member, { roles: { add: role({ id: GUILD_ID }), remove: role({ id: OLD_ROLE_ID }) } });
+      expect(await commands.get("role").execute(everyone)).toMatchObject({ key: "roleEveryone" });
+      expect(await commands.get("role").execute(change(member, { permissions: [] }))).toMatchObject({ key: "modNoPermission" });
+      expect(member.roles.add).not.toHaveBeenCalled();
+    });
+
+    it("takes the new role back when the old one can't be removed", async () => {
+      const member = target({ roleIds: [OLD_ROLE_ID] });
+      member.roles.remove = vi.fn(async (roleId) => {
+        if (roleId === OLD_ROLE_ID) {
+          throw discordError(50013);
+        }
+      });
+      expect(await commands.get("role").execute(change(member))).toMatchObject({ status: Status.FAILED, key: "roleBotMissingPermission" });
+      expect(member.roles.remove).toHaveBeenLastCalledWith(ROLE_ID, expect.any(String));
+      expect(modLog.post).not.toHaveBeenCalled();
+    });
+  });
+
+  it("hands /role in to the mass role command", async () => {
+    const massRole = { roleIn: vi.fn(async () => "asked") };
+    const withMass = new Map(createMemberToolCommands({ guildSettings, modLog, massRole }).map((command) => [command.name, command]));
+    const interaction = fakeInteraction(guild, { subcommand: "in", permissions: MANAGE_ROLES });
+    expect(await withMass.get("role").execute(interaction)).toBe("asked");
+    expect(massRole.roleIn).toHaveBeenCalledWith(interaction);
+    const data = withMass.get("role").data;
+    expect(data.options.map((option) => option.name)).toEqual(["add", "remove", "change", "in"]);
+    expect(data.options[3].options.map((option) => option.name)).toEqual(["in-role", "role", "action"]);
   });
 
   it("lets moderators give themselves a role below their own", async () => {

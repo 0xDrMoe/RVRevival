@@ -2,6 +2,9 @@
 //
 //   /role add member:@someone role:@Role [reason]
 //   /role remove member:@someone role:@Role [reason]
+//   /role change member:@someone add:@Role remove:@Role [reason]   both in one go
+//   /role in in-role:@Role role:@Role [action]   every member who has in-role
+//                                                (runs in commands/massRole.js)
 //   /nick member:@someone [nickname]      leave nickname empty to reset it
 //
 // /role needs Manage Roles and /nick needs Manage Nicknames (or the mod role
@@ -9,6 +12,7 @@
 // or above the bot's. Each change is posted in the mod-log channel.
 
 import { InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { discordLocalizations, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
 import { hierarchyProblem } from "../moderation/checks.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
@@ -21,6 +25,8 @@ import { markLoggedMemberChange } from "../logs/recentIds.js";
 
 // Discord's longest nickname.
 const MAX_NICKNAME_LENGTH = 32;
+// What /role in can do with the role.
+export const ROLE_IN_ACTIONS = Object.freeze(["add", "remove"]);
 
 const memberOption = (option) =>
   withDescription(option.setName("member"), "modMemberOptionDescription").setRequired(true);
@@ -45,6 +51,26 @@ export function buildRoleCommandData() {
         .addUserOption(memberOption)
         .addRoleOption(roleOption)
         .addStringOption(reasonOption),
+    )
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("change"), "roleChangeDescription")
+        .addUserOption(memberOption)
+        .addRoleOption((option) => withDescription(option.setName("add"), "roleChangeAddOptionDescription").setRequired(true))
+        .addRoleOption((option) => withDescription(option.setName("remove"), "roleChangeRemoveOptionDescription").setRequired(true))
+        .addStringOption(reasonOption),
+    )
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("in"), "roleInDescription")
+        .addRoleOption((option) => withDescription(option.setName("in-role"), "roleInInRoleOptionDescription").setRequired(true))
+        .addRoleOption((option) => withDescription(option.setName("role"), "roleInRoleOptionDescription").setRequired(true))
+        .addStringOption((option) =>
+          withDescription(option.setName("action"), "roleInActionOptionDescription").addChoices(
+            ...ROLE_IN_ACTIONS.map((value) => {
+              const key = `roleInAction_${value}`;
+              return { name: translate("en", key), name_localizations: discordLocalizations(key), value };
+            }),
+          ),
+        ),
     )
     .toJSON();
 }
@@ -83,8 +109,87 @@ export function roleProblem({ role, moderator, bot, guild }) {
 //   guildSettings    for the mod role (GuildSettings)
 //   modLog           posts each change in the mod-log channel (see moderation/modLog.js)
 //   forcedLanguage   reply in this language for everyone (BOT_LANGUAGE)
-export function createMemberToolCommands({ guildSettings, modLog = noModLog, forcedLanguage }) {
+//   massRole         the /massrole command (commands/massRole.js), which runs /role in
+export function createMemberToolCommands({ guildSettings, modLog = noModLog, forcedLanguage, massRole }) {
+  // /role change: gives one role and takes another. The role is given first,
+  // so the member is never left with neither; if taking the other one then
+  // fails, the first is taken back.
+  async function changeRoles(interaction, answer) {
+    const guild = interaction.guild;
+    const member = interaction.options.getMember("member");
+    const addRole = interaction.options.getRole("add", true);
+    const removeRole = interaction.options.getRole("remove", true);
+    const values = { user: `<@${interaction.options.getUser("member", true).id}>`, add: `<@&${addRole.id}>`, remove: `<@&${removeRole.id}>` };
+
+    if (!member) {
+      return answer(Status.REFUSED, "modMemberNotFound", values);
+    }
+    if (addRole.id === removeRole.id) {
+      return answer(Status.REFUSED, "roleTwoDifferent", values);
+    }
+    const memberProblem = hierarchyProblem({
+      moderator: interaction.member,
+      target: member,
+      botId: guild.members.me?.id,
+      ownerId: guild.ownerId,
+    });
+    if (memberProblem && memberProblem !== "modSelf") {
+      return answer(Status.REFUSED, memberProblem, values);
+    }
+    for (const chosen of [addRole, removeRole]) {
+      const problem = roleProblem({ role: chosen, moderator: interaction.member, bot: guild.members.me, guild });
+      if (problem) {
+        return answer(Status.REFUSED, problem, { ...values, role: `<@&${chosen.id}>` });
+      }
+    }
+    const adds = !member.roles.cache.has(addRole.id);
+    const removes = member.roles.cache.has(removeRole.id);
+    if (!adds && !removes) {
+      return answer(Status.REFUSED, "roleChangeNothing", values);
+    }
+
+    const reason = interaction.options.getString("reason")?.trim() || undefined;
+    const audit = auditReason(interaction.user, reason);
+    let added = false;
+    try {
+      markLoggedMemberChange(guild.id, member.id);
+      if (adds) {
+        await member.roles.add(addRole.id, audit);
+        added = true;
+      }
+      if (removes) {
+        await member.roles.remove(removeRole.id, audit);
+      }
+    } catch (error) {
+      if (added) {
+        await member.roles.remove(addRole.id, audit).catch(() => {});
+      }
+      if (!isPermissionError(error)) {
+        throw error;
+      }
+      return answer(Status.FAILED, "roleBotMissingPermission", values);
+    }
+
+    await modLog.post(guild, () => ({
+      embed: buildActionLogEmbed({
+        moderator: interaction.user,
+        summary: `**Roles changed** · <@${member.id}>`,
+        lines: [
+          ...(adds ? [`Added: <@&${addRole.id}>`] : []),
+          ...(removes ? [`Removed: <@&${removeRole.id}>`] : []),
+          ...(reason ? [`Reason: ${reason}`] : []),
+        ],
+        color: 0x9b59b6,
+      }),
+    }), { route: LogRoute.ROLE_CHANGE });
+    return answer(Status.SUCCESS, adds && removes ? "roleChanged" : adds ? "roleChangedOnlyAdded" : "roleChangedOnlyRemoved", values);
+  }
+
   async function role(interaction) {
+    // /role in has its own start (a Confirm button, then one job per server).
+    if (interaction.options.getSubcommand() === "in") {
+      return massRole.roleIn(interaction);
+    }
     const { answer, refusal } = beginModerationCommand(interaction, {
       permission: PermissionFlagsBits.ManageRoles,
       permissionKey: "permManageRoles",
@@ -93,6 +198,9 @@ export function createMemberToolCommands({ guildSettings, modLog = noModLog, for
     });
     if (refusal) {
       return refusal();
+    }
+    if (interaction.options.getSubcommand() === "change") {
+      return changeRoles(interaction, answer);
     }
     const guild = interaction.guild;
     const member = interaction.options.getMember("member");

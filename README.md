@@ -133,6 +133,8 @@ The mod-log embeds show the case number, action, member, moderator, duration and
 | `/unlock [channel] [reason]` | Undoes `/lock`, resetting those permissions to the channel's default, and posts a notice. | Manage Channels |
 | `/slowmode duration [channel]` | Members can post once per `duration` (`10s`, `5m`, `1h`, up to `6h`; `off` turns it off). | Manage Channels |
 | `/role add\|remove member role [reason]` | Gives or takes a role. Nobody can hand out a role at or above their own highest role or the bot's, `@everyone`, or a role managed by a bot or integration. | Manage Roles |
+| `/role change member add remove [reason]` | Gives one role and takes another away in one go, with the same role rules for both. The role is given first; if taking the other one fails, the first is taken back. | Manage Roles |
+| `/role in in-role role [action]` | Gives `role` to (or with `action` takes it from) every member who has `in-role`. Shows the member count with a Confirm button (5 minutes), then runs as a [mass role](#mass-roles) job. | Manage Roles |
 | `/nick member [nickname]` | Changes a member's nickname; leave it empty to reset it. | Manage Nicknames |
 
 The mod role can use these too, and the same hierarchy rules as moderation apply (moderators may change their own roles and nickname). Each change is posted in the mod-log channel. The bot needs **Manage Channels** and **Manage Roles** in the channel to lock it, **Manage Channels** for slowmode, and **Manage Nicknames** for `/nick`; replies say so when it can't.
@@ -678,6 +680,7 @@ Everyone can use them; answers are posted in the channel, use `crypto.randomInt`
 | `/massrole add role who [has-role]` | Gives the role to every matching member who doesn't have it. `who` is **People (not bots)**, **Bots only** or **Everyone**; `has-role` limits it to members who also have that role. |
 | `/massrole remove role who [has-role]` | Takes the role from every matching member who has it. |
 | `/massrole cancel` | Stops the job running in this server; members already changed keep the change. |
+| `/role in in-role role [action]` | The same job for every member (bots included) who has `in-role`, after a Confirm button that shows how many members it changes. `in-role` can be any role but `@everyone`. |
 
 Needs **Manage Roles** or the mod role, with the same role rules as `/role` (not `@everyone` or a managed role, below the member's and the bot's highest role). Only the server owner can hand out a role with admin or moderator permissions (Administrator, Manage Server, Manage Roles, Manage Channels, Manage Webhooks, Ban, Kick, Timeout, Manage Messages, Mention Everyone) this way. One job runs per server, in memory: a restart stops it, and running it again skips members already done. Discord allows roughly one role change a second, so the reply shows progress and an estimate for its first 14 minutes, and the final count is posted in the mod-log channel. It needs the **Server Members Intent** to load the member list.
 

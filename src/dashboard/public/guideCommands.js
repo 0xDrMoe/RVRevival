@@ -593,7 +593,7 @@ export const COMMAND_PARTS = [
         icon: "layers",
         tone: "purple",
         related: "tools",
-        summary: "Gives a member a role, or takes one away, with a record in the mod log.",
+        summary: "Gives a member a role, takes one away, swaps one for another, or changes everyone who has another role, with a record in the mod log.",
         who: "The mod role, or **Manage Roles**.",
         usages: [
           {
@@ -614,9 +614,37 @@ export const COMMAND_PARTS = [
               ["reason", "Why, up to 512 characters."],
             ],
           },
+          {
+            usage: "/role change member add remove [reason]",
+            what: "Gives one role and takes another away in one go. If the member already has the first or doesn't have the second, it does the half that's left.",
+            options: [
+              ["member", MEMBER],
+              ["add", "The role to give."],
+              ["remove", "The role to take away."],
+              ["reason", "Why, up to 512 characters. Shown in the mod log and audit log."],
+            ],
+          },
+          {
+            usage: "/role in in-role role [action]",
+            what: "Gives a role to, or takes it from, every member who has `in-role`. It shows how many members it changes and waits for you to press **Confirm**; the reply then shows the progress.",
+            options: [
+              ["in-role", "Members who have this role are changed. It can be any role except @everyone, even a bot or booster role."],
+              ["role", "The role to give or take. It can't be @everyone, a bot or booster role, or above your highest role or the bot's."],
+              ["action", "**Give the role** (the default) or **Take the role away**."],
+            ],
+          },
         ],
-        example: ["/role add member:@Player role:@Tournament reason:Signed up for the October cup", "/role remove member:@Player role:@Tournament"],
+        example: [
+          "/role add member:@Player role:@Tournament reason:Signed up for the October cup",
+          "/role remove member:@Player role:@Tournament",
+          "/role change member:@Player add:@Member remove:@Trial",
+          "/role in in-role:@Tournament role:@Winner's bracket",
+          "/role in in-role:@Event role:@Event pings action:Take the role away",
+        ],
         tips: [
+          "`/role in` changes about one member a second, one job per server at a time. Stop it with `/massrole cancel`; the final count is posted in the mod-log channel.",
+          "With `/role in`, only the server owner can give a role that has admin or moderator permissions.",
+          "To change every member, or only people or only bots, use `/massrole`.",
           "Refused for roles at or above your highest role or the bot's, `@everyone`, and roles that belong to a bot or a server boost.",
           "For a role that should come off by itself, use `/temprole`.",
           "**Never use it for country roles.** Use `/country-staff`.",
