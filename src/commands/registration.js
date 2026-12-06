@@ -9,13 +9,15 @@
 
 import { createHash } from "node:crypto";
 import { createCommands } from "./index.js";
+import { registeredCommandData } from "../permissions/commandRules.js";
 import { GuildSettings } from "../settings/guildSettings.js";
 import { COMMANDS_REPORT } from "../stats/botHealth.js";
 
 
-// What would be sent to Discord: each command's JSON.
+// What would be sent to Discord: each command's JSON, without the permission
+// it needs (the bot checks that itself, see permissions/commandRules.js).
 export function commandPayload(commands) {
-  return [...commands].map((command) => (typeof command.data?.toJSON === "function" ? command.data.toJSON() : command.data));
+  return [...commands].map((command) => registeredCommandData(typeof command.data?.toJSON === "function" ? command.data.toJSON() : command.data));
 }
 
 // The commands built exactly as `npm run register` builds them, so both

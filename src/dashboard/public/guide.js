@@ -46,7 +46,7 @@ const FEATURE_PARTS = [
           "**Pick who can moderate** on the **Permissions** page. The **Simple** tab sets the mod role, staff role and dashboard access in one step (*One staff team* suits most servers). You can also use `/settings mod-role` and `/settings staff-role`.",
           "**Set the log channels** on the **Logging** page: logs, mod log and server log. Keep all three staff-only.",
           "**Turn on what you need.** Protection and community features stay off until you set them up. Moderation commands, custom commands, giveaways, reminders, AFK and highlights work right away.",
-          "**Show staff their commands.** Discord hides staff commands from members without the permission, so add the staff roles under *Server Settings → Integrations → Rabble*. The Permissions page lists which commands each role needs.",
+          "**Staff commands work right away.** Once a role is the mod role or is given a command on the Permissions page, its members can use it. Nothing needs to be set under *Server Settings → Integrations → Rabble*.",
           "**Download a backup** on the **Backup** page once you're happy, so you can go back to it later.",
         ],
         native: "On a Community server, set up Discord's own **Onboarding** (*Server Settings → Onboarding*), **AutoMod** and **Safety Setup** first. The bot fills the gaps around them.",
@@ -115,7 +115,7 @@ const FEATURE_PARTS = [
           "The mod role falls back to the staff role until a separate mod role or a permission setup is chosen.",
           "`/case delete` and `/clearwarns` always need an admin, because they erase history.",
           "`/country-staff` needs the staff role itself. Being an admin isn't enough.",
-          "Can't see a command? Discord hides commands from people without the permission. Admins can change who sees them in *Server Settings → Integrations → Rabble*.",
+          "Everyone sees staff commands in the list, but Rabble refuses anyone who isn't allowed. Admins can hide commands from members in *Server Settings → Integrations → Rabble*.",
         ],
       },
       {
@@ -1692,7 +1692,7 @@ const FEATURE_PARTS = [
         page: "access",
         summary: "Who can use which command and who can open this dashboard. Two tabs: **Simple** and **Advanced**.",
         who: "Only the **server owner** or **whoever added the bot** can change the setup and command rules. Other admins can look.",
-        native: "Discord's own *Server Settings → Integrations → Rabble* can also limit a command to roles and channels, and hides it from everyone else. Use that when hiding is all you need. The bot's rules are for giving a command to a role without the permission, blocking roles, or turning a command off.",
+        native: "The bot's rules work by themselves: a role given a command here can use it right away, with nothing to set in Discord. Everyone sees staff commands in the list, and the bot refuses anyone who isn't allowed. Discord's own *Server Settings → Integrations → Rabble* can still limit a command to roles and channels and hide it from everyone else, and limits set there apply on top.",
         table: {
           head: ["Simple setup", "What it does"],
           rows: [
@@ -1703,7 +1703,7 @@ const FEATURE_PARTS = [
         },
         steps: [
           "On **Simple**, pick a setup and its roles, press **Preview changes** to see exactly what will change, then **Apply this setup**.",
-          "Add each staff role under *Server Settings → Integrations → Rabble*, so Discord shows them their commands. The page lists which commands each role needs.",
+          "The page lists which commands each role gets. They work right away, with nothing to add under *Server Settings → Integrations → Rabble*.",
           "Fine-tune on **Advanced**: whether **Discord permissions count**; the mod role, staff role and dashboard roles; **Command permissions** for each command (on or off, also allowed roles, only these roles, blocked roles, only these channels). Log channels for each kind of entry are on the Logging page.",
         ],
         tips: [
@@ -1834,7 +1834,7 @@ const FEATURE_PARTS = [
           rows: [
             ["\"Their highest role is equal to or above yours\"", "Ask someone higher up, or an admin."],
             ["\"…equal to or above mine\"", "The bot's role is too low. Move it up in *Server Settings → Roles*."],
-            ["You can't see `/ban`, `/kick` and so on", "Add the mod role under *Server Settings → Integrations → Rabble*."],
+            ["A staff member is told they can't use `/ban`, `/kick` and so on", "Give them the mod role, or give their role the command on the Permissions page. If the server limited the command under *Server Settings → Integrations → Rabble*, allow their role there too."],
             ["\"I couldn't DM them about it\"", "Their DMs are closed. The action still happened."],
             ["`/purge` deleted fewer than asked", "Pinned messages and anything older than 14 days are skipped."],
             ["`/raid end` skipped some channels", "The bot couldn't edit them. They're listed in the mod log; fix them by hand."],

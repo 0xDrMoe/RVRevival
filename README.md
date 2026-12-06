@@ -112,7 +112,7 @@ Dyno-style moderation. Every action gets a numbered case (per server, never reus
 | `/modlogs user` | A member's last 20 cases, newest first, with the total. | Timeout Members |
 | `/clearwarns user` | Deletes all of a member's warnings (other cases stay). Posted in the mod log. | Manage Server |
 
-- **Who can moderate.** Members with the permission in the table, **or** with the mod role from `/settings mod-role` (the staff role from `/settings staff-role` until a mod role is set, unless a [permission setup](#permissions) was chosen), **or** with a role given the command on the [Permissions](#permissions) page. With *Discord permissions count* off on that page, the permission alone isn't enough (Administrators aside). `/case delete` and `/clearwarns` always need Manage Server. Discord hides each command from members without its permission; to show the commands to the mod role too, add the role under *Server Settings > Integrations > the bot*, or give the role the permission.
+- **Who can moderate.** Members with the permission in the table, **or** with the mod role from `/settings mod-role` (the staff role from `/settings staff-role` until a mod role is set, unless a [permission setup](#permissions) was chosen), **or** with a role given the command on the [Permissions](#permissions) page. With *Discord permissions count* off on that page, the permission alone isn't enough (Administrators aside). `/case delete` and `/clearwarns` always need Manage Server. None of this needs any setup under *Server Settings > Integrations*: everyone sees the commands in Discord's list, and the bot refuses anyone who isn't allowed.
 - **Hierarchy.** Nobody can act on themselves, the server owner or the bot, or on anyone whose highest role is equal to or above theirs (the owner can act on anyone). The bot also refuses when the member's highest role is equal to or above its own, and Discord never allows timing out administrators. These are checked before anything happens.
 - **DMs.** The member is DMed in the server's language: before a ban, softban or kick (afterwards there's no shared server), after a timeout, timeout removal or warning. Notes are never sent. If their DMs are closed, the action still happens; the reply and the case say the DM couldn't be sent.
 - **Audit log.** Discord's audit log shows the reason followed by `(by <moderator>)`, since the bot is the one acting.
@@ -761,7 +761,7 @@ The dashboard's **Permissions** page has two tabs. Only the **server owner** or 
 | One staff team (recommended) | One role is the mod role and the staff role, and can open the dashboard. |
 | Moderators and helpers | Moderators get every moderation command and the dashboard. Helpers become the staff role (country changes), can open the dashboard, and get `/warn`, `/note`, `/timeout`, `/untimeout`, `/purge`, `/slowmode`, `/case` and `/modlogs`. |
 
-Applying a setup keeps commands you turned off, blocked roles and channel limits. Once any setup is chosen, the staff role no longer doubles as the mod role. The page also lists, per role, the commands to allow under *Server Settings > Integrations > the bot*, because Discord hides a staff command from members without its permission.
+Applying a setup keeps commands you turned off, blocked roles and channel limits. Once any setup is chosen, the staff role no longer doubles as the mod role. The page also lists, per role, the commands it gets. They work right away: nothing has to be allowed under *Server Settings > Integrations > the bot*.
 
 **Advanced** changes everything by hand:
 
@@ -769,7 +769,7 @@ Applying a setup keeps commands you turned off, blocked roles and channel limits
 - **Command permissions:** for each command, turn it off for everyone, give it to more roles (they use it as if they had its Discord permission; for commands everyone can use, it limits them to those roles), block roles, or keep it to some channels or categories. Members with Manage Server ignore role and channel limits; a command that's off is off for them too. `/antinuke` can't be given to roles, and `/country-staff` follows the staff role. Refusals are private and show in the logs channel. Changing these after applying a setup marks it as *Custom*.
 - **Discord permissions count** (on by default): members with a command's Discord permission (Ban Members for `/ban`) can use it. Turn it off and a command that needs a permission also needs the mod role or a role given that command; the command then sees only what those roles give, and only Administrators (the owner included) skip the role and channel limits. Administrators always keep access. This covers slash commands; ticket buttons still accept Manage Threads.
 
-Discord's own *Server Settings > Integrations* page can also limit a command to roles and channels, and hides it from everyone else; use it when hiding is all you need. The bot's rules are for giving a command to a role without the permission, blocking roles, or turning a command off.
+The bot's rules work by themselves. Staff commands are registered without a Discord permission (except `/antinuke`, which needs Administrator), so Discord shows them to everyone and never blocks a role you allowed; the bot refuses anyone who has neither the command's permission, the mod role (for moderation commands), nor a role given the command. Discord's own *Server Settings > Integrations* page can still limit a command to roles and channels and hide it from everyone else, and limits set there apply on top.
 
 ### Joining a server
 
@@ -1063,7 +1063,7 @@ Replies use each user's Discord language when it's supported, otherwise English.
 | A member needs a different country | Staff run `/country-staff set`. |
 | A moderation command says my role must be above theirs | Move the bot's role above the member's highest role in *Server Settings > Roles*. |
 | `/lock` or `/nick` says I'm missing a permission | Re-invite the bot with the link in [Setup](#setup), or give its role **Manage Channels** and **Manage Nicknames**. |
-| Moderators with the mod role can't see `/ban` etc. | Add the mod role to each command under *Server Settings > Integrations > the bot*, or give the role the Discord permission. |
+| A moderator is told they can't use `/ban` etc. | Give them the mod role, or give their role the command on the Permissions page. If the command was limited under *Server Settings > Integrations > the bot*, allow their role there too. |
 | Bans or kicks from Discord's menu show "Unknown" moderator | Give the bot **View Audit Log**. |
 | No joins, leaves or role changes in the server log | Turn on **Server Members Intent** in the Developer Portal (*Bot* tab), then restart the bot. |
 | Temporary bans aren't lifted | The bot needs **Ban Members**; it keeps retrying and warns once in the console. |

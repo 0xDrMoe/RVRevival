@@ -1318,6 +1318,7 @@
   "commandRuleChannel": "`/{command}` solo funciona en {channels}.",
   "commandRuleRoles": "`/{command}` es solo para ciertos roles en este servidor.",
   "commandRuleNative": "En este servidor, un permiso de Discord no basta para usar `/{command}`. Necesitas el rol de moderación o un rol autorizado para usarlo.",
+  "commandNoPermission": "No puedes usar `/{command}` aquí. Necesita un permiso de Discord que no tienes, o un rol al que este servidor permita usarlo.",
 
   "guideCommandDescription": "Lee la guía del bot: cada función y comando, página a página",
   "helpAliasCommandDescription": "Obtén ayuda: la guía del bot, cada función y comando (igual que /guide)",

@@ -1318,6 +1318,7 @@
   "commandRuleChannel": "`/{command}` only works in {channels}.",
   "commandRuleRoles": "`/{command}` is only for certain roles in this server.",
   "commandRuleNative": "In this server, a Discord permission alone isn't enough for `/{command}`. You need the mod role or a role allowed to use it.",
+  "commandNoPermission": "You can't use `/{command}` here. It needs a Discord permission you don't have, or a role this server allows to use it.",
 
   "guideCommandDescription": "Read the bot's guide: every feature and command, page by page",
   "helpAliasCommandDescription": "Get help: the bot's guide, every feature and command (same as /guide)",

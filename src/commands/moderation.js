@@ -10,9 +10,9 @@
 //   /note user:@someone note                                      a private note, never sent to the member
 //
 // Who can use them: members with the matching Discord permission, or with the
-// mod role from /settings (the staff role if no mod role is set). Discord hides each command from members without
-// the permission; to show it to the staff role as well, add the role in
-// Server Settings > Integrations, or give it the permission.
+// mod role from /settings (the staff role if no mod role is set), or with a
+// role given the command on the dashboard. Discord shows the commands to
+// everyone (see permissions/commandRules.js); the bot refuses the rest.
 //
 // Every action gets a numbered case, is posted in the mod-log channel, and the
 // member is DMed when possible. Replies are private; the mod log is the record.
