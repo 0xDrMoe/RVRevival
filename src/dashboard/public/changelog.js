@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.7.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Added",
+        items: ["The uptime bars can be clicked: choose a day to see its uptime and any incidents that day, with a link to the full timeline."],
+      },
+    ],
+  },
+  {
     version: "3.6.0",
     date: "2026-12-06",
     changes: [

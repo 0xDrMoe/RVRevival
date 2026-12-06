@@ -3568,5 +3568,10 @@
   "api_incidentCauseNeeded": "Sag, warum es passiert ist, bevor du den Vorfall als behoben markierst.",
   "api_incidentCauseKept": "Ein behobener Vorfall behält seine Ursache. Ändere den Text, statt ihn zu leeren.",
   "api_incidentUpdatesFull": "Ein Vorfall fasst bis zu {max} Meldungen.",
-  "api_incidentLastUpdate": "Ein Vorfall behält mindestens eine Meldung. Lösche stattdessen den Vorfall."
+  "api_incidentLastUpdate": "Ein Vorfall behält mindestens eine Meldung. Lösche stattdessen den Vorfall.",
+  "uptimeDayHint": "Wähle einen Tag für Details",
+  "uptimeDayClose": "Schließen",
+  "uptimeDayNoIncidents": "Keine Vorfälle an diesem Tag.",
+  "uptimeDayNoData": "An diesem Tag wurde Rabble noch nicht gemessen.",
+  "uptimeDayUnknown": "Die Vorfälle konnten nicht geladen werden. Versuch es gleich noch einmal."
 }

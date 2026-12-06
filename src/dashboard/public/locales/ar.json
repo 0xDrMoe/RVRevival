@@ -3568,5 +3568,10 @@
   "api_incidentCauseNeeded": "اذكر سبب حدوثها قبل وضع علامة «تم الحل».",
   "api_incidentCauseKept": "الحادثة المحلولة تحتفظ بسببها. غيّر النص بدل مسحه.",
   "api_incidentUpdatesFull": "الحادثة تتسع لـ {max} تحديثًا كحد أقصى.",
-  "api_incidentLastUpdate": "الحادثة تحتفظ بتحديث واحد على الأقل. احذف الحادثة بدلًا من ذلك."
+  "api_incidentLastUpdate": "الحادثة تحتفظ بتحديث واحد على الأقل. احذف الحادثة بدلًا من ذلك.",
+  "uptimeDayHint": "اختر يومًا لعرض التفاصيل",
+  "uptimeDayClose": "إغلاق",
+  "uptimeDayNoIncidents": "لا حوادث في هذا اليوم.",
+  "uptimeDayNoData": "لم يكن Rabble يُقاس بعد في هذا اليوم.",
+  "uptimeDayUnknown": "تعذّر تحميل الحوادث. حاول مرة أخرى بعد قليل."
 }

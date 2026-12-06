@@ -3568,5 +3568,10 @@
   "api_incidentCauseNeeded": "Dites pourquoi c'est arrivé avant de le marquer comme résolu.",
   "api_incidentCauseKept": "Un incident résolu garde sa cause. Modifiez le texte au lieu de l'effacer.",
   "api_incidentUpdatesFull": "Un incident contient au plus {max} mises à jour.",
-  "api_incidentLastUpdate": "Un incident garde au moins une mise à jour. Supprimez plutôt l'incident."
+  "api_incidentLastUpdate": "Un incident garde au moins une mise à jour. Supprimez plutôt l'incident.",
+  "uptimeDayHint": "Choisissez un jour pour voir les détails",
+  "uptimeDayClose": "Fermer",
+  "uptimeDayNoIncidents": "Aucun incident ce jour-là.",
+  "uptimeDayNoData": "Rabble n'était pas encore mesuré ce jour-là.",
+  "uptimeDayUnknown": "Impossible de charger les incidents. Réessayez dans un instant."
 }
