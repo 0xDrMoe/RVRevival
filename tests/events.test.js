@@ -6,7 +6,7 @@ import { createCalendars, DM_PREFIX, NAV_PREFIX, PICK_PREFIX, RSVP_PREFIX } from
 import { checkEvent, InvalidEvent, parseDate, parseTime } from "../src/events/eventInput.js";
 import { createEventScheduler } from "../src/events/eventScheduler.js";
 import { EventStore, Rsvp } from "../src/events/eventStore.js";
-import { checkCalendars, checkLook, InvalidCalendars, lookFor, normalizeCalendars, PRO_THEMES } from "../src/events/options.js";
+import { CALENDAR_THEMES, checkCalendars, checkLook, InvalidCalendars, lookFor, normalizeCalendars, PRO_THEMES } from "../src/events/options.js";
 import { addMonths, catchUp, clockText, monthGrid, nextOccurrence, occurrencesBetween, partsIn, Repeat } from "../src/events/time.js";
 import { loadCardFonts } from "../src/images/cards.js";
 import { featureNeeds } from "../src/permissions/featureNeeds.js";
@@ -345,6 +345,26 @@ describe("the calendar picture", () => {
     expect(monday.svg).toContain("18:30");
     expect(monday.svg).toContain("#ff0000");
     expect(monday.svg.indexOf(">MO<")).toBeLessThan(monday.svg.indexOf(">SO<"));
+  });
+
+  it("gives every theme a colourful background with its own objects, the same for a month every time", async () => {
+    const fonts = await loadCardFonts();
+    const draw = (theme, month = 12) => buildCalendarSvg({ month: { year: 2026, month }, look: { theme, clock: "12", weekStart: "sunday" }, now: NOW, fonts }).svg;
+    const backgrounds = new Set();
+    for (const [name, theme] of Object.entries(CALENDAR_THEMES)) {
+      expect(theme.bg, name).toHaveLength(3);
+      expect(theme.glows.length, name).toBeGreaterThanOrEqual(2);
+      expect(theme.cellOpacity, name).toBeGreaterThanOrEqual(0.75);
+      const svg = draw(name);
+      expect(svg, name).toContain("radialGradient");
+      // The objects sit behind the days: drawn before the first day's box.
+      const objects = svg.slice(svg.indexOf('clip-path="url(#frame)"'), svg.indexOf('<g font-family='));
+      expect([...objects.matchAll(/<g transform="translate\(/g)].length, name).toBeGreaterThan(15);
+      expect(draw(name), name).toBe(svg);
+      expect(draw(name, 11), name).not.toBe(svg);
+      backgrounds.add(theme.decor);
+    }
+    expect(backgrounds.size).toBe(Object.keys(CALENDAR_THEMES).length);
   });
 
   it("renders a PNG", async () => {
