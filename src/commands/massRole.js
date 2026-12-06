@@ -7,9 +7,9 @@
 //                                          after a Confirm button that shows how many
 //
 // Needs Manage Roles or the mod role, with the same role checks as /role (not
-// @everyone, not a bot's role, below your highest role and the bot's). Only
-// the server owner can hand out a role with admin or moderator powers this
-// way. One job runs per server; Discord lets a bot change roughly one member
+// @everyone, not a bot's role, below your highest role and the bot's). A
+// role with admin or moderator permissions (permissions/moderatorPermissions.js)
+// is never given this way, not even by the owner. One job runs per server; Discord lets a bot change roughly one member
 // a second, so big servers take a while. The reply shows the progress for as
 // long as Discord allows (15 minutes); the final count is also posted in the
 // mod-log channel. A restart stops a running job.
@@ -21,6 +21,7 @@ import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
 import { auditReason } from "../moderation/moderationService.js";
+import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { getDiscordErrorCode, isPermissionError } from "../utils/discordErrors.js";
 import { beginModerationCommand } from "./commandHelpers.js";
 import { roleProblem } from "./memberTools.js";
@@ -29,20 +30,6 @@ import { LogRoute } from "../logs/logRoutes.js";
 import { markLoggedMemberChange } from "../logs/recentIds.js";
 
 export const WHO = Object.freeze({ HUMANS: "humans", BOTS: "bots", EVERYONE: "everyone" });
-
-// Roles only the owner may give to many members at once.
-export const POWERFUL_PERMISSIONS = [
-  PermissionFlagsBits.Administrator,
-  PermissionFlagsBits.ManageGuild,
-  PermissionFlagsBits.ManageRoles,
-  PermissionFlagsBits.ManageChannels,
-  PermissionFlagsBits.ManageWebhooks,
-  PermissionFlagsBits.BanMembers,
-  PermissionFlagsBits.KickMembers,
-  PermissionFlagsBits.ModerateMembers,
-  PermissionFlagsBits.ManageMessages,
-  PermissionFlagsBits.MentionEveryone,
-];
 
 // How often the progress in the reply is updated, and when to stop updating
 // it (Discord lets a reply be edited for 15 minutes).
@@ -159,7 +146,8 @@ export function createMassRoleCommand({ guildSettings, modLog = noModLog, forced
     if (problem) {
       return problem;
     }
-    if (adding && moderator.id !== guild.ownerId && POWERFUL_PERMISSIONS.some((flag) => role.permissions?.has(flag))) {
+    // A failsafe with no exceptions: one command must never make many moderators.
+    if (adding && isModeratorRole(role)) {
       return "massRoleTooPowerful";
     }
     if (hasRole && hasRole.id === role.id) {

@@ -9,13 +9,17 @@
 //
 // /role needs Manage Roles and /nick needs Manage Nicknames (or the mod role
 // for either). Nobody can hand out a role at or above their own highest role,
-// or above the bot's. Each change is posted in the mod-log channel.
+// or above the bot's. A role with admin or moderator permissions
+// (permissions/moderatorPermissions.js) can only be given by the server owner
+// or an administrator, so the mod role or a role allowed on the Permissions
+// page can't promote anyone. Each change is posted in the mod-log channel.
 
 import { InteractionContextType, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
 import { hierarchyProblem } from "../moderation/checks.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
+import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { auditReason } from "../moderation/moderationService.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { beginModerationCommand } from "./commandHelpers.js";
@@ -89,7 +93,10 @@ export function buildNickCommandData() {
 }
 
 // Why `moderator` can't give or take `role`, or undefined if they can.
-export function roleProblem({ role, moderator, bot, guild }) {
+// `giving` is true when the role is being given: a role with admin or
+// moderator permissions is then refused unless `moderator` is the owner or
+// has Discord's Administrator permission (their real one, not a command grant).
+export function roleProblem({ role, moderator, bot, guild, giving = false }) {
   if (role.id === guild.id) {
     return "roleEveryone";
   }
@@ -101,6 +108,9 @@ export function roleProblem({ role, moderator, bot, guild }) {
   }
   if (role.position >= (bot?.roles?.highest?.position ?? 0)) {
     return "roleAboveBot";
+  }
+  if (giving && isModeratorRole(role) && moderator.id !== guild.ownerId && !moderator.permissions?.has?.(PermissionFlagsBits.Administrator)) {
+    return "roleDangerous";
   }
   return undefined;
 }
@@ -137,7 +147,7 @@ export function createMemberToolCommands({ guildSettings, modLog = noModLog, for
       return answer(Status.REFUSED, memberProblem, values);
     }
     for (const chosen of [addRole, removeRole]) {
-      const problem = roleProblem({ role: chosen, moderator: interaction.member, bot: guild.members.me, guild });
+      const problem = roleProblem({ role: chosen, moderator: interaction.member, bot: guild.members.me, guild, giving: chosen === addRole });
       if (problem) {
         return answer(Status.REFUSED, problem, { ...values, role: `<@&${chosen.id}>` });
       }
@@ -222,7 +232,7 @@ export function createMemberToolCommands({ guildSettings, modLog = noModLog, for
     if (memberProblem && memberProblem !== "modSelf") {
       return answer(Status.REFUSED, memberProblem, values);
     }
-    const problem = roleProblem({ role: chosenRole, moderator: interaction.member, bot: guild.members.me, guild });
+    const problem = roleProblem({ role: chosenRole, moderator: interaction.member, bot: guild.members.me, guild, giving: adding });
     if (problem) {
       return answer(Status.REFUSED, problem, values);
     }

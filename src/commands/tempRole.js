@@ -74,7 +74,7 @@ export function createTempRoleCommand({ guildSettings, store, modLog = noModLog,
     if (memberProblem && memberProblem !== "modSelf") {
       return { refused: answer(Status.REFUSED, memberProblem, values) };
     }
-    const problem = roleProblem({ role, moderator: interaction.member, bot: guild.members.me, guild });
+    const problem = roleProblem({ role, moderator: interaction.member, bot: guild.members.me, guild, giving: interaction.options.getSubcommand() === "add" });
     if (problem) {
       return { refused: answer(Status.REFUSED, problem, values) };
     }

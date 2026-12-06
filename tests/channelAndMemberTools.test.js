@@ -1,4 +1,4 @@
-import { PermissionFlagsBits } from "discord.js";
+import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createChannelToolCommands, isLocked, MAX_SLOWMODE_SECONDS } from "../src/commands/channelTools.js";
 import { createMemberToolCommands, roleProblem } from "../src/commands/memberTools.js";
@@ -321,6 +321,28 @@ describe("/role and /nick", () => {
     const data = withMass.get("role").data;
     expect(data.options.map((option) => option.name)).toEqual(["add", "remove", "change", "in"]);
     expect(data.options[3].options.map((option) => option.name)).toEqual(["in-role", "role", "action"]);
+  });
+
+  it("only lets the owner or an administrator give a role with admin or moderator permissions", async () => {
+    const powerful = () => role({ permissions: new PermissionsBitField([PermissionFlagsBits.KickMembers]) });
+    const give = (options) => fakeInteraction(guild, { subcommand: "add", target: target(), role: powerful(), permissions: MANAGE_ROLES, ...options });
+    expect(await commands.get("role").execute(give())).toMatchObject({ status: Status.REFUSED, key: "roleDangerous" });
+    const admin = fakeMember(MOD_ID, { position: 10, permissions: [PermissionFlagsBits.Administrator] });
+    expect(await commands.get("role").execute(give({ moderator: admin }))).toMatchObject({ key: "roleAdded" });
+    const owner = fakeMember(OWNER_ID, { position: 10 });
+    expect(await commands.get("role").execute(give({ moderator: owner }))).toMatchObject({ key: "roleAdded" });
+
+    // Taking one away is fine for any moderator.
+    const holder = target({ roleIds: [ROLE_ID] });
+    const take = fakeInteraction(guild, { subcommand: "remove", target: holder, role: powerful(), permissions: MANAGE_ROLES });
+    expect(await commands.get("role").execute(take)).toMatchObject({ key: "roleRemoved" });
+
+    // /role change: refused as the role to give, fine as the role to take.
+    const swapIn = fakeInteraction(guild, { subcommand: "change", target: target(), roles: { add: powerful(), remove: role({ id: "700000000000000006" }) }, permissions: MANAGE_ROLES });
+    expect(await commands.get("role").execute(swapIn)).toMatchObject({ key: "roleDangerous" });
+    const demoted = target({ roleIds: [ROLE_ID] });
+    const swapOut = fakeInteraction(guild, { subcommand: "change", target: demoted, roles: { add: role({ id: "700000000000000006" }), remove: powerful() }, permissions: MANAGE_ROLES });
+    expect(await commands.get("role").execute(swapOut)).toMatchObject({ key: "roleChanged" });
   });
 
   it("lets moderators give themselves a role below their own", async () => {

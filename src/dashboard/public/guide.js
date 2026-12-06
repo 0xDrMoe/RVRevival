@@ -410,6 +410,7 @@ const FEATURE_PARTS = [
         example: ["/lock reason:Raid in progress", "/slowmode duration:30s channel:#lfg", "/role add member:@Player role:@Tournament reason:Signed up"],
         tips: [
           "Nobody can give a role at or above their own highest role or the bot's, `@everyone`, or a bot's role.",
+          "A role with admin or moderator permissions can only be given by the server owner or an administrator, and never to many members at once.",
           "Every change is posted in the mod log.",
           "**Never use `/role` for country roles.** Use `/country-staff`.",
           "Dehoisting only drops symbols at the start (`!`, `.`, `[`, `(` and the like); a name that's only symbols becomes *Dehoisted*. Like Discord, the bot can't rename the owner or anyone above its role.",
@@ -903,7 +904,7 @@ const FEATURE_PARTS = [
         icon: "users",
         tone: "green",
         summary: "Give a role to, or take it from, many members at once: every person, every bot, or everyone with another role.",
-        who: "**Manage Roles** or the mod role. Only the server owner can hand out a role with admin or moderator powers this way.",
+        who: "**Manage Roles** or the mod role. A role with admin or moderator permissions can't be given this way, by anyone.",
         commands: [
           ["/massrole add role who [has-role]", "Gives the role to every matching member who doesn't have it."],
           ["/massrole remove role who [has-role]", "Takes it from every matching member who has it."],

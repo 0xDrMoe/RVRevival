@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.14.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Roles with admin or moderator permissions can no longer be given to many members at once with `/massrole` or `/role in`, by anyone.",
+          "`/role add`, `/role change` and `/temprole add` only give a role with admin or moderator permissions when the server owner or an administrator runs them.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.13.0",
     date: "2026-12-06",
     changes: [
