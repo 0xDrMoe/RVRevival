@@ -6238,6 +6238,70 @@ th[aria-sort="descending"] .sort-head {
   margin-bottom: 4px;
 }
 
+/* Events: the calendar editor beside a preview of its picture */
+.event-editor {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+.event-form {
+  display: grid;
+  gap: 12px;
+}
+.event-editor-grid {
+  display: grid;
+  gap: 18px;
+  align-items: start;
+}
+.event-editor-fields {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.event-editor-title {
+  margin: 4px 0 0;
+  font-size: 1rem;
+}
+.event-pair {
+  display: grid;
+  gap: 12px;
+}
+.event-preview-box {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.event-preview {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 12px);
+  background: var(--surface-2, transparent);
+}
+.event-pro-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+@media (min-width: 640px) {
+  .event-pair {
+    grid-template-columns: 1fr 1fr;
+  }
+  .event-pair.three {
+    grid-template-columns: 1.2fr 1fr 1fr;
+  }
+}
+@media (min-width: 1100px) {
+  .event-editor-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  }
+  .event-preview-box {
+    position: sticky;
+    top: 84px;
+  }
+}
+
 /* Sticky messages */
 .ticket-main .sticky-preview {
   white-space: pre-line;
@@ -9644,7 +9708,6 @@ p.empty[hidden] {
 .emoji-img {
   width: 24px;
   height: 24px;
-  object-fit: contain;
 }
 
 .emoji-picker {

@@ -24,6 +24,9 @@ import { ConfigError, loadBotConfig } from "./config.js";
 import { cancelGiveawayForDeletedMessage } from "./giveaways/giveaways.js";
 import { createGiveawayScheduler } from "./giveaways/giveawayScheduler.js";
 import { GiveawayStore } from "./giveaways/giveawayStore.js";
+import { createCalendars } from "./events/calendars.js";
+import { createEventScheduler } from "./events/eventScheduler.js";
+import { EventStore } from "./events/eventStore.js";
 import { createInteractionHandler } from "./interactionHandler.js";
 import { createAntiNuke } from "./raid/antiNuke.js";
 import { createQuarantine } from "./moderation/quarantine.js";
@@ -238,6 +241,8 @@ async function start() {
   const reminders = new ReminderStore(db);
   // Giveaways started with /giveaway, and who entered them.
   const giveaways = new GiveawayStore(db);
+  // Event calendars (/calendar, /event) and who RSVPed.
+  const calendars = createCalendars({ store: new EventStore(db), guildSettings, logger, forcedLanguage });
   // Scheduled and repeating messages (/schedule).
   const scheduledMessages = new ScheduledMessageStore(db);
   // Members' birthdays (/birthday).
@@ -496,6 +501,7 @@ async function start() {
     highlights,
     roleConfirmations,
     giveaways,
+    calendars,
     tickets,
     ticketLog,
     ticketAssistant,
@@ -566,6 +572,7 @@ async function start() {
   let tempBans;
   let reminderScheduler;
   let giveawayScheduler;
+  let eventScheduler;
   let scheduledMessageScheduler;
   let birthdays;
   let weeklyBoard;
@@ -623,9 +630,12 @@ async function start() {
       reminderScheduler = createReminderScheduler({ client: readyClient, store: reminders, logger, forcedLanguage });
       reminderScheduler.start();
       giveawayScheduler?.stop();
+      eventScheduler?.stop();
       giveawayScheduler = createGiveawayScheduler({ client: readyClient, store: giveaways, logger, forcedLanguage });
       tempVoice.sweep(readyClient).catch((error) => logger.error("Couldn't clean up join-to-create channels", { error }));
       giveawayScheduler.start();
+      eventScheduler = createEventScheduler({ client: readyClient, calendars, guildSettings, logger });
+      eventScheduler.start();
       scheduledMessageScheduler?.stop();
       scheduledMessageScheduler = createScheduledMessageScheduler({ client: readyClient, store: scheduledMessages, logger });
       scheduledMessageScheduler.start();
@@ -757,11 +767,14 @@ async function start() {
       Events.MessageDelete,
       safely("a deleted giveaway", (message) => cancelGiveawayForDeletedMessage({ store: giveaways, messageId: message.id, logger })),
     );
+    // A deleted event calendar is posted again (/calendar remove takes one down).
+    client.on(Events.MessageDelete, safely("a deleted event calendar", (message) => calendars.messageDeleted(message)));
     client.on(
       Events.MessageBulkDelete,
       safely("the starboard on a bulk delete", async (messages) => {
         for (const message of messages.values()) {
           cancelGiveawayForDeletedMessage({ store: giveaways, messageId: message.id, logger });
+          calendars.messageDeleted(message);
           await starboard.messageDeleted(message);
         }
       }),
@@ -1028,6 +1041,7 @@ async function start() {
       tempBans?.stop();
       reminderScheduler?.stop();
       giveawayScheduler?.stop();
+      eventScheduler?.stop();
       scheduledMessageScheduler?.stop();
       birthdays?.stop();
       weeklyBoard?.stop();

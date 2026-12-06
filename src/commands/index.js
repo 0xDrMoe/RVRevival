@@ -7,6 +7,7 @@ import { createChannelToolCommands } from "./channelTools.js";
 import { createCountryCommand } from "./country.js";
 import { createCountryHelpCommand } from "./countryHelp.js";
 import { createCountryStaffCommand } from "./countryStaff.js";
+import { createEventCommands } from "./events.js";
 import { createGiveawayCommand } from "./giveaway.js";
 import { createGuideCommand, createHelpCommand } from "./guide.js";
 import { createDashboardCommand } from "./dashboard.js";
@@ -107,6 +108,7 @@ export function createCommands({
   botDeletions,
   reminders,
   giveaways,
+  calendars,
   tickets,
   ticketLog,
   ticketAssistant,
@@ -214,6 +216,8 @@ export function createCommands({
     ...createEmojiCommands({ forcedLanguage, logger }),
     // The Save message app and /firstmessage.
     ...createSaveMessageCommands({ forcedLanguage }),
+    // /calendar and /event (events/calendars.js).
+    ...createEventCommands({ calendars, guildSettings, logger, forcedLanguage }),
   ];
   // Ban appeal buttons (appeals/appealButtons.js) aren't a command of their own:
   // they're handled with /unban, whose work they do.

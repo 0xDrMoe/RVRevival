@@ -18,6 +18,7 @@ import { AutomodAction, normalizeAutomod } from "../automod/config.js";
 import { normalizeAppeals } from "../appeals/config.js";
 import { normalizeAutomation } from "../channels/automation.js";
 import { normalizeColorOptions } from "../colors/options.js";
+import { normalizeCalendars } from "../events/options.js";
 import { normalizeMilestones } from "../community/milestones.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeStarboard } from "../community/starboard.js";
@@ -257,6 +258,14 @@ export function featureNeeds(settings = {}) {
     if (colors.length > 0) {
       add("colors", ["ManageRoles"]);
       add("colors", POST_FILES, normalizeColorOptions(settings[Setting.COLOR_OPTIONS]).channelId);
+    }
+  });
+
+  // Event calendars: the calendar's picture, and reminders where they go.
+  safely(() => {
+    for (const calendar of normalizeCalendars(settings[Setting.CALENDARS]).calendars) {
+      add("events", POST_FILES, calendar.channelId);
+      add("events", POST, calendar.reminderChannelId);
     }
   });
 

@@ -18,6 +18,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Auto-responders](#auto-responders) | `/autoresponder`, or the dashboard's Auto-responders page | Manage Server |
 | [Scheduled messages](#scheduled-messages) | `/schedule`, or the dashboard's Scheduled page | Manage Server |
 | [Birthdays](#birthdays) | `/birthday`, or the dashboard's Birthdays page | Everyone (`set`, `remove`, `show`, `upcoming`), Manage Server (`setup`, `off`, removing someone else's) |
+| [Event calendar](#event-calendar) | `/calendar`, `/event`, or the dashboard's Events page | Manage Server (calendars), staff, Manage Events or an event manager role (events), everyone (`/event list`, `/event info`, RSVPs) |
 | [Reminders](#reminders) | `/remind` | Everyone |
 | [Giveaways](#giveaways) | `/giveaway` | Manage Server or the mod role (members click Enter) |
 | [Starboard](#starboard) | `/starboard`, or the dashboard's Starboard page | Manage Server (everyone stars messages) |
@@ -532,6 +533,16 @@ All followed channels on a platform are checked together (Twitch 100 per request
 
 A server can have up to 5 counters. Discord lets the bot rename a channel only twice per 10 minutes, so names follow the counts within about 5 minutes. Counters added on the dashboard get their channel within a minute. Needs **Manage Server**. The bot needs **Manage Channels**.
 
+## Event calendar
+
+`/calendar` and `/event` (or the dashboard's **Events** page) give a server a calendar picture that the bot keeps in a channel. The message always shows the current month; ◀ ▶ open any month from 3 back to 12 ahead, and the menu under the picture opens an event with **Going**, **Maybe** and **Can't go** buttons. If the message is deleted, the bot posts it again.
+
+- **`/calendar create channel [name] [timezone] [theme]`** posts a calendar. `edit` renames or moves it or changes its time zone or reminder channel, `look` changes the theme, accent colour, title, week start and clock, `refresh` draws it again, `remove` deletes it with its events, `list` shows them all, and `manager role` adds or removes an event manager role.
+- **`/event create title date time [...]`** adds an event (date as `2027-01-15`, time as `20:00` or `8pm`, both in the calendar's time zone; members see times in their own). `edit`, `delete`, `announce` (posts the event's card with its RSVP buttons) and `attendees` are for staff, **Manage Events** and event manager roles. `list` and `info` are for everyone.
+- A reminder (`reminder:1h`) is posted in the calendar's reminder channel before the start, with an optional role ping.
+- Free: 1 calendar, 15 upcoming events, the Rabble, Light and Midnight themes. **Pro**: 3 calendars, 60 events, six more themes, a custom accent colour, repeating events (daily, weekly, every 2 weeks, monthly), limited spots with a waitlist, reminders by DM and a matching Discord event (needs **Manage Events** and **Create Events**). What a server set up on Pro keeps working if Pro ends; Pro looks are drawn with the default theme until it's Pro again.
+- Code: `src/events/` (options, time, store, picture, calendars, scheduler), `src/commands/events.js`, `src/dashboard/routes/events.js`. The dashboard never posts to Discord: it saves rows and the bot's scheduler redraws within a few seconds.
+
 ### Sticky messages
 
 `/sticky` (or the dashboard's **Sticky messages** page) keeps a message at the bottom of a channel, like the rules or how to get help.
@@ -878,10 +889,10 @@ After that, updates are the usual `git pull && npm ci`, then `pm2 restart rv-bot
 2. **Invite it.** Replace `YOUR_CLIENT_ID` and open:
 
    ```
-   https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot+applications.commands&permissions=10291701214422
+   https://discord.com/oauth2/authorize?client_id=YOUR_CLIENT_ID&scope=bot+applications.commands&permissions=27892477193430
    ```
 
-   `permissions=10291701214422` is **Kick Members**, **Ban Members**, **Timeout Members**, **View Audit Log**, **Manage Roles**, **Manage Channels**, **Manage Nicknames**, **Manage Messages**, **Manage Webhooks**, **Read Message History**, **View Channels**, **Send Messages**, **Send Messages in Threads**, **Create Public Threads**, **Create Private Threads**, **Manage Threads**, **Add Reactions**, **Move Members**, **Connect**, **Speak**, **Embed Links**, **Attach Files** and **Create Expressions**, which is what the current features need. If the bot was invited with fewer, either re-invite it with this link or give its role the missing permissions (for moderation: Kick Members, Ban Members, Timeout Members and View Audit Log server-wide, Read Message History for `/purge`, Create Private Threads and Manage Threads for tickets, Move Members and Connect for join-to-create voice, Connect and Speak for music, Manage Webhooks for posting logs through webhooks, Create Public Threads and Add Reactions for channel automation, Create Expressions for the Add emoji app). If a new feature needs more, update this number and re-invite the bot.
+   `permissions=27892477193430` is **Kick Members**, **Ban Members**, **Timeout Members**, **View Audit Log**, **Manage Roles**, **Manage Channels**, **Manage Nicknames**, **Manage Messages**, **Manage Webhooks**, **Read Message History**, **View Channels**, **Send Messages**, **Send Messages in Threads**, **Create Public Threads**, **Create Private Threads**, **Manage Threads**, **Add Reactions**, **Move Members**, **Connect**, **Speak**, **Embed Links**, **Attach Files**, **Create Expressions**, **Manage Events** and **Create Events**, which is what the current features need. If the bot was invited with fewer, either re-invite it with this link or give its role the missing permissions (for moderation: Kick Members, Ban Members, Timeout Members and View Audit Log server-wide, Read Message History for `/purge`, Create Private Threads and Manage Threads for tickets, Move Members and Connect for join-to-create voice, Connect and Speak for music, Manage Webhooks for posting logs through webhooks, Create Public Threads and Add Reactions for channel automation, Create Expressions for the Add emoji app). If a new feature needs more, update this number and re-invite the bot.
 
 3. **Fix the role hierarchy.** In *Server Settings > Roles*, drag the bot's role above any roles it manages (existing country roles; new ones are created below it automatically) and above every member it should be able to ban, kick or time out. Keep it below your admin roles so moderators can't use it on admins.
 
