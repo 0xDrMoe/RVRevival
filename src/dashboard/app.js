@@ -248,9 +248,11 @@ function contactHtml(contact) {
 }
 const SESSION_COOKIE = "rv_session";
 const STATE_COOKIE = "rv_oauth_state";
-// Where to go after logging in (a transcript link opened while logged out).
+// Where to go after logging in: a transcript link opened while logged out, or
+// the Pro page a visitor pressed Subscribe on. Only these exact shapes, so a
+// link can never send someone to another site.
 const NEXT_COOKIE = "rv_next";
-const SAFE_NEXT = /^\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?$/;
+export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare)?)$/;
 // How long a person's Discord server list (and their permissions) is trusted.
 const GUILD_LIST_MS = 5 * 60 * 1000;
 // The soonest a Refresh asks Discord for the list again.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SAFE_NEXT } from "../src/dashboard/app.js";
 import { PRO_PRICES } from "../src/dashboard/public/planLimits.js";
 import { TRIAL_DAYS } from "../src/plans/plans.js";
 import { SERVERS_PER_SUBSCRIPTION } from "../src/plans/subscriptions.js";
@@ -29,6 +30,24 @@ describe("the Pro page for visitors", () => {
     expect(page.body).not.toContain('name="robots"');
     // The private Pro state still needs a login.
     expect((await dash.send({}, "GET", "/api/pro")).statusCode).toBe(401);
+    await dash.app.close();
+    closeDatabase(dash.db);
+  });
+
+  it("brings a visitor back to the Pro page after logging in", async () => {
+    const dash = await proDashboard();
+    const begin = await dash.app.inject({ method: "GET", url: "/auth/login?next=%2Fpro" });
+    const cookie = (name) => begin.cookies.find((entry) => entry.name === name).value;
+    const state = new URL(begin.headers.location).searchParams.get("state");
+    const callback = await dash.app.inject({
+      method: "GET",
+      url: `/auth/callback?code=abc&state=${state}`,
+      cookies: { rv_oauth_state: cookie("rv_oauth_state"), rv_next: cookie("rv_next") },
+    });
+    expect(callback.headers.location).toBe("/pro");
+    for (const next of ["/pro/../dev", "//evil.example.com/pro", "/pro?section=x", "/prox"]) {
+      expect(SAFE_NEXT.test(next), next).toBe(false);
+    }
     await dash.app.close();
     closeDatabase(dash.db);
   });
