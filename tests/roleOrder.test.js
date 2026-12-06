@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { byRolePosition } from "../src/dashboard/app.js";
+import { pageSource } from "./helpers/pageSource.js";
 
 // Role lists on the dashboard follow Server Settings > Roles: highest first.
 describe("role order", () => {
@@ -15,7 +16,7 @@ describe("role order", () => {
   });
 
   it("orders picked roles and keeps bot roles in place in the dashboard pages", () => {
-    const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+    const page = pageSource();
     const source = page.match(/function inRoleOrder\(ids, roles\) \{[\s\S]*?\n\}/)[0];
     const inRoleOrder = new Function(`${source}; return inRoleOrder;`)();
     const roles = [{ id: "a" }, { id: "b" }, { id: "c" }];

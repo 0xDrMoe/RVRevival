@@ -87,8 +87,11 @@ const svgStart = ({ width, height }) =>
 
 // --- /rank -----------------------------------------------------------------------
 
-// A gold-violet pill above the name, for members who support Rabble with Pro.
-// `badge` = { text, english } (english when the font can't draw the text) or null.
+// A pill above the name: gold-violet for members who support Rabble with Pro,
+// teal-blue for the thank-you after a vote on a bot list (`kind` "voter").
+// `badge` = { text, english, kind } (english when the font can't draw the text) or null.
+const BADGE_COLORS = { voter: ["#5eead4", "#60a5fa"] };
+const SUPPORTER_COLORS = ["#f5b83d", "#c084fc"];
 function supporterBadge(badge, bold, x) {
   const text = badge ? drawableLabel(bold, badge.text?.toLocaleUpperCase(), badge.english?.toLocaleUpperCase()) : "";
   const label = text ? fitText(text, bold, 16, 240) : "";
@@ -96,8 +99,9 @@ function supporterBadge(badge, bold, x) {
     return "";
   }
   const width = Math.ceil(bold.width(label, 16)) + 28;
+  const [from, to] = BADGE_COLORS[badge.kind] ?? SUPPORTER_COLORS;
   return [
-    '<defs><linearGradient id="supporterBadge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f5b83d"/><stop offset="1" stop-color="#c084fc"/></linearGradient></defs>',
+    `<defs><linearGradient id="supporterBadge" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs>`,
     `<rect x="${x}" y="44" width="${width}" height="28" rx="14" fill="url(#supporterBadge)"/>`,
     `<text x="${x + 14}" y="64" font-family="${FAMILY}" font-size="16" font-weight="700" fill="#1a0f2e">${escapeXml(label)}</text>`,
   ].join("");

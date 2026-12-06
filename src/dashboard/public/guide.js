@@ -162,7 +162,7 @@ const FEATURE_PARTS = [
         tips: [
           "A green dot in the sidebar means that feature is on. Sidebar groups fold open and shut from their heading; the group you are in is always open. On a phone, the sidebar is behind ☰.",
           "Busy pages open on **Basic**: the settings most servers need. Switch to **Advanced** at the top right for everything else. Nothing is lost either way, and each page remembers your choice.",
-          "**Ctrl+K** (⌘K on a Mac) searches every page and every topic in this guide.",
+          "**Ctrl+K** (⌘K on a Mac), or the search box in the top bar, searches every page of the site, every topic in this guide and every command. It works before you log in too.",
           "Settings pages show a save bar when something changed, and ask before you leave with unsaved changes.",
           "Filter boxes match words in any order and ignore accents. **Esc** clears them.",
           "The account menu (top right) sets the language, style (clean, or the game-style Rumble look), theme, accent colour and spacing for your browser.",
@@ -1101,6 +1101,7 @@ const FEATURE_PARTS = [
           "Boosts go from 1x to 5x and don't add up: a member gets their highest one.",
           "Message variables: `{user}`, `{username}`, `{level}` and `{server}` (see **Message variables**).",
           "Reward roles must be below the bot's role. Only use `set` and `reset` to fix mistakes or cheating.",
+          "Rank cards can carry a small badge above the name: one for Pro supporters, and a **Voter** badge for 7 days after you vote for the bot on a bot list (the Vote button in `/botinfo`, where there is one). Badges are for looks only.",
           "**Weekly leaderboard** (dashboard, Leveling page): every Monday (UTC) the bot posts the 10 members who earned the most XP in the week before. Pick a **top member role** too and the week's winner holds it until the next post.",
         ],
       },

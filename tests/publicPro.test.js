@@ -13,7 +13,7 @@ describe("the Pro page for visitors", () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
       visitor: true,
-      buy: { discord: null, card: false, yearly: false, gifts: [] },
+      buy: { discord: null, card: false, yearly: false, gifts: [], cardTrialDays: null },
       launch: null,
       prices: PRO_PRICES,
       trialDays: TRIAL_DAYS,

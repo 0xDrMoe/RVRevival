@@ -12,7 +12,9 @@
 //
 // Needs STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID (monthly)
 // in .env, and STRIPE_PRICE_ID_YEARLY for a yearly choice (config.js
-// stripeSettings). STRIPE_MANAGED_PAYMENTS=on turns on Managed
+// stripeSettings). STRIPE_CARD_TRIAL=on starts a person's first card
+// subscription with a free trial (routes/billing.js decides who gets it).
+// STRIPE_MANAGED_PAYMENTS=on turns on Managed
 // Payments: Stripe is the merchant of record and handles sales tax, VAT and
 // GST, so Checkout must not set tax or payment method options itself (it
 // doesn't). Card details never reach Rabble.
@@ -175,7 +177,9 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
     // subscription, so their card is there. `coupon`: the launch offer's
     // coupon (then promotion codes can't be typed in too: Stripe allows one or
     // the other). `referrer`: the Discord user ID whose link brought them.
-    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH, coupon = null, referrer = null }) {
+    // `trialDays`: start with a free trial this long (the card is taken now
+    // and charged when the trial ends, unless they cancel first); null = pay now.
+    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH, coupon = null, referrer = null, trialDays = null }) {
       const price = prices[period];
       if (!price) {
         throw new TypeError(`No Stripe price for a ${period}ly subscription.`);
@@ -194,7 +198,10 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
         allow_promotion_codes: coupon ? undefined : "true",
         discounts: coupon ? [{ coupon }] : undefined,
         metadata: { user_id: String(userId), period, referrer: referrer ?? undefined },
-        subscription_data: { metadata: { user_id: String(userId), referrer: referrer ?? undefined } },
+        subscription_data: {
+          metadata: { user_id: String(userId), referrer: referrer ?? undefined },
+          trial_period_days: Number.isInteger(trialDays) && trialDays > 0 ? trialDays : undefined,
+        },
       };
       try {
         return (await request("POST", "/checkout/sessions", values)).url;

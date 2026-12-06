@@ -1131,6 +1131,15 @@ const MIGRATIONS = [
     week     INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  // 67: who voted for the bot on a bot list, and when last (stats/votes.js).
+  `
+  CREATE TABLE IF NOT EXISTS bot_votes (
+    user_id      TEXT    PRIMARY KEY,
+    votes        INTEGER NOT NULL DEFAULT 0,
+    last_vote_at INTEGER NOT NULL,
+    last_vote_id TEXT
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -100,7 +100,8 @@ function aiSettings(env) {
 // subscription SKU sold in Discord. STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET
 // and STRIPE_PRICE_ID (the monthly price) together turn on paying by card on
 // the dashboard; STRIPE_PRICE_ID_YEARLY adds a yearly choice;
-// STRIPE_MANAGED_PAYMENTS=on makes Stripe the merchant of record (stripe.js).
+// STRIPE_MANAGED_PAYMENTS=on makes Stripe the merchant of record (stripe.js);
+// STRIPE_CARD_TRIAL=on starts a person's first card subscription with a free trial.
 export function proSkuId(env = process.env) {
   const value = env.DISCORD_PRO_SKU_ID?.trim();
   if (!value) {
@@ -154,7 +155,11 @@ export function stripeSettings(env = process.env) {
   if (launchCoupon !== null && !/^[\w-]{1,64}$/.test(launchCoupon)) {
     throw new ConfigError("STRIPE_LAUNCH_COUPON should be a Stripe coupon ID (letters, numbers, - and _).");
   }
-  return { secretKey, webhookSecret, priceId, yearlyPriceId, managedPayments, giftPriceIds, launchCoupon };
+  // STRIPE_CARD_TRIAL=on: a first card subscription starts with a free trial
+  // (TRIAL_DAYS long), card taken up front and charged when it ends. Off by
+  // default; the free trial without a card on each server stays either way.
+  const cardTrial = /^(on|true|1|yes)$/i.test(env.STRIPE_CARD_TRIAL?.trim() ?? "");
+  return { secretKey, webhookSecret, priceId, yearlyPriceId, managedPayments, giftPriceIds, launchCoupon, cardTrial };
 }
 
 // LAUNCH_OFFER_ENDS (YYYY-MM-DD, the offer's last day, UTC) as the time it
@@ -304,6 +309,20 @@ export function supportInviteUrl(env = process.env) {
   return url.replace(/\/$/, "");
 }
 
+// TOPGG_WEBHOOK_SECRET: the secret of the listing's webhook on top.gg (starts
+// with whs_). With it, top.gg's vote events at <site>/hooks/topgg are
+// accepted and voters get a badge on their rank card. Empty: null, no votes.
+export function topggWebhookSecret(env = process.env) {
+  const secret = env.TOPGG_WEBHOOK_SECRET?.trim();
+  if (!secret) {
+    return null;
+  }
+  if (!/^whs_[\w-]{8,}$/.test(secret)) {
+    throw new ConfigError("TOPGG_WEBHOOK_SECRET should be the webhook's secret from top.gg (Integrations & API > Webhooks), starting with whs_ (or empty).");
+  }
+  return secret;
+}
+
 // Where <site>/vote sends people and what /botinfo's Vote button opens:
 // VOTE_URL, the bot's voting page on a bot list (an https:// address). Empty:
 // null, /vote is a 404 and no Vote link shows anywhere.
@@ -353,6 +372,11 @@ export function loadDashboardConfig(env = process.env) {
     supportInvite: supportInviteUrl(env),
     // Where /vote goes (the bot's page on a bot list), or null.
     voteUrl: voteUrl(env),
+    // HSTS_SUBDOMAINS=on: browsers use HTTPS for every subdomain of the
+    // site's address too. Only once each of them serves HTTPS.
+    hstsSubdomains: /^(on|true|1|yes)$/i.test(env.HSTS_SUBDOMAINS?.trim() ?? ""),
+    // Signs top.gg's vote webhooks (/hooks/topgg), or null for none.
+    topggWebhookSecret: topggWebhookSecret(env),
     // Lets the Feeds page add Twitch and Kick channels.
     live: liveCredentials(env),
     // Whether the AI assistant is on for this bot, and its limit, for the AI assistant page.

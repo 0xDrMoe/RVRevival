@@ -17,6 +17,30 @@
 
 export const CHANGELOG = [
   {
+    version: "3.10.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Search works on every page and before you log in, and finds the site's pages, every Guide topic and every command.",
+          "A Voter badge on your rank card for 7 days after you vote for the bot on a bot list, where voting is set up.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "The website loads faster: visitors no longer download the dashboard, and pages are kept by the browser between visits.",
+          "Guide links inside a server's dashboard open the public Guide, so a Guide address is the same for everyone. Old links still work.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["Fixed an issue with search not finding Guide pages."],
+      },
+    ],
+  },
+  {
     version: "3.9.0",
     date: "2026-12-06",
     changes: [

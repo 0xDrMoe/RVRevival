@@ -4,8 +4,9 @@ import { createCommands } from "../src/commands/index.js";
 import { GUIDE } from "../src/dashboard/public/guide.js";
 import { GuildSettings } from "../src/settings/guildSettings.js";
 import { fakeLogger } from "./helpers/fakes.js";
+import { pageSource } from "./helpers/pageSource.js";
 
-const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+const page = pageSource();
 const ui = readFileSync(new URL("../src/dashboard/public/ui.js", import.meta.url), "utf8");
 const icons = new Set([...ui.slice(ui.indexOf("export const ICONS = {")).split("\n};")[0].matchAll(/^ {2}(\w+):/gm)].map((match) => match[1]));
 const pages = new Set([...page.slice(page.indexOf("const NAV = ["), page.indexOf("const PAGES =")).matchAll(/\{ id: "(\w+)"/g)].map((match) => match[1]));

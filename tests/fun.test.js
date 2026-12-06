@@ -6,10 +6,11 @@ import { CaseStore } from "../src/moderation/caseStore.js";
 import { GuildSettings } from "../src/settings/guildSettings.js";
 import { closeDatabase, openDatabase } from "../src/storage/database.js";
 import { fakeLogger } from "./helpers/fakes.js";
+import { pageSource } from "./helpers/pageSource.js";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 const english = JSON.parse(read("../src/dashboard/public/locales/en.json"));
-const page = read("../src/dashboard/public/app.js");
+const page = pageSource();
 const fun = read("../src/dashboard/public/fun.js");
 
 describe("easter eggs and the loader", () => {

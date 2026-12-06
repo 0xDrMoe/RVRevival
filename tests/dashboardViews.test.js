@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { pageSource } from "./helpers/pageSource.js";
 
 // The sidebar groups and the Basic/Advanced views (public/app.js) are read
 // from the source, like the other dashboard page tests.
-const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+const page = pageSource();
 const css = readFileSync(new URL("../src/dashboard/public/style.css", import.meta.url), "utf8");
 const english = JSON.parse(readFileSync(new URL("../src/dashboard/public/locales/en.json", import.meta.url), "utf8"));
 const nav = page.match(/const NAV = \[([\s\S]*?)\n\];/)[1];

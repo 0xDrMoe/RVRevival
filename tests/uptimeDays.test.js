@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { barDays, barForKey, DAY_MS, incidentsOnDay, utcDayStart } from "../src/dashboard/public/uptimeDays.js";
+import { pageSource } from "./helpers/pageSource.js";
 
 const DAY = Date.UTC(2026, 11, 6);
 const HOUR = 60 * 60 * 1000;
@@ -44,7 +45,7 @@ describe("the days behind the uptime bars", () => {
   });
 
   it("draws every bar as a button that says what it opens", () => {
-    const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+    const page = pageSource();
     const strip = page.slice(page.indexOf("function landingUptimeStrip"), page.indexOf("// The numbers band under the hero"));
     expect(strip).toMatch(/h\("button", \{\s*class: `uptime-bar/);
     expect(strip).toContain('"aria-expanded"');

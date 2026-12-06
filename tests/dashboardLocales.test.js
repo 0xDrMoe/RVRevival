@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { PermissionFlagsBits } from "discord.js";
 import { describe, expect, it } from "vitest";
+import { pageSource } from "./helpers/pageSource.js";
 
 const folder = new URL("../src/dashboard/public/locales/", import.meta.url);
 const read = (language) => JSON.parse(readFileSync(new URL(`${language}.json`, folder), "utf8"));
@@ -24,7 +25,7 @@ describe("dashboard language files", () => {
   });
 
   it("has every string the page asks for by name", () => {
-    const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+    const page = pageSource();
     const named = [...page.matchAll(/\bt\("(\w+)"/g), ...page.matchAll(/\bfield\("(\w+)"(?:, "(\w+)")?/g)]
       .flatMap((match) => match.slice(1))
       .filter(Boolean);
@@ -34,7 +35,7 @@ describe("dashboard language files", () => {
   });
 
   it("names every Discord permission on the Permissions page's role groups", () => {
-    const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+    const page = pageSource();
     const table = page.match(/const PERMISSION_BITS = \{([^}]+)\}/)[1];
     const named = Object.fromEntries([...table.matchAll(/(\d+): "(\w+)"/g)].map((match) => [match[1], match[2]]));
     for (const [name, value] of Object.entries(PermissionFlagsBits)) {

@@ -292,7 +292,9 @@ describe("Pro bought with a card (Stripe)", () => {
       managedPayments: false,
       giftPriceIds: { month: null, year: null },
       launchCoupon: null,
+      cardTrial: false,
     });
+    expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_CARD_TRIAL: "on" }).cardTrial).toBe(true);
     expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: " price_d " }).yearlyPriceId).toBe("price_d");
     expect(() => stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: "pro_yearly" })).toThrow(/STRIPE_PRICE_ID_YEARLY/);
     expect(() => stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: "price_c" })).toThrow(/different price/);
@@ -464,7 +466,7 @@ describe("the dashboard's Pro page", () => {
   it("says buying is coming soon without keys, and refuses card routes", async () => {
     await start({ card: false, sku: null });
     const cookies = await login();
-    expect((await send(cookies, "GET", "/api/pro")).json().buy).toEqual({ discord: null, card: false, yearly: false, gifts: [] });
+    expect((await send(cookies, "GET", "/api/pro")).json().buy).toEqual({ discord: null, card: false, yearly: false, gifts: [], cardTrialDays: null });
     expect((await send(cookies, "POST", "/api/pro/checkout", {})).statusCode).toBe(404);
     expect((await send(cookies, "POST", "/api/pro/portal", {})).statusCode).toBe(404);
     expect((await hook("{}", "t=1,v1=00")).statusCode).toBe(404);

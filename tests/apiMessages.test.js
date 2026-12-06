@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { apiMessage } from "../src/dashboard/apiMessages.js";
+import { pageSource } from "./helpers/pageSource.js";
 
 const LANGUAGES = ["en", "es", "de", "fr", "pt", "it", "ar"];
 const strings = Object.fromEntries(
@@ -12,7 +13,7 @@ const server = [
   readFileSync(new URL("../src/dashboard/app.js", import.meta.url), "utf8"),
   ...readdirSync(routes).filter((file) => file.endsWith(".js")).map((file) => readFileSync(new URL(file, routes), "utf8")),
 ].join("\n");
-const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+const page = pageSource();
 const used = [...new Set([...server.matchAll(/apiMessage\("(\w+)"/g)].map((match) => match[1]))];
 const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 
