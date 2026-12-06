@@ -10,6 +10,7 @@ import { normalizeAutomod } from "./automod/config.js";
 import { createCountryChannelGuard } from "./channels/countryChannelGuard.js";
 import { createCommands } from "./commands/index.js";
 import { PlanStore, useLaunchOfferEnd, usePlanStore } from "./plans/plans.js";
+import { createTrialReminders } from "./plans/trialReminders.js";
 import { CardBackgroundStore, useCardBackgrounds } from "./images/cardLook.js";
 import { createSupporterRoles } from "./plans/supporterRoles.js";
 import { saveEntitlement, syncEntitlements } from "./plans/discordEntitlements.js";
@@ -590,6 +591,7 @@ async function start() {
   let colorPanelSweep;
   let raidSweep;
   let livePoller;
+  let trialReminders;
 
   function connect(intents) {
     client = scopeClientEvents(new Client({ intents, partials: PARTIALS, sweepers: SWEEPERS, rest: REST_OPTIONS }), {
@@ -726,6 +728,10 @@ async function start() {
         guildListSync = setInterval(() => syncGuildList(readyClient), GUILD_SYNC_MS);
         guildListSync.unref();
         departedGuilds.start(readyClient);
+        // Tells a trial's starter when it's about to end and when it has ended.
+        trialReminders?.stop();
+        trialReminders = createTrialReminders({ client: readyClient, plans, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
+        trialReminders.start();
       }
       inviteTracker.primeAll(servedGuilds(readyClient)).catch((error) => logger.error("Couldn't load invites", { error }));
       // Registers the slash commands again when they changed since the last
@@ -1078,6 +1084,7 @@ async function start() {
       storeSafely("saving recent messages", () => messageStore.flush());
       backups.stop();
       departedGuilds.stop();
+      trialReminders?.stop();
       if (isCustom) {
         countSafely("custom bot stop", () => customBots.stopped(CUSTOM_GUILD_ID));
       }

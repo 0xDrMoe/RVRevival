@@ -26,6 +26,11 @@ export { ceilingFor, exceedsLimit, limitFor, limitsFor, Plan, PLAN_LIMITS, proRa
 export const ProSource = Object.freeze({ GRANT: "grant", TRIAL: "trial", SUBSCRIPTION: "subscription" });
 export const PRO_SOURCES = Object.freeze(Object.values(ProSource));
 export const TRIAL_DAYS = 7;
+// The reminders a trial's starter gets: one this long before it ends, and one
+// when it has ended (not if that was longer ago than TRIAL_ENDED_LATE_MS).
+export const TRIAL_SOON_MS = 2 * 24 * 60 * 60 * 1000;
+export const TRIAL_ENDED_LATE_MS = 3 * 24 * 60 * 60 * 1000;
+export const TrialNotice = Object.freeze({ SOON: "soon", ENDED: "ended" });
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const MAX_PLAN_NOTE = 200;
 
@@ -55,7 +60,35 @@ export class PlanStore {
       ),
       remove: db.prepare("DELETE FROM guild_plans WHERE guild_id = ?"),
       active: db.prepare("SELECT guild_id FROM guild_plans WHERE plan = 'pro' AND (expires_at IS NULL OR expires_at > ?)"),
+      trialsDue: db.prepare(
+        `SELECT guild_id, expires_at, updated_by, trial_notice FROM guild_plans
+         WHERE source = 'trial' AND expires_at IS NOT NULL
+           AND ((trial_notice < 1 AND expires_at > ? AND expires_at <= ?) OR (trial_notice < 2 AND expires_at <= ?))`,
+      ),
+      noteTrial: db.prepare("UPDATE guild_plans SET trial_notice = ? WHERE guild_id = ? AND trial_notice < ?"),
     };
+  }
+
+  // Trials whose owner is due a reminder (plans/trialReminders.js):
+  // [{ guildId, expiresAt, startedBy, kind }], kind "soon" from TRIAL_SOON_MS
+  // before the end and "ended" once it's over. Each is due once; a trial that
+  // ended more than TRIAL_ENDED_LATE_MS ago is `late` (the bot was down): it's
+  // marked done without a message.
+  trialReminders() {
+    const now = this.#now();
+    return this.#statements.trialsDue.all(now, now + TRIAL_SOON_MS, now).map((row) => ({
+      guildId: row.guild_id,
+      expiresAt: row.expires_at,
+      startedBy: row.updated_by ?? null,
+      kind: row.expires_at <= now ? TrialNotice.ENDED : TrialNotice.SOON,
+      late: row.expires_at <= now - TRIAL_ENDED_LATE_MS,
+    }));
+  }
+
+  // Marks a trial's reminder as sent (or not worth sending).
+  noteTrialReminder(guildId, kind) {
+    const level = kind === TrialNotice.ENDED ? 2 : 1;
+    this.#statements.noteTrial.run(level, String(guildId), level);
   }
 
   // { plan, source, expiresAt, note, trialUsed, trialAvailable, updatedBy, updatedAt, subscriber }.
@@ -90,6 +123,8 @@ export class PlanStore {
       note: active ? row.note : null,
       trialUsed: row.trial_used_at !== null,
       trialAvailable: row.trial_used_at === null && !active,
+      // When the server's trial ran out, while nothing has replaced it since.
+      trialEndedAt: !active && !subscriber && row.source === ProSource.TRIAL ? row.expires_at : null,
       updatedBy: row.updated_by ?? null,
       updatedAt: row.updated_at,
     };

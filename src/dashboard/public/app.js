@@ -12246,8 +12246,16 @@ function planCard(data) {
   const statusKey =
     plan.source === "trial" ? "planStatusTrial" : plan.source === "grant" ? "planStatusGrant" : plan.source === "subscription" ? (plan.fromYou ? "planStatusYours" : "planStatusMember") : "planStatusPro";
   const status = pro ? t(statusKey, { until }) : t("planStatusFree");
+  // On a trial the button is there too: that's when keeping Pro is decided.
+  const onTrial = pro && plan.source === "trial";
+  const trialNote =
+    onTrial && plan.expiresAt && plan.expiresAt - Date.now() <= 2 * 24 * 60 * 60 * 1000
+      ? h("p", { class: "tip plan-trial-note" }, icon("clock"), h("span", {}, t("planTrialEndsSoon", { date: formatDate(plan.expiresAt) })))
+      : !pro && plan.trialEndedAt
+        ? h("p", { class: "tip plan-trial-note" }, icon("clock"), h("span", {}, t("planTrialEnded", { date: formatDate(plan.trialEndedAt) })))
+        : null;
   const getPro =
-    !pro && plan.canBuy && !data.devView
+    (!pro || onTrial) && plan.canBuy && !data.devView
       ? h("a", { class: "button primary small", href: `/pro?server=${data.guild.id}` }, icon("sparkles", "icon small"), t("planGetPro"))
       : null;
   const trialButton =
@@ -12282,6 +12290,7 @@ function planCard(data) {
     "sparkles",
     "purple",
     h("p", {}, guildPlanChip(plan), " ", status),
+    trialNote,
     h("p", { class: "help" }, t("planPromise")),
     h(
       "ul",

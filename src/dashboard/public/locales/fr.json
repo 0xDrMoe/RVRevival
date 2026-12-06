@@ -3064,6 +3064,8 @@
   "planStatusFree": "Ce serveur a l'offre gratuite : toutes les fonctions, sans publicité.",
   "planStatusPro": "Ce serveur a Pro{until}.",
   "planStatusTrial": "Essai de Pro{until}. Il se termine tout seul ; rien n'est facturé.",
+  "planTrialEndsSoon": "L'essai se termine le {date}. Abonne-toi pour garder les limites plus hautes. Dans tous les cas, rien de ce qui est enregistré n'est supprimé.",
+  "planTrialEnded": "L'essai s'est terminé le {date}. Tout ce qui est enregistré est toujours là. Abonne-toi pour relever les limites.",
   "planStatusGrant": "Pro, offert par l'équipe Rabble{until}. Merci !",
   "planTitleFree": "Offre : Gratuite",
   "planTitlePro": "Offre : Pro",

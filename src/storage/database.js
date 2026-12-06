@@ -1116,6 +1116,14 @@ const MIGRATIONS = [
     `);
     writeFirstIncident(db);
   },
+  // 65: trial reminders (plans/trialReminders.js). trial_notice is how far the
+  // reminders for a server's trial have got: 0 none, 1 "ends soon" sent,
+  // 2 "ended" sent. Trials that ended before this update are marked done, so
+  // nobody hears about an old one.
+  (db) => {
+    addColumns(db, "guild_plans", { trial_notice: "INTEGER NOT NULL DEFAULT 0" });
+    db.prepare("UPDATE guild_plans SET trial_notice = 2 WHERE trial_used_at IS NOT NULL AND (source IS NULL OR source != 'trial' OR expires_at IS NULL OR expires_at <= ?)").run(Date.now());
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

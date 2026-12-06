@@ -3064,6 +3064,8 @@
   "planStatusFree": "هذا الخادم على الخطة المجانية: كل الميزات، بلا إعلانات.",
   "planStatusPro": "لدى هذا الخادم Pro{until}.",
   "planStatusTrial": "تجربة Pro{until}. تنتهي تلقائيًا؛ ولا يُدفع شيء.",
+  "planTrialEndsSoon": "تنتهي التجربة في {date}. اشترك للاحتفاظ بالحدود الأعلى. في كل الأحوال لن يُحذف أي شيء محفوظ.",
+  "planTrialEnded": "انتهت التجربة في {date}. كل ما حفظته ما زال هنا. اشترك لرفع الحدود من جديد.",
   "planStatusGrant": "Pro، مُقدَّم من فريق Rabble{until}. شكرًا!",
   "planTitleFree": "الخطة: مجانية",
   "planTitlePro": "الخطة: Pro",
