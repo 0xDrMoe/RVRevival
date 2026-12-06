@@ -38,6 +38,7 @@ import {
 } from "./automodPresets.js";
 import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
 import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
+import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
 import { PARTNERS } from "./partners.js";
 import { limitFor, Plan, PLAN_LIMITS, PRO_PRICES, proRaises } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
@@ -1701,20 +1702,107 @@ function landingStat(iconName, tone, value, label, format = formatCount) {
   return h("div", { class: `landing-stat tone-${tone}` }, iconChip(iconName, tone, "sm"), number, h("span", {}, label));
 }
 
+// Each strip's details panel gets its own id (a page can show two strips).
+let uptimePanels = 0;
+
 // How a day's bar is colored: [class, tone].
 const uptimeLevel = (percent) =>
   percent === null ? "none" : percent >= 99 ? "up" : percent >= 95 ? "dip" : "down";
 
-// One bar a day for the last 30 days, oldest first, like a status page.
+// One bar a day for the last 30 days, oldest first, like a status page. Each
+// bar is a button: choosing a day opens its uptime and the incidents that
+// touched it under the bars (uptimeDays.js). Left and right move between
+// days, so the row is one stop for the Tab key. The chosen day is remembered
+// while the page stays open, since these numbers redraw every minute.
+let uptimeChosenDay = null;
 function landingUptimeStrip(stats) {
   const days = stats.uptime?.days ?? [];
-  const today = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate());
+  const starts = barDays(days.length);
   const dateFormat = new Intl.DateTimeFormat(state.language, { month: "short", day: "numeric", timeZone: "UTC" });
+  const longDate = new Intl.DateTimeFormat(state.language, { dateStyle: "full", timeZone: "UTC" });
+  const panel = h("div", { class: "uptime-day", role: "region", "aria-live": "polite", hidden: true });
+  panel.id = `uptimeDay${(uptimePanels += 1)}`;
+  const percentText = (percent) => (percent === null ? t("landingNoData") : formatUptime(percent));
+
+  const showDay = async (index) => {
+    const percent = days[index];
+    const head = h(
+      "div",
+      { class: "uptime-day-head" },
+      h("strong", {}, longDate.format(starts[index])),
+      h("span", { class: `badge ${{ up: "badge-green", dip: "badge-amber", down: "badge-red", none: "" }[uptimeLevel(percent)]}` }, percent === null ? t("landingNoData") : t("landingUptimeBadge", { percent: formatUptime(percent) })),
+      h("button", { class: "icon-button uptime-day-close", type: "button", "aria-label": t("uptimeDayClose"), onclick: () => choose(index) }, icon("x", "icon small")),
+    );
+    const list = h("div", { class: "uptime-day-incidents" }, h("p", { class: "muted" }, t("loading")));
+    panel.replaceChildren(head, list);
+    panel.hidden = false;
+    // The strip under the top bar has usually loaded them already.
+    incidentStripData ??= await loadIncidents();
+    if (uptimeChosenDay !== starts[index] || !panel.isConnected) {
+      return;
+    }
+    const found = incidentsOnDay(incidentStripData, starts[index]);
+    list.replaceChildren(
+      ...(found.length === 0
+        ? [h("p", { class: "muted" }, t(incidentStripData ? (percent === null ? "uptimeDayNoData" : "uptimeDayNoIncidents") : "uptimeDayUnknown"))]
+        : found.map((incident) =>
+            h(
+              "a",
+              { class: `uptime-day-incident tone-${INCIDENT_TONES[incident.status]}`, href: `/status#incident-${incident.id}` },
+              h("span", { class: "incident-head" }, h("strong", {}, incidentTitle(incident)), incidentBadge(incident.status)),
+              h("span", { class: "muted" }, incidentWhen(incident)),
+              incident.cause ? h("span", { class: "uptime-day-cause" }, incident.cause) : null,
+              h("span", { class: "incident-strip-more" }, t("incidentSeeTimeline")),
+            ),
+          )),
+    );
+  };
+
+  function choose(index) {
+    const open = uptimeChosenDay !== starts[index];
+    uptimeChosenDay = open ? starts[index] : null;
+    bars.forEach((bar, at) => {
+      bar.setAttribute("aria-expanded", String(open && at === index));
+      bar.classList.toggle("chosen", open && at === index);
+    });
+    if (open) {
+      showDay(index);
+    } else {
+      panel.hidden = true;
+      panel.replaceChildren();
+    }
+  }
+
   const bars = days.map((percent, index) => {
-    const date = dateFormat.format(today - (days.length - 1 - index) * DAY_MS);
-    const label = t("landingDayUptime", { date, percent: percent === null ? t("landingNoData") : formatUptime(percent) });
-    return h("span", { class: `uptime-bar ${uptimeLevel(percent)}`, title: label, role: "listitem", "aria-label": label });
+    const label = t("landingDayUptime", { date: dateFormat.format(starts[index]), percent: percentText(percent) });
+    return h("button", {
+      class: `uptime-bar ${uptimeLevel(percent)}`,
+      type: "button",
+      title: label,
+      "aria-label": label,
+      "aria-expanded": "false",
+      "aria-controls": panel.id,
+      // One Tab stop for the row: the chosen day, else today.
+      tabIndex: (uptimeChosenDay === null ? index === days.length - 1 : starts[index] === uptimeChosenDay) ? 0 : -1,
+      onclick: () => choose(index),
+      onkeydown: (event) => {
+        const next = barForKey(event.key, index, bars.length, { rtl: document.documentElement.dir === "rtl" });
+        if (next === null) {
+          return;
+        }
+        event.preventDefault();
+        bars.forEach((bar, at) => (bar.tabIndex = at === next ? 0 : -1));
+        bars[next].focus();
+      },
+    });
   });
+  // Redrawn with a day still chosen: open it again.
+  const kept = starts.indexOf(uptimeChosenDay);
+  if (kept !== -1 && bars[kept]) {
+    bars[kept].setAttribute("aria-expanded", "true");
+    bars[kept].classList.add("chosen");
+    showDay(kept);
+  }
   const live = stats.online
     ? [
         stats.upSince ? t("landingUpFor", { time: formatDuration(Date.now() - stats.upSince) }) : t("landingOnline"),
@@ -1730,13 +1818,15 @@ function landingUptimeStrip(stats) {
       h("strong", {}, t("landingUptimeDays")),
       h("span", { class: `landing-uptime-live ${stats.online ? "on" : "off"}` }, live.filter(Boolean).join(" · ")),
     ),
-    h("div", { class: "uptime-bars", role: "list", "aria-label": t("landingUptimeDays") }, bars),
+    h("div", { class: "uptime-bars", role: "group", "aria-label": t("landingUptimeDays") }, bars),
     h(
       "div",
       { class: "landing-uptime-scale" },
       h("span", {}, t("landingDaysAgo", { count: formatNumber(days.length) })),
+      h("span", { class: "uptime-hint" }, t("uptimeDayHint")),
       h("span", {}, t("landingToday")),
     ),
+    panel,
   );
 }
 
@@ -2155,7 +2245,7 @@ function incidentBody(incident) {
 function incidentCard(incident) {
   return h(
     "section",
-    { class: `card incident-card tone-${INCIDENT_TONES[incident.status]}` },
+    { class: `card incident-card tone-${INCIDENT_TONES[incident.status]}`, id: `incident-${incident.id}` },
     h("div", { class: "incident-head" }, h("h2", {}, incidentTitle(incident)), incidentBadge(incident.status)),
     h("p", { class: "muted incident-when" }, incidentWhen(incident)),
     ...incidentBody(incident),
@@ -2174,7 +2264,7 @@ function incidentHistory(data) {
       : data.past.map((incident) =>
           h(
             "details",
-            { class: "incident-past" },
+            { class: "incident-past", id: `incident-${incident.id}` },
             h("summary", {}, h("strong", {}, incidentTitle(incident)), h("span", { class: "muted" }, incidentWhen(incident)), incidentBadge(incident.status)),
             ...incidentBody(incident),
           ),
@@ -2235,6 +2325,7 @@ async function showStatus() {
     siteFooter(),
   );
   show(page);
+  let jumped = false;
   const refresh = async () => {
     if (!page.isConnected) {
       return;
@@ -2248,7 +2339,17 @@ async function showStatus() {
       return;
     }
     body.removeAttribute("aria-busy");
+    // Kept open across the minute's redraw: the past incidents someone unfolded.
+    const unfolded = new Set([...body.querySelectorAll(".incident-past[open]")].map((element) => element.id));
     body.replaceChildren(...statusContent(data, incidents));
+    unfolded.forEach((id) => document.getElementById(id)?.setAttribute("open", ""));
+    // A link to one incident (/status#incident-12, from a day's uptime bar): unfold it and go there, once.
+    const linked = !jumped && /^#incident-\d+$/.test(location.hash) ? document.getElementById(location.hash.slice(1)) : null;
+    jumped = true;
+    if (linked) {
+      linked.setAttribute("open", "");
+      linked.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+    }
     setTimeout(refresh, STATUS_REFRESH_MS);
   };
   await refresh();
@@ -18876,6 +18977,8 @@ async function route() {
   closeMenus();
   // The open-incident strip stays off /status, which shows the incident itself.
   drawIncidentStrip();
+  // A day chosen in the uptime bars belongs to the page it was chosen on.
+  uptimeChosenDay = null;
   // A case window belongs to the page under it.
   document.querySelectorAll("dialog.case-window").forEach((open) => {
     open.dataset.leaving = "true";
@@ -18966,7 +19069,7 @@ function navigate(url, { replace = false } = {}) {
 
 // Pages the app draws itself. Every other address on the site (/auth/login,
 // /terms, files) is a normal link that loads from the server.
-const APP_PATH = /^\/(?:|servers|guide|status|changelog|partners|dev(?:\/servers|\/log)?|appeal\/\d{17,20}|g\/\d{17,20}(?:\/\w+)?)\/?$/;
+const APP_PATH = /^\/(?:|servers|guide|status|changelog|partners|dev(?:\/servers|\/log|\/incidents)?|appeal\/\d{17,20}|g\/\d{17,20}(?:\/\w+)?)\/?$/;
 
 // Same-site links to app pages open without reloading the page.
 function onLinkClick(event) {
@@ -18986,7 +19089,8 @@ function onLinkClick(event) {
     return;
   }
   event.preventDefault();
-  navigate(`${url.pathname}${url.search}`);
+  // /status keeps its #incident-<id>, which it unfolds and scrolls to.
+  navigate(`${url.pathname}${url.search}${url.pathname === "/status" ? url.hash : ""}`);
 }
 
 // Back and forward. History has already moved, so a cancelled leave puts the

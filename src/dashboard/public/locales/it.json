@@ -3568,5 +3568,10 @@
   "api_incidentCauseNeeded": "Spiega perché è successo prima di segnarlo come risolto.",
   "api_incidentCauseKept": "Un incidente risolto conserva la causa. Modifica il testo invece di cancellarlo.",
   "api_incidentUpdatesFull": "Un incidente contiene al massimo {max} aggiornamenti.",
-  "api_incidentLastUpdate": "Un incidente conserva almeno un aggiornamento. Elimina invece l'incidente."
+  "api_incidentLastUpdate": "Un incidente conserva almeno un aggiornamento. Elimina invece l'incidente.",
+  "uptimeDayHint": "Scegli un giorno per i dettagli",
+  "uptimeDayClose": "Chiudi",
+  "uptimeDayNoIncidents": "Nessun incidente in questo giorno.",
+  "uptimeDayNoData": "In questo giorno Rabble non veniva ancora misurato.",
+  "uptimeDayUnknown": "Impossibile caricare gli incidenti. Riprova tra un momento."
 }

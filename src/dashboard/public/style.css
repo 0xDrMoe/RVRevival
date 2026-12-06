@@ -7561,12 +7561,21 @@ th[aria-sort="descending"] .sort-head {
 }
 
 .uptime-bar {
+  /* A button: no padding or border of its own, and as tall as the row. */
+  appearance: none;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  cursor: pointer;
   border-radius: 4px;
   background: var(--border);
   transition: transform 0.15s ease, filter 0.15s ease;
 }
 
-.uptime-bar:hover {
+.uptime-bar:hover,
+.uptime-bar.chosen {
   transform: scaleY(1.12);
   filter: brightness(1.1);
 }
@@ -13304,5 +13313,82 @@ dialog.appearance::backdrop {
   .dev-incident-update input[type="datetime-local"] {
     width: 100%;
     margin: 0;
+  }
+}
+
+/* --- A day chosen in the uptime bars: its details under the row. -------------- */
+
+.uptime-bar:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.uptime-bar.chosen {
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
+}
+
+.uptime-hint {
+  text-align: center;
+}
+
+.uptime-day {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.uptime-day[hidden] {
+  display: none;
+}
+
+.uptime-day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.uptime-day-close {
+  margin-inline-start: auto;
+}
+
+.uptime-day-incidents {
+  display: grid;
+  gap: 8px;
+}
+
+.uptime-day-incidents p {
+  margin: 0;
+}
+
+.uptime-day-incident {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--tone);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.92rem;
+}
+
+.uptime-day-incident:hover .incident-strip-more {
+  color: var(--accent);
+}
+
+.uptime-day-cause {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  /* Thirty bars on a phone are thin: taller, so a finger finds them. */
+  .uptime-bars {
+    height: 40px;
+    gap: 2px;
   }
 }

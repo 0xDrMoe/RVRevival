@@ -3568,5 +3568,10 @@
   "api_incidentCauseNeeded": "Di por qué ocurrió antes de marcarlo como resuelto.",
   "api_incidentCauseKept": "Un incidente resuelto conserva su causa. Cambia el texto en lugar de borrarlo.",
   "api_incidentUpdatesFull": "Un incidente admite hasta {max} actualizaciones.",
-  "api_incidentLastUpdate": "Un incidente conserva al menos una actualización. Elimina el incidente en su lugar."
+  "api_incidentLastUpdate": "Un incidente conserva al menos una actualización. Elimina el incidente en su lugar.",
+  "uptimeDayHint": "Elige un día para ver los detalles",
+  "uptimeDayClose": "Cerrar",
+  "uptimeDayNoIncidents": "Ningún incidente este día.",
+  "uptimeDayNoData": "Rabble aún no se medía este día.",
+  "uptimeDayUnknown": "No se pudieron cargar los incidentes. Inténtalo de nuevo en un momento."
 }
