@@ -3177,6 +3177,7 @@
   "proChooseTitle": "Scegli il tuo piano",
   "proNoActive": "Il tuo Pro è terminato. I tuoi server tengono tutto ciò che hanno; abbonati di nuovo per alzare i loro limiti.",
   "proOnFree": "Sei sul piano gratuito: tutte le funzioni, niente pubblicità. Pro alza i limiti sui server che scegli.",
+  "proVisitorLead": "Tutte le funzioni sono gratuite. Accedi con Discord per abbonarti, oppure avvia una prova gratuita di {days} giorni dalla Panoramica del tuo server. Disdici quando vuoi.",
   "proWaitingHelp": "Hai scelto più server di quanti ne coprano i tuoi abbonamenti. Questo riavrà Pro quando si libera un posto.",
   "proProOther": "Già Pro",
   "proSlotsUsed": "{used} di {total} server Pro usati",

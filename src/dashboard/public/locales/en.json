@@ -3177,6 +3177,7 @@
   "proChooseTitle": "Choose your plan",
   "proNoActive": "Your Pro has ended. Your servers keep everything they have; subscribe again to raise their limits.",
   "proOnFree": "You're on Free: every feature, no ads. Pro raises the limits on the servers you choose.",
+  "proVisitorLead": "Every feature is free. Log in with Discord to subscribe, or start a free {days}-day trial from your server's Overview. Cancel any time.",
   "proWaitingHelp": "You picked more servers than your subscriptions cover. This one gets Pro again when a place frees up.",
   "proProOther": "Already Pro",
   "proSlotsUsed": "{used} of {total} Pro servers used",

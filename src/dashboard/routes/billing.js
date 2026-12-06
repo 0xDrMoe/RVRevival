@@ -168,6 +168,25 @@ export function registerBillingRoutes(app, options) {
     };
   }
 
+  // What a visitor's Pro page shows: the prices and how Pro is sold. Nothing
+  // here is about a person, so it needs no login.
+  app.get("/api/public/pro", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const shown = await prices();
+    return reply.header("Cache-Control", "public, max-age=300").send({
+      visitor: true,
+      buy: { discord: null, card: Boolean(stripe), yearly: Boolean(stripe?.sells(BillingPeriod.YEAR)), gifts: [] },
+      launch: launchOn() ? { endsAt: config.launchEndsAt } : null,
+      // Without a way to pay yet, the page still says what Pro will cost.
+      prices: Object.keys(shown).length > 0 ? shown : PRO_PRICES,
+      trialDays: TRIAL_DAYS,
+      perSubscription: SERVERS_PER_SUBSCRIPTION,
+      servers: 0,
+      billingPortal: false,
+      subscriptions: [],
+      picks: [],
+    });
+  });
+
   app.get("/api/pro", async (request, reply) => {
     const session = requireSession(request, reply);
     if (!session) {

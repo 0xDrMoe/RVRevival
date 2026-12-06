@@ -1104,6 +1104,11 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   };
 
   app.get("/api/me", async (request, reply) => {
+    // Public pages ask "is anyone logged in?" on every visit. A visitor gets
+    // a plain 200 there instead of a 401, which browsers log as an error.
+    if (request.query?.quiet === "1" && !sessions.get(request.cookies[SESSION_COOKIE])) {
+      return { anonymous: true };
+    }
     const session = requireSession(request, reply);
     if (!session) {
       return reply;

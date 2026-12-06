@@ -9,6 +9,8 @@
          page asked for. The server fills these in (src/dashboard/seo.js). -->
     <!--%META%-->
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- Marks the page as scripted before anything is painted (see below). -->
+    <script src="/boot.js?v=%VERSION%"></script>
     <link rel="stylesheet" href="/style.css?v=%VERSION%" />
     <!-- Fetched at once instead of after app.js has loaded. -->
     <link rel="modulepreload" href="/ui.js" />
@@ -28,7 +30,10 @@
       <button id="searchButton" class="search-button" type="button" hidden></button>
       <div class="topbar-right"><div id="account"></div></div>
     </header>
-    <main id="main" class="main" aria-live="polite"></main>
+    <!-- The page's words, for readers that don't run scripts (search engines,
+         link previews). boot.js hides them before the first paint; the app
+         then draws the page here. Filled in by the server (prerender.js). -->
+    <main id="main" class="main" aria-live="polite"><!--%BODY%--></main>
     <div id="toast" class="toast" role="status" hidden></div>
   </body>
 </html>

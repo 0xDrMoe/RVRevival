@@ -3177,6 +3177,7 @@
   "proChooseTitle": "Wähle deinen Plan",
   "proNoActive": "Dein Pro ist abgelaufen. Deine Server behalten alles; abonniere erneut, um ihre Limits zu erhöhen.",
   "proOnFree": "Du bist im kostenlosen Plan: alle Funktionen, keine Werbung. Pro erhöht die Limits auf den Servern deiner Wahl.",
+  "proVisitorLead": "Alle Funktionen sind kostenlos. Melde dich mit Discord an, um zu abonnieren, oder starte in der Übersicht deines Servers eine kostenlose {days}-Tage-Testphase. Jederzeit kündbar.",
   "proWaitingHelp": "Du hast mehr Server gewählt, als deine Abos abdecken. Dieser bekommt Pro wieder, sobald ein Platz frei wird.",
   "proProOther": "Bereits Pro",
   "proSlotsUsed": "{used} von {total} Pro-Servern belegt",

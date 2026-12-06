@@ -13442,3 +13442,34 @@ dialog.appearance::backdrop {
     gap: 2px;
   }
 }
+
+/* --- Page text for readers without scripts (prerender.js) ----------------- */
+/* The server writes each public page's words into <main>. With scripts on,
+   boot.js sets .js before the first paint and the app draws the page instead. */
+.js .prerender {
+  display: none;
+}
+.prerender {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 24px 20px 64px;
+  line-height: 1.6;
+}
+.prerender h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+.prerender h2 {
+  margin-top: 2em;
+}
+.prerender table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.prerender th,
+.prerender td {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border, #d9d9e3);
+  text-align: left;
+  vertical-align: top;
+}

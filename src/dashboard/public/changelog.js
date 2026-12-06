@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.9.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Pricing: the Pro page is open to everyone, with plans, the Free and Pro comparison and billing questions, before you log in.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "Website: pages load their numbers with fewer requests, and search engines and link previews can read every public page.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.8.0",
     date: "2026-12-06",
     changes: [

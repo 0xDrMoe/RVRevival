@@ -9,12 +9,16 @@ import { readFileSync } from "node:fs";
 import { CHANGELOG } from "./public/changelog.js";
 import { GUIDE } from "./public/guide.js";
 import { SITE_NAME, pageMeta, publicPaths, usePageContent } from "./public/pageMeta.js";
+import { PRO_PRICES } from "./public/planLimits.js";
+import { faqPairs, LANDING_FAQ, pageBody, PRO_FAQ } from "./prerender.js";
 
 usePageContent({ guide: GUIDE, changelog: CHANGELOG });
 
 // The link preview image. The size must match the file, or Discord crops it.
 const IMAGE = { path: "/og-image.jpg", width: 1200, height: 630, alt: "Rabble: the all-in-one Discord bot" };
 const MARKER = "<!--%META%-->";
+// Where the page's own words go, inside <main> (prerender.js).
+const BODY_MARKER = "<!--%BODY%-->";
 
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
@@ -27,11 +31,51 @@ const pageLabel = (pageId) => (Object.hasOwn(ENGLISH, `page_${pageId}`) ? ENGLIS
 // the page's CSP allows it). `<` is escaped so text can never close the tag.
 const jsonLd = (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`;
 
+// Questions and answers, as search engines read them.
+const faqData = (entries) => ({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faqPairs(entries).map(({ question, answer }) => ({
+    "@type": "Question",
+    name: question,
+    acceptedAnswer: { "@type": "Answer", text: answer },
+  })),
+});
+
+// What the bot costs: free, and Pro by the month or the year (PRO_PRICES,
+// the same numbers the page shows).
+const offers = (baseUrl) => [
+  { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", url: `${baseUrl}/pro` },
+  ...Object.entries(PRO_PRICES).map(([period, { amount, currency }]) => ({
+    "@type": "Offer",
+    name: period === "year" ? "Pro, yearly" : "Pro, monthly",
+    price: (amount / 100).toFixed(2),
+    priceCurrency: currency.toUpperCase(),
+    url: `${baseUrl}/pro`,
+  })),
+];
+
 // What search engines are told about the page: the bot itself on the home
-// page, and where a guide page sits in the guide.
+// page, its prices on the Pro page, and where a guide page sits in the guide.
 function structuredData(meta, baseUrl) {
+  if (meta.path === "/pro") {
+    return [
+      jsonLd({
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        name: `${SITE_NAME} Pro`,
+        applicationCategory: "CommunicationApplication",
+        operatingSystem: "Discord",
+        url: `${baseUrl}/pro`,
+        description: meta.description,
+        offers: offers(baseUrl),
+        publisher: { "@type": "Organization", name: "Cedar Tech Solutions" },
+      }),
+      jsonLd(faqData(PRO_FAQ)),
+    ].join("\n    ");
+  }
   if (meta.landing) {
-    return jsonLd({
+    return [jsonLd(faqData(LANDING_FAQ)), jsonLd({
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
       name: SITE_NAME,
@@ -40,9 +84,9 @@ function structuredData(meta, baseUrl) {
       url: `${baseUrl}/`,
       image: `${baseUrl}${IMAGE.path}`,
       description: meta.description,
-      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+      offers: offers(baseUrl),
       publisher: { "@type": "Organization", name: "Cedar Tech Solutions" },
-    });
+    })].join("\n    ");
   }
   if (meta.crumbs) {
     return jsonLd({
@@ -108,7 +152,7 @@ export function pageRenderer(template, baseUrl) {
     let html = pages.get(key);
     if (html === undefined) {
       // A function, so a `$` in a title is never read as a replacement pattern.
-      html = template.replace(MARKER, () => headTags(meta, baseUrl));
+      html = template.replace(MARKER, () => headTags(meta, baseUrl)).replace(BODY_MARKER, () => pageBody(meta, search));
       pages.set(key, html);
     }
     return html;
@@ -122,7 +166,6 @@ export function publicRobots(baseUrl) {
     "Disallow: /auth/",
     "Disallow: /g/",
     "Disallow: /servers",
-    "Disallow: /pro",
     "Disallow: /hooks/",
     "Disallow: /dev",
     "Disallow: /appeal/",

@@ -158,6 +158,13 @@ const PUBLIC_PAGES = {
     description: SITE_DESCRIPTION,
     landing: true,
   },
+  // Plans and prices, open to visitors. Signed in, the same address is where
+  // Pro is bought and its servers are picked.
+  "/pro": {
+    title: `Rabble Pro: plans and pricing · ${SITE_NAME}`,
+    heading: `Rabble Pro: plans and pricing`,
+    description: "Every Rabble feature is free. Pro roughly doubles each server's limits, covers three servers per subscription and has a free 7-day trial.",
+  },
   "/status": {
     title: `Status · ${SITE_NAME}`,
     heading: `${SITE_NAME} status`,
@@ -194,14 +201,6 @@ const SERVERS = {
   heading: `Your servers · ${SITE_NAME}`,
   description: "Pick a server to manage with the Rabble dashboard. Sign in with Discord to see the ones you can manage.",
   path: "/servers",
-  index: false,
-};
-// Buying Pro and picking its servers.
-const PRO = {
-  title: `Rabble Pro · ${SITE_NAME}`,
-  heading: `Rabble Pro · ${SITE_NAME}`,
-  description: "Rabble Pro raises the limits on servers you pick and supports the bot. Every feature stays free.",
-  path: "/pro",
   index: false,
 };
 const APPEAL = {
@@ -256,9 +255,6 @@ export function pageMeta(pathname, search = "", pageLabel) {
   }
   if (path === "/servers") {
     return SERVERS;
-  }
-  if (path === "/pro") {
-    return PRO;
   }
   if (/^\/appeal\/\d+$/.test(path)) {
     return APPEAL;
