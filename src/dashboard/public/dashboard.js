@@ -8657,7 +8657,7 @@ function permissionTabs(guildId, current) {
 const lockedTip = (data) =>
   data.canManagePermissions ? null : h("p", { class: "tip" }, icon("lock"), h("span", {}, t("permOwnerOnly")));
 
-// Which commands a role needs added under Integrations so Discord shows them.
+// Which commands each role gets (they work without any Discord setup).
 function nativeHint(data, preset, roles) {
   const needsPermission = (name) => data.commands.some((command) => command.name === name && command.roleMode === "grant");
   const moderation = data.commands.filter((command) => command.roleMode === "grant" && MODERATION_COMMANDS.includes(command.name)).map((command) => command.name);

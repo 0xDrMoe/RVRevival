@@ -20,9 +20,13 @@
 // only what those roles give. Administrators (and the owner) are never
 // limited, and only they ignore the roles and channels.
 //
-// Discord hides a command from members without its permission. A role given a
-// command here must also be allowed under Server Settings > Integrations > the
-// bot, or its members won't see the command to use it.
+// The bot decides, not Discord. Commands are registered without their
+// permission (registeredCommandData), so Discord shows them to everyone and a
+// server never has to set roles up under Server Settings > Integrations for
+// the roles chosen here (or the mod role) to work. commandVerdict then refuses
+// anyone who has neither the permission, a role given the command, nor (for
+// MOD_ROLE_COMMANDS) the mod role. Commands that need Administrator keep
+// Discord's own gate. Limits a server adds under Integrations still apply.
 
 import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { moderatorRoleId } from "../moderation/checks.js";
@@ -41,6 +45,39 @@ export const RoleMode = Object.freeze({
 // Commands whose own role decides who may use them (the staff role from /settings).
 const OWN_ROLE_COMMANDS = new Set(["country-staff"]);
 
+// Commands the mod role may use without the Discord permission: their own
+// checks call isModerator (moderation/checks.js). A command missing here is
+// refused for mod-role members who lack its permission, so add new ones.
+export const MOD_ROLE_COMMANDS = new Set([
+  "ban",
+  "unban",
+  "kick",
+  "timeout",
+  "untimeout",
+  "softban",
+  "note",
+  "warn",
+  "massban",
+  "purge",
+  "case",
+  "modlogs",
+  "modstats",
+  "lock",
+  "unlock",
+  "slowmode",
+  "role",
+  "nick",
+  "massrole",
+  "tags",
+  "embed",
+  "giveaway",
+  "raid",
+  "quarantine",
+  "temprole",
+  "calendar",
+  "Moderation history",
+]);
+
 export class InvalidCommandRules extends Error {
   name = "InvalidCommandRules";
 }
@@ -53,6 +90,18 @@ export function commandPermission(command) {
   const data = typeof command.data?.toJSON === "function" ? command.data.toJSON() : (command.data ?? {});
   const bits = data.default_member_permissions;
   return bits === undefined || bits === null ? 0n : BigInt(bits);
+}
+
+// A command's JSON as sent to Discord: without its permission, unless it needs
+// Administrator. Discord would otherwise block members before the bot can
+// apply the server's own roles (see the top of the file).
+export function registeredCommandData(data) {
+  const bits = data?.default_member_permissions;
+  if (bits === undefined || bits === null || (BigInt(bits) & PermissionFlagsBits.Administrator) !== 0n) {
+    return data;
+  }
+  const { default_member_permissions: _dropped, ...rest } = data;
+  return rest;
 }
 
 export function roleModeOf(command) {
@@ -185,26 +234,52 @@ function inChannels(channel, ids) {
 // Whether Discord permissions let members use the bot's commands here (the default).
 export const nativePermissionsOn = (guildSettings, guildId) => guildSettings?.get(guildId, Setting.NATIVE_PERMISSIONS) !== false;
 
-// What the rules say about `interaction` using `command` (a slash command):
+const holds = (bits, permission) => (bits & PermissionFlagsBits.Administrator) !== 0n || (bits & permission) === permission;
+
+// What the rules say about `interaction` using `command` (a slash command or
+// a right-click command):
 //   { refusal: "<translation key>", values }   it must not run
 //   { grant: <permission bits> }               it runs as if the member also had them
 //   { only: <permission bits> }                it runs as if the member had only these
 //   {}                                         it runs as usual
+// A command that needs a permission never runs for a member who has neither
+// the permission, a role given the command, nor (MOD_ROLE_COMMANDS) the mod
+// role: Discord no longer checks that for the bot.
 export function commandVerdict(interaction, command, guildSettings) {
   const guildId = interaction.guildId;
+  const required = commandPermission(command);
+  const member = interaction.member;
+  const native = !guildId || !guildSettings || nativePermissionsOn(guildSettings, guildId);
+  const checked = (verdict) => {
+    // Discord itself still limits a command that needs Administrator.
+    if (required === 0n || (required & PermissionFlagsBits.Administrator) !== 0n) {
+      return verdict;
+    }
+    const bits = verdict.only !== undefined ? verdict.only : BigInt(interaction.memberPermissions?.bitfield ?? 0n) | (verdict.grant ?? 0n);
+    if (holds(bits, required)) {
+      return verdict;
+    }
+    const modRoleId = guildId && guildSettings ? moderatorRoleId(guildSettings, guildId) : null;
+    if (MOD_ROLE_COMMANDS.has(command.name) && modRoleId && hasAnyRole(member, [modRoleId])) {
+      return verdict;
+    }
+    return { refusal: native ? "commandNoPermission" : "commandRuleNative", values: { command: command.name } };
+  };
   if (!guildId || !guildSettings) {
-    return {};
+    return checked({});
   }
   const rule = normalizeCommandRules(guildSettings.get(guildId, Setting.COMMAND_RULES))[command.name];
   if (rule?.disabled) {
     return { refusal: "commandRuleDisabled", values: { command: command.name } };
   }
-  const native = nativePermissionsOn(guildSettings, guildId);
   // has() counts Administrator as every permission, and the owner has Administrator.
   if (interaction.memberPermissions?.has(native ? PermissionFlagsBits.ManageGuild : PermissionFlagsBits.Administrator)) {
-    return {};
+    const open = checked({});
+    // Manage Server without the command's own permission: the roles below can still give it.
+    if (!open.refusal) {
+      return open;
+    }
   }
-  const member = interaction.member;
   if (rule && hasAnyRole(member, rule.blockedRoleIds)) {
     return { refusal: "commandRuleBlocked", values: { command: command.name } };
   }
@@ -220,14 +295,14 @@ export function commandVerdict(interaction, command, guildSettings) {
   if (mode === RoleMode.RESTRICT && roleIds.length > 0 && !hasRole) {
     return { refusal: "commandRuleRoles", values: { command: command.name } };
   }
-  const grant = mode === RoleMode.GRANT && hasRole ? commandPermission(command) : 0n;
+  const grant = mode === RoleMode.GRANT && hasRole ? required : 0n;
   if (native) {
-    return grant ? { grant } : {};
+    return checked(grant ? { grant } : {});
   }
-  if (commandPermission(command) !== 0n && !grant && !hasAnyRole(member, [moderatorRoleId(guildSettings, guildId)].filter(Boolean))) {
+  if (required !== 0n && !grant && !hasAnyRole(member, [moderatorRoleId(guildSettings, guildId)].filter(Boolean))) {
     return { refusal: "commandRuleNative", values: { command: command.name } };
   }
-  return { only: grant };
+  return checked({ only: grant });
 }
 
 // The member's permissions plus `grant`, for the rest of the command to check.

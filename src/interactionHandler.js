@@ -27,7 +27,7 @@ export const ACTIONS_WINDOW_MS = 10_000;
 const SETUP_PERMISSIONS = PermissionFlagsBits.Administrator | PermissionFlagsBits.ManageGuild | PermissionFlagsBits.ManageRoles | PermissionFlagsBits.ManageChannels;
 
 // `guildSettings` holds each server's command rules (permissions/commandRules.js);
-// without it every command runs as Discord allows.
+// without it only a command's own permission is checked.
 // ackOptions: options for guardAcknowledgement (tests).
 export function createInteractionHandler({ commands, logger, forcedLanguage, actionLog = noActionLog, guildSettings, now = Date.now, ackOptions = {} }) {
   const perUser = createRateLimiter({ limit: ACTIONS_PER_WINDOW, windowMs: ACTIONS_WINDOW_MS, now });
@@ -92,7 +92,8 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
   async function handleAutocomplete(interaction) {
     const command = commands.get(interaction.commandName);
     try {
-      if (command?.autocomplete) {
+      // Suggestions only for people who may use the command.
+      if (command?.autocomplete && !commandVerdict(interaction, command, guildSettings).refusal) {
         await command.autocomplete(interaction);
         return;
       }

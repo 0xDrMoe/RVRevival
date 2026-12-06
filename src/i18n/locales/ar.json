@@ -1318,6 +1318,7 @@
   "commandRuleChannel": "الأمر `/{command}` يعمل فقط في {channels}.",
   "commandRuleRoles": "الأمر `/{command}` مخصص لأدوار معينة فقط في هذا الخادم.",
   "commandRuleNative": "في هذا الخادم، لا تكفي صلاحية Discord وحدها لاستخدام `/{command}`. تحتاج إلى دور المشرفين أو دور مسموح له باستخدامه.",
+  "commandNoPermission": "لا يمكنك استخدام `/{command}` هنا. يحتاج إلى صلاحية في Discord ليست لديك، أو إلى دور يسمح له هذا الخادم باستخدامه.",
 
   "guideCommandDescription": "اقرأ دليل البوت: كل ميزة وأمر، صفحة بصفحة",
   "helpAliasCommandDescription": "احصل على المساعدة: دليل البوت، كل ميزة وأمر (مثل /guide)",

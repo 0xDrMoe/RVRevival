@@ -17,6 +17,23 @@
 
 export const CHANGELOG = [
   {
+    version: "3.12.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Staff commands work as soon as a role is allowed: the mod role and roles given a command on the Permissions page no longer need to be added under Discord's Server Settings → Integrations.",
+          "Staff commands now show in everyone's command list. Only members who are allowed can use them, and admins can still hide commands under Integrations.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["Fixed an issue with allowed roles being unable to use their commands."],
+      },
+    ],
+  },
+  {
     version: "3.11.0",
     date: "2026-12-06",
     changes: [

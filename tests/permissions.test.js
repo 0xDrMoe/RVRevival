@@ -3,12 +3,18 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { checkLogRoutes, InvalidLogRoutes, LOG_ROUTES, normalizeLogRoutes, withoutChannel } from "../src/logs/logRoutes.js";
 import { LogEvent } from "../src/logs/serverLog.js";
 import { moderatorRoleId } from "../src/moderation/checks.js";
+import { createCommands } from "../src/commands/index.js";
+import { registrationPayload } from "../src/commands/registration.js";
+import { fakeLogger } from "./helpers/fakes.js";
 import { botCommandCatalog } from "../src/permissions/catalog.js";
 import {
   checkCommandRules,
+  commandPermission,
   commandVerdict,
   InvalidCommandRules,
+  MOD_ROLE_COMMANDS,
   normalizeCommandRules,
+  registeredCommandData,
   RoleMode,
   withGrant,
 } from "../src/permissions/commandRules.js";
@@ -53,7 +59,46 @@ describe("command rules", () => {
   const rules = (value) => settings.set(GUILD_ID, Setting.COMMAND_RULES, value);
 
   it("lets every command run as usual without rules", () => {
-    expect(commandVerdict(interaction(), ban, settings)).toEqual({});
+    expect(commandVerdict(interaction({ permissions: PermissionFlagsBits.BanMembers }), ban, settings)).toEqual({});
+    expect(commandVerdict(interaction(), rank, settings)).toEqual({});
+  });
+
+  // Discord no longer checks a command's permission for the bot (the commands
+  // are registered without it), so the bot must.
+  describe("checking the command's permission itself", () => {
+    it("refuses a member with neither the permission nor an allowed role", async () => {
+      expect(commandVerdict(interaction(), ban, settings)).toMatchObject({ refusal: "commandNoPermission", values: { command: "ban" } });
+      expect(commandVerdict(interaction({ permissions: PermissionFlagsBits.KickMembers }), ban, settings)).toMatchObject({ refusal: "commandNoPermission" });
+      expect(commandVerdict(interaction({ roles: [HELPER_ROLE] }), ban, settings)).toMatchObject({ refusal: "commandNoPermission" });
+      // Without a server or its settings, too.
+      expect(commandVerdict(interaction(), ban, undefined)).toMatchObject({ refusal: "commandNoPermission" });
+      expect(commandVerdict({ guildId: null, memberPermissions: null }, ban, settings)).toMatchObject({ refusal: "commandNoPermission" });
+      expect(commandVerdict(interaction({ permissions: PermissionFlagsBits.BanMembers }), ban, undefined)).toEqual({});
+    });
+
+    it("lets the mod role use moderation commands, and only those", async () => {
+      await settings.set(GUILD_ID, Setting.MOD_ROLE, MOD_ROLE);
+      expect(MOD_ROLE_COMMANDS.has("ban")).toBe(true);
+      expect(commandVerdict(interaction({ roles: [MOD_ROLE] }), ban, settings)).toEqual({});
+      const setup = command("settings", PermissionFlagsBits.ManageGuild);
+      expect(commandVerdict(interaction({ roles: [MOD_ROLE] }), setup, settings)).toMatchObject({ refusal: "commandNoPermission" });
+    });
+
+    it("needs the command's own permission even with Manage Server, unless a role gives it", async () => {
+      const manager = { permissions: PermissionFlagsBits.ManageGuild };
+      expect(commandVerdict(interaction(manager), ban, settings)).toMatchObject({ refusal: "commandNoPermission" });
+      await rules({ ban: { roleIds: [HELPER_ROLE] } });
+      expect(commandVerdict(interaction({ ...manager, roles: [HELPER_ROLE] }), ban, settings)).toEqual({ grant: PermissionFlagsBits.BanMembers });
+    });
+
+    it("sends commands to Discord without their permission, except Administrator ones", () => {
+      expect(registeredCommandData(ban.data.toJSON())).not.toHaveProperty("default_member_permissions");
+      expect(registeredCommandData(ban.data.toJSON())).toMatchObject({ name: "ban" });
+      expect(registeredCommandData(antinuke.data.toJSON()).default_member_permissions).toBe(String(PermissionFlagsBits.Administrator));
+      expect(registeredCommandData(rank.data.toJSON())).toEqual(rank.data.toJSON());
+      // The bot still knows what each command needs.
+      expect(commandPermission(ban)).toBe(PermissionFlagsBits.BanMembers);
+    });
   });
 
   it("turns a command off for everyone, admins included", async () => {
@@ -70,7 +115,7 @@ describe("command rules", () => {
     const permissions = withGrant(new PermissionsBitField(0n), verdict.grant);
     expect(permissions.has(PermissionFlagsBits.BanMembers)).toBe(true);
     expect(permissions.has(PermissionFlagsBits.KickMembers)).toBe(false);
-    expect(commandVerdict(interaction({ roles: [MOD_ROLE] }), ban, settings)).toEqual({});
+    expect(commandVerdict(interaction({ roles: [MOD_ROLE] }), ban, settings)).toMatchObject({ refusal: "commandNoPermission" });
   });
 
   it("limits a command everyone can use to its roles", async () => {
@@ -175,6 +220,31 @@ describe("command rules", () => {
       });
       expect(normalizeCommandRules("nope")).toEqual({});
     });
+  });
+});
+
+describe("the bot's real commands", () => {
+  const commands = createCommands({ logger: fakeLogger(), guildSettings: new GuildSettings() });
+  const needing = [...commands.values()].filter((entry) => commandPermission(entry) !== 0n);
+
+  it("registers none of them with a Discord permission, except Administrator ones", () => {
+    const limited = registrationPayload(fakeLogger()).filter((entry) => entry.default_member_permissions != null);
+    expect(limited.map((entry) => entry.name)).toEqual(["antinuke"]);
+  });
+
+  it("refuses every command that needs a permission for a member without it", () => {
+    expect(needing.length).toBeGreaterThan(40);
+    const settings = new GuildSettings();
+    for (const entry of needing.filter((item) => item.name !== "antinuke")) {
+      expect(commandVerdict(interaction(), entry, settings), entry.name).toMatchObject({ refusal: "commandNoPermission" });
+      expect(commandVerdict(interaction({ permissions: commandPermission(entry) }), entry, settings), entry.name).toEqual({});
+    }
+  });
+
+  it("only lets the mod role into commands that exist and need a permission", () => {
+    for (const name of MOD_ROLE_COMMANDS) {
+      expect(needing.some((entry) => entry.name === name), name).toBe(true);
+    }
   });
 });
 

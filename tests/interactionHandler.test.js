@@ -85,6 +85,42 @@ describe("interaction handler", () => {
     expect(interaction.reply).toHaveBeenCalled();
   });
 
+  describe("commands that need a Discord permission", () => {
+    const ban = (extra = {}) => ({
+      name: "country",
+      data: new SlashCommandBuilder().setName("country").setDescription("x").setDefaultMemberPermissions(PermissionFlagsBits.BanMembers),
+      ...extra,
+    });
+    const from = (permissions) => ({ ...fakeCommandInteraction("country"), memberPermissions: new PermissionsBitField(permissions).freeze() });
+
+    it("refuses a member without the permission, since Discord no longer does", async () => {
+      const execute = vi.fn(async () => {});
+      const interaction = from(0n);
+      await handlerFor(ban({ execute }))(interaction);
+      expect(execute).not.toHaveBeenCalled();
+      expect(interaction.reply).toHaveBeenCalledWith(
+        expect.objectContaining({ content: translate("en", "commandNoPermission", { command: "country" }), flags: MessageFlags.Ephemeral }),
+      );
+    });
+
+    it("runs it for a member with the permission", async () => {
+      const execute = vi.fn(async () => {});
+      await handlerFor(ban({ execute }))(from(PermissionFlagsBits.BanMembers));
+      expect(execute).toHaveBeenCalled();
+    });
+
+    it("gives no suggestions to a member who can't use the command", async () => {
+      const autocomplete = vi.fn(async () => {});
+      const asking = (permissions) => ({ ...from(permissions), isAutocomplete: () => true, isChatInputCommand: () => false, responded: false, respond: vi.fn(async () => {}) });
+      const refused = asking(0n);
+      await handlerFor(ban({ autocomplete }))(refused);
+      expect(autocomplete).not.toHaveBeenCalled();
+      expect(refused.respond).toHaveBeenCalledWith([]);
+      await handlerFor(ban({ autocomplete }))(asking(PermissionFlagsBits.BanMembers));
+      expect(autocomplete).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it("answers with no suggestions if autocomplete crashes", async () => {
     const respond = vi.fn(async () => {});
     await handlerFor({ autocomplete: failing(new Error("boom")) })({
