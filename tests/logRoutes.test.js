@@ -17,6 +17,7 @@ import { MOD_LOG_SETTINGS } from "../src/moderation/modLog.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { TICKET_EVENTS } from "../src/tickets/ticketLog.js";
 import { fakeLogger } from "./helpers/fakes.js";
+import { pageSource } from "./helpers/pageSource.js";
 
 const GUILD_ID = "900000000000000001";
 const BOT_ID = "200000000000000001";
@@ -67,7 +68,7 @@ describe("log routes", () => {
   });
 
   it("names every route on the dashboard, in every language", () => {
-    const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+    const page = pageSource();
     const english = JSON.parse(readFileSync(new URL("../src/dashboard/public/locales/en.json", import.meta.url), "utf8"));
     for (const route of LOG_ROUTES) {
       // Ticket routes are made from the ticket events on the page ("opened" -> "ticketOpened").

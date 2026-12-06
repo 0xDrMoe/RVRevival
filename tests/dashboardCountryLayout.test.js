@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { pageSource } from "./helpers/pageSource.js";
 
 const css = readFileSync(new URL("../src/dashboard/public/style.css", import.meta.url), "utf8");
-const app = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+const app = pageSource();
 
 // The Country page puts all five cards in one grid so they line up on wide
 // screens. Every card needs a grid area, or it falls into an empty cell.

@@ -57,6 +57,11 @@ export function registerBillingRoutes(app, options) {
   const launchOn = () => Boolean(stripe && config.stripe?.launchCoupon && config.launchEndsAt && Date.now() < config.launchEndsAt);
   // Whether the person gets the launch offer: they've never paid for Pro.
   const launchFor = (userId) => launchOn() && subscriptions.firstPaidAt(userId) === null;
+  // A free trial on the card (STRIPE_CARD_TRIAL=on): once per person, for
+  // their first subscription. A trial that was started counts as that first
+  // one, so cancelling and subscribing again doesn't give another.
+  const cardTrialOn = Boolean(stripe && config.stripe?.cardTrial);
+  const cardTrialFor = (userId) => cardTrialOn && subscriptions.firstPaidAt(userId) === null;
   // Early supporters: their first paid subscription started before the launch offer ended.
   const earlySupporter = (userId) => {
     const first = subscriptions.firstPaidAt(userId);
@@ -135,6 +140,8 @@ export function registerBillingRoutes(app, options) {
         card: Boolean(stripe),
         yearly: Boolean(stripe?.sells(BillingPeriod.YEAR)),
         gifts: Object.values(BillingPeriod).filter((period) => Boolean(stripe?.sellsGift?.(period))),
+        // Days free before the card is charged, when this person's first subscription starts with a trial.
+        cardTrialDays: cardTrialFor(session.userId) ? TRIAL_DAYS : null,
       },
       // The launch offer, when it's on and this person can still get it.
       launch: launchFor(session.userId) ? { endsAt: config.launchEndsAt } : null,
@@ -159,6 +166,8 @@ export function registerBillingRoutes(app, options) {
         cancels: entry.cancels,
         // A payment failed and the provider is trying again.
         paymentIssue: entry.active && entry.providerStatus === "past_due",
+        // In its free trial on the card: the first payment is at renewsAt.
+        trial: entry.active && entry.providerStatus === "trialing",
         createdAt: entry.createdAt,
       })),
       picks: subscriptions.picks(session.userId).map((pick) => {
@@ -174,7 +183,7 @@ export function registerBillingRoutes(app, options) {
     const shown = await prices();
     return reply.header("Cache-Control", "public, max-age=300").send({
       visitor: true,
-      buy: { discord: null, card: Boolean(stripe), yearly: Boolean(stripe?.sells(BillingPeriod.YEAR)), gifts: [] },
+      buy: { discord: null, card: Boolean(stripe), yearly: Boolean(stripe?.sells(BillingPeriod.YEAR)), gifts: [], cardTrialDays: cardTrialOn ? TRIAL_DAYS : null },
       launch: launchOn() ? { endsAt: config.launchEndsAt } : null,
       // Without a way to pay yet, the page still says what Pro will cost.
       prices: Object.keys(shown).length > 0 ? shown : PRO_PRICES,
@@ -257,6 +266,7 @@ export function registerBillingRoutes(app, options) {
         customerId: subscriptions.customerOf(session.userId),
         coupon: period === BillingPeriod.MONTH && launchFor(session.userId) ? config.stripe.launchCoupon : null,
         referrer,
+        trialDays: cardTrialFor(session.userId) ? TRIAL_DAYS : null,
       });
       return { url };
     } catch (error) {

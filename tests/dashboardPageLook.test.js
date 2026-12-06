@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { pageSource } from "./helpers/pageSource.js";
 
 // The shared page look (page facts in headers, "Good to know" cards) reads the
 // page list and the guide, so a renamed page or topic must not leave them behind.
-const page = readFileSync(new URL("../src/dashboard/public/app.js", import.meta.url), "utf8");
+const page = pageSource();
 const guide = readFileSync(new URL("../src/dashboard/public/guide.js", import.meta.url), "utf8");
 const english = JSON.parse(readFileSync(new URL("../src/dashboard/public/locales/en.json", import.meta.url), "utf8"));
 

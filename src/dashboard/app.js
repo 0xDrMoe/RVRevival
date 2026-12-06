@@ -164,6 +164,8 @@ import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
+import { registerVoteRoutes, TOPGG_HOOK_PATH } from "./routes/votes.js";
+import { VoteStore } from "../stats/votes.js";
 import { registerCounterRoutes } from "./routes/counters.js";
 import { registerScheduledRoutes } from "./routes/scheduled.js";
 import { registerCustomBotRoutes } from "./routes/customBot.js";
@@ -213,6 +215,23 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css)\?v=[0-9a-f]{12}$/;
 const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
+
+// The scripts in public/ import each other ("./fun.js"). Sent as they are,
+// those addresses carry no version, so a browser has to ask about every one
+// of them on every visit, and a script imported from two places under two
+// addresses would run twice. So each script is sent with its imports pointing
+// at the versioned address, the same one everywhere: `{ "/app.js": text }`.
+const RELATIVE_IMPORT = /(\bfrom\s*|\bimport\s*\(\s*|^import\s*)"(\.\/[\w.-]+\.js)"/gm;
+export function versionedScripts(version, folder = PUBLIC_FOLDER) {
+  const root = folder.endsWith("/") ? folder : `${folder}/`;
+  const scripts = {};
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (entry.isFile() && /^[\w.-]+\.js$/.test(entry.name)) {
+      scripts[`/${entry.name}`] = readFileSync(`${root}${entry.name}`, "utf8").replace(RELATIVE_IMPORT, (_all, before, address) => `${before}"${address}?v=${version}"`);
+    }
+  }
+  return scripts;
+}
 
 // A short hash of everything in public/, so links carrying it change on deploy.
 export function assetVersion(folder = PUBLIC_FOLDER) {
@@ -460,6 +479,12 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // Brotli's default (quality 11) is too slow to run on every request; 5 is
   // nearly as small. nginx passes compressed responses through as they are.
   await app.register(fastifyCompress, { brotliOptions: { params: { [zlib.BROTLI_PARAM_QUALITY]: 5 } } });
+  // The page's scripts, with their imports versioned (versionedScripts). Every
+  // other file in public/ is sent as it is.
+  const publicVersion = assetVersion();
+  for (const [path, text] of Object.entries(versionedScripts(publicVersion))) {
+    app.get(path, (_request, reply) => reply.header("Cache-Control", "public, max-age=0").type("text/javascript; charset=utf-8").send(text));
+  }
   await app.register(fastifyStatic, { root: PUBLIC_FOLDER, index: false });
 
   // The page itself. Each address gets its own title, description, canonical
@@ -469,7 +494,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // and stylesheet links can be cached for a year and still update on deploy.
   const baseUrl = config.url.replace(/\/+$/, "");
   const renderPage = pageRenderer(
-    readFileSync(new URL("./public/index.html", import.meta.url), "utf8").replaceAll("%VERSION%", assetVersion()),
+    readFileSync(new URL("./public/index.html", import.meta.url), "utf8").replaceAll("%VERSION%", publicVersion),
     baseUrl,
   );
   const sendPage = (request, reply) => {
@@ -485,6 +510,12 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   app.get("/index.html", sendPage);
   // Addresses the page draws itself (public/app.js routes them). Anything else
   // that isn't a file or an API route stays a 404.
+  // The Guide inside a server moved to the public Guide: old links go to the
+  // same part or topic there.
+  app.get("/g/:guildId/guide", (request, reply) => {
+    const queryAt = request.url.indexOf("?");
+    return reply.header("Cache-Control", "no-cache").redirect(`/guide${queryAt === -1 ? "" : request.url.slice(queryAt)}`, 302);
+  });
   for (const path of PAGE_PATHS) {
     app.get(path, sendPage);
   }
@@ -574,9 +605,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     reply.header("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
     // Browsers only ever reach the site over HTTPS once they've seen it there.
     if (secureCookies) {
-      reply.header("Strict-Transport-Security", "max-age=31536000");
+      reply.header("Strict-Transport-Security", config.hstsSubdomains ? "max-age=31536000; includeSubDomains" : "max-age=31536000");
     }
-    if (request.url.startsWith("/api/") || request.url.startsWith("/auth/") || request.url.startsWith(FORM_HOOK_PREFIX)) {
+    if (request.url.startsWith("/api/") || request.url.startsWith("/auth/") || request.url.startsWith("/hooks/") || request.url.startsWith(FORM_HOOK_PREFIX)) {
       reply.header("Cache-Control", "no-store");
     } else if (reply.statusCode === 200 && VERSIONED_ASSET.test(request.url)) {
       // Linked with ?v=<version of public/>: a new deploy changes the link.
@@ -590,10 +621,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // Changes can only come from our own page: browsers always send Origin on
   // these requests, and another site can't fake it.
   app.addHook("onRequest", async (request, reply) => {
-    // Form feeds' scripts and Stripe aren't browsers: they prove who they are
-    // with the feed's secret (routes/forms.js) or a signature
-    // (routes/billing.js) instead, and send no cookies.
-    const hook = request.url.startsWith(FORM_HOOK_PREFIX) || request.url === STRIPE_HOOK_PATH;
+    // Form feeds' scripts, Stripe and bot lists aren't browsers: they prove
+    // who they are with the feed's secret (routes/forms.js) or a signature
+    // (routes/billing.js, routes/votes.js) instead, and send no cookies.
+    const hook = request.url.startsWith(FORM_HOOK_PREFIX) || request.url === STRIPE_HOOK_PATH || request.url === TOPGG_HOOK_PATH;
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.origin !== config.url && !hook) {
       return reply.code(403).send({ error: "bad-origin" });
     }
@@ -1231,6 +1262,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // Buying Pro and picking its servers (routes/billing.js).
   const proApplications = new ProApplicationStore(db);
   registerBillingRoutes(app, { db, config, discord, plans, applications: proApplications, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
+  registerVoteRoutes(app, { config, votes: new VoteStore(db), logger });
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
   registerIncidentRoutes(app, { incidents, botStats, developers, devActions, requireSession, logger });

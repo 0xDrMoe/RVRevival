@@ -12,6 +12,7 @@ import { createCommands } from "./commands/index.js";
 import { PlanStore, useLaunchOfferEnd, usePlanStore } from "./plans/plans.js";
 import { createTrialReminders } from "./plans/trialReminders.js";
 import { createBotListPoster, topggToken } from "./stats/botLists.js";
+import { useVoteStore, VoteStore } from "./stats/votes.js";
 import { createWeeklyReport, WeeklyReportStore } from "./stats/weeklyReport.js";
 import { CardBackgroundStore, useCardBackgrounds } from "./images/cardLook.js";
 import { createSupporterRoles } from "./plans/supporterRoles.js";
@@ -236,6 +237,8 @@ async function start() {
   // Each server's plan (free or Pro) and its limits.
   const plans = new PlanStore(db);
   usePlanStore(plans);
+  // Votes the dashboard saved (bot lists): a voter's badge on rank cards.
+  useVoteStore(new VoteStore(db));
   useLaunchOfferEnd(config.launchEndsAt);
   useCardBackgrounds(new CardBackgroundStore(db));
   // Automod's old warning escalation now lives in the warning steps.
