@@ -16,7 +16,7 @@ describe("what a visitor downloads", () => {
     expect(imports(shell)).not.toContain("dashboard");
     expect(shell.match(/import\("\.\/dashboard\.js"\)/g)).toHaveLength(1);
     // What only the dashboard's pages use stays out of the visitor's download.
-    for (const name of ["automodPresets", "levelCurve", "variables", "customCommandTemplates", "emojiData"]) {
+    for (const name of ["automodPresets", "levelCurve", "variables", "customCommandTemplates", "emojiData", "embedImport"]) {
       expect(imports(shell), name).not.toContain(name);
       expect(shell).not.toContain(`"./${name}.js"`);
     }

@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.11.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Import from JSON in the Embed builder: paste an embed or a whole message as JSON, check it with Validate, and Import fills the builder. Mistakes are listed with where they are, along with anything that was left out.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.10.0",
     date: "2026-12-06",
     changes: [

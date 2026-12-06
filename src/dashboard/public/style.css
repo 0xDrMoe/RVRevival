@@ -5867,6 +5867,58 @@ th[aria-sort="descending"] .sort-head {
   }
 }
 
+/* Embed builder: import from JSON. */
+.json-import > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.json-import[open] > summary {
+  margin-bottom: 10px;
+}
+
+.json-import > * + * {
+  margin-top: 10px;
+}
+
+.json-box {
+  width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+}
+
+.json-result > * + * {
+  margin-top: 10px;
+}
+
+.json-ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.json-lines ul {
+  margin: 4px 0 0;
+  padding-inline-start: 20px;
+}
+
+.json-lines li {
+  overflow-wrap: anywhere;
+}
+
+.json-lines.bad strong {
+  color: var(--danger);
+}
+
 /* Welcome page: the embed under each message box. */
 .welcome-embed {
   display: grid;

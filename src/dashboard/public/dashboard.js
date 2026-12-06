@@ -15,6 +15,7 @@ import {
   RECOMMENDED_PRESET as RECOMMENDED_AUTOMOD,
 } from "./automodPresets.js";
 import { butterfly } from "./fun.js";
+import { MAX_JSON_LENGTH, readEmbedJson } from "./embedImport.js";
 import { Plan, PLAN_LIMITS, PRO_PRICES, proRaises } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
@@ -12895,6 +12896,8 @@ export async function showEmbeds(guildId) {
   }
   // Editing an existing message: { channelId, messageId }.
   let editing = null;
+  // How many more embeds that message has; saving removes them.
+  let extraEmbeds = 0;
   const blank = { content: "", embed: { title: "", url: "", description: "", color: colorNumber(EMBED_DEFAULT_COLOR), author: { name: "", icon_url: "" }, footer: { text: "" }, image: { url: "" }, thumbnail: { url: "" }, fields: [] } };
 
   const input = (id, attributes = {}) => h("input", { id, type: "text", ...attributes });
@@ -12985,7 +12988,8 @@ export async function showEmbeds(guildId) {
 
   // Fills the editor with a message (or empties it) and says what Send does.
   function load(target) {
-    editing = target ? { channelId: target.channelId, messageId: target.messageId } : null;
+    editing = target?.messageId ? { channelId: target.channelId, messageId: target.messageId } : null;
+    extraEmbeds = editing ? (target.message.extraEmbeds ?? 0) : 0;
     const message = target?.message ?? blank;
     const embed = message.embed ?? blank.embed;
     const set = (id, value) => (form.querySelector(`#${id}`).value = value ?? "");
@@ -13005,7 +13009,7 @@ export async function showEmbeds(guildId) {
     channelSelect.disabled = Boolean(editing);
     const channel = editing && data.channels.find((item) => item.id === editing.channelId);
     modeLine.textContent = editing
-      ? t(target.message.extraEmbeds > 0 ? "embedEditingExtra" : "embedEditing", { channel: channel ? `#${channel.name}` : editing.channelId, count: target.message.extraEmbeds })
+      ? t(extraEmbeds > 0 ? "embedEditingExtra" : "embedEditing", { channel: channel ? `#${channel.name}` : editing.channelId, count: extraEmbeds })
       : t("embedNew");
     send.lastChild.textContent = t(editing ? "embedSave" : "embedSend");
     refresh();
@@ -13068,6 +13072,73 @@ export async function showEmbeds(guildId) {
     h("button", { class: "ghost", type: "submit" }, t("embedLoad")),
   );
 
+  // Import from JSON: paste, Validate, then Import fills the editor. The text
+  // is only parsed and checked (embedImport.js) and shown as text, never run.
+  const jsonBox = h("textarea", {
+    id: "embedJson",
+    class: "json-box",
+    rows: 8,
+    maxLength: MAX_JSON_LENGTH,
+    spellcheck: false,
+    autocomplete: "off",
+    autocapitalize: "off",
+    placeholder: '{ "content": "Hey everyone!", "embeds": [{ "title": "Hello", "description": "…" }] }',
+    "aria-label": t("embedJsonTitle"),
+  });
+  const jsonResult = h("div", { class: "json-result", role: "status", "aria-live": "polite", hidden: true });
+  const jsonImport = h("button", { class: "primary", type: "button", disabled: true }, icon("upload", "icon small"), h("span", {}, t("embedJsonImport")));
+  // The message Validate approved, until the text changes again.
+  let checked = null;
+  const jsonLines = (key, entries, prefix, tone) =>
+    entries.length > 0
+      ? h(
+          "div",
+          { class: `json-lines ${tone}` },
+          h("strong", {}, t(key)),
+          h("ul", {}, entries.map((entry) => h("li", {}, t(`${prefix}${entry.code}`, { ...entry, expected: entry.expected ? t(`embedJsonType_${entry.expected}`) : "" })))),
+        )
+      : null;
+  function validateJson() {
+    const result = readEmbedJson(jsonBox.value);
+    checked = result.message;
+    jsonImport.disabled = !checked;
+    jsonResult.hidden = false;
+    jsonResult.replaceChildren(
+      ...[
+        checked ? h("p", { class: "json-ok" }, icon("check", "icon small"), h("span", {}, t("embedJsonValid"))) : null,
+        jsonLines("embedJsonInvalid", result.errors, "embedJsonErr_", "bad"),
+        jsonLines("embedJsonLeftOut", result.notes, "embedJsonNote_", "note"),
+      ].filter(Boolean),
+    );
+    return result;
+  }
+  jsonBox.addEventListener("input", () => {
+    checked = null;
+    jsonImport.disabled = true;
+    jsonResult.hidden = true;
+  });
+  jsonImport.addEventListener("click", () => {
+    // Checked again, so what is imported is always what is in the box now.
+    const { message } = validateJson();
+    if (!message || (state.unsaved && !confirm(t("embedJsonReplace")))) {
+      return;
+    }
+    // Keeps the message being edited, if any: Save changes then replaces it with the import.
+    load({ ...(editing ?? {}), message: { ...message, extraEmbeds } });
+    state.unsaved = true;
+    toast(t("embedJsonImported"));
+    form.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  const jsonCard = h(
+    "details",
+    { class: "card json-import" },
+    h("summary", {}, icon("upload"), h("strong", {}, t("embedJsonTitle")), h("span", { class: "muted" }, t("embedJsonSummary"))),
+    h("p", { class: "help" }, t("embedJsonHelp")),
+    jsonBox,
+    h("div", { class: "toolbar" }, h("button", { class: "ghost", type: "button", onclick: validateJson }, t("embedJsonValidate")), jsonImport),
+    jsonResult,
+  );
+
   const sentList = h("ul", { class: "ticket-list" });
   const sentEmpty = h("p", { class: "muted empty" }, t("embedNoneSent"));
   async function loadSent() {
@@ -13082,6 +13153,7 @@ export async function showEmbeds(guildId) {
       "embeds",
       pageHero("embeds", t("embedsIntro"), data),
       editBar,
+      jsonCard,
       h("div", { class: "embed-layout" }, form, h("aside", { class: "embed-side" }, card(t("embedPreview"), "eye", "green", preview))),
       card(t("embedRecent"), "list", "amber", sentEmpty, sentList),
     ),
