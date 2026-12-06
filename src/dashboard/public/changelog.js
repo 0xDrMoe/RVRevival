@@ -17,6 +17,11 @@
 
 export const CHANGELOG = [
   {
+    version: "3.4.1",
+    date: "2026-12-06",
+    changes: [{ title: "Fixed", items: ["Fixed an issue that could stop the bot from starting."] }],
+  },
+  {
     version: "3.4.0",
     date: "2026-12-06",
     changes: [

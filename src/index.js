@@ -242,7 +242,7 @@ async function start() {
   // Giveaways started with /giveaway, and who entered them.
   const giveaways = new GiveawayStore(db);
   // Event calendars (/calendar, /event) and who RSVPed.
-  const calendars = createCalendars({ store: new EventStore(db), guildSettings, logger, forcedLanguage });
+  const calendars = createCalendars({ store: new EventStore(db), guildSettings, logger, forcedLanguage: config.forcedLanguage });
   // Scheduled and repeating messages (/schedule).
   const scheduledMessages = new ScheduledMessageStore(db);
   // Members' birthdays (/birthday).
