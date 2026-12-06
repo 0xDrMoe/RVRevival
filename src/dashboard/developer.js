@@ -127,6 +127,8 @@ export const DevAction = Object.freeze({
   INVITE_REFUSED: "invite-refused",
   PLAN: "plan",
   APPLICATION: "application",
+  // Reported, updated, edited or deleted an incident (routes/incidents.js).
+  INCIDENT: "incident",
 });
 
 export class DevActionStore {
@@ -293,7 +295,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, plans, applications, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, incidents, plans, applications, logger }) {
   const health = new BotHealthStore(db);
   const ownerNames = new Map();
 
@@ -402,6 +404,8 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
         uptimeMs: Math.round(process.uptime() * 1000),
         memory: { rss: dashboardMemory.rss, heapUsed: dashboardMemory.heapUsed, heapTotal: dashboardMemory.heapTotal },
       },
+      // Open incidents, and resolved ones nobody has explained yet (routes/incidents.js).
+      incidents: incidents ? incidents.list().filter((incident) => incident.status !== "resolved" || !incident.cause).map(({ id, title, status, auto, startedAt, cause }) => ({ id, title, status, auto, startedAt, needsCause: status === "resolved" && !cause })) : [],
       actions: devActions.page({ limit: 8 }).map((action) => ({ ...action, guildName: guilds.find((guild) => guild.id === action.guildId)?.name ?? null })),
     };
   });

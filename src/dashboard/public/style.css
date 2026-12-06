@@ -12968,3 +12968,341 @@ dialog.appearance::backdrop {
     transform: none;
   }
 }
+
+/* --- Incidents: /status, the strip under the top bar, /dev/incidents --------- */
+
+.status-banner.warn {
+  background: color-mix(in srgb, var(--amber, #f59e0b) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--amber, #f59e0b) 40%, var(--border));
+}
+
+/* On every page while an incident is open. The whole strip is the link. */
+.incident-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 10px;
+  padding: 8px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--tone) 40%, var(--border));
+  background: color-mix(in srgb, var(--tone) 12%, var(--surface));
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.92rem;
+}
+
+.incident-strip > .icon {
+  color: var(--tone);
+  flex: none;
+}
+
+.incident-strip-text {
+  color: var(--muted);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.incident-strip-more {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.incident-strip:hover .incident-strip-more {
+  color: var(--accent);
+}
+
+.incident-card,
+.dev-incident {
+  display: grid;
+  gap: 14px;
+  border-inline-start: 4px solid var(--tone);
+}
+
+.incident-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.incident-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.incident-when {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* The five stages side by side, joined by a line. */
+.incident-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.incident-step {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 0.88rem;
+  min-width: 0;
+}
+
+.incident-step strong,
+.incident-step time {
+  overflow-wrap: anywhere;
+}
+
+.incident-step time {
+  font-size: 0.8rem;
+}
+
+.incident-step::before {
+  content: "";
+  position: absolute;
+  top: 10px;
+  inset-inline: -50% 50%;
+  height: 2px;
+  background: var(--border);
+}
+
+.incident-step:first-child::before {
+  display: none;
+}
+
+.incident-step.done::before,
+.incident-step.current::before,
+.incident-step.skipped::before {
+  background: color-mix(in srgb, var(--tone) 55%, var(--border));
+}
+
+.incident-step-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: #fff;
+}
+
+.incident-step-dot .icon {
+  width: 13px;
+  height: 13px;
+}
+
+.incident-step.done .incident-step-dot {
+  border-color: var(--tone);
+  background: var(--tone);
+}
+
+.incident-step.current .incident-step-dot {
+  border-color: var(--tone);
+  background: var(--tone);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 22%, transparent);
+}
+
+.incident-step.skipped .incident-step-dot {
+  border-style: dashed;
+  border-color: color-mix(in srgb, var(--tone) 55%, var(--border));
+}
+
+.incident-step.todo strong,
+.incident-step.skipped strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.incident-cause {
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.incident-cause p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.incident-timeline,
+.dev-incident-updates {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.incident-timeline li {
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--border);
+}
+
+.incident-timeline p {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.incident-update-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.incident-update-head time {
+  font-size: 0.85rem;
+}
+
+.incident-history {
+  display: grid;
+  gap: 10px;
+}
+
+.incident-history h2,
+.incident-history .help {
+  margin: 0;
+}
+
+.incident-past {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 14px;
+}
+
+.incident-past summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+
+.incident-past summary .muted {
+  font-size: 0.88rem;
+  margin-inline-end: auto;
+}
+
+.incident-past[open] {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 14px;
+}
+
+/* Developer page. */
+.dev-incident-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--amber, #f59e0b) 45%, var(--border));
+  background: color-mix(in srgb, var(--amber, #f59e0b) 10%, var(--surface));
+}
+
+.dev-incident-note .grow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  flex: 1;
+  min-width: 12em;
+}
+
+.dev-incident-new summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.dev-incident-new[open] {
+  display: grid;
+  gap: 12px;
+}
+
+.dev-incident-new .help,
+.dev-incident h3 {
+  margin: 0;
+}
+
+.dev-incident-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.dev-incident-fields .field {
+  max-width: none;
+  margin: 0;
+}
+
+.dev-incident-fields .field:has(textarea) {
+  grid-column: 1 / -1;
+}
+
+.dev-incident-update {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.dev-incident-update input[type="datetime-local"] {
+  width: auto;
+  margin-inline-start: auto;
+}
+
+@media (max-width: 600px) {
+  /* Stages one under the other, the line down the side. */
+  .incident-steps {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .incident-step {
+    grid-template-columns: auto 1fr auto;
+    justify-items: start;
+    align-items: center;
+    gap: 10px;
+    padding: 0;
+    text-align: start;
+  }
+
+  .incident-step::before {
+    top: -12px;
+    inset-inline: 10px auto;
+    width: 2px;
+    height: 12px;
+  }
+
+  .incident-strip {
+    justify-content: flex-start;
+  }
+
+  .dev-incident-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .dev-incident-update input[type="datetime-local"] {
+    width: 100%;
+    margin: 0;
+  }
+}

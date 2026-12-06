@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.5.0",
+    date: "2026-12-06",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Incidents on the status page: whenever Rabble is down, the page says why and shows each step with its time: Investigating, Identified, Fixing, Monitoring and Resolved.",
+          "A notice across the site and dashboard while an incident is open, with a link to its timeline.",
+          "Past incidents of the last 90 days on the status page, each with its cause.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.4.1",
     date: "2026-12-06",
     changes: [{ title: "Fixed", items: ["Fixed an issue that could stop the bot from starting."] }],

@@ -2071,6 +2071,154 @@ function publicBar() {
   );
 }
 
+// --- Incidents -------------------------------------------------------------------
+
+// An incident is an outage or a problem, why it happened and its timeline
+// (src/stats/incidents.js). /status shows them in full; a strip under the top
+// bar says on every page that one is open; developers write them on
+// /dev/incidents.
+const INCIDENT_STAGES = ["investigating", "identified", "fixing", "monitoring", "resolved"];
+const INCIDENT_TONES = { investigating: "red", identified: "amber", fixing: "amber", monitoring: "cyan", resolved: "green" };
+const INCIDENT_AUTO_KEYS = { detected: "incidentAutoDetected", "down-again": "incidentAutoDownAgain", back: "incidentAutoBack", stable: "incidentAutoStable" };
+// The strip asks again this often while a page is open.
+const INCIDENT_REFRESH_MS = 60 * 1000;
+
+const incidentStageName = (status) => t(`incidentStage_${status}`);
+// An outage the system opened has no title until a developer gives it one.
+const incidentTitle = (incident) => incident.title || t("incidentAutoTitle");
+// An automatic update has no words of its own: the page writes them.
+const incidentUpdateText = (update) => update.note || t(INCIDENT_AUTO_KEYS[update.auto] ?? "incidentAutoDetected");
+const incidentBadge = (status) => h("span", { class: `badge badge-${INCIDENT_TONES[status] ?? "amber"}` }, incidentStageName(status));
+
+// Open incidents and the recent ones, or null when they can't be read.
+async function loadIncidents() {
+  try {
+    const response = await fetch("/api/public/incidents", { credentials: "same-origin" });
+    return response.ok ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+// The stages in order, each with when the incident reached it. A stage it
+// passed without an update (an outage that mended before anyone wrote) is dimmed.
+function incidentSteps(incident) {
+  const current = INCIDENT_STAGES.indexOf(incident.status);
+  return h(
+    "ol",
+    { class: "incident-steps", "aria-label": t("incidentStepsLabel") },
+    INCIDENT_STAGES.map((stage, index) => {
+      const reached = incident.updates.find((update) => update.status === stage);
+      const place = index === current ? "current" : index < current ? (reached ? "done" : "skipped") : "todo";
+      return h(
+        "li",
+        { class: `incident-step ${place} tone-${INCIDENT_TONES[stage]}`, "aria-current": index === current ? "step" : null },
+        h("span", { class: "incident-step-dot", "aria-hidden": "true" }, place === "done" || (place === "current" && stage === "resolved") ? icon("check", "icon small") : null),
+        h("strong", {}, incidentStageName(stage)),
+        h("time", { class: "muted" }, reached && place !== "todo" ? formatDate(reached.at) : "–"),
+      );
+    }),
+  );
+}
+
+// Why it happened. Until someone has written it, the page says so.
+function incidentCause(incident) {
+  return h(
+    "div",
+    { class: "incident-cause" },
+    h("strong", {}, t("incidentCauseTitle")),
+    incident.cause ? h("p", {}, incident.cause) : h("p", { class: "muted" }, t(incident.status === "resolved" ? "incidentCausePending" : "incidentCauseLooking")),
+  );
+}
+
+// Every update, newest first.
+function incidentTimeline(incident) {
+  return h(
+    "ol",
+    { class: "incident-timeline", "aria-label": t("incidentTimelineLabel") },
+    [...incident.updates].reverse().map((update) =>
+      h("li", {}, h("div", { class: "incident-update-head" }, incidentBadge(update.status), h("time", { class: "muted" }, formatDate(update.at))), h("p", {}, incidentUpdateText(update))),
+    ),
+  );
+}
+
+const incidentWhen = (incident) =>
+  incident.resolvedAt
+    ? t("incidentLasted", { date: formatDate(incident.startedAt), time: formatDuration(Math.max(60_000, incident.resolvedAt - incident.startedAt)) })
+    : t("incidentSince", { date: formatDate(incident.startedAt) });
+
+function incidentBody(incident) {
+  return [incidentSteps(incident), incidentCause(incident), incidentTimeline(incident)];
+}
+
+// An open incident on /status, in full.
+function incidentCard(incident) {
+  return h(
+    "section",
+    { class: `card incident-card tone-${INCIDENT_TONES[incident.status]}` },
+    h("div", { class: "incident-head" }, h("h2", {}, incidentTitle(incident)), incidentBadge(incident.status)),
+    h("p", { class: "muted incident-when" }, incidentWhen(incident)),
+    ...incidentBody(incident),
+  );
+}
+
+// The incidents that are over, each folded to one line.
+function incidentHistory(data) {
+  return h(
+    "section",
+    { class: "card incident-history" },
+    h("h2", {}, t("incidentHistoryTitle")),
+    h("p", { class: "help" }, t("incidentHistoryHelp", { days: formatNumber(data.historyDays) })),
+    data.past.length === 0
+      ? h("p", { class: "muted empty" }, t("incidentHistoryEmpty", { days: formatNumber(data.historyDays) }))
+      : data.past.map((incident) =>
+          h(
+            "details",
+            { class: "incident-past" },
+            h("summary", {}, h("strong", {}, incidentTitle(incident)), h("span", { class: "muted" }, incidentWhen(incident)), incidentBadge(incident.status)),
+            ...incidentBody(incident),
+          ),
+        ),
+  );
+}
+
+// The strip under the top bar on every page but /status, while an incident is open.
+let incidentStrip;
+let incidentStripTimer;
+let incidentStripData = null;
+function drawIncidentStrip() {
+  const incident = location.pathname === "/status" ? null : incidentStripData?.active?.[0];
+  if (!incident) {
+    incidentStrip?.remove();
+    incidentStrip = null;
+    return;
+  }
+  const latest = incident.updates.at(-1);
+  const strip = h(
+    "a",
+    { class: `incident-strip tone-${INCIDENT_TONES[incident.status]}`, href: "/status", role: "status" },
+    icon(incident.status === "monitoring" ? "eye" : "alert", "icon small"),
+    h("strong", {}, incidentTitle(incident)),
+    incidentBadge(incident.status),
+    latest ? h("span", { class: "incident-strip-text" }, incidentUpdateText(latest)) : null,
+    h("span", { class: "incident-strip-more" }, t("incidentSeeTimeline")),
+  );
+  if (incidentStrip) {
+    incidentStrip.replaceWith(strip);
+  } else {
+    main.before(strip);
+  }
+  incidentStrip = strip;
+}
+async function refreshIncidentStrip() {
+  clearTimeout(incidentStripTimer);
+  if (!document.hidden) {
+    incidentStripData = (await loadIncidents()) ?? incidentStripData;
+    drawIncidentStrip();
+  }
+  incidentStripTimer = setTimeout(refreshIncidentStrip, INCIDENT_REFRESH_MS);
+}
+
 // /status: is the bot up, its ping and the last 30 days. Refreshes every
 // minute while it's open.
 const STATUS_REFRESH_MS = 60 * 1000;
@@ -2092,20 +2240,23 @@ async function showStatus() {
       return;
     }
     let data;
+    let incidents;
     try {
-      data = await loadPublicStats();
+      [data, incidents] = await Promise.all([loadPublicStats(), loadIncidents()]);
     } catch {
       body.replaceChildren(h("div", { class: "status-banner down" }, icon("alert"), t("statusUnknown")));
       return;
     }
     body.removeAttribute("aria-busy");
-    body.replaceChildren(...statusContent(data));
+    body.replaceChildren(...statusContent(data, incidents));
     setTimeout(refresh, STATUS_REFRESH_MS);
   };
   await refresh();
 }
 
-function statusContent(data) {
+// `incidents` is what /api/public/incidents gave, or null when it couldn't be read.
+function statusContent(data, incidents = null) {
+  const open = incidents?.active ?? [];
   const checked = new Intl.DateTimeFormat(state.language, { timeStyle: "short" }).format(new Date());
   const component = (name, ok, detail) =>
     h(
@@ -2125,11 +2276,12 @@ function statusContent(data) {
   return [
     h(
       "div",
-      { class: `status-banner ${data.online ? "up" : "down"}`, role: "status" },
-      icon(data.online ? "check" : "alert"),
-      h("strong", {}, t(data.online ? "statusAllGood" : "statusBotDown")),
+      { class: `status-banner ${!data.online ? "down" : open.length > 0 ? "warn" : "up"}`, role: "status" },
+      icon(data.online && open.length === 0 ? "check" : "alert"),
+      h("strong", {}, t(!data.online ? "statusBotDown" : open.length > 0 ? "statusIncidentOpen" : "statusAllGood")),
       h("span", { class: "muted" }, t("statusChecked", { time: checked })),
     ),
+    ...open.map(incidentCard),
     h(
       "div",
       { class: "card status-components" },
@@ -2145,6 +2297,7 @@ function statusContent(data) {
         : h("p", { class: "status-uptime-total" }, h("strong", {}, formatUptime(data.uptime.percent)), " ", t("landingUptimeShort")),
       landingUptimeStrip(data),
     ),
+    incidents ? incidentHistory(incidents) : null,
     h(
       "div",
       { class: "card status-monitor" },
@@ -2152,7 +2305,7 @@ function statusContent(data) {
       h("p", {}, t("statusMonitorText")),
       h("code", { dir: "ltr" }, monitorUrl),
     ),
-  ];
+  ].filter(Boolean);
 }
 
 // /changelog: every release since 1.0.0, newest first. The versions live in
@@ -3004,6 +3157,7 @@ function freeProProgram() {
 const DEV_TABS = [
   { path: "/dev", key: "devTabOverview", iconName: "chart" },
   { path: "/dev/servers", key: "devTabServers", iconName: "layers" },
+  { path: "/dev/incidents", key: "devTabIncidents", iconName: "alert" },
   { path: "/dev/log", key: "devTabLog", iconName: "list" },
 ];
 // The master dashboard reloads its numbers this often while it's open.
@@ -3292,7 +3446,24 @@ function devOverviewContent(data) {
     h("a", { class: "button ghost small", href: "/dev/log" }, t("devSeeAll")),
   );
 
+  // Open incidents, and resolved ones still waiting for their cause.
+  const incidentNote =
+    (data.incidents ?? []).length === 0
+      ? null
+      : h(
+          "div",
+          { class: "dev-incident-note", role: "note" },
+          icon("alert", "icon small"),
+          h(
+            "span",
+            { class: "grow" },
+            data.incidents.map((incident) => h("span", {}, h("strong", {}, incidentTitle(incident)), " ", incident.needsCause ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsCause")) : incidentBadge(incident.status))),
+          ),
+          h("a", { class: "button ghost small", href: "/dev/incidents" }, t("devIncidentsOpen")),
+        );
+
   return [
+    incidentNote,
     staleNote,
     tiles,
     h("div", { class: "grid-2" }, uptimeCard, commandsCard, processCard, errorsCard, featureCard, h("div", { class: "dev-stack" }, maintenanceCard, biggestCard, actionsCard)),
@@ -3401,6 +3572,8 @@ function devActionItem(action) {
           ? t("devActionView", { who, server: where ?? "?" })
           : action.action === "plan"
             ? t(action.details?.to === "pro" ? "devActionPlanPro" : "devActionPlanFree", { who, server: where ?? "?" })
+            : action.action === "incident"
+              ? t("devActionIncident", { who, title: action.details?.title ?? t("incidentAutoTitle") })
             : `${who}: ${action.action}`;
   return h(
     "li",
@@ -3608,6 +3781,180 @@ async function showDevLog() {
     body.replaceChildren(h("section", { class: "card" }, h("p", { class: "help" }, t("devLogHelp")), list, more));
     await load();
   });
+}
+
+// /dev/incidents: report an incident, post its updates and say why it
+// happened. The server checks everything again (src/dashboard/routes/incidents.js).
+
+// <input type="datetime-local"> speaks local time without a zone.
+const toLocalInput = (ms) => {
+  const date = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000);
+  return date.toISOString().slice(0, 16);
+};
+const fromLocalInput = (value) => (value ? new Date(value).getTime() : undefined);
+
+// The time in a box, only if it was changed: the box drops the seconds, and
+// sending an untouched time back could put two updates out of order.
+const changedTime = (input, original) => (input.value && input.value !== toLocalInput(original) ? fromLocalInput(input.value) : undefined);
+
+function devField(label, control, help) {
+  return h("label", { class: "field" }, h("span", { class: "field-label" }, label), control, help ? h("span", { class: "help" }, help) : null);
+}
+
+function incidentStageSelect(selected) {
+  return h(
+    "select",
+    {},
+    INCIDENT_STAGES.map((stage) => h("option", { value: stage, selected: stage === selected }, incidentStageName(stage))),
+  );
+}
+
+async function showDevIncidents() {
+  await devPage("/dev/incidents", t("devIncidentsIntro"), async (body) => {
+    let data = await api("/api/dev/incidents");
+    const draw = () => {
+      body.removeAttribute("aria-busy");
+      body.replaceChildren(
+        devIncidentReport(data, reload),
+        ...(data.incidents.length === 0 ? [h("p", { class: "muted empty" }, t("devIncidentsNone"))] : data.incidents.map((incident) => devIncidentCard(incident, data, reload))),
+      );
+    };
+    // After any change: the list again, and the strip under the top bar.
+    async function reload() {
+      data = await api("/api/dev/incidents");
+      draw();
+      refreshIncidentStrip();
+    }
+    draw();
+  });
+}
+
+// Runs a change, then reloads the page's list.
+async function devIncidentSend(button, reload, work) {
+  setBusy(button, true);
+  try {
+    await work();
+    toast(t("devIncidentSaved"));
+    await reload();
+  } catch (error) {
+    failed(error);
+    if (button.isConnected) {
+      setBusy(button, false);
+    }
+  }
+}
+
+function devIncidentReport(data, reload) {
+  const title = h("input", { type: "text", maxLength: data.max.title, placeholder: t("devIncidentTitlePlaceholder") });
+  const stage = incidentStageSelect("investigating");
+  const note = h("textarea", { rows: 3, maxLength: data.max.text, placeholder: t("devIncidentNotePlaceholder") });
+  const cause = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder") });
+  const started = h("input", { type: "datetime-local" });
+  const send = h("button", { type: "button" }, icon("plus", "icon small"), t("devIncidentReport"));
+  send.addEventListener("click", () =>
+    devIncidentSend(send, reload, () =>
+      api("/api/dev/incidents", {
+        method: "POST",
+        body: { title: title.value, status: stage.value, note: note.value, cause: cause.value || undefined, startedAt: fromLocalInput(started.value) },
+      }),
+    ),
+  );
+  return h(
+    "details",
+    { class: "card dev-incident-new" },
+    h("summary", {}, icon("alert", "icon small"), h("strong", {}, t("devIncidentReportTitle"))),
+    h("p", { class: "help" }, t("devIncidentReportHelp", { minutes: formatNumber(data.stableMinutes) })),
+    h(
+      "div",
+      { class: "dev-incident-fields" },
+      devField(t("devIncidentTitle"), title),
+      devField(t("devIncidentStage"), stage),
+      devField(t("devIncidentNote"), note),
+      devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp")),
+      devField(t("devIncidentStarted"), started, t("devIncidentStartedHelp")),
+    ),
+    h("div", { class: "toolbar" }, send),
+  );
+}
+
+function devIncidentCard(incident, data, reload) {
+  const path = `/api/dev/incidents/${incident.id}`;
+  const title = h("input", { type: "text", maxLength: data.max.title, value: incident.title ?? "", placeholder: t("incidentAutoTitle") });
+  const cause = h("textarea", { rows: 3, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder") }, incident.cause ?? "");
+  const started = h("input", { type: "datetime-local", value: toLocalInput(incident.startedAt) });
+  const save = h("button", { type: "button", class: "small" }, t("save"));
+  save.addEventListener("click", () =>
+    devIncidentSend(save, reload, () =>
+      api(path, { method: "PATCH", body: { title: title.value, cause: cause.value, startedAt: changedTime(started, incident.startedAt) } }),
+    ),
+  );
+  const remove = h("button", { type: "button", class: "ghost small danger" }, t("devIncidentDelete"));
+  remove.addEventListener("click", () => {
+    if (confirm(t("devIncidentDeleteConfirm", { title: incidentTitle(incident) }))) {
+      devIncidentSend(remove, reload, () => api(path, { method: "DELETE" }));
+    }
+  });
+
+  const updates = incident.updates.map((update) => {
+    const words = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: update.auto ? incidentUpdateText(update) : "" }, update.note);
+    const at = h("input", { type: "datetime-local", value: toLocalInput(update.at), "aria-label": t("devIncidentTime") });
+    const saveUpdate = h("button", { type: "button", class: "ghost small" }, t("save"));
+    saveUpdate.addEventListener("click", () =>
+      devIncidentSend(saveUpdate, reload, () =>
+        api(`${path}/updates/${update.id}`, { method: "PATCH", body: { note: words.value, at: changedTime(at, update.at) } }),
+      ),
+    );
+    const removeUpdate = h("button", { type: "button", class: "ghost small danger", disabled: incident.updates.length < 2 }, t("devIncidentUpdateDelete"));
+    removeUpdate.addEventListener("click", () => devIncidentSend(removeUpdate, reload, () => api(`${path}/updates/${update.id}`, { method: "DELETE" })));
+    return h(
+      "li",
+      { class: "dev-incident-update" },
+      h("div", { class: "incident-update-head" }, incidentBadge(update.status), update.auto ? h("span", { class: "badge" }, t("devIncidentAutomatic")) : null, at),
+      words,
+      h("div", { class: "toolbar" }, saveUpdate, removeUpdate),
+    );
+  });
+
+  // The next update: the stage after this one, unless it's already over.
+  const nextStage = INCIDENT_STAGES[Math.min(INCIDENT_STAGES.indexOf(incident.status) + 1, INCIDENT_STAGES.length - 1)];
+  const stage = incidentStageSelect(nextStage);
+  const note = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentNotePlaceholder") });
+  const when = h("input", { type: "datetime-local", "aria-label": t("devIncidentTime") });
+  const post = h("button", { type: "button" }, icon("send", "icon small"), t("devIncidentPost"));
+  post.addEventListener("click", () =>
+    devIncidentSend(post, reload, () =>
+      // The cause box above goes along, so "resolved" and the reason can be sent together.
+      api(`${path}/updates`, { method: "POST", body: { status: stage.value, note: note.value, cause: cause.value || undefined, at: fromLocalInput(when.value) } }),
+    ),
+  );
+
+  return h(
+    "section",
+    { class: `card dev-incident tone-${INCIDENT_TONES[incident.status]}` },
+    h(
+      "div",
+      { class: "incident-head" },
+      h("h2", {}, incidentTitle(incident)),
+      incidentBadge(incident.status),
+      incident.auto ? h("span", { class: "badge" }, t("devIncidentAutomatic")) : null,
+      incident.needsCause ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsCause")) : null,
+    ),
+    h("p", { class: "muted incident-when" }, incidentWhen(incident)),
+    incidentSteps(incident),
+    h(
+      "div",
+      { class: "dev-incident-fields" },
+      devField(t("devIncidentTitle"), title),
+      devField(t("devIncidentStarted"), started),
+      devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp")),
+    ),
+    h("div", { class: "toolbar" }, save, remove),
+    h("h3", {}, t("devIncidentPostTitle")),
+    h("div", { class: "dev-incident-fields" }, devField(t("devIncidentStage"), stage), devField(t("devIncidentTime"), when, t("devIncidentTimeHelp")), devField(t("devIncidentNote"), note)),
+    h("div", { class: "toolbar" }, post),
+    h("h3", {}, t("incidentTimelineLabel")),
+    h("ol", { class: "dev-incident-updates" }, updates),
+  );
 }
 
 // Above every page of a server a developer opened without managing it.
@@ -18527,6 +18874,8 @@ async function route() {
   state.unsaved = false;
   state.lastUrl = currentUrl();
   closeMenus();
+  // The open-incident strip stays off /status, which shows the incident itself.
+  drawIncidentStrip();
   // A case window belongs to the page under it.
   document.querySelectorAll("dialog.case-window").forEach((open) => {
     open.dataset.leaving = "true";
@@ -18576,6 +18925,8 @@ async function route() {
       await showDevServers();
     } else if (path === "/dev/log") {
       await showDevLog();
+    } else if (path === "/dev/incidents") {
+      await showDevIncidents();
     } else {
       if (path !== "/") {
         history.replaceState(null, "", `/${location.search}`);
@@ -18672,6 +19023,7 @@ async function start() {
   });
   document.addEventListener("click", onLinkClick);
   window.addEventListener("popstate", onPopState);
+  refreshIncidentStrip();
   // An old "#/..." link followed while the page is open.
   window.addEventListener("hashchange", () => {
     if (location.hash.startsWith("#/")) {
