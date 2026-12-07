@@ -3,6 +3,7 @@
 // the command is for Rabble's developers.
 
 import { EmbedBuilder } from "discord.js";
+import { inventoryMarkdown } from "./inventory.js";
 import { Area, SEVERITIES, SEVERITY_WEIGHT } from "./serverAudit.js";
 
 const MARK = { critical: "🟥", high: "🟧", medium: "🟨", low: "🟦", info: "⬜" };
@@ -85,8 +86,19 @@ export function auditEmbeds(audit, guild) {
         inline: true,
       },
       {
+        name: "By area",
+        value: Object.values(Area)
+          .map((area) => {
+            const found = audit.findings.filter((finding) => finding.area === area);
+            const parts = SEVERITIES.map((severity) => [severity, found.filter((finding) => finding.severity === severity).length]).filter(([, count]) => count > 0);
+            return `**${area}:** ${parts.length > 0 ? parts.map(([severity, count]) => `${count} ${LABEL[severity].toLowerCase()}`).join(", ") : "nothing found"}`;
+          })
+          .join("\n")
+          .slice(0, 1024),
+      },
+      {
         name: "Checked and fine",
-        value: `${audit.passes.length} checks passed. The report file lists them.${facts.membersKnown ? "" : "\nThe member list couldn't be loaded, so member counts per role were skipped."}`,
+        value: `${audit.passes.length} checks passed. The report file lists them, with every role, channel, staff member, bot, invite and webhook.${facts.membersKnown ? "" : "\nThe member list couldn't be loaded, so member counts per role were skipped."}`,
       },
     );
   const pages = paginate(audit.findings.map(findingBlock)).map((text) => new EmbedBuilder().setColor(color).setTitle(`Findings: ${guild.name}`.slice(0, 256)).setDescription(text));
@@ -97,7 +109,8 @@ export function auditEmbeds(audit, guild) {
 const day = (time) => new Date(time).toISOString().slice(0, 10);
 
 // The whole audit as Markdown, every item included.
-export function auditMarkdown(audit, guild, { takenAt = Date.now() } = {}) {
+// With `snapshot`, the inventory (inventory.js) follows the findings.
+export function auditMarkdown(audit, guild, { takenAt = Date.now(), snapshot = null } = {}) {
   const lines = [
     `# Server audit: ${guild.name}`,
     "",
@@ -122,10 +135,13 @@ export function auditMarkdown(audit, guild, { takenAt = Date.now() } = {}) {
     }
     lines.push(`## ${area}`, "");
     for (const finding of findings) {
-      lines.push(`### [${LABEL[finding.severity]}] ${finding.title}`, "", finding.detail, "", ...finding.items.map((item) => `- ${item}`), finding.items.length > 0 ? "" : null, `**Fix:** ${finding.fix}`, "");
+      lines.push(`### [${LABEL[finding.severity]}] ${finding.title}`, "", `\`${finding.id}\` · ${SEVERITY_WEIGHT[finding.severity]} points`, "", finding.detail, "", ...finding.items.map((item) => `- ${item}`), finding.items.length > 0 ? "" : null, `**Fix:** ${finding.fix}`, "");
     }
   }
   lines.push("## Checked and fine", "", ...(audit.passes.length > 0 ? audit.passes.map((line) => `- ${line}`) : ["Nothing passed cleanly."]), "");
+  if (snapshot) {
+    lines.push("---", "", ...inventoryMarkdown(snapshot));
+  }
   return lines.filter((line) => line !== null).join("\n");
 }
 

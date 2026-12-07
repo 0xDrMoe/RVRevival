@@ -11,6 +11,7 @@
 import { PermissionFlagsBits } from "discord.js";
 import { featureName, permissionName } from "../permissions/botAccess.js";
 import { Setting } from "../settings/guildSettings.js";
+import { detailChecks } from "./detailChecks.js";
 
 export const Severity = Object.freeze({ CRITICAL: "critical", HIGH: "high", MEDIUM: "medium", LOW: "low", INFO: "info" });
 export const SEVERITIES = Object.values(Severity);
@@ -20,7 +21,8 @@ export const Area = Object.freeze({
   ROLES: "Roles and permissions",
   CHANNELS: "Channels",
   SAFETY: "Safety settings",
-  ACCESS: "Invites, webhooks and bots",
+  MEMBERS: "Staff and members",
+  ACCESS: "Invites, webhooks, bots and recent changes",
   RABBLE: "Rabble setup",
 });
 
@@ -63,17 +65,22 @@ const channelLabel = (channel) => (channel.type === CATEGORY ? `category ${clean
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const percent = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : 0);
 
-// Whether @everyone sees `channel`: its own setting for @everyone, else the role's.
-export function everyoneCanView(channel, everyone) {
+// Whether @everyone has `name` in `channel`: its own setting for @everyone, else the role's.
+export function everyoneCan(channel, everyone, name) {
   const own = channel.overwrites.find((overwrite) => overwrite.id === everyone.id);
-  if (own && has(own.deny, "ViewChannel")) {
+  if (own && has(own.deny, name)) {
     return false;
   }
-  if (own && has(own.allow, "ViewChannel")) {
+  if (own && has(own.allow, name)) {
     return true;
   }
-  return has(everyone.permissions, "ViewChannel") || isAdmin(everyone.permissions);
+  return has(everyone.permissions, name) || isAdmin(everyone.permissions);
 }
+
+export const everyoneCanView = (channel, everyone) => everyoneCan(channel, everyone, "ViewChannel");
+
+// Shared with detailChecks.js and inventory.js.
+export const helpers = { PermissionFlagsBits, bit, has, isAdmin, en, names, held, clean, roleLabel, channelLabel, plural, percent, everyoneCan, CRITICAL_PERMISSIONS, STAFF_PERMISSIONS };
 
 const soundsLikeStaff = (name) =>
   String(name ?? "")
@@ -612,6 +619,8 @@ export function auditServer(snapshot) {
   if (!settings[Setting.MOD_ROLE] && !settings[Setting.PERMISSION_PRESET]) {
     add(Severity.INFO, Area.RABBLE, "no-mod-role", "No moderator role is set in Rabble", "Rabble's moderation commands follow Discord permissions only.", "Dashboard > Permissions: apply a premade setup or pick the moderator role.");
   }
+
+  detailChecks({ snapshot, add, pass, Severity, Area, h: helpers });
 
   const order = (finding) => SEVERITIES.indexOf(finding.severity);
   findings.sort((a, b) => order(a) - order(b));

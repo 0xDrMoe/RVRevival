@@ -46,7 +46,7 @@ function tidy(overrides = {}) {
       widgetEnabled: false,
     },
     roles: [everyone, role(1, "Admin", 10, P.Administrator, { members: 1 }), role(2, "Moderator", 9, P.KickMembers | P.BanMembers | P.ModerateMembers | P.ManageMessages), role(3, "Rabble", 8, P.ManageRoles | P.ViewAuditLog, { managed: true, members: 1 }), role(4, "Member", 1, 0n, { members: 150 })],
-    channels: [channel(51, "rules"), channel(52, "general"), logs],
+    channels: [channel(51, "rules", { overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.SendMessages }] }), channel(52, "general"), logs],
     bot: { id: BOT, highestPosition: 8, permissions: P.ManageRoles | P.ViewAuditLog },
     bots: [{ id: BOT, name: "Rabble", permissions: P.ManageRoles, verified: true }],
     admins: [{ id: id(900), name: "trusted" }],
@@ -219,6 +219,98 @@ describe("auditServer", () => {
     expect(ids(audit)).toEqual(expect.arrayContaining(["rabble-admin", "no-logs", "anti-nuke-off", "join-gate-off", "no-mod-role"]));
   });
 
+  it("checks what @everyone can do day to day", () => {
+    const snapshot = tidy();
+    snapshot.roles[0].permissions |= P.SendTTSMessages | P.UseExternalApps | P.CreateInstantInvite | P.EmbedLinks | P.AttachFiles;
+    snapshot.guild.verificationLevel = 1;
+    const audit = auditServer(snapshot);
+    expect(find(audit, "everyone-extras").items.map((item) => item.split(":")[0])).toEqual(["Send Text-to-Speech Messages", "Use External Apps"]);
+    expect(find(audit, "everyone-invites").severity).toBe(Severity.INFO);
+    expect(find(audit, "everyone-links").severity).toBe(Severity.LOW);
+  });
+
+  it("flags staff roles Rabble hands out, settings pointing at deleted things and wide dashboard roles", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Helper", 3, P.ManageMessages));
+    Object.assign(snapshot.rabble.settings, {
+      [Setting.AUTOROLES]: [id(5), id(4), id(999)],
+      [Setting.ROLE_PANELS]: [{ roles: [{ roleId: id(2) }] }],
+      [Setting.MOD_LOG_CHANNEL]: id(998),
+      [Setting.DASHBOARD_ROLES]: [id(4), id(2)],
+    });
+    const audit = auditServer(snapshot);
+    expect(find(audit, "given-roles-strong")).toMatchObject({ severity: Severity.HIGH });
+    expect(find(audit, "given-roles-strong").items).toEqual(["@Helper (given to every new member): Manage Messages", "@Moderator (self-serve on a role panel): Ban Members, Kick Members, Timeout Members, Manage Messages"]);
+    expect(find(audit, "settings-gone").items).toEqual([`Autorole: role ${id(999)} no longer exists`, `Mod-log channel: channel ${id(998)} no longer exists`]);
+    expect(find(audit, "dashboard-roles-wide").items).toEqual(["@Member (150 members)"]);
+  });
+
+  it("checks announcement, age-restricted, hidden and quiet channels", () => {
+    const snapshot = tidy();
+    const day = 24 * 60 * 60 * 1000;
+    snapshot.channels.push(
+      channel(70, "news", { type: 5 }),
+      channel(71, "after-dark", { nsfw: true }),
+      channel(72, "secret", { botCanView: false }),
+      channel(73, "old-event", { lastMessageAt: snapshot.takenAt - 200 * day }),
+      channel(74, "lively", { lastMessageAt: snapshot.takenAt - day }),
+    );
+    const audit = auditServer(snapshot);
+    expect(find(audit, "announcements-open").items).toEqual(["#news"]);
+    expect(find(audit, "nsfw-open").items).toEqual(["#after-dark"]);
+    expect(find(audit, "rabble-blind").items).toEqual(["#secret"]);
+    expect(find(audit, "quiet-channels").items).toEqual(["#old-event: last message 200 days ago"]);
+  });
+
+  it("lists staff, members and bots, and flags thin cover and new staff", () => {
+    const day = 24 * 60 * 60 * 1000;
+    const snapshot = tidy();
+    snapshot.staff = [
+      { id: OWNER, name: "owner", owner: true, permissions: P.Administrator, topRole: "Admin", joinedAt: 0 },
+      { id: id(901), name: "newmod", owner: false, permissions: P.BanMembers, topRole: "Moderator", joinedAt: snapshot.takenAt - 3 * day },
+    ];
+    snapshot.memberStats = { humans: 190, bots: 10, noRoles: 20, pending: 4, newAccounts: 40, timedOut: 1 };
+    snapshot.bots[0].joinedAt = snapshot.takenAt - 2 * day;
+    const audit = auditServer(snapshot);
+    expect(find(audit, "staff-roster").items).toEqual([`owner (${OWNER}), owner, top role @Admin: Administrator`, `newmod (${id(901)}), top role @Moderator: Ban Members`]);
+    expect(find(audit, "new-staff").items[0]).toContain("joined 3 days ago");
+    expect(find(audit, "many-new-accounts")).toMatchObject({ severity: Severity.MEDIUM });
+    expect(find(audit, "many-new-accounts").items).toContain("40 accounts younger than 7 days (21%)");
+    expect(find(audit, "bot-roster").items).toEqual(["Rabble, added 2 days ago: Manage Roles"]);
+
+    snapshot.staff = [snapshot.staff[0]];
+    snapshot.memberStats.newAccounts = 2;
+    const alone = auditServer(snapshot);
+    expect(find(alone, "no-moderators").severity).toBe(Severity.MEDIUM);
+    expect(find(alone, "member-makeup").severity).toBe(Severity.INFO);
+
+    snapshot.guild.memberCount = 5000;
+    snapshot.staff.push({ id: id(902), name: "mod", owner: false, permissions: P.KickMembers, topRole: "Moderator", joinedAt: 0 });
+    expect(find(auditServer(snapshot), "few-moderators").severity).toBe(Severity.LOW);
+  });
+
+  it("summarises the audit log and flags recent access changes and bursts", () => {
+    const hour = 60 * 60 * 1000;
+    const snapshot = tidy();
+    const at = snapshot.takenAt;
+    const entry = (action, executorName, hoursAgo, extra = {}) => ({ action, executorId: id(1), executorName, targetId: id(2), targetName: "target", createdAt: at - hoursAgo * hour, permissionChange: false, ...extra });
+    snapshot.auditLog = [
+      ...Array.from({ length: 12 }, () => entry("MemberBanAdd", "rogue", 2)),
+      entry("MemberBanAdd", "calm", 3),
+      entry("BotAdd", "owner", 30, { targetName: "NewBot" }),
+      entry("RoleUpdate", "owner", 40, { targetName: "Moderator", permissionChange: true }),
+      entry("RoleUpdate", "owner", 41, { targetName: "Member" }),
+      entry("WebhookCreate", "owner", 24 * 9),
+    ];
+    const audit = auditServer(snapshot);
+    expect(find(audit, "recent-activity").title).toBe("Last 17 audit-log entries (9 days)");
+    expect(find(audit, "recent-activity").items[0]).toBe("Member Ban Add: 13 (rogue 12, calm 1)");
+    expect(find(audit, "recent-sensitive").items).toEqual(["2026-12-05 owner added the bot NewBot", "2026-12-05 owner changed the permissions of role Moderator"]);
+    expect(find(audit, "destructive-burst")).toMatchObject({ severity: Severity.MEDIUM, items: ["rogue: 12 bans, kicks or deletions"] });
+    expect(ids(auditServer(tidy({ auditLog: null })))).toEqual(["unchecked-audit log"]);
+    expect(ids(auditServer(tidy({ auditLog: [] })))).toEqual([]);
+  });
+
   it("scores and grades", () => {
     expect(scoreOf([{ severity: "critical" }, { severity: "high" }, { severity: "medium" }, { severity: "low" }, { severity: "info" }])).toBe(68);
     expect(scoreOf(Array.from({ length: 9 }, () => ({ severity: "critical" })))).toBe(0);
@@ -270,6 +362,7 @@ describe("collectSnapshot", () => {
       invites: { fetch: fetcher("invites", new Map([["x", { code: "x", maxAge: 0, maxUses: 0, uses: 2, inviter: { id: OWNER, username: "owner" } }]])) },
       autoModerationRules: { fetch: fetcher("automod", new Map([["r", { name: "Spam", enabled: true, triggerType: 3 }]])) },
       fetchOnboarding: fetcher("onboarding", { enabled: true }),
+      fetchAuditLogs: fetcher("audit log", { entries: new Map([["1", { action: 22, executorId: OWNER, executor: { username: "owner" }, targetId: id(77), target: { username: "spammer" }, createdTimestamp: 5, changes: [] }]]) }),
     };
     return { guild, calls, memberLoader: { loadAll: async () => loaded } };
   }
@@ -277,11 +370,16 @@ describe("collectSnapshot", () => {
   it("reads the server into plain data with read-only fetches", async () => {
     const { guild, calls, memberLoader } = fakeGuild();
     const snapshot = await collectSnapshot(guild, { guildSettings: new GuildSettings(), memberLoader });
-    expect(calls.sort()).toEqual(["automod", "invites", "onboarding", "webhooks"]);
+    expect(calls.sort()).toEqual(["audit log", "automod", "invites", "onboarding", "webhooks"]);
     expect(snapshot.roles.map((entry) => [entry.name, entry.members])).toEqual([["@everyone", 3], ["Admin", 2], ["Rabble", 1]]);
-    expect(snapshot.channels).toEqual([{ id: id(52), name: "general", type: 0, parentId: id(60), synced: false, overwrites: [{ id: id(900), type: "member", allow: P.ManageMessages, deny: 0n }] }]);
+    expect(snapshot.channels).toHaveLength(1);
+    expect(snapshot.channels[0]).toMatchObject({ id: id(52), name: "general", type: 0, parentId: id(60), synced: false, nsfw: false, slowmode: 0, lastMessageAt: null, overwrites: [{ id: id(900), type: "member", allow: P.ManageMessages, deny: 0n }] });
     expect(snapshot.admins).toEqual([{ id: id(900), name: "admin" }]);
-    expect(snapshot.bots).toEqual([{ id: BOT, name: "Rabble", permissions: P.ManageRoles, verified: true }]);
+    expect(snapshot.bots).toEqual([{ id: BOT, name: "Rabble", permissions: P.ManageRoles, verified: true, joinedAt: null }]);
+    expect(snapshot.staff.map((member) => [member.name, member.owner])).toEqual([["owner", true], ["admin", false]]);
+    expect(snapshot.memberStats).toEqual({ humans: 2, bots: 1, noRoles: 2, pending: 0, newAccounts: 0, timedOut: 0 });
+    expect(snapshot.auditLog).toEqual([{ action: "MemberBanAdd", executorId: OWNER, executorName: "owner", targetId: id(77), targetName: "spammer", createdAt: 5, permissionChange: false }]);
+    expect(snapshot.rabble.featuresOn).toEqual([]);
     expect(snapshot.bot).toEqual({ id: BOT, highestPosition: 8, permissions: P.ManageRoles });
     expect(snapshot.webhooks[0]).toMatchObject({ ownerName: "owner", ownerIsBot: false });
     expect(snapshot.invites[0]).toMatchObject({ code: "x", inviterId: OWNER });
@@ -294,7 +392,7 @@ describe("collectSnapshot", () => {
   it("leaves out what Discord refuses and what needs the member list", async () => {
     const { guild, memberLoader } = fakeGuild({ refuse: true, loaded: false });
     const snapshot = await collectSnapshot(guild, { guildSettings: new GuildSettings(), memberLoader });
-    expect(snapshot).toMatchObject({ webhooks: null, invites: null, autoModRules: null, onboarding: null, admins: null, memberIds: null });
+    expect(snapshot).toMatchObject({ webhooks: null, invites: null, autoModRules: null, onboarding: null, auditLog: null, admins: null, staff: null, memberStats: null, memberIds: null });
     expect(snapshot.roles.every((entry) => entry.members === null)).toBe(true);
     expect(auditServer(snapshot).facts.membersKnown).toBe(false);
   });
@@ -337,6 +435,36 @@ describe("audit report", () => {
     expect(markdown).toContain("## Checked and fine");
   });
 
+  it("adds the full inventory to the file", () => {
+    const snapshot = messy();
+    snapshot.staff = [{ id: OWNER, name: "owner", owner: true, permissions: P.Administrator, topRole: "Admin", joinedAt: Date.UTC(2025, 0, 2) }];
+    snapshot.channels.push(channel(60, "Staff", { type: 4, position: 9, overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }, { id: id(2), type: "role", allow: P.ViewChannel, deny: 0n }] }), channel(61, "mod|chat", { parentId: id(60), slowmode: 30, overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }, { id: id(2), type: "role", allow: P.ViewChannel, deny: 0n }] }));
+    snapshot.webhooks = [{ id: "1", name: "Deploys", channelId: id(52), type: 1, ownerId: OWNER, ownerName: "owner", ownerIsBot: false }];
+    const markdown = auditMarkdown(auditServer(snapshot), { id: GUILD, name: "Messy" }, { snapshot });
+    for (const heading of ["# Inventory", "## Server settings", "## What @everyone can do", "## Roles (35)", "## Staff (1)", "## Bots (1)", "## Channels (5)", "## Invites (1)", "## Webhooks (1)", "## Discord AutoMod rules (0)", "## Rabble setup"]) {
+      expect(markdown).toContain(heading);
+    }
+    expect(markdown).toContain("| Verification level | None |");
+    expect(markdown).toContain("| 10 | @Admin | 1 | - | Administrator | - | - |");
+    expect(markdown).toContain("| owner (owner) | 200000000000000001 | @Admin | 2025-01-02 | Administrator |");
+    expect(markdown).toContain("| **Staff** | category | private: @Moderator | - |");
+    expect(markdown).toContain("| ↳ #modchat | text | private: @Moderator | slowmode 30 s |");
+    expect(markdown).toContain("| #rules | text | everyone | read-only for @everyone |");
+    expect(markdown).toContain("| main | owner | - | - | never | 40 |");
+    expect(markdown).toContain("| Deploys | #general | owner | made by a person |");
+    expect(markdown).toContain("| Logs channel | #bot-logs |");
+    expect(markdown).toContain("`everyone-critical` · 20 points");
+    // Without a snapshot the file is the findings alone.
+    expect(auditMarkdown(auditServer(snapshot), { id: GUILD, name: "Messy" })).not.toContain("# Inventory");
+  });
+
+  it("breaks the summary down by area", () => {
+    const embeds = auditEmbeds(auditServer(messy()), { id: GUILD, name: "Messy" });
+    const areas = embeds[0].fields.find((field) => field.name === "By area").value;
+    expect(areas).toContain("**Roles and permissions:** 1 critical");
+    expect(areas).toContain("**Staff and members:** nothing found");
+  });
+
   it("keeps blocks whole when paging, and names the file after the server", () => {
     expect(paginate(["a".repeat(60), "b".repeat(60), "c".repeat(10)], 100)).toEqual(["a".repeat(60), `${"b".repeat(60)}\n\n${"c".repeat(10)}`]);
     expect(reportFileName({ id: GUILD, name: "Moe's Server!" }, Date.UTC(2026, 11, 7))).toBe("audit-moe-s-server-2026-12-07.md");
@@ -344,13 +472,13 @@ describe("audit report", () => {
   });
 });
 
-function fakeInteraction({ userId = DEV, server = null, guild, guilds = [] } = {}) {
+function fakeInteraction({ userId = DEV, server = null, guild, guilds = [], isPublic = null } = {}) {
   const interaction = {
     user: { id: userId },
     guild,
     guildId: guild?.id,
     client: { guilds: { cache: new Map(guilds.map((entry) => [entry.id, entry])) } },
-    options: { getString: () => server, getFocused: () => server ?? "" },
+    options: { getString: () => server, getBoolean: () => isPublic, getFocused: () => server ?? "" },
     reply: vi.fn(async () => {}),
     deferReply: vi.fn(async () => {}),
     editReply: vi.fn(async () => {}),
@@ -404,7 +532,7 @@ describe("/serveraudit", () => {
     expect(sent.files[0].name).toMatch(/^audit-home-\d{4}-\d\d-\d\d\.md$/);
     expect(sent.files[0].attachment.toString("utf8")).toContain("# Server audit: Home");
     const buttons = sent.components[0].toJSON().components;
-    expect(buttons.map((button) => button.disabled)).toEqual([true, true, false]);
+    expect(buttons.map((button) => [button.label, Boolean(button.disabled)])).toEqual([["Previous", true], [`1 / ${buttons[1].label.split(" / ")[1]}`, true], ["Next", false], ["Post in channel", false]]);
 
     // Next page, by the same developer.
     const next = { ...fakeInteraction({ guild: here }), customId: buttons[2].custom_id };
@@ -417,7 +545,40 @@ describe("/serveraudit", () => {
     const stranger = { ...fakeInteraction({ userId: OWNER, guild: here }), customId: buttons[2].custom_id };
     await command.componentPrefixes[PREFIX].handle(stranger);
     expect(stranger.update).not.toHaveBeenCalled();
-    expect(stranger.reply.mock.calls[0][0].content).toContain("expired");
+    expect(stranger.reply.mock.calls[0][0].content).toContain("Only the developer who ran this audit");
+    expect(stranger.reply.mock.calls[0][0].flags).toBe(64);
+
+    // Post in channel: a new, public message with the same summary and file, and no share button.
+    const share = { ...fakeInteraction({ guild: here }), customId: buttons[3].custom_id };
+    const shared = await command.componentPrefixes[PREFIX].handle(share);
+    expect(shared.status).toBe("success");
+    const posted = share.reply.mock.calls[0][0];
+    expect(posted.flags).toBeUndefined();
+    expect(posted.embeds[0].title).toBe("Server audit: Home");
+    expect(posted.files[0].attachment.toString("utf8")).toContain("# Server audit: Home");
+    expect(posted.allowedMentions).toEqual({ parse: [] });
+    const publicButtons = posted.components[0].toJSON().components;
+    expect(publicButtons.map((button) => button.label)).not.toContain("Post in channel");
+    // Its pages turn for the developer only.
+    const publicNext = { ...fakeInteraction({ guild: here }), customId: publicButtons[2].custom_id };
+    await command.componentPrefixes[PREFIX].handle(publicNext);
+    expect(publicNext.update.mock.calls[0][0].components[0].toJSON().components).toHaveLength(3);
+    const onlooker = { ...fakeInteraction({ userId: OWNER, guild: here }), customId: publicButtons[2].custom_id };
+    await command.componentPrefixes[PREFIX].handle(onlooker);
+    expect(onlooker.update).not.toHaveBeenCalled();
+  });
+
+  it("posts in the channel straight away with public: true, and still refuses non-developers", async () => {
+    const command = make();
+    const interaction = fakeInteraction({ guild: here, isPublic: true });
+    await command.execute(interaction);
+    expect(interaction.deferReply.mock.calls[0][0]).toEqual({});
+    const labels = interaction.editReply.mock.calls[0][0].components[0].toJSON().components.map((button) => button.label);
+    expect(labels).not.toContain("Post in channel");
+    const other = fakeInteraction({ userId: OWNER, guild: here, isPublic: true });
+    expect((await command.execute(other)).status).toBe("refused");
+    expect(other.reply.mock.calls[0][0].flags).toBe(64);
+    expect(other.deferReply).not.toHaveBeenCalled();
   });
 
   it("expires page buttons after half an hour", async () => {
