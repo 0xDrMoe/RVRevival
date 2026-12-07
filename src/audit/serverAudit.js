@@ -4,13 +4,15 @@
 // (audit/snapshot.js) and changes nothing.
 //
 // auditServer(snapshot) -> { findings, passes, counts, score, grade, facts }
-//   findings  [{ id, severity, area, title, detail, items, fix }], worst first
+//   findings  [{ id, severity, area, title, detail, items, fix, repair }], worst first;
+//             `repair` lists the operations that fix it automatically (audit/repairs.js)
 //   passes    what was checked and found fine, as short lines
 //   score     100 minus a weight per finding, never below 0
 
 import { PermissionFlagsBits } from "discord.js";
 import { featureName, permissionName } from "../permissions/botAccess.js";
 import { Setting } from "../settings/guildSettings.js";
+import { consistencyChecks } from "./consistencyChecks.js";
 import { detailChecks } from "./detailChecks.js";
 
 export const Severity = Object.freeze({ CRITICAL: "critical", HIGH: "high", MEDIUM: "medium", LOW: "low", INFO: "info" });
@@ -57,6 +59,7 @@ const has = (bits, name) => (bits & bit(name)) === bit(name);
 const isAdmin = (bits) => has(bits, "Administrator");
 const en = (name) => permissionName("en", name);
 const names = (list) => list.map(en).join(", ");
+const bitsOf = (list) => list.reduce((bits, name) => bits | bit(name), 0n);
 // The permissions from `list` that `bits` holds; Administrator alone when it's there.
 const held = (bits, list) => (isAdmin(bits) && list.includes("Administrator") ? ["Administrator"] : list.filter((name) => has(bits, name)));
 const clean = (text) => String(text ?? "").replace(/[`*_~|\\\r\n]/g, "").trim() || "unnamed";
@@ -113,7 +116,8 @@ export const gradeOf = (score) => (score >= 90 ? "A" : score >= 75 ? "B" : score
 export function auditServer(snapshot) {
   const findings = [];
   const passes = [];
-  const add = (severity, area, id, title, detail, fix, items = []) => findings.push({ id, severity, area, title, detail, fix, items });
+  // `repair`: operations that fix it (audit/repairs.js); none = fixed by hand.
+  const add = (severity, area, id, title, detail, fix, items = [], repair = []) => findings.push({ id, severity, area, title, detail, fix, items, repair });
   const pass = (line) => passes.push(line);
 
   const { guild, roles, channels, bot } = snapshot;
@@ -141,6 +145,8 @@ export function auditServer(snapshot) {
       "@everyone has server-control permissions",
       `Every member, including someone who joined a minute ago, has: ${names(everyoneCritical)}.`,
       "Server Settings > Roles > @everyone: switch these off. Give them only to staff roles.",
+      [],
+      [{ op: "roleRemove", roleId: guild.id, remove: bitsOf(everyoneCritical) }],
     );
   }
   if (everyoneStaff.length > 0) {
@@ -151,6 +157,8 @@ export function auditServer(snapshot) {
       "@everyone has staff permissions",
       `Every member has: ${names(everyoneStaff)}.${everyoneStaff.includes("MentionEveryone") ? " Anyone can ping @everyone and @here." : ""}`,
       "Server Settings > Roles > @everyone: switch these off and keep them on staff roles.",
+      [],
+      [{ op: "roleRemove", roleId: guild.id, remove: bitsOf(everyoneStaff) }],
     );
   }
   if (everyoneCritical.length === 0 && everyoneStaff.length === 0) {
@@ -277,6 +285,8 @@ export function auditServer(snapshot) {
       `Unused roles make the list harder to check.${risky.length > 0 ? ` ${plural(risky.length, "one", "ones")} of them still carry staff permissions and would hand them to whoever gets the role.` : ""}`,
       "Delete the ones nothing uses (check other bots and Onboarding first), or strip their permissions.",
       empty.map((role) => `${roleLabel(role)}${elevated(role) ? ` (has ${names(held(role.permissions, [...CRITICAL_PERMISSIONS, ...STAFF_PERMISSIONS]))})` : ""}`),
+      // The fix clears the permissions of the empty roles that have staff ones; it deletes nothing.
+      risky.map((role) => ({ op: "roleRemove", roleId: role.id, remove: role.permissions, safe: true })),
     );
   } else if (human.some((role) => role.members !== null)) {
     pass("Every role has at least one member or is used by Rabble.");
@@ -310,6 +320,7 @@ export function auditServer(snapshot) {
       "\"Allow anyone to @mention this role\" is on, so any member can notify everyone who has it.",
       "Switch it off in the role's settings. Staff with Mention Everyone can still ping it.",
       pingable.map((role) => `${roleLabel(role)} (${plural(role.members, "member")})`),
+      pingable.map((role) => ({ op: "roleMentionable", roleId: role.id, value: false })),
     );
   }
 
@@ -366,6 +377,7 @@ export function auditServer(snapshot) {
   const everyoneOverwrites = [];
   const roleOverwrites = [];
   const memberOverwrites = [];
+  const repairs = { unsynced: [], everyone: [], role: [], member: [], gone: [] };
   let goneOverwrites = 0;
   for (const channel of channels) {
     const isRabbleChannel = staffChannelIds.has(channel.id);
@@ -383,14 +395,17 @@ export function auditServer(snapshot) {
     const parent = channel.parentId ? channelById.get(channel.parentId) : null;
     if (parent && channel.synced === false && open && !everyoneCanView(parent, everyone)) {
       unsynced.push(`${channelLabel(channel)} in private ${channelLabel(parent)}`);
+      repairs.unsynced.push({ op: "sync", channelId: channel.id });
     }
     for (const overwrite of channel.overwrites) {
       const granted = OVERWRITE_PERMISSIONS.filter((name) => has(overwrite.allow, name));
       if (overwrite.type === "member") {
         if (snapshot.memberIds && !snapshot.memberIds.has(overwrite.id)) {
           goneOverwrites += 1;
+          repairs.gone.push({ op: "overwriteDelete", channelId: channel.id, targetId: overwrite.id, type: "member", safe: true });
         } else if (granted.length > 0 && overwrite.id !== bot.id && !botRows.some((member) => member.id === overwrite.id)) {
           memberOverwrites.push(`${channelLabel(channel)}: member ${overwrite.id} gets ${names(granted)}`);
+          repairs.member.push({ op: "overwriteChange", channelId: channel.id, targetId: overwrite.id, type: "member", removeAllow: bitsOf(granted) });
         }
         continue;
       }
@@ -400,8 +415,10 @@ export function auditServer(snapshot) {
       const role = roleById.get(overwrite.id);
       if (overwrite.id === guild.id) {
         everyoneOverwrites.push(`${channelLabel(channel)}: @everyone gets ${names(granted)}`);
+        repairs.everyone.push({ op: "overwriteChange", channelId: channel.id, targetId: overwrite.id, type: "role", removeAllow: bitsOf(granted) });
       } else if (role && !role.managed && !elevated(role)) {
         roleOverwrites.push(`${channelLabel(channel)}: ${roleLabel(role)} gets ${names(granted)}`);
+        repairs.role.push({ op: "overwriteChange", channelId: channel.id, targetId: overwrite.id, type: "role", removeAllow: bitsOf(granted) });
       }
     }
   }
@@ -414,41 +431,41 @@ export function auditServer(snapshot) {
     add(Severity.MEDIUM, Area.CHANNELS, "staff-channels-visible", "Channels that look staff-only are visible to members", "Going by their names, these may be meant for staff. If one is public on purpose, ignore it.", "Edit the channel: deny View Channel for @everyone and allow it for staff roles.", exposedStaff);
   }
   if (unsynced.length > 0) {
-    add(Severity.MEDIUM, Area.CHANNELS, "unsynced-channels", "Public channels inside private categories", "The category is hidden from @everyone, but these channels don't follow it and are visible to all.", "Open the channel's permissions and press Sync Now, or move it out of the category if it should be public.", unsynced);
+    add(Severity.MEDIUM, Area.CHANNELS, "unsynced-channels", "Public channels inside private categories", "The category is hidden from @everyone, but these channels don't follow it and are visible to all.", "Open the channel's permissions and press Sync Now, or move it out of the category if it should be public.", unsynced, repairs.unsynced);
   }
   if (exposedLogs.length === 0 && exposedStaff.length === 0 && unsynced.length === 0) {
     pass("No staff-looking channel or private category leaks to @everyone.");
   }
   if (everyoneOverwrites.length > 0) {
-    add(Severity.HIGH, Area.CHANNELS, "everyone-overwrites", "Channels that give @everyone staff permissions", "A channel's own permissions hand these to every member there. Manage Permissions in a channel lets a member give themselves anything in it.", "Edit the channel's permissions and set these back to the middle (/) or off (X) for @everyone.", everyoneOverwrites);
+    add(Severity.HIGH, Area.CHANNELS, "everyone-overwrites", "Channels that give @everyone staff permissions", "A channel's own permissions hand these to every member there. Manage Permissions in a channel lets a member give themselves anything in it.", "Edit the channel's permissions and set these back to the middle (/) or off (X) for @everyone.", everyoneOverwrites, repairs.everyone);
   }
   if (roleOverwrites.length > 0) {
-    add(Severity.MEDIUM, Area.CHANNELS, "role-overwrites", "Channels that give ordinary roles staff permissions", "These roles have no staff permissions server-wide but get them in these channels.", "Check each is on purpose. If not, clear it in the channel's permissions.", roleOverwrites);
+    add(Severity.MEDIUM, Area.CHANNELS, "role-overwrites", "Channels that give ordinary roles staff permissions", "These roles have no staff permissions server-wide but get them in these channels.", "Check each is on purpose. If not, clear it in the channel's permissions.", roleOverwrites, repairs.role);
   }
   if (memberOverwrites.length > 0) {
-    add(Severity.MEDIUM, Area.CHANNELS, "member-overwrites", "Single members given staff permissions in channels", "Per-member permissions are easy to forget: they stay when the person stops being staff.", "Use a role instead and remove the member from the channel's permissions.", memberOverwrites);
+    add(Severity.MEDIUM, Area.CHANNELS, "member-overwrites", "Single members given staff permissions in channels", "Per-member permissions are easy to forget: they stay when the person stops being staff.", "Use a role instead and remove the member from the channel's permissions.", memberOverwrites, repairs.member);
   }
   if (everyoneOverwrites.length === 0 && roleOverwrites.length === 0 && memberOverwrites.length === 0) {
     pass("No channel hands staff permissions to @everyone, ordinary roles or single members.");
   }
   if (goneOverwrites > 0) {
-    add(Severity.LOW, Area.CHANNELS, "stale-overwrites", `${plural(goneOverwrites, "channel permission")} for people who left`, "They come back into force if the person rejoins.", "Remove them from each channel's permissions.");
+    add(Severity.LOW, Area.CHANNELS, "stale-overwrites", `${plural(goneOverwrites, "channel permission")} for people who left`, "They come back into force if the person rejoins.", "Remove them from each channel's permissions.", [], repairs.gone);
   }
 
   // --- Safety settings -------------------------------------------------------------
 
   const features = new Set(guild.features ?? []);
   if (guild.verificationLevel === 0) {
-    add(Severity.HIGH, Area.SAFETY, "verification-none", "Verification level is None", "Accounts without even a verified email can join and talk straight away, which is what raid and spam bots use.", "Server Settings > Safety Setup > Verification Level: set Medium or higher.");
+    add(Severity.HIGH, Area.SAFETY, "verification-none", "Verification level is None", "Accounts without even a verified email can join and talk straight away, which is what raid and spam bots use.", "Server Settings > Safety Setup > Verification Level: set Medium or higher.", [], [{ op: "guildSet", key: "verificationLevel", value: 2 }]);
   } else if (guild.verificationLevel === 1) {
-    add(Severity.MEDIUM, Area.SAFETY, "verification-low", "Verification level is Low", "Only a verified email is needed. Brand-new accounts can post at once.", "Set Medium (account older than 5 minutes) or High (member for 10 minutes).");
+    add(Severity.MEDIUM, Area.SAFETY, "verification-low", "Verification level is Low", "Only a verified email is needed. Brand-new accounts can post at once.", "Set Medium (account older than 5 minutes) or High (member for 10 minutes).", [], [{ op: "guildSet", key: "verificationLevel", value: 2 }]);
   } else {
     pass("Verification level is Medium or higher.");
   }
   if (guild.explicitContentFilter === 0) {
-    add(Severity.HIGH, Area.SAFETY, "content-filter-off", "Explicit image filter is off", "Discord doesn't scan any images posted here.", "Server Settings > Safety Setup > AutoMod > explicit image filter: scan messages from all members.");
+    add(Severity.HIGH, Area.SAFETY, "content-filter-off", "Explicit image filter is off", "Discord doesn't scan any images posted here.", "Server Settings > Safety Setup > AutoMod > explicit image filter: scan messages from all members.", [], [{ op: "guildSet", key: "explicitContentFilter", value: 2 }]);
   } else if (guild.explicitContentFilter === 1) {
-    add(Severity.LOW, Area.SAFETY, "content-filter-partial", "Explicit image filter skips members with roles", "Only members without a role are scanned.", "Set it to scan messages from all members.");
+    add(Severity.LOW, Area.SAFETY, "content-filter-partial", "Explicit image filter skips members with roles", "Only members without a role are scanned.", "Set it to scan messages from all members.", [], [{ op: "guildSet", key: "explicitContentFilter", value: 2 }]);
   } else {
     pass("Explicit image filter scans every member.");
   }
@@ -458,7 +475,7 @@ export function auditServer(snapshot) {
     pass("Moderator actions require 2FA.");
   }
   if (guild.defaultMessageNotifications === 0 && total >= 50) {
-    add(Severity.LOW, Area.SAFETY, "notify-all", "Default notifications are All Messages", "New members get a notification for every message, and many mute or leave. Community servers must use Only @mentions.", "Server Settings > Overview > Default Notification Settings: Only @mentions.");
+    add(Severity.LOW, Area.SAFETY, "notify-all", "Default notifications are All Messages", "New members get a notification for every message, and many mute or leave. Community servers must use Only @mentions.", "Server Settings > Overview > Default Notification Settings: Only @mentions.", [], [{ op: "guildSet", key: "defaultMessageNotifications", value: 1 }]);
   }
   if (features.has("COMMUNITY")) {
     const missing = [!guild.rulesChannelId && "a rules channel", !guild.safetyAlertsChannelId && "a safety notifications channel", !guild.publicUpdatesChannelId && "a community updates channel"].filter(Boolean);
@@ -621,6 +638,7 @@ export function auditServer(snapshot) {
   }
 
   detailChecks({ snapshot, add, pass, Severity, Area, h: helpers });
+  consistencyChecks({ snapshot, add, pass, Severity, Area, h: helpers });
 
   const order = (finding) => SEVERITIES.indexOf(finding.severity);
   findings.sort((a, b) => order(a) - order(b));

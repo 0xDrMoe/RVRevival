@@ -1,4 +1,4 @@
-// /serveraudit: a full, read-only audit of a server's roles, permissions,
+// /serveraudit: a full audit of a server's roles, permissions,
 // channels, safety settings, invites, webhooks and Rabble setup, with a score,
 // findings by severity and a fix for each (audit/serverAudit.js).
 //
@@ -9,14 +9,22 @@
 // is asking on every use, so anyone else there who finds it still can't run it.
 // `server` audits any other server Rabble is in, by ID.
 //
+// Findings marked 🔧 have a Fix button. Pressing one shows exactly what would
+// change; nothing happens until Apply is pressed, and Undo puts it back for as
+// long as the audit's buttons work. Fixes are applied only for a developer who
+// is an Administrator (or the owner) of the audited server: someone who could
+// make the same change by hand. The audit itself never changes anything.
+//
 // The answer is private by default: embeds with page buttons, plus the whole
 // report as a Markdown file. `public: true` posts it in the channel instead,
 // and a private answer has a "Post in channel" button that does the same
-// afterwards. Either way only the developer who ran it can turn the pages. Nothing is changed in the server or in Rabble's settings.
+// afterwards. Either way only the developer who ran it can turn the pages.
 
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { randomBytes } from "node:crypto";
-import { auditEmbeds, auditMarkdown, reportFileName } from "../audit/report.js";
+
+import { applyRepair, describeOperation, isSafe } from "../audit/repairs.js";
+import { auditMarkdown, auditPages, reportFileName } from "../audit/report.js";
 import { auditServer } from "../audit/serverAudit.js";
 import { collectSnapshot } from "../audit/snapshot.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -31,12 +39,14 @@ const DISCORD_ID = /^\d{17,20}$/;
 const REFUSED = "This command is only for Rabble's developers.";
 const EXPIRED = "This audit has expired. Run /serveraudit again.";
 const NOT_YOURS = "Only the developer who ran this audit can use its buttons.";
+const NOT_ADMIN = "Fixes can only be applied in a server where you are an Administrator or the owner. You can still read the audit and fix things by hand.";
 const SHARE = "share";
+const PREVIEW_LINES = 15;
 
 export function buildServerAuditCommandData() {
   return new SlashCommandBuilder()
     .setName(COMMAND_NAME)
-    .setDescription("Developers only: audit a server's roles, permissions and setup (read-only)")
+    .setDescription("Developers only: audit a server's roles, permissions and setup, with optional fixes")
     .setContexts(InteractionContextType.Guild)
     // Hidden from non-admins by default (developerCommands.js opens the list where a
     // developer isn't an admin); the bot checks for a developer itself.
@@ -49,6 +59,7 @@ export function buildServerAuditCommandData() {
 // `share`: adds "Post in channel" (private answers only).
 const reportFile = (report) => new AttachmentBuilder(Buffer.from(report.text, "utf8"), { name: report.name });
 
+// `share`: adds "Post in channel" (private answers only).
 export function pageButtons(sessionId, page, pages, { share = false } = {}) {
   const button = (target, label, disabled) =>
     new ButtonBuilder().setCustomId(`${PREFIX}${sessionId}:${target}`).setLabel(label).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
@@ -60,15 +71,36 @@ export function pageButtons(sessionId, page, pages, { share = false } = {}) {
   );
 }
 
+// One "Fix N" button per fixable finding on the page, five to a row.
+export function fixButtons(sessionId, numbers, fixed = new Set()) {
+  const rows = [];
+  for (let start = 0; start < numbers.length && rows.length < 4; start += 5) {
+    rows.push(
+      new ActionRowBuilder().addComponents(
+        numbers.slice(start, start + 5).map((number) =>
+          new ButtonBuilder()
+            .setCustomId(`${PREFIX}${sessionId}:fix:${number}`)
+            .setLabel(fixed.has(number) ? `Fixed ${number}` : `Fix ${number}`)
+            .setStyle(ButtonStyle.Success)
+            .setDisabled(fixed.has(number)),
+        ),
+      ),
+    );
+  }
+  return rows;
+}
+
 // Options:
 //   developers     { isDeveloper(userId) } (dashboard/developer.js createDeveloperCheck)
 //   guildSettings, memberLoader (guilds/memberCache.js), logger
-//   collect, now   for tests
-export function createServerAuditCommand({ developers, guildSettings, memberLoader, logger, collect = collectSnapshot, now = Date.now }) {
-  // session id -> { userId, embeds, report: { text, name }, isPublic, expiresAt }
+//   collect, repair, now   for tests
+export function createServerAuditCommand({ developers, guildSettings, memberLoader, logger, collect = collectSnapshot, repair = applyRepair, now = Date.now }) {
+  // session id -> { userId, isPublic, expiresAt, audit }, where `audit` is shared
+  // by a private answer and its public copy:
+  //   { guildId, pages, report: { text, name }, findings, label, fixed: Set, undo: Map }
   const sessions = new Map();
 
-  function remember(userId, embeds, report, isPublic) {
+  function remember(userId, audit, isPublic) {
     for (const [id, session] of sessions) {
       if (session.expiresAt <= now()) {
         sessions.delete(id);
@@ -78,7 +110,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
       sessions.delete(sessions.keys().next().value);
     }
     const id = randomBytes(6).toString("hex");
-    sessions.set(id, { userId, embeds, report, isPublic, expiresAt: now() + SESSION_MS });
+    sessions.set(id, { userId, audit, isPublic, expiresAt: now() + SESSION_MS });
     return id;
   }
 
@@ -90,6 +122,15 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
       logger?.warn("Couldn't check who is a developer", { error });
       return false;
     }
+  }
+
+  // The page's embed with its buttons: pages, sharing, and a Fix button per fixable finding.
+  function view(sessionId, session, page) {
+    const { pages, fixed } = session.audit;
+    return {
+      embeds: [pages[page].embed],
+      components: [pageButtons(sessionId, page, pages.length, { share: !session.isPublic }), ...fixButtons(sessionId, pages[page].fixable, fixed)],
+    };
   }
 
   async function execute(interaction) {
@@ -112,16 +153,19 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     await interaction.deferReply(isPublic ? {} : { flags: MessageFlags.Ephemeral });
     const snapshot = await collect(guild, { guildSettings, memberLoader });
     const audit = auditServer(snapshot);
-    const embeds = auditEmbeds(audit, guild);
-    const report = { text: auditMarkdown(audit, guild, { takenAt: snapshot.takenAt, snapshot }), name: reportFileName(guild, snapshot.takenAt) };
-    const sessionId = remember(interaction.user.id, embeds, report, isPublic);
-    await interaction.editReply({
-      embeds: [embeds[0]],
-      // The pages, and for a private answer the button that posts it in the channel.
-      components: [pageButtons(sessionId, 0, embeds.length, { share: !isPublic })],
-      files: [reportFile(report)],
-      allowedMentions: { parse: [] },
-    });
+    const roleNames = new Map(snapshot.roles.map((role) => [role.id, role.id === guild.id ? "@everyone" : `@${role.name}`]));
+    const channelNames = new Map(snapshot.channels.map((channel) => [channel.id, `#${channel.name}`]));
+    const session = {
+      guildId: guild.id,
+      pages: auditPages(audit, guild),
+      report: { text: auditMarkdown(audit, guild, { takenAt: snapshot.takenAt, snapshot }), name: reportFileName(guild, snapshot.takenAt) },
+      findings: audit.findings,
+      label: { role: (id) => roleNames.get(id) ?? `role ${id}`, channel: (id) => channelNames.get(id) ?? `channel ${id}` },
+      fixed: new Set(),
+      undo: new Map(),
+    };
+    const sessionId = remember(interaction.user.id, session, isPublic);
+    await interaction.editReply({ ...view(sessionId, sessions.get(sessionId), 0), files: [reportFile(session.report)], allowedMentions: { parse: [] } });
     logger?.info("A developer ran a server audit", { userId: interaction.user.id, guildId: guild.id, public: isPublic, score: audit.score, findings: audit.findings.length });
     return result(Status.SUCCESS);
   }
@@ -141,9 +185,9 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     await interaction.respond(matches);
   }
 
-  // Previous, Next and Post in channel. Only the person who ran the audit can use them.
-  async function turnPage(interaction) {
-    const [sessionId, target] = interaction.customId.slice(PREFIX.length).split(":");
+  // Every button of an audit. Only the person who ran it can use them.
+  async function pressed(interaction) {
+    const [sessionId, action, argument] = interaction.customId.slice(PREFIX.length).split(":");
     const session = sessions.get(sessionId);
     if (!session || session.expiresAt <= now()) {
       await interaction.reply({ content: EXPIRED, flags: MessageFlags.Ephemeral });
@@ -153,27 +197,137 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
       await interaction.reply({ content: NOT_YOURS, flags: MessageFlags.Ephemeral });
       return null;
     }
-    if (target === SHARE) {
+    if (action === SHARE) {
       return share(interaction, session);
     }
-    const page = Number(target);
-    if (!Number.isInteger(page) || page < 0 || page >= session.embeds.length) {
+    if (action === "cancel") {
+      await interaction.update({ content: "Cancelled. Nothing was changed.", components: [] });
+      return null;
+    }
+    if (action === "fix" || action === "apply" || action === "undo") {
+      const number = Number(argument);
+      const finding = session.audit.findings[number - 1];
+      if (!Number.isInteger(number) || !finding || !(finding.repair?.length > 0)) {
+        await interaction.reply({ content: EXPIRED, flags: MessageFlags.Ephemeral });
+        return null;
+      }
+      return action === "fix" ? preview(interaction, sessionId, session, number, finding) : change(interaction, sessionId, session, number, finding, action === "undo");
+    }
+    const page = Number(action);
+    if (!Number.isInteger(page) || page < 0 || page >= session.audit.pages.length) {
       await interaction.reply({ content: EXPIRED, flags: MessageFlags.Ephemeral });
       return null;
     }
     // The report file stays attached: only the embed and buttons are replaced.
-    await interaction.update({ embeds: [session.embeds[page]], components: [pageButtons(sessionId, page, session.embeds.length, { share: !session.isPublic })] });
+    await interaction.update(view(sessionId, session, page));
     return null;
   }
 
   // Posts a private audit in the channel: the same pages and file, as a new
-  // message with its own page buttons.
+  // message with its own buttons.
   async function share(interaction, session) {
-    const publicId = remember(session.userId, session.embeds, session.report, true);
+    const publicId = remember(session.userId, session.audit, true);
+    await interaction.reply({ ...view(publicId, sessions.get(publicId), 0), files: [reportFile(session.audit.report)], allowedMentions: { parse: [] } });
+    return result(Status.SUCCESS);
+  }
+
+  // What a fix would change, with Apply and Cancel. Private, and changes nothing.
+  async function preview(interaction, sessionId, session, number, finding) {
+    const lines = finding.repair.map((op) => `• ${describeOperation(op, session.audit.label)}`);
+    const safe = isSafe(finding.repair);
+    const content = [
+      `**Fix ${number}: ${finding.title}**`,
+      safe ? "Nobody gains or loses access: this only tidies up." : "⚠️ This changes what people can do. Read the list before applying.",
+      "",
+      `${lines.length} ${lines.length === 1 ? "change" : "changes"}:`,
+      ...lines.slice(0, PREVIEW_LINES),
+      lines.length > PREVIEW_LINES ? `• and ${lines.length - PREVIEW_LINES} more of the same kind (the report file lists every one)` : null,
+      "",
+      "You can undo it with one button for 30 minutes after the audit.",
+    ]
+      .filter((line) => line !== null)
+      .join("\n")
+      .slice(0, 2000);
     await interaction.reply({
-      embeds: [session.embeds[0]],
-      components: [pageButtons(publicId, 0, session.embeds.length)],
-      files: [reportFile(session.report)],
+      content,
+      components: [
+        new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setCustomId(`${PREFIX}${sessionId}:apply:${number}`).setLabel("Apply fix").setStyle(safe ? ButtonStyle.Success : ButtonStyle.Danger),
+          new ButtonBuilder().setCustomId(`${PREFIX}${sessionId}:cancel`).setLabel("Cancel").setStyle(ButtonStyle.Secondary),
+        ),
+      ],
+      flags: MessageFlags.Ephemeral,
+      allowedMentions: { parse: [] },
+    });
+    return null;
+  }
+
+  // The server to change, when this developer may change it: they must be its
+  // owner or an Administrator there. Otherwise null.
+  async function serverToFix(interaction, guildId) {
+    if (!(await isDeveloper(interaction.user.id))) {
+      return null;
+    }
+    const guild = interaction.client.guilds.cache.get(guildId);
+    if (!guild) {
+      return null;
+    }
+    if (guild.ownerId === interaction.user.id) {
+      return guild;
+    }
+    const member = guild.members.cache.get(interaction.user.id) ?? (await guild.members.fetch({ user: interaction.user.id }).catch(() => null));
+    return member?.permissions?.has?.(PermissionFlagsBits.Administrator) ? guild : null;
+  }
+
+  // Applies a fix, or undoes one.
+  async function change(interaction, sessionId, session, number, finding, undoing) {
+    const { audit } = session;
+    const operations = undoing ? audit.undo.get(number) : finding.repair;
+    if (!operations || operations.length === 0 || (!undoing && audit.fixed.has(number))) {
+      await interaction.update({ content: undoing ? "There is nothing left to undo." : "This fix was already applied.", components: [] });
+      return null;
+    }
+    const guild = await serverToFix(interaction, audit.guildId);
+    if (!guild) {
+      await interaction.update({ content: NOT_ADMIN, components: [] });
+      return result(Status.REFUSED, "notAdministrator");
+    }
+    // Many changes can take a while under Discord's rate limits.
+    await interaction.deferUpdate();
+    const who = `${interaction.user.username ?? "developer"} (${interaction.user.id})`;
+    const outcome = await repair(guild, operations, { reason: `Server audit ${undoing ? "undo" : "fix"} by ${who}: ${finding.title}`.slice(0, 500) });
+    if (undoing) {
+      audit.undo.delete(number);
+      audit.fixed.delete(number);
+    } else {
+      audit.undo.set(number, outcome.undo);
+      if (outcome.failed.length === 0) {
+        audit.fixed.add(number);
+      }
+    }
+    logger?.info(undoing ? "A developer undid a server audit fix" : "A developer applied a server audit fix", {
+      userId: interaction.user.id,
+      guildId: guild.id,
+      finding: finding.id,
+      done: outcome.done,
+      unchanged: outcome.unchanged,
+      failed: outcome.failed.length,
+    });
+    const content = [
+      `**${undoing ? "Undid fix" : "Fix"} ${number}: ${finding.title}**`,
+      `${outcome.done} changed, ${outcome.unchanged} already fine, ${outcome.failed.length} failed.`,
+      ...outcome.failed.slice(0, 5).map((failure) => `• ${describeOperation(failure.op, audit.label)}: ${failure.error}`),
+      outcome.failed.length > 5 ? `• and ${outcome.failed.length - 5} more failures` : null,
+      outcome.failed.length > 0 ? "Failures usually mean Rabble's role is below the role it has to change, or it lacks Manage Roles or Manage Channels there." : null,
+      undoing ? null : "Run /serveraudit again to see the new score.",
+    ]
+      .filter(Boolean)
+      .join("\n")
+      .slice(0, 2000);
+    const canUndo = !undoing && outcome.undo.length > 0;
+    await interaction.editReply({
+      content,
+      components: canUndo ? [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`${PREFIX}${sessionId}:undo:${number}`).setLabel("Undo").setStyle(ButtonStyle.Secondary))] : [],
       allowedMentions: { parse: [] },
     });
     return result(Status.SUCCESS);
@@ -187,6 +341,6 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     devOnly: true,
     execute,
     autocomplete,
-    componentPrefixes: { [PREFIX]: { label: "Server audit page", handle: turnPage } },
+    componentPrefixes: { [PREFIX]: { label: "Server audit button", handle: pressed } },
   };
 }
