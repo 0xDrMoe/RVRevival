@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.15.0",
+    date: "2026-12-07",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Edit layout on the dashboard: arrange the cards of the Overview and of every settings page your own way. Drag a card to move it, drag its edge to make it wider or taller, hide the cards you don't use, and reset to the default at any time.",
+          "Every layout change also works with the keyboard and on touch screens. On a phone the cards stay in one column.",
+          "Your layout is saved to your account, so it follows you to any browser you log in from.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.14.0",
     date: "2026-12-06",
     changes: [

@@ -1140,6 +1140,16 @@ const MIGRATIONS = [
     last_vote_id TEXT
   ) WITHOUT ROWID;
   `,
+  // 68: each person's own layout of a dashboard page (dashboard/layoutStore.js).
+  `
+  CREATE TABLE IF NOT EXISTS dashboard_layouts (
+    user_id    TEXT    NOT NULL,
+    page       TEXT    NOT NULL,
+    layout     TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, page)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
