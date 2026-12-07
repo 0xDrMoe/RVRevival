@@ -61,6 +61,7 @@ import { createAutomateCommand } from "./automate.js";
 import { createQuoteCommands } from "./quote.js";
 import { createSaveMessageCommands } from "./saveMessage.js";
 import { createAppealButtons } from "../appeals/appealButtons.js";
+import { createServerAuditCommand } from "./serverAudit.js";
 
 // Each command is { name, data, execute(interaction), autocomplete?(interaction),
 // components?, componentPrefixes? }. `components` maps a button, form or menu
@@ -99,6 +100,9 @@ import { createAppealButtons } from "../appeals/appealButtons.js";
 // ban appeals; they ride along with /unban.
 // `raidStore` (raid/raidStore.js) keeps /raid's history, and `lockdowns`
 // (raid/raid.js createLockdowns) is shared with the join guard and the dashboard.
+// `developers` ({ isDeveloper(userId) }, dashboard/developer.js) adds the
+// developer-only commands (/serveraudit). They're left out without it, so the
+// global registration, the Guide and the dashboard's command list never have them.
 export function createCommands({
   logger,
   guildSettings,
@@ -144,6 +148,7 @@ export function createCommands({
   appeals,
   raidStore,
   lockdowns,
+  developers,
   roleConfirmations = createRoleConfirmations({ guildSettings, store: new RoleConfirmStore(), forcedLanguage }),
   dashboardUrl,
   memberLoader = createMemberLoader(),
@@ -196,7 +201,7 @@ export function createCommands({
     createServerInfoCommand({ guildSettings, forcedLanguage }),
     createCheckupCommand({ guildSettings, forcedLanguage, dashboardUrl }),
     ...createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones }),
-    ...createBotInfoCommands({ guildSettings, forcedLanguage, dashboardUrl, commandCount: () => commands.filter((command) => !command.data.type || command.data.type === 1).length }),
+    ...createBotInfoCommands({ guildSettings, forcedLanguage, dashboardUrl, commandCount: () => commands.filter((command) => !command.devOnly && (!command.data.type || command.data.type === 1)).length }),
     ...createFunCommands({ forcedLanguage }),
     createStickyCommand({ store: stickyStore, stickies, forcedLanguage }),
     createHighlightCommand({ store: highlightStore, highlights, forcedLanguage }),
@@ -221,6 +226,9 @@ export function createCommands({
     // /calendar and /event (events/calendars.js).
     ...createEventCommands({ calendars, guildSettings, logger, forcedLanguage }),
   ];
+  if (developers) {
+    commands.push(createServerAuditCommand({ developers, guildSettings, memberLoader, logger }));
+  }
   // Ban appeal buttons (appeals/appealButtons.js) aren't a command of their own:
   // they're handled with /unban, whose work they do.
   if (appeals) {

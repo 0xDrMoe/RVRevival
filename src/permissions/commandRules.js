@@ -246,6 +246,11 @@ const holds = (bits, permission) => (bits & PermissionFlagsBits.Administrator) !
 // the permission, a role given the command, nor (MOD_ROLE_COMMANDS) the mod
 // role: Discord no longer checks that for the bot.
 export function commandVerdict(interaction, command, guildSettings) {
+  // Developer-only commands answer to the developer check alone
+  // (commands/serverAudit.js); a server's rules neither open nor close them.
+  if (command.devOnly) {
+    return {};
+  }
   const guildId = interaction.guildId;
   const required = commandPermission(command);
   const member = interaction.member;

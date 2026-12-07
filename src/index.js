@@ -114,6 +114,8 @@ import { AiUsageStore } from "./ai/usageStore.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } from "./storage/database.js";
 import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
 import { autoRegisterOn, registrationPayload, syncCommands } from "./commands/registration.js";
+import { registerDeveloperCommands } from "./commands/developerCommands.js";
+import { createDeveloperCheck } from "./dashboard/developer.js";
 import { createDepartedGuildCleanup, DepartedGuilds } from "./guilds/departedGuilds.js";
 import { scopeClientEvents, servedGuilds, useGuildScope } from "./guilds/guildScope.js";
 import { CUSTOM_BOT_HEARTBEAT_MS, CustomBotStore } from "./customBots/customBotStore.js";
@@ -757,6 +759,10 @@ async function start() {
       // record, under its server's name.
       syncCommands({ application: readyClient.application, health: isCustom ? customHealth(botHealth, CUSTOM_GUILD_ID) : botHealth, logger, payload: registrationPayload(logger), auto: isCustom || autoRegisterOn() }).catch((error) =>
         logger.error("Couldn't check the slash command registration", { error }),
+      );
+      // The developer-only commands, in the developers' own servers only.
+      registerDeveloperCommands({ application: readyClient.application, guilds: servedGuilds(readyClient), commands, developers, guildIds: config.developerGuildIds, logger }).catch((error) =>
+        logger.error("Couldn't register the developer commands", { error }),
       );
     });
 

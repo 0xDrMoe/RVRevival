@@ -7,7 +7,7 @@ const GUILD_ID = "223456789012345678";
 
 describe("loadBotConfig", () => {
   it("reads the token and trims whitespace", () => {
-    expect(loadBotConfig({ DISCORD_TOKEN: ` ${TOKEN} ` })).toEqual({ token: TOKEN, forcedLanguage: undefined, live: {}, aiReady: false, supporterRole: null, launchEndsAt: null });
+    expect(loadBotConfig({ DISCORD_TOKEN: ` ${TOKEN} ` })).toEqual({ token: TOKEN, forcedLanguage: undefined, live: {}, aiReady: false, supporterRole: null, launchEndsAt: null, developerIds: [], developerGuildIds: [] });
   });
 
   it("requires a token and never repeats a malformed one", () => {

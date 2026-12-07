@@ -214,6 +214,10 @@ export function loadBotConfig(env = process.env) {
     supporterRole: supporterRoleSettings(env),
     // The early-supporter badge's cut-off (LAUNCH_OFFER_ENDS), or null.
     launchEndsAt: launchOfferEnds(env),
+    // Who may run the developer-only commands besides the owner and team (DEVELOPER_IDS).
+    developerIds: developerIds(env),
+    // Extra servers that get the developer-only commands (DEVELOPER_GUILD_IDS).
+    developerGuildIds: developerGuildIds(env),
   };
 }
 
@@ -350,6 +354,22 @@ export function developerIds(env = process.env) {
   const wrong = ids.find((id) => !/^\d{17,20}$/.test(id));
   if (wrong !== undefined) {
     throw new ConfigError("DEVELOPER_IDS should be Discord user IDs (17 to 20 digits), separated by commas.");
+  }
+  return [...new Set(ids)];
+}
+
+// DEVELOPER_GUILD_IDS: server IDs, separated by commas or spaces, that get the
+// developer-only commands (/serveraudit) besides the servers a developer owns
+// (commands/developerCommands.js). Empty is fine.
+export function developerGuildIds(env = process.env) {
+  const value = env.DEVELOPER_GUILD_IDS?.trim();
+  if (!value) {
+    return [];
+  }
+  const ids = value.split(/[\s,]+/).filter(Boolean);
+  const wrong = ids.find((id) => !/^\d{17,20}$/.test(id));
+  if (wrong !== undefined) {
+    throw new ConfigError("DEVELOPER_GUILD_IDS should be Discord server IDs (17 to 20 digits), separated by commas.");
   }
   return [...new Set(ids)];
 }
