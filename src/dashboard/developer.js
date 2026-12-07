@@ -117,6 +117,10 @@ export function createDeveloperCheck({ discord, developerIds = [], logger, now =
       }
       return listed.has(userId) || (await teamIds()).has(userId);
     },
+    // Every developer's user ID (commands/developerCommands.js looks for them in servers).
+    async developerIds() {
+      return [...new Set([...listed, ...(await teamIds())])];
+    },
   };
 }
 

@@ -3,12 +3,13 @@ import { PermissionFlagsBits as P, PermissionsBitField } from "discord.js";
 import { auditEmbeds, auditMarkdown, findingBlock, paginate, reportFileName } from "../src/audit/report.js";
 import { collectSnapshot } from "../src/audit/snapshot.js";
 import { auditServer, everyoneCanView, gradeOf, scoreOf, Severity } from "../src/audit/serverAudit.js";
-import { developerCommands, developerGuilds, registerDeveloperCommands } from "../src/commands/developerCommands.js";
+import { createDeveloperCommandSync, dataFor, developerCommands, developerPresence } from "../src/commands/developerCommands.js";
 import { createCommands } from "../src/commands/index.js";
 import { commandPayload } from "../src/commands/registration.js";
 import { COMMAND_NAME, createServerAuditCommand, PREFIX } from "../src/commands/serverAudit.js";
 import { developerGuildIds, loadBotConfig } from "../src/config.js";
 import { commandCatalog, commandVerdict } from "../src/permissions/commandRules.js";
+import { createDeveloperCheck } from "../src/dashboard/developer.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 
 const GUILD = "100000000000000001";
@@ -483,33 +484,82 @@ describe("developer-only commands", () => {
     expect(commandCatalog(without).some((command) => command.name === COMMAND_NAME)).toBe(false);
   });
 
-  it("go only to servers a developer owns or that are listed", async () => {
-    const guilds = [
-      { id: id(1), ownerId: DEV },
-      { id: id(2), ownerId: OWNER },
-      { id: id(3), ownerId: OWNER },
-    ];
-    expect((await developerGuilds({ guilds, developers, guildIds: [id(3)] })).map((guild) => guild.id)).toEqual([id(1), id(3)]);
+  const devs = { ...developers, developerIds: async () => [DEV] };
+  const admin = { permissions: new PermissionsBitField(P.Administrator) };
+  const plain = { permissions: new PermissionsBitField(P.SendMessages) };
+  // A server with `members` cached; anyone else is looked up and not found.
+  const server = (n, ownerId, members = {}) => ({
+    id: id(n),
+    ownerId,
+    members: {
+      cache: new Map(Object.entries(members)),
+      fetch: vi.fn(async () => {
+        throw new Error("Unknown Member");
+      }),
+    },
+  });
 
+  it("finds developers in a server: owner, admin member, ordinary member, or nobody", async () => {
+    expect(await developerPresence(server(1, DEV), [DEV])).toEqual({ adminsOnly: true });
+    expect(await developerPresence(server(2, OWNER, { [DEV]: admin }), [DEV])).toEqual({ adminsOnly: true });
+    expect(await developerPresence(server(3, OWNER, { [DEV]: plain }), [DEV])).toEqual({ adminsOnly: false });
+    const empty = server(4, OWNER);
+    expect(await developerPresence(empty, [DEV])).toBeNull();
+    expect(empty.members.fetch).toHaveBeenCalledWith({ user: DEV });
+    // Not cached, but Discord knows them.
+    const fetched = server(5, OWNER);
+    fetched.members.fetch = vi.fn(async () => plain);
+    expect(await developerPresence(fetched, [DEV])).toEqual({ adminsOnly: false });
+  });
+
+  it("go to every server a developer is in, hidden from non-admins where the developer is an admin", async () => {
+    const guilds = [server(1, DEV), server(2, OWNER, { [DEV]: plain }), server(3, OWNER), server(4, OWNER), server(5, OWNER, { [DEV]: admin })];
     const create = vi.fn(async (data, guildId) => {
-      if (guildId === id(3)) {
+      if (guildId === id(5)) {
         throw new Error("Missing Access");
       }
     });
-    const commands = createCommands({ logger, guildSettings: new GuildSettings(), developers });
-    const done = await registerDeveloperCommands({ application: { commands: { create } }, guilds, commands, developers, guildIds: [id(3)], logger });
-    expect(done).toEqual([id(1)]);
-    expect(create.mock.calls.map(([data, guildId]) => [data.name, guildId])).toEqual([
-      [COMMAND_NAME, id(1)],
-      [COMMAND_NAME, id(3)],
+    const commands = createCommands({ logger, guildSettings: new GuildSettings(), developers: devs });
+    const sync = createDeveloperCommandSync({ application: { commands: { create } }, commands, developers: devs, guildIds: [id(4)], logger });
+    expect(await sync.all(guilds)).toEqual([id(1), id(2), id(4)]);
+    expect(create.mock.calls.map(([data, guildId]) => [data.name, data.default_member_permissions, guildId])).toEqual([
+      [COMMAND_NAME, "0", id(1)],
+      [COMMAND_NAME, undefined, id(2)],
+      [COMMAND_NAME, "0", id(4)],
+      [COMMAND_NAME, "0", id(5)],
     ]);
+    expect(dataFor(commands.get(COMMAND_NAME), false)).not.toHaveProperty("default_member_permissions");
+    // The command's own data is untouched.
+    expect(commands.get(COMMAND_NAME).data.default_member_permissions).toBe("0");
+  });
+
+  it("follow a developer who joins a server, and nobody else", async () => {
+    const create = vi.fn(async () => {});
+    const commands = createCommands({ logger, guildSettings: new GuildSettings(), developers: devs });
+    const sync = createDeveloperCommandSync({ application: { commands: { create } }, commands, developers: devs, logger });
+    expect(await sync.memberJoined({ id: OWNER, user: {}, guild: server(1, OWNER) })).toBe(false);
+    expect(await sync.memberJoined({ id: DEV, user: { bot: true }, guild: server(1, OWNER) })).toBe(false);
+    expect(create).not.toHaveBeenCalled();
+    expect(await sync.memberJoined({ id: DEV, user: {}, guild: server(2, OWNER, { [DEV]: plain }) })).toBe(true);
+    expect(create.mock.calls[0][1]).toBe(id(2));
+    // Rabble added to a server no developer is in: nothing.
+    expect(await sync.guild(server(3, OWNER))).toBe(false);
   });
 
   it("register nothing without a developer check (custom bots)", async () => {
     const create = vi.fn();
     const commands = createCommands({ logger, guildSettings: new GuildSettings() });
-    expect(await registerDeveloperCommands({ application: { commands: { create } }, guilds: [{ id: id(1), ownerId: DEV }], commands, developers: null, logger })).toEqual([]);
+    const sync = createDeveloperCommandSync({ application: { commands: { create } }, commands, developers: null, logger });
+    expect(await sync.all([server(1, DEV)])).toEqual([]);
+    expect(await sync.guild(server(1, DEV))).toBe(false);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("lists every developer: DEVELOPER_IDS, the owner and the team", async () => {
+    const check = createDeveloperCheck({ discord: { application: async () => ({ owner: { id: OWNER } }) }, developerIds: [DEV], logger });
+    expect((await check.developerIds()).sort()).toEqual([OWNER, DEV].sort());
+    const down = createDeveloperCheck({ discord: { application: async () => Promise.reject(new Error("down")) }, developerIds: [DEV], logger });
+    expect(await down.developerIds()).toEqual([DEV]);
   });
 
   it("reads DEVELOPER_GUILD_IDS", () => {

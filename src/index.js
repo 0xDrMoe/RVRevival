@@ -114,7 +114,7 @@ import { AiUsageStore } from "./ai/usageStore.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } from "./storage/database.js";
 import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
 import { autoRegisterOn, registrationPayload, syncCommands } from "./commands/registration.js";
-import { registerDeveloperCommands } from "./commands/developerCommands.js";
+import { createDeveloperCommandSync } from "./commands/developerCommands.js";
 import { createDeveloperCheck } from "./dashboard/developer.js";
 import { createDepartedGuildCleanup, DepartedGuilds } from "./guilds/departedGuilds.js";
 import { scopeClientEvents, servedGuilds, useGuildScope } from "./guilds/guildScope.js";
@@ -584,6 +584,8 @@ async function start() {
   }
 
   let client;
+  // Set once the bot is ready (commands/developerCommands.js).
+  let developerSync = null;
   let tempBans;
   let reminderScheduler;
   let giveawayScheduler;
@@ -760,10 +762,9 @@ async function start() {
       syncCommands({ application: readyClient.application, health: isCustom ? customHealth(botHealth, CUSTOM_GUILD_ID) : botHealth, logger, payload: registrationPayload(logger), auto: isCustom || autoRegisterOn() }).catch((error) =>
         logger.error("Couldn't check the slash command registration", { error }),
       );
-      // The developer-only commands, in the developers' own servers only.
-      registerDeveloperCommands({ application: readyClient.application, guilds: servedGuilds(readyClient), commands, developers, guildIds: config.developerGuildIds, logger }).catch((error) =>
-        logger.error("Couldn't register the developer commands", { error }),
-      );
+      // The developer-only commands, in the servers a developer is in.
+      developerSync = createDeveloperCommandSync({ application: readyClient.application, commands, developers, guildIds: config.developerGuildIds, logger });
+      developerSync.all(servedGuilds(readyClient)).catch((error) => logger.error("Couldn't register the developer commands", { error }));
     });
 
     client.on(Events.InteractionCreate, (interaction) => {
@@ -847,6 +848,9 @@ async function start() {
       safely("remembering a leave", (member) => memberEvents.record(member.guild.id, member.id, MemberEvent.LEAVE)),
     );
     client.on(Events.GuildCreate, safely("being added to a server", (guild) => guildJoin.guildJoined(guild)));
+    // The developer-only commands follow the developers (commands/developerCommands.js).
+    client.on(Events.GuildCreate, safely("adding developer commands", (guild) => developerSync?.guild(guild)));
+    client.on(Events.GuildMemberAdd, safely("adding developer commands", (member) => developerSync?.memberJoined(member)));
     // Pro bought (or ended) in Discord. Without DISCORD_PRO_SKU_ID nothing is sold there.
     if (config.proSkuId && !isCustom) {
       const entitlementChanged = (deleted) => (entitlement) =>
