@@ -1986,7 +1986,7 @@
   "permReadMessageHistory": "Read Message History",
   "permAddReactions": "Add Reactions",
 
-  "testBumpDescription": "Post the DISBOARD bump reminder, without pinging.",
+  "testBumpDescription": "Post the DISBOARD bump reminder. Its roles are pinged.",
   "testReason_bumpOff": "Bump reminders are off. Switch them on with `/automate bump` first.",
 
   "reminderSnooze_10": "Snooze 10 min",
@@ -2079,7 +2079,7 @@
   "giveawayNeedsMemberAge": "You have to have been in this server for at least {days} days to enter.",
   "giveawayJoinedBonus": "You're in the giveaway for **{prize}** with {count} entries thanks to your role. Click again to leave.",
 
-  "testMilestoneDescription": "Post the next member milestone, without pinging.",
+  "testMilestoneDescription": "Post the next member milestone, with you as the member.",
   "testRaidDescription": "Post a sample raid alert where raid alerts go.",
   "testReason_milestonesOff": "Member milestones are off. Switch them on with `/welcome milestones` first.",
 

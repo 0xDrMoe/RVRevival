@@ -1986,7 +1986,7 @@
   "permReadMessageHistory": "قراءة سجل الرسائل",
   "permAddReactions": "إضافة التفاعلات",
 
-  "testBumpDescription": "انشر تذكير الرفع من DISBOARD دون ذكر أحد.",
+  "testBumpDescription": "انشر تذكير الرفع من DISBOARD. تتم الإشارة إلى رتبه.",
   "testReason_bumpOff": "تذكيرات الرفع متوقفة. فعّلها أولًا بـ `/automate bump`.",
 
   "reminderSnooze_10": "تأجيل 10 دقائق",
@@ -2079,7 +2079,7 @@
   "giveawayNeedsMemberAge": "يجب أن تكون في هذا الخادم منذ {days} يومًا على الأقل للمشاركة.",
   "giveawayJoinedBonus": "أنت في سحب **{prize}** بعدد {count} مشاركات بفضل دورك. اضغط مجددًا للخروج.",
 
-  "testMilestoneDescription": "انشر الاحتفال التالي بعدد الأعضاء دون إشارة.",
+  "testMilestoneDescription": "انشر الاحتفال التالي بعدد الأعضاء، وأنت العضو.",
   "testRaidDescription": "نشر تنبيه غارة تجريبي حيث تذهب تنبيهات الغارات.",
   "testReason_milestonesOff": "الاحتفال بأعداد الأعضاء متوقف. شغّله أولًا بـ `/welcome milestones`.",
 

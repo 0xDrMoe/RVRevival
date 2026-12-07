@@ -13,12 +13,14 @@ import {
   TESTS_PER_MINUTE,
   TestKind,
   TestUnavailable,
+  testMentions,
   withTestLabel,
 } from "../src/testing/testMessages.js";
 import { resetDms } from "../src/utils/dms.js";
 
 const GUILD_ID = "900000000000000001";
 const USER_ID = "300000000000000001";
+const OTHER_USER_ID = "300000000000000002";
 const CHANNEL_ID = "800000000000000001";
 const OTHER_ID = "800000000000000002";
 const LABEL = `-# 🧪 Test sent by <@${USER_ID}>. The real message won't have this line.`;
@@ -72,12 +74,14 @@ describe("test messages", () => {
     // With an embed, only the server's own text goes with it: here, just the label.
     expect(welcome.payload.content).toBe(LABEL);
     expect(welcome.payload.embeds[0]).toMatchObject({ title: "Hi Moe", thumbnail: { url: "https://cdn.example/avatar.png" } });
-    expect(welcome.payload.allowedMentions).toEqual({ parse: [] });
+    // The member is pinged, as when someone really joins.
+    expect(welcome.payload.allowedMentions).toEqual({ parse: [], users: [USER_ID] });
 
     await settings.set(GUILD_ID, Setting.LEAVE_CHANNEL, OTHER_ID);
     const [leave] = build(TestKind.LEAVE, settings);
     expect(leave).toMatchObject({ channelId: OTHER_ID });
     expect(leave.payload.content.startsWith(`${LABEL}\n`)).toBe(true);
+    expect(leave.payload.allowedMentions).toEqual({ parse: [], users: [USER_ID] });
 
     await settings.set(GUILD_ID, Setting.WELCOME_DM, "Welcome to {server}, {username}!");
     expect(build(TestKind.WELCOME_DM, settings)).toEqual([
@@ -96,36 +100,66 @@ describe("test messages", () => {
     expect(build(TestKind.LEVEL_UP, settings, { hereChannelId: OTHER_ID })[0]).toMatchObject({ channelId: OTHER_ID, payload: { content: `${LABEL}\n<@${USER_ID}> hit 5!` } });
     await settings.set(GUILD_ID, Setting.LEVELING, { ...base, announce: "channel", announceChannelId: CHANNEL_ID });
     expect(build(TestKind.LEVEL_UP, settings, { hereChannelId: OTHER_ID })[0]).toMatchObject({ channelId: CHANNEL_ID });
+    expect(build(TestKind.LEVEL_UP, settings, { hereChannelId: OTHER_ID })[0].payload.allowedMentions).toEqual({ parse: [], users: [USER_ID] });
     await settings.set(GUILD_ID, Setting.LEVELING, { ...base, announce: "dm" });
-    expect(build(TestKind.LEVEL_UP, settings)[0]).toMatchObject({ dm: true });
+    // A DM pings no one.
+    expect(build(TestKind.LEVEL_UP, settings)[0]).toMatchObject({ dm: true, payload: { allowedMentions: { parse: [] } } });
   });
 
   it("builds birthday, starboard, feed and scheduled tests", async () => {
     const settings = new GuildSettings();
     expect(reasonOf(() => build(TestKind.BIRTHDAY, settings))).toBe("noChannel");
     await settings.set(GUILD_ID, Setting.BIRTHDAYS, { channelId: CHANNEL_ID, message: "Happy birthday {user}!" });
-    expect(build(TestKind.BIRTHDAY, settings)[0]).toMatchObject({ channelId: CHANNEL_ID, payload: { content: `${LABEL}\nHappy birthday <@${USER_ID}>!` } });
+    expect(build(TestKind.BIRTHDAY, settings)[0]).toMatchObject({ channelId: CHANNEL_ID, payload: { content: `${LABEL}\nHappy birthday <@${USER_ID}>!`, allowedMentions: { parse: [], users: [USER_ID] } } });
 
     expect(reasonOf(() => build(TestKind.STARBOARD, settings))).toBe("noChannel");
     await settings.set(GUILD_ID, Setting.STARBOARD, { channelId: OTHER_ID, threshold: 4, emoji: "🔥" });
     const [star] = build(TestKind.STARBOARD, settings);
     expect(star.channelId).toBe(OTHER_ID);
     expect(star.payload.content).toBe(`${LABEL}\n🔥 **4** · <#${OTHER_ID}>`);
+    // The real starboard post pings no one, so neither does its test.
+    expect(star.payload.allowedMentions).toEqual({ parse: [] });
     expect(star.payload.embeds[0]).toMatchObject({ author: { name: "Moe" } });
     expect(star.payload.components[0].components[0]).toMatchObject({ url: `https://discord.com/channels/${GUILD_ID}/${OTHER_ID}` });
 
     expect(reasonOf(() => build(TestKind.FEED, settings, { feed: null }))).toBe("notFound");
     const feed = { guildId: GUILD_ID, kind: "rss", name: "News", url: "https://example.com/feed.xml", channelId: CHANNEL_ID, roleId: "700000000000000001", message: "{feed}: {title} {link}" };
-    expect(build(TestKind.FEED, settings, { feed })[0]).toMatchObject({
+    expect(build(TestKind.FEED, settings, { feed })[0]).toEqual({
       channelId: CHANNEL_ID,
-      payload: { content: `${LABEL}\n<@&700000000000000001> News: Sample post to show how this feed looks https://example.com/feed.xml`, allowedMentions: { parse: [] } },
-      pingRoles: ["700000000000000001"],
+      payload: {
+        content: `${LABEL}\n<@&700000000000000001> News: Sample post to show how this feed looks https://example.com/feed.xml`,
+        allowedMentions: { parse: [], roles: ["700000000000000001"] },
+      },
     });
+    // A feed that pings @everyone shows it, but its test never pings everyone.
+    const loud = build(TestKind.FEED, settings, { feed: { ...feed, roleId: undefined, roleIds: [GUILD_ID, "700000000000000001"] } })[0];
+    expect(loud.payload.content).toContain("@everyone <@&700000000000000001>");
+    expect(loud.payload.allowedMentions).toEqual({ parse: [], roles: ["700000000000000001"] });
 
-    expect(build(TestKind.SCHEDULED, settings, { scheduled: { channelId: OTHER_ID, content: "@everyone news" } })[0]).toEqual({
+    // A scheduled message that may not ping stays silent.
+    const content = `@everyone news for <@&700000000000000002> and <@${OTHER_USER_ID}> @here`;
+    expect(build(TestKind.SCHEDULED, settings, { scheduled: { channelId: OTHER_ID, content } })[0]).toEqual({
       channelId: OTHER_ID,
-      payload: { content: `${LABEL}\n@everyone news`, allowedMentions: { parse: [] } },
+      payload: { content: `${LABEL}\n${content}`, allowedMentions: { parse: [] } },
     });
+    // One that may pings the roles and people in its own text: not the tester
+    // named in the test line, and never @everyone or @here.
+    expect(build(TestKind.SCHEDULED, settings, { scheduled: { channelId: OTHER_ID, content, allowMentions: true } })[0].payload.allowedMentions).toEqual({
+      parse: [],
+      users: [OTHER_USER_ID],
+      roles: ["700000000000000002"],
+    });
+  });
+
+  it("narrows a real message's allowed mentions to roles and people", () => {
+    expect(testMentions(undefined)).toEqual({ parse: [] });
+    expect(testMentions({ parse: [] })).toEqual({ parse: [] });
+    expect(testMentions({ parse: ["everyone"], roles: [] })).toEqual({ parse: [] });
+    expect(testMentions({ parse: ["everyone"], roles: ["1"], users: ["2"] })).toEqual({ parse: [], users: ["2"], roles: ["1"] });
+    expect(testMentions({ parse: ["users", "roles", "everyone"] }, "<@1> <@!2> <@1> <@&3> <#4> @everyone")).toEqual({ parse: [], users: ["1", "2"], roles: ["3"] });
+    const many = Array.from({ length: 150 }, (_, index) => `<@${1000 + index}>`).join(" ");
+    expect(testMentions({ parse: ["users"] }, many).users).toHaveLength(100);
+    expect(withTestLabel({ content: "Hi" }, "-# test", { parse: [], roles: ["1"] })).toEqual({ content: "-# test\nHi", allowedMentions: { parse: [], roles: ["1"] } });
   });
 
   it("plans the log test the way the loggers route entries", async () => {
@@ -235,7 +269,7 @@ describe("/test", () => {
     const first = fakeInteraction({ subcommand: "welcome", channels: new Map([[OTHER_ID, channel]]) });
     await command.execute(first);
     expect(channel.send).toHaveBeenCalledTimes(1);
-    expect(channel.send.mock.calls[0][0]).toMatchObject({ allowedMentions: { parse: [] } });
+    expect(channel.send.mock.calls[0][0].allowedMentions).toEqual({ parse: [], users: [USER_ID] });
     expect(channel.send.mock.calls[0][0].content.startsWith(LABEL)).toBe(true);
     expect(lastText(first)).toBe(`🧪 Test sent to <#${OTHER_ID}>.`);
 

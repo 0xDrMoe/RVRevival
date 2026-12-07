@@ -2170,7 +2170,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const sent = [];
     const failures = [];
     for (const message of messages) {
-      // The REST API takes allowed_mentions (postMessage and dm set it: nobody).
+      // The REST API takes allowed_mentions: postMessage sets it from the test's
+      // roles and people, dm to nobody.
       const { allowedMentions, ...payload } = message.payload;
       const where = message.dm ? { dm: true } : { channelId: message.channelId };
       try {
@@ -2178,8 +2179,11 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
           await discord.dm(session.userId, payload);
         } else {
           const card = message.welcomeCard ? await welcomeCardBytes(guildSettings, testGuild, tester, { forcedLanguage: config.forcedLanguage, logger }) : null;
-          // Only a feed's test pings: its own roles (message.pingRoles).
-          await discord.postMessage(message.channelId, payload, card ? [{ name: WELCOME_CARD_NAME, data: card }] : undefined, { pingRoles: message.pingRoles ?? [] });
+          // Pings what the real message would, never @everyone (testMentions).
+          await discord.postMessage(message.channelId, payload, card ? [{ name: WELCOME_CARD_NAME, data: card }] : undefined, {
+            pingRoles: allowedMentions?.roles ?? [],
+            pingUsers: allowedMentions?.users ?? [],
+          });
         }
         sent.push(where);
       } catch (error) {

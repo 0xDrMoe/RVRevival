@@ -8,12 +8,16 @@
 //   - uses the person testing as the member, so variables fill in for real;
 //   - starts with a small "Test sent by @someone" line, so nobody mistakes it
 //     for the real thing;
-//   - pings nobody (callers send it with no allowed mentions);
+//   - pings the same roles and people as the real message would, so staff can
+//     check the ping works (Moe, 2026-12-07), but never @everyone or @here: a
+//     test must not wake a whole server. The "Test sent by" line pings no one
+//     by itself;
 //   - goes where the real message would (the channel, or the tester's DMs).
 //
 // The builders here are plain functions shared by the bot (/test) and the
 // dashboard, which have different ways of sending. Each returns a list of
-// { channelId, payload } or { dm: true, payload }, or throws TestUnavailable
+// { channelId, payload, mentions } or { dm: true, payload } (`mentions` being
+// the real message's allowed mentions; left out when it pings no one), or throws TestUnavailable
 // with a reason the caller explains ("noChannel" when nothing is set up yet).
 //
 // createTestLimiter keeps people from turning the buttons into a spam cannon:
@@ -29,6 +33,7 @@ import { welcomeCardOn } from "../community/welcomeCard.js";
 import { fillVariables } from "../dashboard/public/variables.js";
 import { buildFeedPost } from "../feeds/feeds.js";
 import { translate } from "../i18n/i18n.js";
+import { mentionsFor } from "../scheduled/scheduler.js";
 import { Announce, normalizeLeveling } from "../leveling/config.js";
 import { fillLevelMessage } from "../leveling/leveling.js";
 import { LOG_ROUTES, LogRoute, ROUTE_DEFAULTS, ROUTE_PARENTS, routedChannelId } from "../logs/logRoutes.js";
@@ -122,13 +127,45 @@ export function memberLike({ id, username, globalName = null, nick = null, avata
 // The "Test sent by @someone" line, as Discord's small grey text.
 export const testLabel = (language, actorId) => `-# 🧪 ${translate(language, "testLabel", { user: `<@${actorId}>` })}`;
 
-// The payload with the test line on top. The message's own text is cut so the
-// whole stays within Discord's 2,000 characters.
-export function withTestLabel(payload, label) {
+// Discord takes up to 100 users and 100 roles in a message's allowed mentions.
+const MAX_ALLOWED_MENTIONS = 100;
+const NO_PINGS = Object.freeze({ parse: [] });
+
+const mentionedIds = (text, pattern) => [...new Set([...String(text ?? "").matchAll(pattern)].map((match) => match[1]))].slice(0, MAX_ALLOWED_MENTIONS);
+
+// What a test may ping: the roles and people the real message pings (`real`,
+// its allowed mentions), as explicit lists, and never @everyone or @here.
+// A real message that pings "every user or role it mentions" is narrowed to
+// the ones in its own text (`content`), so the test line's mention of the
+// tester doesn't become a ping.
+export function testMentions(real, content = "") {
+  if (!real) {
+    return { parse: [] };
+  }
+  const parse = Array.isArray(real.parse) ? real.parse : [];
+  const users = new Set(Array.isArray(real.users) ? real.users : []);
+  const roles = new Set(Array.isArray(real.roles) ? real.roles : []);
+  if (parse.includes("users")) {
+    mentionedIds(content, /<@!?(\d{1,20})>/g).forEach((id) => users.add(id));
+  }
+  if (parse.includes("roles")) {
+    mentionedIds(content, /<@&(\d{1,20})>/g).forEach((id) => roles.add(id));
+  }
+  return {
+    parse: [],
+    ...(users.size > 0 ? { users: [...users].slice(0, MAX_ALLOWED_MENTIONS) } : {}),
+    ...(roles.size > 0 ? { roles: [...roles].slice(0, MAX_ALLOWED_MENTIONS) } : {}),
+  };
+}
+
+// The payload with the test line on top, pinging only `allowedMentions`
+// (nobody when left out). The message's own text is cut so the whole stays
+// within Discord's 2,000 characters.
+export function withTestLabel(payload, label, allowedMentions = NO_PINGS) {
   const own = payload.content ? String(payload.content) : "";
   const room = 2000 - label.length - 1;
   const content = own ? `${label}\n${own.length > room ? `${own.slice(0, room - 1)}…` : own}` : label;
-  return { ...payload, content, allowedMentions: { parse: [] } };
+  return { ...payload, content, allowedMentions: { ...allowedMentions } };
 }
 
 // --- Welcome, leave and welcome DM ------------------------------------------------
@@ -152,7 +189,8 @@ function welcomeTest({ guildSettings, guild, member, forcedLanguage }, testKind)
   const message = { content: payload.content, ...(payload.embeds.length > 0 ? { embeds: payload.embeds } : {}) };
   // The sender draws the welcome card (it takes a moment) and attaches it.
   const card = kind === "welcome" && welcomeCardOn(guildSettings, guild.id) ? { welcomeCard: true } : {};
-  return [channel ? { channelId, payload: message, ...card } : { dm: true, payload: message }];
+  // In a channel the member is pinged, as when they really join or leave; a DM pings no one.
+  return [channel ? { channelId, payload: message, mentions: { users: [member.id] }, ...card } : { dm: true, payload: message }];
 }
 
 // --- Level-up -------------------------------------------------------------------
@@ -175,7 +213,7 @@ function levelUpTest({ guildSettings, guild, member, language, hereChannelId }) 
   if (!channelId) {
     throw new TestUnavailable(config.announce === Announce.CHANNEL ? TestReason.NO_CHANNEL : TestReason.LEVEL_UP_HERE);
   }
-  return [{ channelId, payload: { content } }];
+  return [{ channelId, payload: { content }, mentions: { users: [member.id] } }];
 }
 
 // --- Birthday -------------------------------------------------------------------
@@ -187,7 +225,7 @@ function birthdayTest({ guildSettings, guild, member, language }) {
   }
   const template = config.message ?? translate(language, "birthdayDefaultMessage");
   const content = fillVariables(template, "birthday", { user: `<@${member.id}>`, server: guild.name ?? "" }).slice(0, 2000);
-  return [{ channelId: config.channelId, payload: { content } }];
+  return [{ channelId: config.channelId, payload: { content }, mentions: { users: [member.id] } }];
 }
 
 // --- Starboard ------------------------------------------------------------------
@@ -218,7 +256,7 @@ function starboardTest({ guildSettings, guild, member, language, now }) {
 // --- Feeds and scheduled messages (dashboard only) --------------------------------
 
 // The feed's message for a made-up post. Its roles are pinged, so staff can
-// check the ping works (Moe, 2026-12-03); @everyone is shown but not pinged.
+// check the ping works; @everyone is shown but not pinged.
 function feedTest({ language, feed }) {
   if (!feed) {
     throw new TestUnavailable(TestReason.NOT_FOUND);
@@ -230,14 +268,15 @@ function feedTest({ language, feed }) {
     game: translate(language, "testFeedGame"),
   };
   const { content, allowedMentions } = buildFeedPost(feed, item, language);
-  return [{ channelId: feed.channelId, payload: { content }, pingRoles: allowedMentions?.roles ?? [] }];
+  return [{ channelId: feed.channelId, payload: { content }, mentions: allowedMentions }];
 }
 
 function scheduledTest({ scheduled }) {
   if (!scheduled) {
     throw new TestUnavailable(TestReason.NOT_FOUND);
   }
-  return [{ channelId: scheduled.channelId, payload: { content: scheduled.content } }];
+  // Pings what the message mentions when whoever scheduled it could mention everyone.
+  return [{ channelId: scheduled.channelId, payload: { content: scheduled.content }, mentions: mentionsFor(scheduled) }];
 }
 
 // --- Bump reminder ----------------------------------------------------------------
@@ -252,7 +291,8 @@ function bumpTest({ guildSettings, guild, language, hereChannelId }) {
   if (!channelId) {
     throw new TestUnavailable(TestReason.NO_CHANNEL);
   }
-  return [{ channelId, payload: { content: bumpReminderPayload(bump, language, guild.id).content } }];
+  const { content, allowedMentions } = bumpReminderPayload(bump, language, guild.id);
+  return [{ channelId, payload: { content }, mentions: allowedMentions }];
 }
 
 // --- Member milestone -------------------------------------------------------------
@@ -264,7 +304,7 @@ function milestoneTest({ guildSettings, guild, member, language }) {
     throw new TestUnavailable(TestReason.MILESTONES_OFF);
   }
   const milestone = milestoneFor(guild.memberCount ?? 0, config.every) + config.every;
-  return [{ channelId: config.channelId, payload: milestonePayload(config, { member, guild, milestone, language }) }];
+  return [{ channelId: config.channelId, payload: milestonePayload(config, { member, guild, milestone, language }), mentions: { users: [member.id] } }];
 }
 
 // --- Logs -----------------------------------------------------------------------
@@ -385,7 +425,8 @@ const BUILDERS = {
   [TestKind.RAID]: raidTest,
 };
 
-// The messages one test sends, each with the test line on top, as
+// The messages one test sends, each with the test line on top and allowed
+// mentions that ping what the real message would (see testMentions), as
 // [{ channelId | dm: true, payload }]. Throws TestUnavailable.
 // Context:
 //   guildSettings
@@ -402,7 +443,10 @@ export function buildTestMessages(kind, { now = Date.now, ...context }) {
     throw new TypeError(`Unknown test: ${kind}`);
   }
   const label = testLabel(context.language, context.member.id);
-  return build({ ...context, now }).map((message) => ({ ...message, payload: withTestLabel(message.payload, label) }));
+  return build({ ...context, now }).map(({ mentions, ...message }) => ({
+    ...message,
+    payload: withTestLabel(message.payload, label, message.dm ? NO_PINGS : testMentions(mentions, message.payload.content)),
+  }));
 }
 
 // --- Automod -----------------------------------------------------------------------

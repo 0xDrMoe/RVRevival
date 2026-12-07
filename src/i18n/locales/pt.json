@@ -1986,7 +1986,7 @@
   "permReadMessageHistory": "Ver histórico de mensagens",
   "permAddReactions": "Adicionar reações",
 
-  "testBumpDescription": "Posta o lembrete de bump do DISBOARD, sem mencionar.",
+  "testBumpDescription": "Posta o lembrete de bump do DISBOARD. Os cargos dele são mencionados.",
   "testReason_bumpOff": "Os lembretes de bump estão desligados. Ligue-os antes com `/automate bump`.",
 
   "reminderSnooze_10": "Adiar 10 min",
@@ -2079,7 +2079,7 @@
   "giveawayNeedsMemberAge": "Você precisa estar neste servidor há pelo menos {days} dias para participar.",
   "giveawayJoinedBonus": "Você está no sorteio de **{prize}** com {count} entradas graças ao seu cargo. Clique de novo para sair.",
 
-  "testMilestoneDescription": "Publicar o próximo marco de membros, sem marcar.",
+  "testMilestoneDescription": "Publicar o próximo marco de membros, com você como membro.",
   "testRaidDescription": "Publicar um alerta de raid de exemplo onde vão os alertas de raid.",
   "testReason_milestonesOff": "Os marcos de membros estão desligados. Ligue primeiro com `/welcome milestones`.",
 

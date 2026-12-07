@@ -1288,8 +1288,8 @@ export const COMMAND_PARTS = [
           { usage: "/test birthday", what: "Posts the birthday message for you in the birthday channel. No role is given.", options: [] },
           { usage: "/test starboard", what: "Posts a starboard post of a made-up message by you, with as many stars as it takes.", options: [] },
           { usage: "/test logs", what: "Posts one entry in every log channel, listing which kinds of log go there, and lists the ones that go nowhere yet.", options: [] },
-          { usage: "/test bump", what: "Posts the DISBOARD bump reminder in its channel (or here, if it goes where /bump was used), without pinging.", options: [] },
-          { usage: "/test milestone", what: "Posts the next member milestone in its channel, with you as the member who reached it, without pinging.", options: [] },
+          { usage: "/test bump", what: "Posts the DISBOARD bump reminder in its channel (or here, if it goes where /bump was used) and pings its roles.", options: [] },
+          { usage: "/test milestone", what: "Posts the next member milestone in its channel, with you as the member who reached it.", options: [] },
           { usage: "/test raid", what: "Posts a sample raid alert where raid alerts go, to check the channel.", options: [] },
           {
             usage: "/test automod text",
@@ -1299,7 +1299,7 @@ export const COMMAND_PARTS = [
         ],
         example: ["/test welcome", "/test logs", "/test automod text:FREE NITRO discord.gg/abc"],
         tips: [
-          "Every test starts with a small **Test sent by @you** line and pings nobody.",
+          "Every test starts with a small **Test sent by @you** line and pings the same roles and people as the real message, so you can check the ping works. It never pings @everyone or @here.",
           "Tests use the saved settings and go where the real message goes, so a failed test tells you which channel needs **View Channel**, **Send Messages** and **Embed Links**.",
           "One test every 5 seconds per person, 12 a minute per server.",
           "Real messages from staff with **Manage Messages** skip automod, so `/test automod` is the easy way to try a rule.",

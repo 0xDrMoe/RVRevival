@@ -229,7 +229,8 @@ describe("channel automation at work", () => {
     guildSettings.set(GUILD_ID, Setting.CHANNEL_AUTOMATION, { bump: { roleId: ROLE_ID } });
     const [test] = buildTestMessages(TestKind.BUMP, context);
     expect(test.channelId).toBe(TEXT_ID);
-    expect(test.payload.allowedMentions).toEqual({ parse: [] });
+    // The reminder's roles are pinged, as by the real one.
+    expect(test.payload.allowedMentions).toEqual({ parse: [], roles: [ROLE_ID] });
   });
 
   it("pings every bump role, and never @everyone", () => {

@@ -337,10 +337,14 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
     memberList,
 
     // Posts a message as the bot, with optional files ([{ name, data }]).
-    // Mentions never ping, except the roles in `pingRoles` (form feeds).
-    postMessage: (channelId, payload, files, { pingRoles = [] } = {}) =>
+    // Mentions never ping, except the roles in `pingRoles` (form feeds, tests)
+    // and the people in `pingUsers` (tests).
+    postMessage: (channelId, payload, files, { pingRoles = [], pingUsers = [] } = {}) =>
       bot.post(Routes.channelMessages(channelId), {
-        body: { ...payload, allowed_mentions: pingRoles.length > 0 ? { parse: [], roles: pingRoles } : { parse: [] } },
+        body: {
+          ...payload,
+          allowed_mentions: { parse: [], ...(pingRoles.length > 0 ? { roles: pingRoles } : {}), ...(pingUsers.length > 0 ? { users: pingUsers } : {}) },
+        },
         ...(files?.length ? { files } : {}),
       }),
     // Log entries are posted by the bot's webhook, and only that webhook can
