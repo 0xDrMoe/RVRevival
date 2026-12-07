@@ -1044,7 +1044,15 @@ async function start() {
 
     // Forget a deleted staff, mod or dashboard role, so settings never point at a role that is gone.
     client.on(Events.GuildRoleDelete, (role) => {
-      for (const setting of [Setting.STAFF_ROLE, Setting.MOD_ROLE, Setting.QUARANTINE_ROLE, Setting.WEEKLY_BOARD_ROLE]) {
+      for (const setting of [Setting.STAFF_ROLES, Setting.MOD_ROLES]) {
+        if (guildSettings.getList(role.guild.id, setting).includes(role.id)) {
+          guildSettings
+            .toggleInList(role.guild.id, setting, role.id)
+            .then(() => logger.info("A staff or mod role was deleted and taken out of /settings", { guildId: role.guild.id, setting }))
+            .catch((error) => logger.error("Couldn't remove a deleted role from the settings", { setting, error }));
+        }
+      }
+      for (const setting of [Setting.QUARANTINE_ROLE, Setting.WEEKLY_BOARD_ROLE]) {
         if (guildSettings.get(role.guild.id, setting) === role.id) {
           guildSettings
             .clear(role.guild.id, setting)

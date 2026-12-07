@@ -89,8 +89,12 @@ export function detailChecks({ snapshot, add, pass, Severity, Area, h }) {
   const gone = [];
   const roleSetting = (label, id) => typeof id === "string" && id && !roleById.has(id) && gone.push(`${label}: role ${id} no longer exists`);
   const channelSetting = (label, id) => typeof id === "string" && id && !channelById.has(id) && gone.push(`${label}: channel ${id} no longer exists`);
-  roleSetting("Moderator role", settings[Setting.MOD_ROLE]);
-  roleSetting("Staff role", settings[Setting.STAFF_ROLE]);
+  for (const id of Array.isArray(settings[Setting.MOD_ROLES]) ? settings[Setting.MOD_ROLES] : []) {
+    roleSetting("Moderator role", id);
+  }
+  for (const id of Array.isArray(settings[Setting.STAFF_ROLES]) ? settings[Setting.STAFF_ROLES] : []) {
+    roleSetting("Staff role", id);
+  }
   roleSetting("Quarantine role", settings[Setting.QUARANTINE_ROLE]);
   for (const id of Array.isArray(settings[Setting.DASHBOARD_ROLES]) ? settings[Setting.DASHBOARD_ROLES] : []) {
     roleSetting("Dashboard role", id);

@@ -86,12 +86,12 @@ describe("/settings definition", () => {
 
     const [settingOption] = data.options[6].options;
     expect(settingOption.choices.map((choice) => choice.value)).toEqual([
-      Setting.STAFF_ROLE,
+      Setting.STAFF_ROLES,
       Setting.COUNTRY_CHANNEL,
       Setting.LOGS_CHANNEL,
       Setting.MOD_LOG_CHANNEL,
       Setting.SERVER_LOG_CHANNEL,
-      Setting.MOD_ROLE,
+      Setting.MOD_ROLES,
       Setting.DISABLED_LOG_EVENTS,
       Setting.LOG_IGNORED_CHANNELS,
       Setting.LOG_IGNORED_ROLES,
@@ -116,17 +116,40 @@ describe("/settings", () => {
     const interaction = fakeInteraction("staff-role");
     await command.execute(interaction);
 
-    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLE)).toBe(ROLE_ID);
+    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toEqual([ROLE_ID]);
     expect(interaction.reply).toHaveBeenCalledWith(
       privateReply(`Members with the <@&${ROLE_ID}> role can now use /country-staff.`),
     );
+  });
+
+  it("adds more staff roles up to five, and removes one that is already there", async () => {
+    const roles = ["700000000000000011", "700000000000000012", "700000000000000013", "700000000000000014", "700000000000000015"];
+    for (const roleId of roles) {
+      await command.execute(fakeInteraction("staff-role", { roleId }));
+    }
+    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toEqual(roles);
+
+    const sixth = fakeInteraction("staff-role", { roleId: "700000000000000016" });
+    expect(await command.execute(sixth)).toMatchObject({ status: Status.REFUSED, key: "settingsTeamRolesFull" });
+    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toEqual(roles);
+
+    const again = fakeInteraction("staff-role", { roleId: roles[1] });
+    expect(await command.execute(again)).toMatchObject({ status: Status.SUCCESS, key: "settingsStaffRoleRemoved" });
+    expect(again.reply).toHaveBeenCalledWith(privateReply(`<@&${roles[1]}> is no longer a staff role.`));
+    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toEqual([roles[0], ...roles.slice(2)]);
+  });
+
+  it("clears the setting when the last mod role is removed", async () => {
+    await command.execute(fakeInteraction("mod-role"));
+    expect(await command.execute(fakeInteraction("mod-role"))).toMatchObject({ status: Status.SUCCESS, key: "settingsModRoleRemoved" });
+    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toBeUndefined();
   });
 
   it("refuses @everyone as the staff role", async () => {
     const interaction = fakeInteraction("staff-role", { roleId: GUILD_ID });
     await command.execute(interaction);
 
-    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLE)).toBeUndefined();
+    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toBeUndefined();
     expect(interaction.reply).toHaveBeenCalledWith(privateReply(translate("en", "settingsStaffRoleEveryone")));
   });
 
@@ -190,18 +213,18 @@ describe("/settings", () => {
   });
 
   it.each([
-    [Setting.STAFF_ROLE, "settingsStaffRoleCleared"],
+    [Setting.STAFF_ROLES, "settingsStaffRoleCleared"],
     [Setting.COUNTRY_CHANNEL, "settingsCountryChannelCleared"],
     [Setting.LOGS_CHANNEL, "settingsLogsChannelCleared"],
     [Setting.MOD_LOG_CHANNEL, "settingsModLogChannelCleared"],
     [Setting.SERVER_LOG_CHANNEL, "settingsServerLogChannelCleared"],
-    [Setting.MOD_ROLE, "settingsModRoleCleared"],
+    [Setting.MOD_ROLES, "settingsModRoleCleared"],
     [Setting.DISABLED_LOG_EVENTS, "settingsLogEventsCleared"],
     [Setting.LOG_IGNORED_CHANNELS, "settingsLogIgnoreCleared"],
     [Setting.AUTOMOD, "settingsAutomodCleared"],
     [Setting.WARN_THRESHOLDS, "settingsWarnStepsCleared"],
   ])("clears %s", async (setting, messageKey) => {
-    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLES, ROLE_ID);
     await guildSettings.set(GUILD_ID, Setting.COUNTRY_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.MOD_LOG_CHANNEL, CHANNEL_ID);
@@ -220,9 +243,9 @@ describe("/settings", () => {
     expect(before.reply).toHaveBeenCalledWith(
       expect.objectContaining({
         content:
-          "Staff role: not set\n/country channel: any channel\nLogs channel: not set\n" +
+          "Staff roles: not set\n/country channel: any channel\nLogs channel: not set\n" +
           "Mod-log channel: not set (cases go to the logs channel)\nServer-log channel: not set\n" +
-          "Mod role: not set (the staff role is used)\nServer-log events: all on\nIgnored by the server log: none\n" +
+          "Mod roles: not set (the staff roles are used)\nServer-log events: all on\nIgnored by the server log: none\n" +
           "Roles ignored by the server log: none\n" +
           "Server-log options: ❌ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ✅ Say who did it · ✅ Show the invite used · ✅ Remember recent messages\n" +
           "Automatic punishments for warnings: none (add one on the dashboard's Moderation page)\n" +
@@ -231,12 +254,12 @@ describe("/settings", () => {
       }),
     );
 
-    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLES, ROLE_ID);
     await guildSettings.set(GUILD_ID, Setting.COUNTRY_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.MOD_LOG_CHANNEL, CHANNEL_ID);
     await guildSettings.set(GUILD_ID, Setting.SERVER_LOG_CHANNEL, CHANNEL_ID);
-    await guildSettings.set(GUILD_ID, Setting.MOD_ROLE, ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.MOD_ROLES, ROLE_ID);
     await guildSettings.set(GUILD_ID, Setting.DISABLED_LOG_EVENTS, [LogEvent.MEMBER_JOIN, LogEvent.MESSAGE_EDIT]);
     await guildSettings.set(GUILD_ID, Setting.LOG_IGNORED_CHANNELS, [CHANNEL_ID]);
     await guildSettings.set(GUILD_ID, Setting.LOG_IGNORED_ROLES, [ROLE_ID]);
@@ -247,8 +270,8 @@ describe("/settings", () => {
     await command.execute(after);
     expect(after.reply).toHaveBeenCalledWith({
       content:
-        `Staff role: <@&${ROLE_ID}>\n/country channel: <#${CHANNEL_ID}>\nLogs channel: <#${CHANNEL_ID}>\n` +
-        `Mod-log channel: <#${CHANNEL_ID}>\nServer-log channel: <#${CHANNEL_ID}>\nMod role: <@&${ROLE_ID}>\n` +
+        `Staff roles: <@&${ROLE_ID}>\n/country channel: <#${CHANNEL_ID}>\nLogs channel: <#${CHANNEL_ID}>\n` +
+        `Mod-log channel: <#${CHANNEL_ID}>\nServer-log channel: <#${CHANNEL_ID}>\nMod roles: <@&${ROLE_ID}>\n` +
         `Server-log events switched off: Edited messages, Members joining\nIgnored by the server log: <#${CHANNEL_ID}>\n` +
         `Roles ignored by the server log: <@&${ROLE_ID}>\n` +
         "Server-log options: ✅ Compact entries · ✅ Show IDs · ❌ Log bots too · ✅ Highlight edits · ❌ Say who did it · ✅ Show the invite used · ✅ Remember recent messages\n" +
@@ -263,7 +286,7 @@ describe("/settings", () => {
   it("sets the mod role and refuses @everyone", async () => {
     const interaction = fakeInteraction("mod-role");
     await command.execute(interaction);
-    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLE)).toBe(ROLE_ID);
+    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toEqual([ROLE_ID]);
     expect(interaction.reply).toHaveBeenCalledWith(
       privateReply(`Members with the <@&${ROLE_ID}> role can now use the moderation commands.`),
     );
@@ -271,7 +294,7 @@ describe("/settings", () => {
     const everyone = fakeInteraction("mod-role", { roleId: GUILD_ID });
     const outcome = await command.execute(everyone);
     expect(outcome).toMatchObject({ status: Status.REFUSED, key: "settingsModRoleEveryone" });
-    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLE)).toBe(ROLE_ID);
+    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toEqual([ROLE_ID]);
   });
 
   it("links the dashboard for everything it no longer sets", async () => {
@@ -288,7 +311,7 @@ describe("/settings", () => {
     const outcome = await command.execute(interaction);
     expect(outcome).toMatchObject({ status: Status.REFUSED, key: "settingsNoPermission" });
 
-    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLE)).toBeUndefined();
+    expect(guildSettings.get(GUILD_ID, Setting.STAFF_ROLES)).toBeUndefined();
     expect(interaction.reply).toHaveBeenCalledWith(privateReply(translate("en", "settingsNoPermission")));
   });
 

@@ -2233,8 +2233,8 @@ export async function showModeration(guildId) {
         t("sectionRoles"),
         "shield",
         "red",
-        field("staffRole", "staffRoleHelp", rolePicker("staffRoleId")),
-        field("modRole", "modRoleHelp", rolePicker("modRoleId")),
+        teamRolesField("staffRoleIds", "staffRole", "staffRoleHelp", data),
+        teamRolesField("modRoleIds", "modRole", "modRoleHelp", data),
       ),
       onlyIn("advanced", card(t("sectionQuarantine"), "lock", "amber", field("quarantineRole", "quarantineRoleHelp", rolePicker("quarantineRoleId")))),
       onlyIn("advanced", card(
@@ -2277,8 +2277,8 @@ export async function showModeration(guildId) {
       ),
     ],
     fields: {
-      staffRoleId: selectValue("staffRoleId"),
-      modRoleId: selectValue("modRoleId"),
+      staffRoleIds: readTeamRoles("staffRoleIds"),
+      modRoleIds: readTeamRoles("modRoleIds"),
       quarantineRoleId: selectValue("quarantineRoleId"),
       modLogChannelId: selectValue("modLogChannelId"),
       warnThresholds: readWarnThresholds,
@@ -8269,7 +8269,7 @@ export async function showCountry(guildId) {
         emptyLabel: t("anyChannel"),
       }),
     ),
-    field("staffRole", "countryStaffRoleHelp", picker({ id: "countryStaffRoleId", options: roleOptions(data), value: data.settings.staffRoleId, emptyLabel: t("notSet") })),
+    teamRolesField("staffRoleIds", "staffRole", "countryStaffRoleHelp", data),
   );
   const placesCard = countryPlacesCard(info, savedPlaces);
   // Grid areas for the page layout (style.css, "Country").
@@ -8291,7 +8291,7 @@ export async function showCountry(guildId) {
     ],
     fields: {
       countryChannelId: selectValue("countryChannelId"),
-      staffRoleId: selectValue("countryStaffRoleId"),
+      staffRoleIds: readTeamRoles("staffRoleIds"),
       countryRoles: readCountryRoles,
       countryGuide: (form) => readCountryGuide(form, defaultsNow()),
     },
@@ -8374,8 +8374,8 @@ function rolesTable(data) {
   const { settings } = data;
   const usedAs = (role) =>
     [
-      role.id === settings.staffRoleId ? "usedStaff" : null,
-      role.id === settings.modRoleId ? "usedMod" : null,
+      (settings.staffRoleIds ?? []).includes(role.id) ? "usedStaff" : null,
+      (settings.modRoleIds ?? []).includes(role.id) ? "usedMod" : null,
       (settings.dashboardRoleIds ?? []).includes(role.id) ? "usedDashboard" : null,
     ].filter(Boolean);
   const nameOf = (role) => (role.emoji ? `${role.emoji} ${role.name}` : role.name);
@@ -8663,9 +8663,8 @@ function describePermissionSetting(setting, value, data) {
     return t("permValueNone");
   }
   switch (setting) {
-    case "modRoleId":
-    case "staffRoleId":
-      return roleName(data, value);
+    case "modRoleIds":
+    case "staffRoleIds":
     case "dashboardRoleIds":
       return inRoleOrder(value, data.roles).map((id) => roleName(data, id)).join(", ");
     case "permissionPreset":
@@ -8739,7 +8738,7 @@ function showSimplePermissions(data) {
   const settings = data.settings;
   const roles = roleOptions(data).filter((option) => !data.roles.find((role) => role.id === option.id)?.managed);
   let preset = PRESETS.includes(settings.permissionPreset) ? settings.permissionPreset : RECOMMENDED_PRESET;
-  const chosen = { moderator: settings.modRoleId ?? "", helper: settings.permissionPreset === "twoTeams" ? (settings.staffRoleId ?? "") : "" };
+  const chosen = { moderator: highestRole(settings.modRoleIds, data.roles), helper: settings.permissionPreset === "twoTeams" ? highestRole(settings.staffRoleIds, data.roles) : "" };
 
   const moderatorPicker = picker({ id: "permModerator", options: roles, value: chosen.moderator, emptyLabel: t("permPickRole") });
   const helperPicker = picker({ id: "permHelper", options: roles, value: chosen.helper, emptyLabel: t("permPickRole") });
@@ -8984,8 +8983,6 @@ function commandRuleRow(command, rules, data, roleItems, channelItems) {
 function showAdvancedPermissions(data) {
   const guildId = data.guild.id;
   const settings = data.settings;
-  const roles = roleOptions(data);
-  const rolePicker = (key) => picker({ id: key, options: roles, value: settings[key], emptyLabel: t("notSet") });
   // Made fresh for each list, since a dot element can only be in one place.
   const roleItems = () => data.roles.filter((role) => !role.managed).map((role) => roleItem(role, { mention: false, dot: true }));
   const channelItems = data.channels
@@ -9053,16 +9050,16 @@ function showAdvancedPermissions(data) {
         lockedTip(data),
         nativeSwitch,
         nativeWarning,
-        field("modRole", "modRoleHelp", rolePicker("modRoleId")),
-        field("staffRole", "staffRoleHelp", rolePicker("staffRoleId")),
+        teamRolesField("modRoleIds", "modRole", "modRoleHelp", data),
+        teamRolesField("staffRoleIds", "staffRole", "staffRoleHelp", data),
         h("div", { class: "field" }, h("span", { class: "field-label" }, t("dashboardAccess")), h("span", { class: "help" }, t("dashboardAccessHelp")), checkList({ name: "dashboardRole", items: roleItems(), checked: settings.dashboardRoleIds ?? [], filterKey: "filterRoles" })),
       ),
       commandsCard,
     ],
     fields: {
       nativePermissions: (form) => (form.querySelector('input[name="nativePermissions"]').checked ? null : false),
-      modRoleId: selectValue("modRoleId"),
-      staffRoleId: selectValue("staffRoleId"),
+      modRoleIds: readTeamRoles("modRoleIds"),
+      staffRoleIds: readTeamRoles("staffRoleIds"),
       dashboardRoleIds: checkedList("dashboardRole"),
       commandRules: () => cleanRules(rules),
     },
@@ -9659,7 +9656,7 @@ function setupCard(data, { open = false } = {}) {
     { id: "logs", key: "setupLogs", done: Boolean(settings.logsChannelId), page: "logging" },
     { id: "serverLog", key: "setupServerLog", done: Boolean(settings.serverLogChannelId), page: "logging" },
     { id: "modLog", key: "setupModLog", done: Boolean(settings.modLogChannelId || settings.logsChannelId), page: "moderation" },
-    { id: "modRole", key: "setupModRole", done: Boolean(settings.modRoleId), page: "moderation" },
+    { id: "modRole", key: "setupModRole", done: (settings.modRoleIds ?? []).length > 0, page: "moderation" },
     { id: "country", key: "setupCountry", done: Boolean(settings.countryChannelId), page: "country" },
     { id: "dashboard", key: "setupDashboard", done: (settings.dashboardRoleIds ?? []).length > 0, page: "access" },
     { id: "automod", key: "setupAutomod", done: Boolean(settings.automod?.enabled), page: "automod" },
@@ -11064,6 +11061,28 @@ const pingRolesOf = (value) => value?.roleIds ?? (value?.roleId ? [value.roleId]
 // A "Role to ping" setting: the chosen roles as chips in the server's order,
 // and a menu to add more. A div, not a label: a label would pass its clicks
 // to the first chip's remove button. Read it with readRoleChooser(chooser).
+// The Staff roles and Mod roles settings: up to this many roles each; the
+// server checks the same limit (moderation/checks.js).
+const MAX_TEAM_ROLES = 5;
+
+// A field for one of them (`setting` is staffRoleIds or modRoleIds), read
+// back with readTeamRoles. A div, not a label: a label would send every click
+// on a chip to the first button inside it.
+function teamRolesField(setting, labelKey, helpKey, data) {
+  const chooser = roleChooser({ className: "team-roles", roles: roleOptions(data), value: data.settings[setting] ?? [], emptyKey: "notSet", labelKey, max: MAX_TEAM_ROLES });
+  chooser.dataset.setting = setting;
+  return h("div", { class: "field" }, h("span", { class: "field-label" }, t(labelKey)), chooser, h("span", { class: "help" }, t(helpKey)));
+}
+
+// What a page saves for a teamRolesField: the chosen role ids, or null for none.
+const readTeamRoles = (setting) => (form) => {
+  const chosen = readRoleChooser(form.querySelector(`.role-chooser[data-setting="${setting}"]`));
+  return chosen.length > 0 ? chosen : null;
+};
+
+// The highest of the saved role ids (the server's order), or "" for none.
+const highestRole = (ids = [], roles) => inRoleOrder(ids ?? [], roles)[0] ?? "";
+
 function pingRolesField({ labelKey, helpKey, roles, value = [], emptyKey }) {
   const chooser = roleChooser({ className: "ping-roles", roles, value, emptyKey, labelKey, max: MAX_PING_ROLES });
   const element = h(
@@ -11266,8 +11285,9 @@ function ticketPanelPreview(look, categories, data, defaults) {
 // A new ticket's first message, for the first category (or the single button).
 // `panelStaff` is the panel's staff roles.
 function ticketWelcomePreview(look, category, data, defaults, panelStaff = []) {
-  const modRole = data.settings.modRoleId ?? data.settings.staffRoleId ?? null;
-  const staffRoles = category?.staffRoleIds?.length > 0 ? category.staffRoleIds : panelStaff.length > 0 ? panelStaff : modRole ? [modRole] : [];
+  // The mod roles, or the staff roles while no mod role is set (moderation/checks.js).
+  const modRoles = data.settings.modRoleIds?.length > 0 || data.settings.permissionPreset ? (data.settings.modRoleIds ?? []) : (data.settings.staffRoleIds ?? []);
+  const staffRoles = category?.staffRoleIds?.length > 0 ? category.staffRoleIds : panelStaff.length > 0 ? panelStaff : modRoles;
   const staffRoleId = staffRoles[0] ?? null;
   const values = {
     user: `@${t("ticketSampleUsername")}`,

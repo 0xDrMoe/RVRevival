@@ -29,8 +29,8 @@ export const LEGACY_CHANNELS_FILE = fileURLToPath(new URL("../../data/country-ch
 // The settings a server can have. Most hold one ID; the comments say otherwise.
 export const Setting = Object.freeze({
   COUNTRY_CHANNEL: "countryChannelId",
-  STAFF_ROLE: "staffRoleId",
-  MOD_ROLE: "modRoleId",
+  STAFF_ROLES: "staffRoleIds", // roles that may use /country-staff, a list of up to 5 IDs (see moderation/checks.js)
+  MOD_ROLES: "modRoleIds", // roles that may use every moderation command, a list of up to 5 IDs (see moderation/checks.js)
   LOGS_CHANNEL: "logsChannelId",
   MOD_LOG_CHANNEL: "modLogChannelId",
   SERVER_LOG_CHANNEL: "serverLogChannelId",
@@ -108,6 +108,9 @@ export const Setting = Object.freeze({
 });
 
 const KNOWN_SETTINGS = new Set(Object.values(Setting));
+
+// Settings that held a single role before 3.17.0, and the list each became.
+const LEGACY_ROLE_SETTINGS = Object.freeze({ staffRoleId: Setting.STAFF_ROLES, modRoleId: Setting.MOD_ROLES });
 
 // guildSettings.derived(), or a plain derive(get()) for stand-ins without it (tests).
 export function derivedSetting(guildSettings, guildId, setting, derive) {
@@ -281,6 +284,8 @@ export class GuildSettings {
     );
     const rows = Object.entries(imported).flatMap(([guildId, values]) =>
       Object.entries(values)
+        // A JSON file this old holds one staff role and one mod role.
+        .map(([key, value]) => (LEGACY_ROLE_SETTINGS[key] && typeof value === "string" ? [LEGACY_ROLE_SETTINGS[key], [value]] : [key, value]))
         .filter(([key]) => KNOWN_SETTINGS.has(key))
         .map(([key, value]) => [guildId, key, value]),
     );

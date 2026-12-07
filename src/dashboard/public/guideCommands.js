@@ -941,13 +941,13 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/settings staff-role role",
-            what: "Sets the staff role: who can use `/country-staff`, and the mod role until one is set.",
-            options: [["role", "The staff role. Can't be `@everyone`."]],
+            what: "Adds a staff role: its members can use `/country-staff`, and moderate until a mod role is set. Run it again with the same role to remove it. A server can have up to 5 staff roles.",
+            options: [["role", "The staff role to add or remove. Can't be `@everyone`."]],
           },
           {
             usage: "/settings mod-role role",
-            what: "Sets the role that can use every moderation command, even without the Discord permission.",
-            options: [["role", "The moderators' role. Can't be `@everyone`."]],
+            what: "Adds a mod role: its members can use every moderation command, even without the Discord permission. Run it again with the same role to remove it. A server can have up to 5 mod roles.",
+            options: [["role", "The moderators' role to add or remove. Can't be `@everyone`."]],
           },
           {
             usage: "/settings country-channel channel",
@@ -1348,7 +1348,7 @@ export const COMMAND_PARTS = [
         page: "country",
         related: "country",
         summary: "Changes or removes a member's country role.",
-        who: "Only members with the **staff role** from `/settings staff-role`. Being an admin isn't enough.",
+        who: "Only members with a **staff role** from `/settings staff-role` (a server can have up to 5). Being an admin isn't enough.",
         usages: [
           {
             usage: "/country-staff set member country",

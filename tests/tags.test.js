@@ -127,7 +127,7 @@ describe("/tags", () => {
   it("lets the mod role manage tags without Manage Messages, and refuses everyone else", async () => {
     const { tags, guildSettings } = setup();
     expect((await tags.execute(fakeInteraction({ subcommand: "list", manageMessages: false }))).key).toBe("modNoPermission");
-    await guildSettings.set(GUILD_ID, Setting.MOD_ROLE, MOD_ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.MOD_ROLES, MOD_ROLE_ID);
     const outcome = await tags.execute(fakeInteraction({ subcommand: "list", manageMessages: false, roleIds: [MOD_ROLE_ID] }));
     expect(outcome.key).toBe("tagsListEmpty");
   });

@@ -134,7 +134,7 @@ describe("moderation commands", () => {
   });
 
   it("lets the staff role moderate without the Discord permission", async () => {
-    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLE, STAFF_ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLES, STAFF_ROLE_ID);
     const target = fakeMember(TARGET_ID, { position: 2 });
     const interaction = fakeInteraction("kick", guild, { target, permissions: [], roleIds: [STAFF_ROLE_ID] });
     expect(await commands.get("kick").execute(interaction)).toMatchObject({ status: Status.SUCCESS, key: "modKicked" });

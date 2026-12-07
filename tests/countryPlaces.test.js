@@ -306,7 +306,7 @@ describe("/country-staff with server options", () => {
   beforeEach(() => {
     server = new FakeServer();
     guildSettings = new GuildSettings();
-    guildSettings.set(GUILD_ID, Setting.STAFF_ROLE, STAFF_ROLE);
+    guildSettings.set(GUILD_ID, Setting.STAFF_ROLES, STAFF_ROLE);
     const logger = fakeLogger();
     command = createCountryStaffCommand({
       logger,

@@ -10,6 +10,33 @@ const CHANNEL_ID = "800000000000000001";
 const OTHER_CHANNEL_ID = "800000000000000002";
 const ROLE_ID = "700000000000000001";
 
+describe("schema 69: several staff and mod roles", () => {
+  it("turns the one saved staff role and mod role into lists of one", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "rabble-team-roles-"));
+    const file = join(folder, "bot.db");
+    let db = openDatabase(file);
+    db.exec(`
+      INSERT INTO guild_settings (guild_id, key, value) VALUES
+        ('1', 'staffRoleId', '"11"'), ('1', 'modRoleId', '"12"'),
+        ('2', 'modRoleId', '"21"'), ('2', 'modRoleIds', '["22","23"]'),
+        ('3', 'staffRoleId', 'null'), ('3', 'logsChannelId', '"31"');
+      PRAGMA user_version = 68;
+    `);
+    closeDatabase(db);
+
+    db = openDatabase(file);
+    expect(db.prepare("PRAGMA user_version").get().user_version).toBe(SCHEMA_VERSION);
+    const settings = new GuildSettings(db);
+    expect(settings.all("1")).toEqual({ staffRoleIds: ["11"], modRoleIds: ["12"] });
+    // A list that is already there wins.
+    expect(settings.all("2")).toEqual({ modRoleIds: ["22", "23"] });
+    expect(settings.all("3")).toEqual({ logsChannelId: "31" });
+    expect(db.prepare("SELECT COUNT(*) AS total FROM guild_settings WHERE key IN ('staffRoleId', 'modRoleId')").get().total).toBe(0);
+    closeDatabase(db);
+    await rm(folder, { recursive: true, force: true });
+  });
+});
+
 describe("GuildSettings", () => {
   let folder;
   let dbFile;
@@ -40,31 +67,31 @@ describe("GuildSettings", () => {
 
   it("starts empty when nothing is saved", async () => {
     const settings = await load();
-    expect(settings.get(GUILD_ID, Setting.STAFF_ROLE)).toBeUndefined();
+    expect(settings.get(GUILD_ID, Setting.STAFF_ROLES)).toBeUndefined();
     expect(settings.getList(GUILD_ID, Setting.LOG_IGNORED_CHANNELS)).toEqual([]);
   });
 
   it("saves each setting and reads them back after a restart", async () => {
     const settings = await load();
     await settings.set(GUILD_ID, Setting.COUNTRY_CHANNEL, CHANNEL_ID);
-    await settings.set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);
+    await settings.set(GUILD_ID, Setting.STAFF_ROLES, ROLE_ID);
     await settings.set(GUILD_ID, Setting.DISABLED_LOG_EVENTS, ["messageEdit"]);
 
     const reloaded = await load();
     expect(reloaded.get(GUILD_ID, Setting.COUNTRY_CHANNEL)).toBe(CHANNEL_ID);
-    expect(reloaded.get(GUILD_ID, Setting.STAFF_ROLE)).toBe(ROLE_ID);
+    expect(reloaded.get(GUILD_ID, Setting.STAFF_ROLES)).toBe(ROLE_ID);
     expect(reloaded.getList(GUILD_ID, Setting.DISABLED_LOG_EVENTS)).toEqual(["messageEdit"]);
   });
 
   it("clears one setting without touching the other", async () => {
     const settings = await load();
     await settings.set(GUILD_ID, Setting.COUNTRY_CHANNEL, CHANNEL_ID);
-    await settings.set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);
+    await settings.set(GUILD_ID, Setting.STAFF_ROLES, ROLE_ID);
     await settings.clear(GUILD_ID, Setting.COUNTRY_CHANNEL);
 
     const reloaded = await load();
     expect(reloaded.get(GUILD_ID, Setting.COUNTRY_CHANNEL)).toBeUndefined();
-    expect(reloaded.get(GUILD_ID, Setting.STAFF_ROLE)).toBe(ROLE_ID);
+    expect(reloaded.get(GUILD_ID, Setting.STAFF_ROLES)).toBe(ROLE_ID);
   });
 
   it("toggles items in a list setting", async () => {
@@ -82,13 +109,13 @@ describe("GuildSettings", () => {
     await writeFile(jsonFile, JSON.stringify({ [GUILD_ID]: { staffRoleId: ROLE_ID, logsChannelId: CHANNEL_ID, junk: "x" } }));
 
     const settings = await load();
-    expect(settings.get(GUILD_ID, Setting.STAFF_ROLE)).toBe(ROLE_ID);
+    expect(settings.get(GUILD_ID, Setting.STAFF_ROLES)).toEqual([ROLE_ID]);
     expect(settings.get(GUILD_ID, Setting.LOGS_CHANNEL)).toBe(CHANNEL_ID);
     expect(settings.get(GUILD_ID, "junk")).toBeUndefined();
     expect(JSON.parse(await readFile(`${jsonFile}.migrated`, "utf8"))[GUILD_ID].staffRoleId).toBe(ROLE_ID);
     await expect(readFile(jsonFile)).rejects.toThrow();
 
-    expect((await load()).get(GUILD_ID, Setting.STAFF_ROLE)).toBe(ROLE_ID);
+    expect((await load()).get(GUILD_ID, Setting.STAFF_ROLES)).toEqual([ROLE_ID]);
   });
 
   it("carries over the channel saved by the oldest versions", async () => {
@@ -98,12 +125,12 @@ describe("GuildSettings", () => {
   });
 
   it("ignores old files once the database has settings", async () => {
-    await (await load()).set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);
+    await (await load()).set(GUILD_ID, Setting.STAFF_ROLES, ROLE_ID);
     await writeFile(jsonFile, JSON.stringify({ [GUILD_ID]: { countryChannelId: CHANNEL_ID } }));
 
     const settings = await load();
     expect(settings.get(GUILD_ID, Setting.COUNTRY_CHANNEL)).toBeUndefined();
-    expect(settings.get(GUILD_ID, Setting.STAFF_ROLE)).toBe(ROLE_ID);
+    expect(settings.get(GUILD_ID, Setting.STAFF_ROLES)).toBe(ROLE_ID);
   });
 
   it("refuses to start with a corrupted settings.json instead of silently dropping settings", async () => {
@@ -115,21 +142,21 @@ describe("GuildSettings", () => {
     const OTHER_GUILD = "900000000000000002";
     const bot = await load();
     const dashboard = await load();
-    await bot.set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);
-    await bot.set(OTHER_GUILD, Setting.STAFF_ROLE, ROLE_ID);
+    await bot.set(GUILD_ID, Setting.STAFF_ROLES, ROLE_ID);
+    await bot.set(OTHER_GUILD, Setting.STAFF_ROLES, ROLE_ID);
     expect(dashboard.reloadIfChanged()).toBe(true);
-    expect(dashboard.get(OTHER_GUILD, Setting.STAFF_ROLE)).toBe(ROLE_ID);
+    expect(dashboard.get(OTHER_GUILD, Setting.STAFF_ROLES)).toBe(ROLE_ID);
 
     // A write to another table (XP, logins) re-reads nothing.
     databases[0].prepare("INSERT INTO member_xp (guild_id, user_id, xp) VALUES (?, ?, ?)").run(GUILD_ID, "1", 5);
     expect(dashboard.reloadIfChanged()).toBe(false);
 
-    const before = bot.get(OTHER_GUILD, Setting.STAFF_ROLE);
+    const before = bot.get(OTHER_GUILD, Setting.STAFF_ROLES);
     await dashboard.set(GUILD_ID, Setting.LOGS_CHANNEL, CHANNEL_ID);
-    await dashboard.clear(OTHER_GUILD, Setting.STAFF_ROLE);
+    await dashboard.clear(OTHER_GUILD, Setting.STAFF_ROLES);
     expect(bot.reloadIfChanged()).toBe(true);
     expect(before).toBe(ROLE_ID);
-    expect(bot.all(GUILD_ID)).toEqual({ [Setting.STAFF_ROLE]: ROLE_ID, [Setting.LOGS_CHANNEL]: CHANNEL_ID });
+    expect(bot.all(GUILD_ID)).toEqual({ [Setting.STAFF_ROLES]: ROLE_ID, [Setting.LOGS_CHANNEL]: CHANNEL_ID });
     expect(bot.all(OTHER_GUILD)).toEqual({});
     expect(bot.reloadIfChanged()).toBe(false);
   });
@@ -160,8 +187,8 @@ describe("GuildSettings", () => {
 
   it("keeps settings in memory only when there is no database", async () => {
     const settings = new GuildSettings();
-    await settings.set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);
-    expect(settings.get(GUILD_ID, Setting.STAFF_ROLE)).toBe(ROLE_ID);
+    await settings.set(GUILD_ID, Setting.STAFF_ROLES, ROLE_ID);
+    expect(settings.get(GUILD_ID, Setting.STAFF_ROLES)).toBe(ROLE_ID);
   });
 });
 

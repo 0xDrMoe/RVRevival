@@ -2,12 +2,12 @@
 // else (log events, ignored channels and roles, log options, automatic
 // punishments for warnings) is on the dashboard, which /settings show links to.
 //
-//   /settings staff-role role:@Staff             members with this role can use /country-staff
+//   /settings staff-role role:@Staff             adds a staff role (/country-staff), or removes it if it already is one; up to 5
 //   /settings country-channel channel:#roles     only allow /country in #roles; other messages there are deleted
 //   /settings logs-channel channel:#bot-logs     log everything members do with the bot in #bot-logs
 //   /settings mod-log-channel channel:#mod-log   post moderation cases in #mod-log (otherwise the logs channel)
 //   /settings server-log-channel channel:#server-log   log edits, deletions, joins, leaves and role changes
-//   /settings mod-role role:@Mods                members with this role can use the moderation commands
+//   /settings mod-role role:@Mods                adds a mod role (moderation commands), or removes it if it already is one; up to 5
 //   /settings automod …                          set up automod (see automodSettings.js)
 //   /settings clear setting:<any setting>
 //   /settings show                               list the current settings, with a link to the dashboard
@@ -15,6 +15,7 @@
 // Only members with the Manage Server permission can see or use it.
 
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { MAX_TEAM_ROLES, staffRoleIds, teamRoleList } from "../moderation/checks.js";
 import { normalizeAutomod } from "../automod/config.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -32,9 +33,11 @@ const SETTING_OPTION = "setting";
 // Discord shows at most this many autocomplete suggestions.
 const MAX_SUGGESTIONS = 25;
 
+const mentions = (roleIds) => roleIds.map((id) => `<@&${id}>`).join(", ");
+
 // The choices for /settings clear, and the message for each.
 const CLEARABLE = [
-  { value: Setting.STAFF_ROLE, nameKey: "settingsStaffRoleName", clearedKey: "settingsStaffRoleCleared" },
+  { value: Setting.STAFF_ROLES, nameKey: "settingsStaffRoleName", clearedKey: "settingsStaffRoleCleared" },
   { value: Setting.COUNTRY_CHANNEL, nameKey: "settingsCountryChannelName", clearedKey: "settingsCountryChannelCleared" },
   { value: Setting.LOGS_CHANNEL, nameKey: "settingsLogsChannelName", clearedKey: "settingsLogsChannelCleared" },
   { value: Setting.MOD_LOG_CHANNEL, nameKey: "settingsModLogChannelName", clearedKey: "settingsModLogChannelCleared" },
@@ -43,7 +46,7 @@ const CLEARABLE = [
     nameKey: "settingsServerLogChannelName",
     clearedKey: "settingsServerLogChannelCleared",
   },
-  { value: Setting.MOD_ROLE, nameKey: "settingsModRoleName", clearedKey: "settingsModRoleCleared" },
+  { value: Setting.MOD_ROLES, nameKey: "settingsModRoleName", clearedKey: "settingsModRoleCleared" },
   { value: Setting.DISABLED_LOG_EVENTS, nameKey: "settingsLogEventsName", clearedKey: "settingsLogEventsCleared" },
   { value: Setting.LOG_IGNORED_CHANNELS, nameKey: "settingsLogIgnoreName", clearedKey: "settingsLogIgnoreCleared" },
   { value: Setting.LOG_IGNORED_ROLES, nameKey: "settingsLogIgnoreRoleName", clearedKey: "settingsLogIgnoreRoleCleared" },
@@ -163,6 +166,27 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
       return { status: Status.SUCCESS, note: [setKey, warningKey].map((key) => translate("en", key, values)).join("\n") };
     };
 
+    // Adds the chosen role to a staff or mod roles setting, or removes it if
+    // it's already there. A full list refuses a new role.
+    const toggleTeamRole = async (setting, keys) => {
+      const role = interaction.options.getRole(ROLE_OPTION, true);
+      if (role.id === guildId) {
+        return reply(Status.REFUSED, keys.everyone);
+      }
+      const current = teamRoleList(guildSettings.get(guildId, setting));
+      const values = { role: `<@&${role.id}>`, max: MAX_TEAM_ROLES };
+      if (current.includes(role.id)) {
+        const rest = current.filter((id) => id !== role.id);
+        await (rest.length > 0 ? guildSettings.set(guildId, setting, rest) : guildSettings.clear(guildId, setting));
+        return reply(Status.SUCCESS, keys.removed, values);
+      }
+      if (current.length >= MAX_TEAM_ROLES) {
+        return reply(Status.REFUSED, "settingsTeamRolesFull", values);
+      }
+      await guildSettings.set(guildId, setting, [...current, role.id]);
+      return reply(Status.SUCCESS, keys.added, values);
+    };
+
     if (!interaction.inCachedGuild()) {
       return reply(Status.REFUSED, "guildOnly");
     }
@@ -197,13 +221,8 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
 
     switch (interaction.options.getSubcommand()) {
       case "staff-role": {
-        const role = interaction.options.getRole(ROLE_OPTION, true);
-        // @everyone has the server's ID. Making it the staff role would let anyone change countries.
-        if (role.id === guildId) {
-          return reply(Status.REFUSED, "settingsStaffRoleEveryone");
-        }
-        await guildSettings.set(guildId, Setting.STAFF_ROLE, role.id);
-        return reply(Status.SUCCESS, "settingsStaffRoleSet", { role: `<@&${role.id}>` });
+        // @everyone has the server's ID. Making it a staff role would let anyone change countries.
+        return toggleTeamRole(Setting.STAFF_ROLES, { everyone: "settingsStaffRoleEveryone", added: "settingsStaffRoleSet", removed: "settingsStaffRoleRemoved" });
       }
       case "country-channel":
         return setChannel(
@@ -224,13 +243,8 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
           "settingsLogsChannelNeedsPermissions",
         );
       case "mod-role": {
-        const role = interaction.options.getRole(ROLE_OPTION, true);
-        // Making @everyone the mod role would let anyone ban, kick and time out.
-        if (role.id === guildId) {
-          return reply(Status.REFUSED, "settingsModRoleEveryone");
-        }
-        await guildSettings.set(guildId, Setting.MOD_ROLE, role.id);
-        return reply(Status.SUCCESS, "settingsModRoleSet", { role: `<@&${role.id}>` });
+        // Making @everyone a mod role would let anyone ban, kick and time out.
+        return toggleTeamRole(Setting.MOD_ROLES, { everyone: "settingsModRoleEveryone", added: "settingsModRoleSet", removed: "settingsModRoleRemoved" });
       }
       case "clear": {
         const choice = CLEARABLE.find(({ value }) => value === interaction.options.getString(SETTING_OPTION, true));
@@ -241,19 +255,19 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
         return reply(Status.SUCCESS, choice.clearedKey);
       }
       case "show": {
-        const staffRoleId = guildSettings.get(guildId, Setting.STAFF_ROLE);
+        const staffRoles = staffRoleIds(guildSettings, guildId);
         const channelId = guildSettings.get(guildId, Setting.COUNTRY_CHANNEL);
         const logsChannelId = guildSettings.get(guildId, Setting.LOGS_CHANNEL);
         const modLogChannelId = guildSettings.get(guildId, Setting.MOD_LOG_CHANNEL);
         const serverLogChannelId = guildSettings.get(guildId, Setting.SERVER_LOG_CHANNEL);
-        const modRoleId = guildSettings.get(guildId, Setting.MOD_ROLE);
+        const modRoles = teamRoleList(guildSettings.get(guildId, Setting.MOD_ROLES));
         const offEvents = LOG_EVENTS.filter((event) => guildSettings.getList(guildId, Setting.DISABLED_LOG_EVENTS).includes(event));
         const ignored = guildSettings.getList(guildId, Setting.LOG_IGNORED_CHANNELS);
         const ignoredRoles = guildSettings.getList(guildId, Setting.LOG_IGNORED_ROLES);
         const options = logOptionsOf(guildSettings, guildId);
         const warnSteps = normalizeWarnThresholds(guildSettings.get(guildId, Setting.WARN_THRESHOLDS));
         const lines = [
-          staffRoleId ? text("settingsShowStaffRole", { role: `<@&${staffRoleId}>` }) : text("settingsShowNoStaffRole"),
+          staffRoles.length > 0 ? text("settingsShowStaffRole", { role: mentions(staffRoles) }) : text("settingsShowNoStaffRole"),
           channelId ? text("settingsShowCountryChannel", { channel: `<#${channelId}>` }) : text("settingsShowNoCountryChannel"),
           logsChannelId ? text("settingsShowLogsChannel", { channel: `<#${logsChannelId}>` }) : text("settingsShowNoLogsChannel"),
           modLogChannelId
@@ -262,7 +276,7 @@ export function createSettingsCommand({ guildSettings, forcedLanguage, dashboard
           serverLogChannelId
             ? text("settingsShowServerLogChannel", { channel: `<#${serverLogChannelId}>` })
             : text("settingsShowNoServerLogChannel"),
-          modRoleId ? text("settingsShowModRole", { role: `<@&${modRoleId}>` }) : text("settingsShowNoModRole"),
+          modRoles.length > 0 ? text("settingsShowModRole", { role: mentions(modRoles) }) : text("settingsShowNoModRole"),
           offEvents.length > 0
             ? text("settingsShowLogEvents", { events: offEvents.map((event) => logEventName(event, language)).join(", ") })
             : text("settingsShowAllLogEvents"),

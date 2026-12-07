@@ -274,7 +274,7 @@ describe("automod", () => {
     ],
     ["the mod role", (sent) => Object.assign(sent, { member: fakeMember(TARGET_ID, { roleIds: [STAFF_ROLE_ID] }) })],
   ])("leaves %s alone", async (_name, change) => {
-    await guildSettings.set(GUILD_ID, Setting.MOD_ROLE, STAFF_ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.MOD_ROLES, STAFF_ROLE_ID);
     await use(automodWith({ bannedWords: { words: ["noob"] } }));
     const sent = change(message("noob"));
     await automod.handleMessage(sent);

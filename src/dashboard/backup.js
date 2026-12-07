@@ -303,6 +303,24 @@ export function buildBackup({ guildId, guildName, settings, secret, now = Date.n
   return secret ? { ...withChecksum, signature: signature(secret, guildId, saved) } : withChecksum;
 }
 
+// Backups from before 3.17.0 hold one staff role and one mod role
+// (staffRoleId, modRoleId). They come back as lists of one, unless the file
+// already has the list.
+const LEGACY_TEAM_ROLES = Object.freeze({ staffRoleId: Setting.STAFF_ROLES, modRoleId: Setting.MOD_ROLES });
+
+function withTeamRoleLists(settings) {
+  const result = {};
+  for (const [name, value] of Object.entries(settings)) {
+    const list = LEGACY_TEAM_ROLES[name];
+    if (!list) {
+      result[name] = value;
+    } else if (!(list in settings) && typeof value === "string") {
+      result[list] = [value];
+    }
+  }
+  return result;
+}
+
 // A saved value the way the settings check writes it (tags sorted, say), so
 // equal settings compare equal however they were saved.
 function normalized(setting, value, server) {
@@ -335,7 +353,7 @@ export function planRestore(backup, { guildId, channels, roles, isOwner, canMana
   const skipped = [];
   let unchanged = 0;
   // Older backups keep automod's warning escalation, now a warning step.
-  for (const [setting, value] of Object.entries(foldEscalationInto(backup.settings))) {
+  for (const [setting, value] of Object.entries(withTeamRoleLists(foldEscalationInto(backup.settings)))) {
     if (!KNOWN.has(setting) || NOT_BACKED_UP.has(setting)) {
       skipped.push({ setting, reason: "unknown" });
       continue;

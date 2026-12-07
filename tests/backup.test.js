@@ -47,17 +47,25 @@ describe("settings backup", () => {
       backupOf({
         [Setting.LOGS_CHANNEL]: TEXT_ID,
         [Setting.MOD_LOG_CHANNEL]: GONE_ID,
-        [Setting.STAFF_ROLE]: ROLE_ID,
+        [Setting.STAFF_ROLES]: [ROLE_ID],
         [Setting.ANTI_NUKE]: { enabled: true },
         [Setting.LOCKDOWN]: {},
       }),
       server(),
     );
-    expect(plan.apply).toEqual({ [Setting.LOGS_CHANNEL]: TEXT_ID, [Setting.STAFF_ROLE]: ROLE_ID });
+    expect(plan.apply).toEqual({ [Setting.LOGS_CHANNEL]: TEXT_ID, [Setting.STAFF_ROLES]: [ROLE_ID] });
     expect(plan.skipped).toEqual([
       expect.objectContaining({ setting: Setting.MOD_LOG_CHANNEL, reason: "invalid", message: expect.any(String) }),
       { setting: Setting.ANTI_NUKE, reason: "owner-only" },
     ]);
+  });
+
+  it("brings back the one staff role and mod role of an older backup as lists", () => {
+    const old = { format: LEGACY_FORMAT, version: 1, guild: { id: GUILD_ID }, settings: { staffRoleId: ROLE_ID, modRoleId: ROLE_ID } };
+    expect(planRestore(old, server()).apply).toEqual({ [Setting.STAFF_ROLES]: [ROLE_ID], [Setting.MOD_ROLES]: [ROLE_ID] });
+    // A file that already has the list keeps it.
+    const both = { ...old, settings: { staffRoleId: GONE_ID, [Setting.STAFF_ROLES]: [ROLE_ID] } };
+    expect(planRestore(both, server())).toMatchObject({ apply: { [Setting.STAFF_ROLES]: [ROLE_ID] }, skipped: [] });
   });
 
   it("restores command permissions only for the owner or whoever added the bot, and never who added it", () => {

@@ -4,25 +4,45 @@
 import { PermissionFlagsBits } from "discord.js";
 import { Setting } from "../settings/guildSettings.js";
 
-// The role that may use every moderation command: the mod role from /settings,
-// or the staff role if no mod role is set. Once a permission setup was chosen
-// on the dashboard, the staff role is only for country changes.
-export function moderatorRoleId(guildSettings, guildId) {
-  const modRoleId = guildSettings?.get(guildId, Setting.MOD_ROLE);
-  if (modRoleId || guildSettings?.get(guildId, Setting.PERMISSION_PRESET)) {
-    return modRoleId;
-  }
-  return guildSettings?.get(guildId, Setting.STAFF_ROLE);
+// A server may name up to this many staff roles, and this many mod roles.
+export const MAX_TEAM_ROLES = 5;
+
+// A saved staff or mod roles setting as a list of role IDs. Versions before
+// 3.17.0 saved a single role ID, which reads as a list of one.
+export function teamRoleList(value) {
+  const list = Array.isArray(value) ? value : value === null || value === undefined ? [] : [value];
+  return [...new Set(list.filter((id) => typeof id === "string" && id !== ""))].slice(0, MAX_TEAM_ROLES);
 }
 
-// Members with the Discord permission, or with the moderator role, may use a
+// The staff roles from /settings: members with any of them may use /country-staff.
+export function staffRoleIds(guildSettings, guildId) {
+  return teamRoleList(guildSettings?.get(guildId, Setting.STAFF_ROLES));
+}
+
+// The roles that may use every moderation command: the mod roles from
+// /settings, or the staff roles if no mod role is set. Once a permission setup
+// was chosen on the dashboard, the staff roles are only for country changes.
+export function moderatorRoleIds(guildSettings, guildId) {
+  const modRoles = teamRoleList(guildSettings?.get(guildId, Setting.MOD_ROLES));
+  if (modRoles.length > 0 || guildSettings?.get(guildId, Setting.PERMISSION_PRESET)) {
+    return modRoles;
+  }
+  return staffRoleIds(guildSettings, guildId);
+}
+
+// Whether a member (or a role cache) holds any of the roles in `roleIds`.
+export function holdsAnyRole(member, roleIds) {
+  const cache = member?.roles?.cache ?? member;
+  return roleIds.some((id) => Boolean(cache?.has?.(id)));
+}
+
+// Members with the Discord permission, or with any moderator role, may use a
 // moderation command.
 export function isModerator(interaction, permission, guildSettings) {
   if (interaction.memberPermissions?.has(permission)) {
     return true;
   }
-  const roleId = moderatorRoleId(guildSettings, interaction.guildId);
-  return Boolean(roleId && interaction.member?.roles?.cache?.has(roleId));
+  return holdsAnyRole(interaction.member, moderatorRoleIds(guildSettings, interaction.guildId));
 }
 
 const topPosition = (member) => member?.roles?.highest?.position ?? 0;

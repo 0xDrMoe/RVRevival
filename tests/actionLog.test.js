@@ -129,7 +129,7 @@ describe("buildCommandLogEmbed", () => {
       [
         `**Refused** · \`/country-staff set\` in <#${CHANNEL_ID}>`,
         `member: <@${TARGET_ID}> · country: \`Canada\``,
-        "> Only members with the <@&700000000000000001> role can use this command.",
+        "> Only members with one of these roles can use this command: <@&700000000000000001>",
       ].join("\n"),
     );
     expect(embed.footer.text).toBe(`User ID ${USER_ID}`);

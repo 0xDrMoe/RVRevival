@@ -13,7 +13,7 @@
 import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
-import { moderatorRoleId } from "../moderation/checks.js";
+import { moderatorRoleIds, staffRoleIds } from "../moderation/checks.js";
 import { auditReason } from "../moderation/moderationService.js";
 import { Setting } from "../settings/guildSettings.js";
 import { LogRoute } from "../logs/logRoutes.js";
@@ -141,9 +141,9 @@ export function checkJoinGate(value) {
 
 // --- Lockdown ---------------------------------------------------------------
 
-// Roles that count as members: not bot roles, not staff, not the mod or staff role.
+// Roles that count as members: not bot roles, not staff, not a mod or staff role.
 function memberRoles(guild, guildSettings) {
-  const staffIds = new Set([moderatorRoleId(guildSettings, guild.id), guildSettings.get(guild.id, Setting.STAFF_ROLE)].filter(Boolean));
+  const staffIds = new Set([...moderatorRoleIds(guildSettings, guild.id), ...staffRoleIds(guildSettings, guild.id)]);
   return [...guild.roles.cache.values()].filter(
     (role) =>
       role.id === guild.id ||

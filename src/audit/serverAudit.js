@@ -633,7 +633,7 @@ export function auditServer(snapshot) {
   if (!gate?.minAgeDays && !gate?.alertJoins) {
     add(Severity.LOW, Area.RABBLE, "join-gate-off", "Raid protection is not set up", "No new-account gate and no join alerts.", "Dashboard > Raid protection: set a minimum account age and join alerts.");
   }
-  if (!settings[Setting.MOD_ROLE] && !settings[Setting.PERMISSION_PRESET]) {
+  if (!(settings[Setting.MOD_ROLES]?.length > 0) && !settings[Setting.PERMISSION_PRESET]) {
     add(Severity.INFO, Area.RABBLE, "no-mod-role", "No moderator role is set in Rabble", "Rabble's moderation commands follow Discord permissions only.", "Dashboard > Permissions: apply a premade setup or pick the moderator role.");
   }
 

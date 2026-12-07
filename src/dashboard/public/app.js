@@ -443,6 +443,12 @@ function hero(title, intro, tone, { iconName, extra, lead, banner, eyebrow, fact
 
 const factChannel = (data, id) => (id ? channelName(data, id) : null);
 const factRole = (data, id) => (id ? roleName(data, id) : null);
+// The highest of several roles, with "+2" when there are more; null for none.
+function factRoles(data, ids = []) {
+  const known = data.roles.filter((role) => ids.includes(role.id));
+  const first = known[0]?.id ?? ids[0];
+  return first ? `${roleName(data, first)}${ids.length > 1 ? ` +${ids.length - 1}` : ""}` : null;
+}
 const factOnOff = (on) => ({ value: t(on ? "featureOn" : "featureOff"), state: on ? "on" : "off" });
 const factCount = (count, max) => ({ value: max ? `${formatNumber(count)}/${formatNumber(max)}` : formatNumber(count), state: count > 0 ? "on" : "unset" });
 // --- Plans (public/planLimits.js) -----------------------------------------------
@@ -499,7 +505,7 @@ const PAGE_FACTS = {
     { icon: "bell", label: t("factBump"), ...factOnOff(Boolean(s.channelAutomation?.bump)) },
   ],
   moderation: (s, data) => [
-    { icon: "shield", label: t("factModRole"), ...factValue(factRole(data, s.modRoleId)) },
+    { icon: "shield", label: t("factModRole"), ...factValue(factRoles(data, s.modRoleIds ?? [])) },
     { icon: "alert", label: t("factWarnSteps"), ...factCount((s.warnThresholds ?? []).length, MAX_WARN_THRESHOLDS) },
     { icon: "list", label: t("factModLog"), ...factValue(factChannel(data, s.modLogChannelId ?? s.logsChannelId)) },
   ],

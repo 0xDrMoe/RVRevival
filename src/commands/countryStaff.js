@@ -17,7 +17,7 @@ import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status, statusForOutcome } from "../logs/actionLog.js";
 import { CountryRoleService, Outcome } from "../roles/countryRoles.js";
 import { wrapMember, wrapServer } from "../roles/discordAdapters.js";
-import { Setting } from "../settings/guildSettings.js";
+import { holdsAnyRole, staffRoleIds } from "../moderation/checks.js";
 import { PlaceKind, PlaceMode, regionList } from "../countries/options.js";
 import { serverPlaces, suggestCountries } from "./country.js";
 
@@ -95,12 +95,12 @@ export function createCountryStaffCommand(options) {
       return refuse("guildOnly");
     }
 
-    const staffRoleId = guildSettings?.get(interaction.guildId, Setting.STAFF_ROLE);
-    if (!staffRoleId) {
+    const staffRoles = staffRoleIds(guildSettings, interaction.guildId);
+    if (staffRoles.length === 0) {
       return refuse("staffRoleNotSet");
     }
-    if (!interaction.member.roles.cache.has(staffRoleId)) {
-      return refuse("staffOnly", { role: `<@&${staffRoleId}>` });
+    if (!holdsAnyRole(interaction.member, staffRoles)) {
+      return refuse("staffOnly", { role: staffRoles.map((id) => `<@&${id}>`).join(", ") });
     }
 
     const target = interaction.options.getMember(MEMBER_OPTION);

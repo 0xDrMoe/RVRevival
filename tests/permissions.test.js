@@ -2,7 +2,7 @@ import { Collection, PermissionFlagsBits, PermissionsBitField, SlashCommandBuild
 import { beforeEach, describe, expect, it } from "vitest";
 import { checkLogRoutes, InvalidLogRoutes, LOG_ROUTES, normalizeLogRoutes, withoutChannel } from "../src/logs/logRoutes.js";
 import { LogEvent } from "../src/logs/serverLog.js";
-import { moderatorRoleId } from "../src/moderation/checks.js";
+import { moderatorRoleIds } from "../src/moderation/checks.js";
 import { createCommands } from "../src/commands/index.js";
 import { registrationPayload } from "../src/commands/registration.js";
 import { fakeLogger } from "./helpers/fakes.js";
@@ -77,7 +77,7 @@ describe("command rules", () => {
     });
 
     it("lets the mod role use moderation commands, and only those", async () => {
-      await settings.set(GUILD_ID, Setting.MOD_ROLE, MOD_ROLE);
+      await settings.set(GUILD_ID, Setting.MOD_ROLES, MOD_ROLE);
       expect(MOD_ROLE_COMMANDS.has("ban")).toBe(true);
       expect(commandVerdict(interaction({ roles: [MOD_ROLE] }), ban, settings)).toEqual({});
       const setup = command("settings", PermissionFlagsBits.ManageGuild);
@@ -140,7 +140,7 @@ describe("command rules", () => {
   describe("with Discord permissions not counting", () => {
     beforeEach(async () => {
       await settings.set(GUILD_ID, Setting.NATIVE_PERMISSIONS, false);
-      await settings.set(GUILD_ID, Setting.MOD_ROLE, MOD_ROLE);
+      await settings.set(GUILD_ID, Setting.MOD_ROLES, MOD_ROLE);
     });
 
     it("refuses a member who only has the Discord permission", () => {
@@ -253,8 +253,8 @@ describe("premade permission setups", () => {
 
   it("gives one team everything", () => {
     expect(planPreset(Preset.ONE_TEAM, { roles: { moderator: MOD_ROLE }, isRole })).toEqual({
-      [Setting.MOD_ROLE]: MOD_ROLE,
-      [Setting.STAFF_ROLE]: MOD_ROLE,
+      [Setting.MOD_ROLES]: [MOD_ROLE],
+      [Setting.STAFF_ROLES]: [MOD_ROLE],
       [Setting.DASHBOARD_ROLES]: [MOD_ROLE],
       [Setting.COMMAND_RULES]: null,
       [Setting.PERMISSION_PRESET]: Preset.ONE_TEAM,
@@ -264,7 +264,7 @@ describe("premade permission setups", () => {
   it("gives helpers the everyday commands and keeps hand-made limits", () => {
     const current = { [Setting.COMMAND_RULES]: { ban: { disabled: true }, warn: { roleIds: [MOD_ROLE], channelIds: [CHANNEL_ID] } } };
     const plan = planPreset(Preset.TWO_TEAMS, { roles: { moderator: MOD_ROLE, helper: HELPER_ROLE }, isRole, current });
-    expect(plan[Setting.STAFF_ROLE]).toBe(HELPER_ROLE);
+    expect(plan[Setting.STAFF_ROLES]).toEqual([HELPER_ROLE]);
     expect(plan[Setting.DASHBOARD_ROLES]).toEqual([MOD_ROLE, HELPER_ROLE]);
     expect(Object.keys(plan[Setting.COMMAND_RULES]).sort()).toEqual([...HELPER_COMMANDS, "ban"].sort());
     expect(plan[Setting.COMMAND_RULES].ban.disabled).toBe(true);
@@ -274,7 +274,7 @@ describe("premade permission setups", () => {
   it("leaves only Discord's permissions for admins-only", () => {
     const current = { [Setting.COMMAND_RULES]: { warn: { roleIds: [HELPER_ROLE] } } };
     expect(planPreset(Preset.ADMINS_ONLY, { isRole, current })).toMatchObject({
-      [Setting.MOD_ROLE]: null,
+      [Setting.MOD_ROLES]: null,
       [Setting.DASHBOARD_ROLES]: null,
       [Setting.COMMAND_RULES]: null,
     });
@@ -289,10 +289,10 @@ describe("premade permission setups", () => {
 
   it("stops the staff role doubling as the mod role once a setup is chosen", async () => {
     const settings = new GuildSettings();
-    await settings.set(GUILD_ID, Setting.STAFF_ROLE, HELPER_ROLE);
-    expect(moderatorRoleId(settings, GUILD_ID)).toBe(HELPER_ROLE);
+    await settings.set(GUILD_ID, Setting.STAFF_ROLES, HELPER_ROLE);
+    expect(moderatorRoleIds(settings, GUILD_ID)).toEqual([HELPER_ROLE]);
     await settings.set(GUILD_ID, Setting.PERMISSION_PRESET, Preset.ADMINS_ONLY);
-    expect(moderatorRoleId(settings, GUILD_ID)).toBeUndefined();
+    expect(moderatorRoleIds(settings, GUILD_ID)).toEqual([]);
   });
 });
 

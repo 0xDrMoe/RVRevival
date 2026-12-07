@@ -29,7 +29,7 @@
 // Discord's own gate. Limits a server adds under Integrations still apply.
 
 import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
-import { moderatorRoleId } from "../moderation/checks.js";
+import { moderatorRoleIds } from "../moderation/checks.js";
 import { Setting } from "../settings/guildSettings.js";
 
 export const MAX_RULE_ROLES = 25;
@@ -264,8 +264,7 @@ export function commandVerdict(interaction, command, guildSettings) {
     if (holds(bits, required)) {
       return verdict;
     }
-    const modRoleId = guildId && guildSettings ? moderatorRoleId(guildSettings, guildId) : null;
-    if (MOD_ROLE_COMMANDS.has(command.name) && modRoleId && hasAnyRole(member, [modRoleId])) {
+    if (MOD_ROLE_COMMANDS.has(command.name) && guildId && guildSettings && hasAnyRole(member, moderatorRoleIds(guildSettings, guildId))) {
       return verdict;
     }
     return { refusal: native ? "commandNoPermission" : "commandRuleNative", values: { command: command.name } };
@@ -304,7 +303,7 @@ export function commandVerdict(interaction, command, guildSettings) {
   if (native) {
     return checked(grant ? { grant } : {});
   }
-  if (required !== 0n && !grant && !hasAnyRole(member, [moderatorRoleId(guildSettings, guildId)].filter(Boolean))) {
+  if (required !== 0n && !grant && !hasAnyRole(member, moderatorRoleIds(guildSettings, guildId))) {
     return { refusal: "commandRuleNative", values: { command: command.name } };
   }
   return checked({ only: grant });

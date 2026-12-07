@@ -153,17 +153,17 @@ export function describeQuoteOptions(value) {
 //
 // `member` is a GuildMember, `permissions` its permissions (interaction.memberPermissions
 // for commands, so command rules from the Permissions page count), `ownerId`
-// the server owner, `modRoleId` the server's mod role (or undefined).
+// the server owner, `modRoleIds` the server's mod roles (a list, maybe empty).
 
 const hasAny = (member, ids) => ids.some((id) => member?.roles?.cache?.has(id));
 
-export function quoteAccess({ options, member, permissions, ownerId, modRoleId }) {
+export function quoteAccess({ options, member, permissions, ownerId, modRoleIds = [] }) {
   const admin = Boolean(member && (member.id === ownerId || permissions?.has?.("Administrator") || permissions?.has?.("ManageGuild")));
   let manage = admin;
   if (!manage && member) {
     manage = options.managerRoleIds.length > 0
       ? hasAny(member, options.managerRoleIds)
-      : Boolean(permissions?.has?.("ManageMessages") || (modRoleId && member.roles?.cache?.has(modRoleId)));
+      : Boolean(permissions?.has?.("ManageMessages") || hasAny(member, modRoleIds));
   }
   const denied = !manage && hasAny(member, options.denyRoleIds);
   const allowed = (ids) => manage || (!denied && (ids.length === 0 || hasAny(member, ids)));

@@ -23,7 +23,7 @@ import { canFeature, emojiMatches } from "../community/starboard.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { limitValues, Plan, planOf } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
-import { moderatorRoleId } from "../moderation/checks.js";
+import { moderatorRoleIds } from "../moderation/checks.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { createRateLimiter } from "../utils/rateLimits.js";
@@ -184,7 +184,7 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
       member,
       permissions,
       ownerId: guild.ownerId,
-      modRoleId: moderatorRoleId(guildSettings, guild.id),
+      modRoleIds: moderatorRoleIds(guildSettings, guild.id),
     });
   }
 
