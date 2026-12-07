@@ -21,6 +21,8 @@ import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTempl
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
 import { contextsUsing, exampleValues, fillVariables, findVariableProblems, variablesFor } from "./variables.js";
 import { h, icon, iconChip, svg } from "./ui.js";
+import { createLayoutBoards } from "./layoutBoard.js";
+import { GRID_COLUMNS } from "./layoutModel.js";
 import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
   discordPermissionLabel, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
@@ -1806,7 +1808,7 @@ function advancedHint(views, cards) {
     "basic",
     h(
       "section",
-      { class: "card advanced-hint span-all" },
+      { class: "card advanced-hint span-all", "data-layout-id": "advancedHint" },
       h(
         "div",
         { class: "advanced-hint-text" },
@@ -1837,6 +1839,50 @@ function revealInvalid(form, views) {
     },
     true,
   );
+}
+
+// --- Edit layout ---------------------------------------------------------------
+//
+// Everyone arranges a page's cards their own way (layoutBoard.js): the order,
+// each card's width and height, and which are hidden. A layout is the person's,
+// the same on every server, kept under the page's id.
+
+const layoutBoard = createLayoutBoards({ t, api, toast, remember, recall, userId: () => state.me?.user?.id });
+
+// The name of the string a text came from ("Welcome message" → "welcomeCard"),
+// so a card is known by the same id in every language.
+let stringNames = null;
+function stringNameOf(text) {
+  if (stringNames?.strings !== state.strings) {
+    const names = new Map();
+    for (const strings of [state.strings, state.english]) {
+      for (const [name, value] of Object.entries(strings)) {
+        if (!names.has(value)) {
+          names.set(value, name);
+        }
+      }
+    }
+    stringNames = { strings: state.strings, names };
+  }
+  return stringNames.names.get(text);
+}
+
+// The cards of a settings page as layout items. A card is known by
+// data-layout-id when it has one, else by its title's string name, else by the
+// first field in it, else by its place on the page. Cards are half the width
+// unless they ask for all of it.
+function settingsLayoutItems(container) {
+  const used = new Set();
+  return [...container.children].map((element, index) => {
+    const title = element.querySelector(":scope > .card-title, :scope > .toolbar > .card-title")?.textContent.trim();
+    const base = (element.dataset.layoutId || (title && stringNameOf(title)) || element.querySelector("[id]")?.id || `card${index + 1}`).replace(/[^A-Za-z0-9_.:-]/g, "_").slice(0, 56);
+    let id = base;
+    for (let copy = 2; used.has(id); copy += 1) {
+      id = `${base}~${copy}`;
+    }
+    used.add(id);
+    return { id, element, span: element.matches(".embed-layout, .span-all") ? GRID_COLUMNS : GRID_COLUMNS / 2, label: title || undefined };
+  });
 }
 
 // A settings page: cards of controls, and a save bar that appears when
@@ -1908,9 +1954,12 @@ function settingsPage({ data, pageId, intro, cards, fields, after = null, heroEx
         }
       },
     },
-    h("div", { class: "settings-cards" }, cards, guideSideCard(pageId, data), views ? advancedHint(views, cards.flat()) : null),
     saveBar,
   );
+  const cardArea = h("div", { class: "settings-cards" }, cards, guideSideCard(pageId, data), views ? advancedHint(views, cards.flat()) : null);
+  // With two cards or more, the person can arrange them (Edit layout).
+  const board = cardArea.childElementCount > 1 ? layoutBoard({ page: pageId, container: cardArea, items: settingsLayoutItems(cardArea) }) : null;
+  form.prepend(...[board?.control, cardArea].filter(Boolean));
   const heroWith = () => [views?.control, heroExtra()].filter(Boolean);
   let header = pageHero(pageId, intro, data, heroWith());
   show(guildLayout(data, pageId, header, form, after));
@@ -9255,27 +9304,60 @@ export async function showOverview(guildId) {
     element.classList.add(`ol-${area}`);
     return element;
   };
+  const recentCard = placed("recent", card(t("recentCases"), "clock", "blue", recent, h("a", { class: "button ghost small", href: casesLink() }, t("allCases"))));
+  const actionsCard = placed(
+    "actions",
+    card(
+      t("byAction"),
+      "barChart",
+      "amber",
+      breakdown.length > 0 ? h("div", { class: "meters aligned" }, breakdown) : h("p", { class: "muted empty" }, t("nothingYet")),
+    ),
+  );
+  const modsCard = placed("mods", card(t("topModerators"), "trophy", "green", leaderboard(stats.topModerators, "moderator"), h("a", { class: "card-more", href: staffStatsUrl(guildId) }, t("staffSeeAll"), icon("chevronRight", "icon small"))));
+  const membersCard = placed("members", card(t("topMembers"), "alert", "red", leaderboard(stats.topMembers, "user")));
+  if (commandsCard) {
+    placed("commands", commandsCard);
+  }
   const lists = h(
     "div",
     { class: "overview-lists-frame" },
     h(
       "div",
       { class: `overview-lists${commandsCard ? " has-commands" : ""}` },
-      placed("recent", card(t("recentCases"), "clock", "blue", recent, h("a", { class: "button ghost small", href: casesLink() }, t("allCases")))),
-      commandsCard ? placed("commands", commandsCard) : null,
-      placed(
-        "actions",
-        card(
-          t("byAction"),
-          "barChart",
-          "amber",
-          breakdown.length > 0 ? h("div", { class: "meters aligned" }, breakdown) : h("p", { class: "muted empty" }, t("nothingYet")),
-        ),
-      ),
-      placed("mods", card(t("topModerators"), "trophy", "green", leaderboard(stats.topModerators, "moderator"), h("a", { class: "card-more", href: staffStatsUrl(guildId) }, t("staffSeeAll"), icon("chevronRight", "icon small")))),
-      placed("members", card(t("topMembers"), "alert", "red", leaderboard(stats.topMembers, "user"))),
+      recentCard,
+      commandsCard,
+      actionsCard,
+      modsCard,
+      membersCard,
     ),
   );
+
+  // Everything under the header can be arranged (Edit layout). The widths are
+  // the ones the page's own layout gives each card on a wide screen.
+  const checkup = stats.checkup ? checkupCard(stats.checkup, guildId) : null;
+  const featureList = manage ? featuresCard(data) : null;
+  const planInfo = manage ? planCard(data) : null;
+  const setup = manage && !justAdded ? setupCard(data) : null;
+  const chartCard = card(t("chartTitle"), "chart", "pink", legend, chartBox);
+  const overviewCards = h("div", { class: "overview-cards" }, tiles, checkup, featureList, planInfo, setup, chartCard, lists);
+  const board = layoutBoard({
+    page: "overview",
+    container: overviewCards,
+    items: [
+      { id: "tiles", element: tiles, span: 12, label: t("layoutTiles") },
+      { id: "checkup", element: checkup, span: 12, label: t("checkupTitle") },
+      { id: "features", element: featureList, span: 12, label: t("featuresTitle") },
+      { id: "plan", element: planInfo, span: 12, label: t("layoutPlan") },
+      { id: "setup", element: setup, span: 12, label: t("setupTitle") },
+      { id: "chart", element: chartCard, span: 12 },
+      { id: "recent", element: recentCard, span: commandsCard ? 7 : 8 },
+      { id: "commands", element: commandsCard, span: 5 },
+      { id: "actions", element: actionsCard, span: 4 },
+      { id: "mods", element: modsCard, span: commandsCard ? 4 : 6 },
+      { id: "members", element: membersCard, span: commandsCard ? 4 : 6 },
+    ],
+  });
 
   show(
     guildLayout(
@@ -9293,13 +9375,8 @@ export async function showOverview(guildId) {
         ? h("div", { class: "added-welcome", role: "status" }, butterfly("added-fly"), h("div", {}, h("strong", {}, t("addedTitle", { name: guild.name })), h("p", {}, t("addedText"))))
         : null,
       justAdded && manage ? setupCard(data, { open: true }) : null,
-      tiles,
-      stats.checkup ? checkupCard(stats.checkup, guildId) : null,
-      manage ? featuresCard(data) : null,
-      manage ? planCard(data) : null,
-      manage && !justAdded ? setupCard(data) : null,
-      card(t("chartTitle"), "chart", "pink", legend, chartBox),
-      lists,
+      board.control,
+      overviewCards,
     ),
   );
 }

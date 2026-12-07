@@ -13545,3 +13545,415 @@ dialog.appearance::backdrop {
   width: 36px;
   height: 36px;
 }
+
+
+/* --- Edit layout (layoutBoard.js) -------------------------------------------------
+   A page that isn't customised keeps its own layout: none of this applies
+   until its container becomes a .layout-board (while editing, or once the
+   person has a layout of their own). The board is a 12-column grid; a card's
+   data-span is how many columns it takes. */
+
+.layout-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.layout-count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.layout-bar.is-editing {
+  position: sticky;
+  top: calc(var(--topbar) + 10px);
+  z-index: 6;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--border));
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 18%, transparent), var(--shadow-lift);
+}
+
+.layout-help {
+  display: flex;
+  flex: 1 1 320px;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.layout-help > .icon {
+  flex: none;
+  margin-top: 3px;
+  color: var(--accent);
+}
+
+.layout-help strong {
+  color: var(--text);
+}
+
+.layout-help-narrow {
+  display: none;
+}
+
+.layout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The Overview's cards, spaced as they were when they sat in the page itself. */
+.overview-cards:not(.layout-board) > * + * {
+  margin-top: var(--gap);
+}
+
+.layout-board,
+.settings-cards.layout-board {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--gap);
+  columns: auto;
+}
+
+.layout-board > .layout-item {
+  grid-column: span 6;
+  min-width: 0;
+  margin: 0;
+  animation: none;
+}
+
+.layout-board > [data-span="3"] { grid-column: span 3; }
+.layout-board > [data-span="4"] { grid-column: span 4; }
+.layout-board > [data-span="5"] { grid-column: span 5; }
+.layout-board > [data-span="6"] { grid-column: span 6; }
+.layout-board > [data-span="7"] { grid-column: span 7; }
+.layout-board > [data-span="8"] { grid-column: span 8; }
+.layout-board > [data-span="9"] { grid-column: span 9; }
+.layout-board > [data-span="10"] { grid-column: span 10; }
+.layout-board > [data-span="11"] { grid-column: span 11; }
+.layout-board > [data-span="12"] { grid-column: span 12; }
+
+/* Two in a row at most on a medium width, one on a narrow one. */
+.layout-board.is-medium > :is([data-span="3"], [data-span="4"], [data-span="5"]) {
+  grid-column: span 6;
+}
+
+.layout-board.is-narrow > .layout-item {
+  grid-column: 1 / -1;
+}
+
+.layout-board:not(.is-narrow) > .layout-tall {
+  height: var(--layout-height);
+  overflow: auto;
+}
+
+.layout-board:not(.is-editing) > .layout-hidden {
+  display: none;
+}
+
+/* The Overview's list cards keep their button at the bottom when lifted out of their own grid. */
+.overview-cards.layout-board > :is(.ol-recent, .ol-commands, .ol-actions, .ol-mods, .ol-members) {
+  display: flex;
+  flex-direction: column;
+}
+
+.overview-cards.layout-board > .ol-recent > .button {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+/* While editing: each card is covered by a shield that carries its controls. */
+.layout-board.is-editing > .layout-item {
+  position: relative;
+  min-height: 104px;
+  overflow: hidden;
+  outline: 2px dashed color-mix(in srgb, var(--accent) 45%, var(--border));
+  outline-offset: -2px;
+  user-select: none;
+}
+
+.layout-board.is-editing > .layout-hidden > :not(.layout-shield, .layout-tools) {
+  opacity: 0.3;
+}
+
+.layout-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--surface) 25%, transparent);
+  cursor: grab;
+}
+
+.layout-board.is-dragging,
+.layout-board.is-dragging .layout-shield,
+.layout-board.is-dragging .layout-grip {
+  cursor: grabbing;
+}
+
+.layout-board.is-editing > .is-dragged,
+.layout-board.is-editing > .is-resized {
+  z-index: 5;
+  outline-style: solid;
+  outline-color: var(--accent);
+  box-shadow: var(--shadow-lift);
+}
+
+.layout-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  z-index: 5;
+  grid-column: 1 / -1;
+  align-self: flex-end;
+  justify-self: end;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 12px;
+  margin-inline-start: auto;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  cursor: default;
+}
+
+.layout-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+}
+
+.layout-tool:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.layout-tool:disabled {
+  opacity: 0.35;
+}
+
+.layout-grip {
+  color: var(--accent);
+  cursor: grab;
+  touch-action: none;
+}
+
+.layout-sizes {
+  display: contents;
+}
+
+.layout-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--border);
+}
+
+.layout-size-name {
+  margin-inline-end: 2px;
+  color: var(--muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.layout-value {
+  min-width: 46px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+button.layout-auto {
+  min-height: 28px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  box-shadow: none;
+  text-decoration: underline dotted;
+}
+
+button.layout-auto:disabled {
+  opacity: 1;
+  color: var(--muted);
+  cursor: default;
+  text-decoration: none;
+}
+
+.layout-hide {
+  margin-inline-start: 4px;
+}
+
+/* In a small card the size controls drop their names to fit. */
+.layout-tools.is-compact .layout-size-name {
+  display: none;
+}
+
+.layout-tools.is-compact .layout-size {
+  padding-inline-start: 2px;
+}
+
+.layout-tools.is-compact .layout-value {
+  min-width: 38px;
+}
+
+.layout-tools.is-compact .layout-tool {
+  width: 28px;
+}
+
+/* A row of number tiles has no padding of its own. */
+.stats > .layout-tools {
+  margin: 8px 8px 0;
+  margin-inline-start: auto;
+}
+
+.layout-hide[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.layout-hidden-note {
+  position: absolute;
+  bottom: 10px;
+  inset-inline-start: 12px;
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.layout-shield.is-hidden .layout-hidden-note {
+  display: inline-flex;
+}
+
+/* The edges that are dragged to resize: right for width, bottom for height, the corner for both. */
+.layout-edge {
+  position: absolute;
+  touch-action: none;
+}
+
+.layout-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+  opacity: 0.7;
+}
+
+.layout-edge:hover::after,
+.is-resized .layout-edge::after {
+  opacity: 1;
+  background: var(--accent);
+}
+
+.layout-edge-w {
+  inset-block: 18px;
+  inset-inline-end: 0;
+  width: 12px;
+  cursor: ew-resize;
+}
+
+.layout-edge-w::after {
+  width: 4px;
+  height: 40px;
+  max-height: 60%;
+}
+
+.layout-edge-h {
+  bottom: 0;
+  inset-inline: 18px;
+  height: 12px;
+  cursor: ns-resize;
+}
+
+.layout-edge-h::after {
+  width: 40px;
+  max-width: 60%;
+  height: 4px;
+}
+
+.layout-edge-wh {
+  bottom: 0;
+  inset-inline-end: 0;
+  width: 18px;
+  height: 18px;
+  cursor: nwse-resize;
+}
+
+[dir="rtl"] .layout-edge-wh {
+  cursor: nesw-resize;
+}
+
+.layout-edge-wh::after {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+/* One column: only the order and what's hidden can change, and the arrows point up and down. */
+.layout-board.is-narrow .layout-sizes,
+.layout-board.is-narrow .layout-edge {
+  display: none;
+}
+
+.layout-board.is-narrow .layout-step .icon {
+  transform: rotate(90deg);
+}
+
+[dir="rtl"] .layout-board:not(.is-narrow) .layout-step .icon {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 700px) {
+  .layout-help-wide {
+    display: none;
+  }
+
+  .layout-help-narrow {
+    display: inline;
+  }
+
+  .layout-bar.is-editing {
+    top: calc(var(--topbar) + 6px);
+    padding: 8px 10px;
+  }
+
+  .layout-tool {
+    width: 40px;
+    min-height: 40px;
+  }
+}

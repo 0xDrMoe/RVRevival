@@ -164,6 +164,7 @@ const FEATURE_PARTS = [
         tips: [
           "A green dot in the sidebar means that feature is on. Sidebar groups fold open and shut from their heading; the group you are in is always open. On a phone, the sidebar is behind ☰.",
           "Busy pages open on **Basic**: the settings most servers need. Switch to **Advanced** at the top right for everything else. Nothing is lost either way, and each page remembers your choice.",
+          "**Edit layout** (above the cards on the Overview and on every settings page with two cards or more) lets you arrange the page your way: drag a card to move it, drag its right or bottom edge to make it wider or taller, hide the cards you don't use, and **Reset to default** to go back. Each card also has buttons for all of it, and its move handle takes the arrow keys (**Shift** with the arrow keys resizes). On a phone the cards stay in one column, so only the order and what's hidden change. Your layout is yours alone, the same on every server, and follows your Discord account to any browser.",
           "**Ctrl+K** (⌘K on a Mac), or the search box in the top bar, searches every page of the site, every topic in this guide and every command. It works before you log in too.",
           "Settings pages show a save bar when something changed, and ask before you leave with unsaved changes.",
           "Filter boxes match words in any order and ignore accents. **Esc** clears them.",
