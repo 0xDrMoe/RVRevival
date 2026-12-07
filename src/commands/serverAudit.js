@@ -5,8 +5,8 @@
 // For Rabble's developers only (the same people as the dashboard's Developer
 // section: the application's owner, its Developer Portal team and
 // DEVELOPER_IDS). It is never registered globally: the bot adds it only to
-// the developers' own servers (commands/developerCommands.js), and checks who
-// is asking on every use, so an admin there who finds it still can't run it.
+// servers a developer is in (commands/developerCommands.js), and checks who
+// is asking on every use, so anyone else there who finds it still can't run it.
 // `server` audits any other server Rabble is in, by ID.
 //
 // The answer is private: embeds with page buttons, plus the whole report as a
@@ -34,7 +34,8 @@ export function buildServerAuditCommandData() {
     .setName(COMMAND_NAME)
     .setDescription("Developers only: audit a server's roles, permissions and setup (read-only)")
     .setContexts(InteractionContextType.Guild)
-    // Hidden from everyone but the server's admins; the bot checks for a developer itself.
+    // Hidden from non-admins by default (developerCommands.js opens the list where a
+    // developer isn't an admin); the bot checks for a developer itself.
     .setDefaultMemberPermissions(0n)
     .addStringOption((option) => option.setName("server").setDescription("Another server Rabble is in, by ID (default: this one)").setAutocomplete(true))
     .toJSON();
