@@ -17,6 +17,25 @@
 
 export const CHANGELOG = [
   {
+    version: "3.17.0",
+    date: "2026-12-07",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "A server can have up to 5 staff roles and up to 5 mod roles. A member with any one of them counts, for `/country-staff`, every moderation command, tickets and automod.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "The dashboard's Staff roles and Mod roles settings are lists you add roles to, shown in your server's role order. The role you had is kept.",
+          "`/settings staff-role` and `/settings mod-role` add a role, or remove it if it already is one.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.16.0",
     date: "2026-12-07",
     changes: [

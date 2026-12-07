@@ -179,7 +179,7 @@ describe("lockdown", () => {
   it("treats the mod role as staff even without staff permissions", () => {
     const guild = fakeGuild([fakeChannel("800000000000000001", { posting: [MEMBERS_ROLE], overwrites: { [MEMBERS_ROLE]: { allow: [SendMessages] } } })]);
     const guildSettings = new GuildSettings();
-    guildSettings.set(GUILD_ID, Setting.MOD_ROLE, MEMBERS_ROLE);
+    guildSettings.set(GUILD_ID, Setting.MOD_ROLES, MEMBERS_ROLE);
     expect(planLockdown(guild, guildSettings).channels).toEqual([]);
   });
 

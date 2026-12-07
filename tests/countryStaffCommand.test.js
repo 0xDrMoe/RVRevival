@@ -75,7 +75,7 @@ describe("/country-staff", () => {
     server = new FakeServer();
     logger = fakeLogger();
     guildSettings = new GuildSettings();
-    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLE, STAFF_ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLES, STAFF_ROLE_ID);
   });
 
   it("changes a member's country", async () => {
@@ -112,6 +112,18 @@ describe("/country-staff", () => {
     const interaction = fakeInteraction("remove");
     await makeCommand().execute(interaction);
     expect(interaction.editReply).toHaveBeenCalledWith({ content: `<@${TARGET_ID}> doesn't have a country role.`, ...noPings });
+  });
+
+  it("lets a member with any one of several staff roles in, and names them all when refusing", async () => {
+    const SECOND = "700000000000000077";
+    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLES, [STAFF_ROLE_ID, SECOND]);
+    const allowed = fakeInteraction("set", { country: "Canada", callerRoles: [SECOND] });
+    const command = makeCommand();
+    expect(await command.execute(allowed)).not.toMatchObject({ key: "staffOnly" });
+
+    const refused = fakeInteraction("set", { country: "Canada", callerRoles: [] });
+    await command.execute(refused);
+    expect(refused.reply).toHaveBeenCalledWith(expect.objectContaining({ content: translate("en", "staffOnly", { role: `<@&${STAFF_ROLE_ID}>, <@&${SECOND}>` }) }));
   });
 
   it("refuses members without the staff role, even admins", async () => {

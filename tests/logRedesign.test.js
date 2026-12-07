@@ -42,7 +42,8 @@ describe("setting change lines", () => {
   });
 
   it("shows a one-value setting as before and after", () => {
-    expect(describeChange(Setting.MOD_ROLE, null, ROLE_ID, server)).toEqual([`*none* → <@&${ROLE_ID}>`]);
+    expect(describeChange(Setting.QUARANTINE_ROLE, null, ROLE_ID, server)).toEqual([`*none* → <@&${ROLE_ID}>`]);
+    expect(describeChange(Setting.MOD_ROLES, null, [ROLE_ID], server)).toEqual([`added <@&${ROLE_ID}>`]);
     expect(describeChange(Setting.DEHOIST, null, true, server)).toEqual(["off → on"]);
   });
 

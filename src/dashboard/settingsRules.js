@@ -31,6 +31,7 @@ import { changeLines, diffValues, serverMention } from "../logs/changeDiff.js";
 import { checkLogRoutes, describeLogRoutes, InvalidLogRoutes, normalizeLogRoutes } from "../logs/logRoutes.js";
 import { botCommandCatalog } from "../permissions/catalog.js";
 import { checkCommandRules, describeCommandRules, InvalidCommandRules, normalizeCommandRules } from "../permissions/commandRules.js";
+import { MAX_TEAM_ROLES } from "../moderation/checks.js";
 import { isModeratorRole } from "../permissions/moderatorPermissions.js";
 import { CUSTOM, PRESETS } from "../permissions/presets.js";
 import { checkMusic, describeMusic, InvalidMusic, normalizeMusic } from "../music/config.js";
@@ -81,8 +82,8 @@ export const SETUP_STEPS = Object.freeze(["logs", "serverLog", "modLog", "modRol
 
 // Each setting: the kind of value, and (for lists) what each item may be.
 export const SETTING_RULES = Object.freeze({
-  [Setting.STAFF_ROLE]: { kind: "role", label: "Staff role" },
-  [Setting.MOD_ROLE]: { kind: "role", label: "Mod role" },
+  [Setting.STAFF_ROLES]: { kind: "teamRoles", label: "Staff roles" },
+  [Setting.MOD_ROLES]: { kind: "teamRoles", label: "Mod roles" },
   [Setting.COUNTRY_CHANNEL]: { kind: "channel", types: POSTING_CHANNELS, label: "/country channel" },
   [Setting.COUNTRY_GUIDE]: { kind: "countryGuide", label: "Country guide" },
   [Setting.COUNTRY_ROLES]: { kind: "countryRoles", label: "Country roles" },
@@ -203,8 +204,9 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
       const steps = SETUP_STEPS.filter((step) => value.includes(step));
       return steps.length > 0 ? steps : null;
     }
+    case "teamRoles":
     case "roles": {
-      const most = setting === Setting.DASHBOARD_ROLES ? MAX_DASHBOARD_ROLES : MAX_IGNORED_ROLES;
+      const most = rule.kind === "teamRoles" ? MAX_TEAM_ROLES : setting === Setting.DASHBOARD_ROLES ? MAX_DASHBOARD_ROLES : MAX_IGNORED_ROLES;
       if (!Array.isArray(value) || value.length > most) {
         throw new InvalidSetting(setting, `Pick at most ${most} roles.`);
       }
@@ -734,6 +736,7 @@ export function describeValue(setting, value) {
     case "channels":
       return value.map((id) => `<#${id}>`).join(", ");
     case "roles":
+    case "teamRoles":
     case "autoroles":
       return value.map((id) => `<@&${id}>`).join(", ");
     case "tags":
@@ -834,7 +837,7 @@ const NORMALIZE = {
 };
 
 // What the IDs in a list setting are, for settings that are a bare list.
-const LIST_KEYS = { channels: "channelIds", roles: "roleIds", autoroles: "roleIds" };
+const LIST_KEYS = { channels: "channelIds", roles: "roleIds", teamRoles: "roleIds", autoroles: "roleIds" };
 
 // Better names than the keys give, for the first level of some settings.
 const KEY_LABELS = {

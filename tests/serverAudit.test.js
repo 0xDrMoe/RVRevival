@@ -61,7 +61,7 @@ function tidy(overrides = {}) {
         [Setting.LOGS_CHANNEL]: id(50),
         [Setting.ANTI_NUKE]: { enabled: true },
         [Setting.JOIN_GATE]: { minAgeDays: 3 },
-        [Setting.MOD_ROLE]: id(2),
+        [Setting.MOD_ROLES]: id(2),
       },
       problems: { checked: true, features: [], rolesTooHigh: [] },
       usedRoleIds: new Set([id(2)]),

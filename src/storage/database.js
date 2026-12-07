@@ -1150,6 +1150,16 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, page)
   ) WITHOUT ROWID;
   `,
+  // 69: a server can have several staff roles and several mod roles
+  // (moderation/checks.js). The one role each server had (staffRoleId,
+  // modRoleId) becomes a list of one under the new names.
+  `
+  INSERT OR IGNORE INTO guild_settings (guild_id, key, value)
+    SELECT guild_id, CASE key WHEN 'staffRoleId' THEN 'staffRoleIds' ELSE 'modRoleIds' END, json_array(json_extract(value, '$'))
+    FROM guild_settings
+    WHERE key IN ('staffRoleId', 'modRoleId') AND json_valid(value) AND json_type(value) = 'text';
+  DELETE FROM guild_settings WHERE key IN ('staffRoleId', 'modRoleId');
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

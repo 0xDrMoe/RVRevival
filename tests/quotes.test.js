@@ -66,7 +66,7 @@ describe("quote options", () => {
     expect(quoteAccess({ options, member: member(OTHER_ID, [VIP]), permissions: permissions(), ownerId: OWNER_ID }).make).toBe(true);
     expect(quoteAccess({ options, member: member(OTHER_ID, [VIP, BLOCKED]), permissions: permissions(), ownerId: OWNER_ID })).toMatchObject({ make: false, view: false, denied: true });
     expect(quoteAccess({ options, member: member(OTHER_ID), permissions: permissions("ManageMessages"), ownerId: OWNER_ID })).toMatchObject({ manage: true, make: true });
-    expect(quoteAccess({ options, member: member(OTHER_ID, [MOD]), permissions: permissions(), ownerId: OWNER_ID, modRoleId: MOD }).manage).toBe(true);
+    expect(quoteAccess({ options, member: member(OTHER_ID, [MOD]), permissions: permissions(), ownerId: OWNER_ID, modRoleIds: [MOD] }).manage).toBe(true);
     expect(quoteAccess({ options, member: member(OWNER_ID, [BLOCKED]), permissions: permissions(), ownerId: OWNER_ID }).make).toBe(true);
     // Manager roles replace Manage Messages.
     const managed = normalizeQuoteOptions({ managerRoleIds: [MOD] });

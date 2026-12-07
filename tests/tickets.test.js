@@ -326,7 +326,7 @@ describe("tickets", () => {
 
   it("uses the mod role when the panel has no staff role", async () => {
     const t = setup();
-    await t.guildSettings.set(GUILD_ID, Setting.MOD_ROLE, MOD_ROLE_ID);
+    await t.guildSettings.set(GUILD_ID, Setting.MOD_ROLES, MOD_ROLE_ID);
     await t.postPanel();
     await t.openTicket();
     expect(t.threads[0].send.mock.calls[0][0].allowedMentions.roles).toEqual([MOD_ROLE_ID]);

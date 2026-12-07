@@ -464,38 +464,41 @@ describe("dashboard", () => {
       method: "PUT",
       url: `/api/guilds/${GUILD_ID}/settings`,
       cookies,
-      payload: { modRoleId: ROLE_ID },
+      payload: { modRoleIds: [ROLE_ID] },
       headers: { origin: "https://evil.example" },
     });
     expect(forged.statusCode).toBe(403);
-    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLE)).toBeUndefined();
+    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toBeUndefined();
 
     const saved = await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, {
-      modRoleId: ROLE_ID,
+      modRoleIds: [ROLE_ID],
       disabledLogEvents: ["memberJoin"],
       logIgnoredChannels: [VOICE_ID],
     });
     expect(saved.statusCode).toBe(200);
-    expect(saved.json().settings).toMatchObject({ modRoleId: ROLE_ID, disabledLogEvents: ["memberJoin"] });
+    expect(saved.json().settings).toMatchObject({ modRoleIds: [ROLE_ID], disabledLogEvents: ["memberJoin"] });
     expect(guildSettings.getList(GUILD_ID, Setting.LOG_IGNORED_CHANNELS)).toEqual([VOICE_ID]);
     const [channelId, payload] = discord.postMessage.mock.calls[0];
     expect(channelId).toBe(LOGS_ID);
     expect(payload.embeds[0].title).toBe("Settings changed");
-    expect(payload.embeds[0].fields).toContainEqual({ name: "Mod role", value: `*none* → <@&${ROLE_ID}>` });
+    expect(payload.embeds[0].fields).toContainEqual({ name: "Mod roles", value: `added <@&${ROLE_ID}>` });
 
-    const cleared = await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { modRoleId: null });
-    expect(cleared.json().settings.modRoleId).toBeUndefined();
+    const cleared = await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { modRoleIds: null });
+    expect(cleared.json().settings.modRoleIds).toBeUndefined();
   });
 
   it("rejects invalid settings without saving any of them", async () => {
     const cookies = await login();
     const cases = [
-      { modRoleId: GUILD_ID },
-      { staffRoleId: "700000000000000099" },
+      { modRoleIds: [GUILD_ID] },
+      { staffRoleIds: ["700000000000000099"] },
+      // One role the old way, and more roles than a server may have.
+      { modRoleIds: ROLE_ID },
+      { staffRoleIds: Array.from({ length: 6 }, () => ROLE_ID) },
       { logsChannelId: VOICE_ID },
       { disabledLogEvents: ["everything"] },
       { somethingElse: "1" },
-      { modRoleId: ROLE_ID, logsChannelId: "nope" },
+      { modRoleIds: [ROLE_ID], logsChannelId: "nope" },
     ];
     for (const payload of cases) {
       const response = await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, payload);
@@ -568,7 +571,7 @@ describe("dashboard", () => {
     expect(guild.json()).toMatchObject({ access: "cases", settings: null, channels: [], roles: [], emojis: [] });
     expect((await app.inject({ method: "GET", url: `/api/guilds/${OTHER_GUILD_ID}/cases`, cookies })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: `/api/guilds/${OTHER_GUILD_ID}/stats`, cookies })).statusCode).toBe(200);
-    const settings = await write(cookies, "PUT", `/api/guilds/${OTHER_GUILD_ID}/settings`, { modRoleId: ROLE_ID });
+    const settings = await write(cookies, "PUT", `/api/guilds/${OTHER_GUILD_ID}/settings`, { modRoleIds: [ROLE_ID] });
     expect(settings.statusCode).toBe(403);
 
     // Changing or deleting a case needs Manage Server, like /case delete.
@@ -841,7 +844,7 @@ describe("dashboard", () => {
 
   it("records every dashboard change on the Activity page, even without a logs channel", async () => {
     const cookies = await login();
-    await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { modRoleId: ROLE_ID });
+    await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { modRoleIds: [ROLE_ID] });
     const at = Date.now() + 60 * 60 * 1000;
     const added = await write(cookies, "POST", `/api/guilds/${GUILD_ID}/scheduled`, { channelId: TEXT_ID, content: "Hi", at, intervalMs: null });
     expect(discord.postMessage).not.toHaveBeenCalled();
@@ -863,7 +866,7 @@ describe("dashboard", () => {
 
   it("filters the Activity page and undoes a settings change unless it changed again", async () => {
     const cookies = await login();
-    await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { modRoleId: ROLE_ID, logsChannelId: LOGS_ID });
+    await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { modRoleIds: [ROLE_ID], logsChannelId: LOGS_ID });
     const first = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/activity`, cookies })).json();
     expect(first.people).toEqual([{ userId: USER_ID, userName: "Moe" }]);
     expect(first.entries[0]).toMatchObject({ canUndo: true, undoneAt: null });
@@ -880,7 +883,7 @@ describe("dashboard", () => {
     const undone = await write(cookies, "POST", `/api/guilds/${GUILD_ID}/activity/${first.entries[0].id}/undo`, {});
     expect(undone.statusCode).toBe(200);
     expect(undone.json().skipped).toEqual(["Logs channel"]);
-    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLE)).toBeUndefined();
+    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toBeUndefined();
     expect(guildSettings.get(GUILD_ID, Setting.LOGS_CHANNEL)).toBe(TEXT_ID);
     const again = await write(cookies, "POST", `/api/guilds/${GUILD_ID}/activity/${first.entries[0].id}/undo`, {});
     expect(again.statusCode).toBe(404);
@@ -893,10 +896,10 @@ describe("dashboard", () => {
     // The undo itself can be undone, which brings the mod role back.
     const redo = await write(cookies, "POST", `/api/guilds/${GUILD_ID}/activity/${after.entries[0].id}/undo`, {});
     expect(redo.statusCode).toBe(200);
-    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLE)).toBe(ROLE_ID);
+    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toEqual([ROLE_ID]);
 
     // Changed again since: nothing left to undo.
-    await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { modRoleId: null });
+    await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { modRoleIds: null });
     const latest = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/activity`, cookies })).json();
     const redoEntry = latest.entries.find((entry) => entry.summary.startsWith("**Undid"));
     expect((await write(cookies, "POST", `/api/guilds/${GUILD_ID}/activity/${redoEntry.id}/undo`, {})).statusCode).toBe(409);
@@ -1568,13 +1571,13 @@ describe("dashboard", () => {
     expect(preview.statusCode).toBe(200);
     expect(preview.json()).toMatchObject({ dryRun: true });
     expect(preview.json().changes.map((change) => change.setting).sort()).toEqual(
-      [Setting.DASHBOARD_ROLES, Setting.MOD_ROLE, Setting.PERMISSION_PRESET, Setting.STAFF_ROLE].sort(),
+      [Setting.DASHBOARD_ROLES, Setting.MOD_ROLES, Setting.PERMISSION_PRESET, Setting.STAFF_ROLES].sort(),
     );
-    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLE)).toBeUndefined();
+    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toBeUndefined();
 
     const applied = await write(cookies, "POST", url, { preset: "oneTeam", roles: { moderator: ROLE_ID }, dryRun: false });
     expect(applied.statusCode).toBe(200);
-    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLE)).toBe(ROLE_ID);
+    expect(guildSettings.get(GUILD_ID, Setting.MOD_ROLES)).toEqual([ROLE_ID]);
     expect(guildSettings.get(GUILD_ID, Setting.DASHBOARD_ROLES)).toEqual([ROLE_ID]);
     expect(guildSettings.get(GUILD_ID, Setting.PERMISSION_PRESET)).toBe("oneTeam");
 
@@ -2296,13 +2299,13 @@ describe("dashboard", () => {
 
   it("downloads a settings backup and restores it after a preview", async () => {
     await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, LOGS_ID);
-    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLE, ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.STAFF_ROLES, [ROLE_ID]);
     const cookies = await login();
     const download = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/backup`, cookies });
     expect(download.statusCode).toBe(200);
     expect(download.headers["content-disposition"]).toMatch(new RegExp(`attachment; filename="settings-${GUILD_ID}-\\d{4}-\\d{2}-\\d{2}\\.json"`));
     const backup = download.json();
-    expect(backup.settings).toEqual({ [Setting.LOGS_CHANNEL]: LOGS_ID, [Setting.STAFF_ROLE]: ROLE_ID });
+    expect(backup.settings).toEqual({ [Setting.LOGS_CHANNEL]: LOGS_ID, [Setting.STAFF_ROLES]: [ROLE_ID] });
 
     await guildSettings.set(GUILD_ID, Setting.LOGS_CHANNEL, TEXT_ID);
     const url = `/api/guilds/${GUILD_ID}/backup/restore`;
@@ -2528,14 +2531,14 @@ describe("settings shared between the bot and the dashboard", () => {
     const dashboard = new GuildSettings(dashboardDb);
 
     expect(bot.reloadIfChanged()).toBe(false);
-    await dashboard.set(GUILD_ID, Setting.MOD_ROLE, ROLE_ID);
-    expect(bot.get(GUILD_ID, Setting.MOD_ROLE)).toBeUndefined();
+    await dashboard.set(GUILD_ID, Setting.MOD_ROLES, [ROLE_ID]);
+    expect(bot.get(GUILD_ID, Setting.MOD_ROLES)).toBeUndefined();
     expect(bot.reloadIfChanged()).toBe(true);
-    expect(bot.get(GUILD_ID, Setting.MOD_ROLE)).toBe(ROLE_ID);
+    expect(bot.get(GUILD_ID, Setting.MOD_ROLES)).toEqual([ROLE_ID]);
 
-    await dashboard.clear(GUILD_ID, Setting.MOD_ROLE);
+    await dashboard.clear(GUILD_ID, Setting.MOD_ROLES);
     bot.reloadIfChanged();
-    expect(bot.get(GUILD_ID, Setting.MOD_ROLE)).toBeUndefined();
+    expect(bot.get(GUILD_ID, Setting.MOD_ROLES)).toBeUndefined();
 
     closeDatabase(botDb);
     closeDatabase(dashboardDb);

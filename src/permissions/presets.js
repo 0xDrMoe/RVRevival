@@ -70,23 +70,23 @@ export function planPreset(preset, { roles = {}, isRole, current = {} }) {
   switch (preset) {
     case Preset.ADMINS_ONLY:
       return {
-        [Setting.MOD_ROLE]: null,
+        [Setting.MOD_ROLES]: null,
         [Setting.DASHBOARD_ROLES]: null,
         [Setting.COMMAND_RULES]: rulesWithGrants(rules, {}),
         [Setting.PERMISSION_PRESET]: preset,
       };
     case Preset.ONE_TEAM:
       return {
-        [Setting.MOD_ROLE]: moderator,
-        [Setting.STAFF_ROLE]: moderator,
+        [Setting.MOD_ROLES]: [moderator],
+        [Setting.STAFF_ROLES]: [moderator],
         [Setting.DASHBOARD_ROLES]: [moderator],
         [Setting.COMMAND_RULES]: rulesWithGrants(rules, {}),
         [Setting.PERMISSION_PRESET]: preset,
       };
     default:
       return {
-        [Setting.MOD_ROLE]: moderator,
-        [Setting.STAFF_ROLE]: helper,
+        [Setting.MOD_ROLES]: [moderator],
+        [Setting.STAFF_ROLES]: [helper],
         [Setting.DASHBOARD_ROLES]: [moderator, helper],
         [Setting.COMMAND_RULES]: rulesWithGrants(rules, Object.fromEntries(HELPER_COMMANDS.map((name) => [name, [helper]]))),
         [Setting.PERMISSION_PRESET]: preset,

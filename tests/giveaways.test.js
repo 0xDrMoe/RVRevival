@@ -153,7 +153,7 @@ describe("/giveaway", () => {
     expect(buildGiveawayCommandData().default_member_permissions).toBe(PermissionFlagsBits.ManageGuild.toString());
     const { run, guildSettings } = setup();
     expect((await run({ subcommand: "list", manageGuild: false })).key).toBe("modNoPermission");
-    await guildSettings.set(GUILD_ID, Setting.MOD_ROLE, MOD_ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.MOD_ROLES, MOD_ROLE_ID);
     expect((await run({ subcommand: "list", manageGuild: false, roleIds: [MOD_ROLE_ID] })).key).toBe("giveawayListEmpty");
   });
 

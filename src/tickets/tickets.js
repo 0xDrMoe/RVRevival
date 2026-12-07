@@ -6,7 +6,7 @@
 
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, OverwriteType, PermissionFlagsBits, StringSelectMenuBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
-import { moderatorRoleId } from "../moderation/checks.js";
+import { moderatorRoleIds } from "../moderation/checks.js";
 import { Setting } from "../settings/guildSettings.js";
 import { findCategory } from "./categories.js";
 import { findPanel, mainPanelCategories, mainPanelLook, panelCustomId, ticketPanels } from "./panels.js";
@@ -112,7 +112,7 @@ export const ticketCategories = mainPanelCategories;
 export const panelLook = mainPanelLook;
 
 // The roles brought into a new ticket: the category's staff roles, else the
-// panel's, else the mod role.
+// panel's, else the mod roles.
 export function ticketStaffRoleIds(guildSettings, guildId, panel, category = null) {
   if (category?.staffRoleIds?.length > 0) {
     return category.staffRoleIds;
@@ -120,8 +120,7 @@ export function ticketStaffRoleIds(guildSettings, guildId, panel, category = nul
   if (panel?.staffRoleIds?.length > 0) {
     return panel.staffRoleIds;
   }
-  const modRoleId = moderatorRoleId(guildSettings, guildId);
-  return modRoleId ? [modRoleId] : [];
+  return moderatorRoleIds(guildSettings, guildId);
 }
 
 // Who may open a ticket from this category (or panel): members with one of
@@ -147,7 +146,7 @@ function staffRolesFor(guildSettings, guildId, ticket) {
 }
 
 // Who may close any ticket, add or remove people, and list tickets: people who
-// can manage threads or the server, the mod role, and the staff roles of the
+// can manage threads or the server, the mod roles, and the staff roles of the
 // ticket's panel and category (outside a ticket, of any panel or category).
 export function isTicketStaff(interaction, guildSettings, ticket) {
   const permissions = interaction.memberPermissions;
@@ -156,7 +155,7 @@ export function isTicketStaff(interaction, guildSettings, ticket) {
   }
   const roles = interaction.member?.roles?.cache;
   const guildId = interaction.guildId;
-  return [moderatorRoleId(guildSettings, guildId), ...staffRolesFor(guildSettings, guildId, ticket)].some((roleId) => roleId && roles?.has(roleId));
+  return [...moderatorRoleIds(guildSettings, guildId), ...staffRolesFor(guildSettings, guildId, ticket)].some((roleId) => roleId && roles?.has(roleId));
 }
 
 const paddedNumber = (number) => String(number).padStart(4, "0");

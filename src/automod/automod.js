@@ -17,7 +17,7 @@
 import { PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { codeBlock } from "../logs/actionLog.js";
-import { moderatorRoleId } from "../moderation/checks.js";
+import { moderatorRoleIds } from "../moderation/checks.js";
 import { buildActionLogEmbed, noModLog } from "../moderation/modLog.js";
 import { applyWarnThreshold, normalizeWarnThresholds } from "../moderation/warnThresholds.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
@@ -142,8 +142,7 @@ export function createAutomod({
       return true;
     }
     const roles = member.roles?.cache;
-    const modRole = moderatorRoleId(guildSettings, message.guildId);
-    return Boolean(roles && [modRole, ...config.exemptRoleIds].some((id) => id && roles.has(id)));
+    return Boolean(roles && [...moderatorRoleIds(guildSettings, message.guildId), ...config.exemptRoleIds].some((id) => id && roles.has(id)));
   }
 
   // The rules that check this message: the active ones, minus any that skip

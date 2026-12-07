@@ -370,7 +370,7 @@ describe("/role and /nick", () => {
   });
 
   it("lets the mod role use /role without Manage Roles", async () => {
-    await guildSettings.set(GUILD_ID, Setting.MOD_ROLE, STAFF_ROLE_ID);
+    await guildSettings.set(GUILD_ID, Setting.MOD_ROLES, STAFF_ROLE_ID);
     const member = target();
     const interaction = fakeInteraction(guild, { subcommand: "add", target: member, role: role(), roleIds: [STAFF_ROLE_ID] });
     expect(await commands.get("role").execute(interaction)).toMatchObject({ status: Status.SUCCESS });
