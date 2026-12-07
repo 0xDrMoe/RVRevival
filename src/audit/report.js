@@ -23,11 +23,13 @@ function scoreBar(score) {
 }
 
 // One finding as embed text. The file has every item; the embed the first few.
-export function findingBlock(finding) {
+// `number` is its place in the audit (the Fix buttons use it); 🔧 marks one
+// that can be fixed with a button.
+export function findingBlock(finding, number = null) {
   const shown = finding.items.slice(0, ITEMS_PER_FINDING).map((item) => `• ${item}`);
   const rest = finding.items.length - shown.length;
   return [
-    `${MARK[finding.severity]} **${finding.title}**`,
+    `${MARK[finding.severity]} **${number === null ? "" : `${number}. `}${finding.title}**${finding.repair?.length > 0 ? " 🔧" : ""}`,
     finding.detail,
     ...shown,
     rest > 0 ? `• and ${rest} more in the report file` : null,
@@ -38,28 +40,39 @@ export function findingBlock(finding) {
     .slice(0, PAGE_CHARS);
 }
 
-// Blocks packed into pages, never split.
-export function paginate(blocks, limit = PAGE_CHARS) {
+// Blocks packed into pages, never split: [[index, ...], ...] into `blocks`.
+// A page also ends after `perPage` blocks marked in `counted` (Fix buttons fit 20).
+export function pageGroups(blocks, limit = PAGE_CHARS, { counted = null, perPage = Infinity } = {}) {
   const pages = [];
   let current = [];
   let length = 0;
-  for (const block of blocks) {
-    if (current.length > 0 && length + block.length + 2 > limit) {
-      pages.push(current.join("\n\n"));
+  let marked = 0;
+  blocks.forEach((block, index) => {
+    const isCounted = counted ? counted(index) : false;
+    if (current.length > 0 && (length + block.length + 2 > limit || (isCounted && marked >= perPage))) {
+      pages.push(current);
       current = [];
       length = 0;
+      marked = 0;
     }
-    current.push(block);
+    current.push(index);
     length += block.length + 2;
-  }
+    marked += isCounted ? 1 : 0;
+  });
   if (current.length > 0) {
-    pages.push(current.join("\n\n"));
+    pages.push(current);
   }
   return pages;
 }
 
-// The audit as embeds (plain JSON): a summary, then the findings, worst first.
-export function auditEmbeds(audit, guild) {
+export const paginate = (blocks, limit = PAGE_CHARS) => pageGroups(blocks, limit).map((group) => group.map((index) => blocks[index]).join("\n\n"));
+
+// How many Fix buttons fit under one page (4 rows of 5; the first row turns pages).
+export const FIXES_PER_PAGE = 20;
+
+// The audit as pages: a summary, then the findings, worst first.
+// [{ embed (plain JSON), fixable: [finding number, ...] }]
+export function auditPages(audit, guild) {
   const color = COLOR[worst(audit)];
   const { facts } = audit;
   const real = audit.findings.filter((finding) => finding.severity !== "info");
@@ -101,10 +114,21 @@ export function auditEmbeds(audit, guild) {
         value: `${audit.passes.length} checks passed. The report file lists them, with every role, channel, staff member, bot, invite and webhook.${facts.membersKnown ? "" : "\nThe member list couldn't be loaded, so member counts per role were skipped."}`,
       },
     );
-  const pages = paginate(audit.findings.map(findingBlock)).map((text) => new EmbedBuilder().setColor(color).setTitle(`Findings: ${guild.name}`.slice(0, 256)).setDescription(text));
-  const all = [summary, ...pages];
-  return all.map((embed, index) => embed.setFooter({ text: `Page ${index + 1} of ${all.length} · Read-only audit, nothing was changed` }).toJSON());
+  const blocks = audit.findings.map((finding, index) => findingBlock(finding, index + 1));
+  const fixable = (index) => audit.findings[index].repair?.length > 0;
+  const pages = pageGroups(blocks, PAGE_CHARS, { counted: fixable, perPage: FIXES_PER_PAGE }).map((group) => ({
+    embed: new EmbedBuilder().setColor(color).setTitle(`Findings: ${guild.name}`.slice(0, 256)).setDescription(group.map((index) => blocks[index]).join("\n\n")),
+    fixable: group.filter(fixable).map((index) => index + 1),
+  }));
+  const fixes = audit.findings.filter((finding) => finding.repair?.length > 0).length;
+  const all = [{ embed: summary, fixable: [] }, ...pages];
+  return all.map((page, index) => ({
+    embed: page.embed.setFooter({ text: `Page ${index + 1} of ${all.length} · ${fixes > 0 ? "🔧 = has a Fix button. Nothing changes until you press one and confirm" : "Nothing was changed"}` }).toJSON(),
+    fixable: page.fixable,
+  }));
 }
+
+export const auditEmbeds = (audit, guild) => auditPages(audit, guild).map((page) => page.embed);
 
 const day = (time) => new Date(time).toISOString().slice(0, 10);
 
@@ -114,7 +138,7 @@ export function auditMarkdown(audit, guild, { takenAt = Date.now(), snapshot = n
   const lines = [
     `# Server audit: ${guild.name}`,
     "",
-    `Server ID ${guild.id} · ${new Date(takenAt).toISOString().replace("T", " ").slice(0, 16)} UTC · read-only, nothing was changed`,
+    `Server ID ${guild.id} · ${new Date(takenAt).toISOString().replace("T", " ").slice(0, 16)} UTC · the audit itself changes nothing`,
     "",
     `## Score: ${audit.score}/100 (grade ${audit.grade})`,
     "",
@@ -135,7 +159,7 @@ export function auditMarkdown(audit, guild, { takenAt = Date.now(), snapshot = n
     }
     lines.push(`## ${area}`, "");
     for (const finding of findings) {
-      lines.push(`### [${LABEL[finding.severity]}] ${finding.title}`, "", `\`${finding.id}\` · ${SEVERITY_WEIGHT[finding.severity]} points`, "", finding.detail, "", ...finding.items.map((item) => `- ${item}`), finding.items.length > 0 ? "" : null, `**Fix:** ${finding.fix}`, "");
+      lines.push(`### [${LABEL[finding.severity]}] ${finding.title}`, "", `\`${finding.id}\` · ${SEVERITY_WEIGHT[finding.severity]} points${finding.repair?.length > 0 ? " · has a Fix button" : ""}`, "", finding.detail, "", ...finding.items.map((item) => `- ${item}`), finding.items.length > 0 ? "" : null, `**Fix:** ${finding.fix}`, "");
     }
   }
   lines.push("## Checked and fine", "", ...(audit.passes.length > 0 ? audit.passes.map((line) => `- ${line}`) : ["Nothing passed cleanly."]), "");

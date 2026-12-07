@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { PermissionFlagsBits as P, PermissionsBitField } from "discord.js";
-import { auditEmbeds, auditMarkdown, findingBlock, paginate, reportFileName } from "../src/audit/report.js";
+import { applyRepair, describeOperation, isSafe } from "../src/audit/repairs.js";
+import { auditEmbeds, auditMarkdown, auditPages, findingBlock, pageGroups, paginate, reportFileName } from "../src/audit/report.js";
 import { collectSnapshot } from "../src/audit/snapshot.js";
 import { auditServer, everyoneCanView, gradeOf, scoreOf, Severity } from "../src/audit/serverAudit.js";
 import { createDeveloperCommandSync, dataFor, developerCommands, developerPresence } from "../src/commands/developerCommands.js";
@@ -324,6 +325,213 @@ describe("auditServer", () => {
   });
 });
 
+describe("consistency checks", () => {
+  it("finds permissions repeated on roles and offers a fix that changes nobody's access", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Regular", 2, P.SendMessages | P.AttachFiles), role(6, "Helper", 6, P.ViewChannel | P.ManageMessages), role(7, "Trial Mod", 5, P.ManageMessages));
+    const audit = auditServer(snapshot);
+    const repeated = find(audit, "repeated-role-permissions");
+    expect(repeated.items).toEqual(["@Helper: 1 repeated (View Channels)", "@Regular: 1 repeated (Send Messages)"]);
+    expect(repeated.repair).toEqual([
+      { op: "roleRemove", roleId: id(6), remove: P.ViewChannel, safe: true },
+      { op: "roleRemove", roleId: id(5), remove: P.SendMessages, safe: true },
+    ]);
+    expect(isSafe(repeated.repair)).toBe(true);
+    expect(find(audit, "identical-staff-roles").items).toEqual(["@Helper, @Trial Mod: Manage Messages"]);
+  });
+
+  it("finds cosmetic roles with permissions, by Rabble's settings and by name", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Crimson", 2, P.AttachFiles), role(6, "Level 10", 2, P.SendMessages | P.EmbedLinks), role(7, "Event Pings", 2, P.MentionEveryone), role(8, "she/her", 2, 0n), role(9, "Sunset", 2, P.ChangeNickname), role(10, "Artist", 2, P.AttachFiles));
+    snapshot.rabble.settings[Setting.COLORS] = [{ roleId: id(9) }];
+    const cosmetic = find(auditServer(snapshot), "cosmetic-role-permissions");
+    expect(cosmetic.severity).toBe(Severity.MEDIUM);
+    expect(cosmetic.items).toEqual(["@Crimson (by its name): Attach Files", "@Level 10 (by its name): Embed Links", "@Event Pings (by its name): Mention @everyone, @here and All Roles", "@Sunset (color role): Change Nickname"]);
+    expect(cosmetic.repair[0]).toEqual({ op: "roleRemove", roleId: id(5), remove: P.AttachFiles });
+    expect(isSafe(cosmetic.repair)).toBe(false);
+  });
+
+  it("finds channel permission entries that do nothing, and leaves the ones that matter", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Muted", 2, 0n), role(6, "Verified", 2, P.AttachFiles));
+    snapshot.channels.push(
+      channel(60, "chat", {
+        overwrites: [
+          { id: GUILD, type: "role", allow: P.SendMessages | P.AddReactions, deny: P.AttachFiles },
+          { id: id(5), type: "role", allow: 0n, deny: P.AttachFiles | P.SendMessages },
+          { id: id(6), type: "role", allow: P.AttachFiles | P.ViewChannel, deny: 0n },
+          { id: id(4), type: "role", allow: 0n, deny: 0n },
+          { id: id(1), type: "role", allow: P.ViewChannel, deny: 0n },
+          { id: id(999), type: "role", allow: P.ViewChannel, deny: 0n },
+          { id: id(901), type: "member", allow: P.ViewChannel, deny: 0n },
+        ],
+      }),
+    );
+    snapshot.memberIds.add(id(901));
+    const finding = find(auditServer(snapshot), "unneeded-overwrites");
+    expect(finding.items).toEqual([
+      "#chat: @everyone: allows Send Messages, which @everyone has anyway",
+      "#chat: @Muted: denies Attach Files, already denied for @everyone here",
+      "#chat: @Verified: allows View Channels, which it has anyway",
+      "#chat: @Member: an empty entry (everything neutral)",
+      "#chat: @Admin: an Administrator role ignores channel permissions",
+      `#chat: deleted role ${id(999)}: the role was deleted`,
+    ]);
+    // @Verified's Attach Files beats the @everyone deny, and @Muted's Send Messages deny matters: both stay.
+    expect(finding.repair).toEqual([
+      { channelId: id(60), targetId: GUILD, type: "role", safe: true, op: "overwriteChange", removeAllow: P.SendMessages },
+      { channelId: id(60), targetId: id(5), type: "role", safe: true, op: "overwriteChange", removeDeny: P.AttachFiles, removeAllow: 0n },
+      { channelId: id(60), targetId: id(6), type: "role", safe: true, op: "overwriteChange", removeDeny: 0n, removeAllow: P.ViewChannel },
+      { channelId: id(60), targetId: id(4), type: "role", safe: true, op: "overwriteDelete" },
+      { channelId: id(60), targetId: id(1), type: "role", safe: true, op: "overwriteDelete" },
+      { channelId: id(60), targetId: id(999), type: "role", safe: true, op: "overwriteDelete" },
+    ]);
+  });
+
+  it("keeps a role's allow when another role denies it in the channel", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Muted", 2, 0n), role(6, "Trusted", 2, 0n));
+    snapshot.channels.push(channel(60, "chat", { overwrites: [{ id: id(5), type: "role", allow: 0n, deny: P.SendMessages }, { id: id(6), type: "role", allow: P.SendMessages, deny: 0n }] }));
+    expect(find(auditServer(snapshot), "unneeded-overwrites")).toBeUndefined();
+  });
+
+  it("finds categories that don't match most of their channels, and channels that stray", () => {
+    const staffOnly = [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }, { id: id(2), type: "role", allow: P.ViewChannel, deny: 0n }];
+    const snapshot = tidy();
+    snapshot.channels.push(
+      channel(60, "Staff", { type: 4 }),
+      channel(61, "staff-a", { parentId: id(60), overwrites: staffOnly }),
+      channel(62, "staff-b", { parentId: id(60), overwrites: [...staffOnly].reverse() }),
+      channel(63, "staff-c", { parentId: id(60), overwrites: [] }),
+      channel(70, "Community", { type: 4 }),
+      channel(71, "chat-a", { parentId: id(70) }),
+      channel(72, "chat-b", { parentId: id(70) }),
+      channel(73, "chat-c", { parentId: id(70), overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.SendMessages }] }),
+      channel(74, "chat-a", { parentId: id(70) }),
+    );
+    const audit = auditServer(snapshot);
+    const mismatch = find(audit, "category-mismatch");
+    expect(mismatch.items).toEqual(["category Staff: 2 of 3 channels share permissions the category doesn't have"]);
+    expect(mismatch.repair).toEqual([{ op: "overwritesSet", channelId: id(60), overwrites: staffOnly, safe: true }]);
+    const strays = find(audit, "category-strays");
+    expect(strays.severity).toBe(Severity.INFO);
+    expect(strays.items).toEqual(["#chat-c differs from category Community (3 of 4 follow it)"]);
+    expect(strays.repair).toEqual([{ op: "sync", channelId: id(73) }]);
+    expect(isSafe(strays.repair)).toBe(false);
+    expect(find(audit, "duplicate-channels").items).toEqual(["#chat-a x2"]);
+  });
+
+  it("attaches fixes to the older findings too", () => {
+    const snapshot = tidy();
+    snapshot.roles[0].permissions |= P.ManageRoles | P.MentionEveryone;
+    snapshot.roles.push(role(5, "Pings", 3, 0n, { members: 90, mentionable: true }), role(6, "Old Staff", 3, P.KickMembers, { members: 0 }));
+    Object.assign(snapshot.guild, { verificationLevel: 0, explicitContentFilter: 1, mfaLevel: 0 });
+    snapshot.channels.push(channel(60, "news", { type: 5 }), channel(61, "memes", { overwrites: [{ id: GUILD, type: "role", allow: P.ManageWebhooks, deny: 0n }] }));
+    const audit = auditServer(snapshot);
+    expect(find(audit, "everyone-critical").repair).toEqual([{ op: "roleRemove", roleId: GUILD, remove: P.ManageRoles }]);
+    expect(find(audit, "everyone-staff").repair).toEqual([{ op: "roleRemove", roleId: GUILD, remove: P.MentionEveryone }]);
+    expect(find(audit, "pingable-roles").repair).toEqual([{ op: "roleMentionable", roleId: id(5), value: false }]);
+    expect(find(audit, "empty-roles").repair).toEqual([{ op: "roleRemove", roleId: id(6), remove: P.KickMembers, safe: true }]);
+    expect(find(audit, "verification-none").repair).toEqual([{ op: "guildSet", key: "verificationLevel", value: 2 }]);
+    expect(find(audit, "content-filter-partial").repair).toEqual([{ op: "guildSet", key: "explicitContentFilter", value: 2 }]);
+    expect(find(audit, "announcements-open").repair).toEqual([{ op: "overwriteChange", channelId: id(60), targetId: GUILD, type: "role", addDeny: P.SendMessages }]);
+    expect(find(audit, "everyone-overwrites").repair).toEqual([{ op: "overwriteChange", channelId: id(61), targetId: GUILD, type: "role", removeAllow: P.ManageWebhooks }]);
+    // Things only a person can judge have no button.
+    expect(find(audit, "no-2fa").repair).toEqual([]);
+  });
+});
+
+describe("applyRepair", () => {
+  const field = (bits) => ({ bitfield: bits });
+  function liveGuild() {
+    const calls = [];
+    const overwrite = (targetId, type, allow, deny) => ({ id: targetId, type, allow: field(allow), deny: field(deny) });
+    const guild = {
+      verificationLevel: 0,
+      edit: vi.fn(async (options) => {
+        calls.push(["guild.edit", options]);
+      }),
+      roles: {
+        cache: new Map([
+          [id(5), { permissions: field(P.SendMessages | P.AttachFiles), mentionable: true, setPermissions: vi.fn(async (bits, reason) => calls.push(["setPermissions", bits, reason])), setMentionable: vi.fn(async (value) => calls.push(["setMentionable", value])) }],
+          [id(6), { permissions: field(0n), setPermissions: vi.fn(async () => Promise.reject(new Error("Missing Permissions"))) }],
+        ]),
+      },
+      channels: {
+        cache: new Map([
+          [id(60), { parentId: id(70), permissionsLocked: false, lockPermissions: vi.fn(async () => calls.push(["lock"])), permissionOverwrites: { cache: new Map([[GUILD, overwrite(GUILD, 0, P.SendMessages | P.AddReactions, P.AttachFiles)], [id(5), overwrite(id(5), 0, 0n, P.AttachFiles)]]), set: vi.fn(async (list, reason) => calls.push(["set", list, reason])) } }],
+        ]),
+      },
+      client: { rest: { put: vi.fn(async (route, options) => calls.push(["put", route, options.body])), delete: vi.fn(async (route) => calls.push(["delete", route])) } },
+    };
+    return { guild, calls };
+  }
+
+  it("applies each kind of operation from the live state and returns how to undo it", async () => {
+    const { guild, calls } = liveGuild();
+    const outcome = await applyRepair(
+      guild,
+      [
+        { op: "roleRemove", roleId: id(5), remove: P.SendMessages | P.KickMembers },
+        { op: "roleMentionable", roleId: id(5), value: false },
+        { op: "overwriteChange", channelId: id(60), targetId: GUILD, type: "role", removeAllow: P.SendMessages, addDeny: P.MentionEveryone },
+        { op: "overwriteChange", channelId: id(60), targetId: id(5), type: "role", removeDeny: P.AttachFiles },
+        { op: "sync", channelId: id(60) },
+        { op: "guildSet", key: "verificationLevel", value: 2 },
+      ],
+      { reason: "Server audit fix by moe" },
+    );
+    expect(outcome).toMatchObject({ done: 6, unchanged: 0, failed: [] });
+    expect(calls).toEqual([
+      ["setPermissions", P.AttachFiles, "Server audit fix by moe"],
+      ["setMentionable", false],
+      ["put", `/channels/${id(60)}/permissions/${GUILD}`, { type: 0, allow: String(P.AddReactions), deny: String(P.AttachFiles | P.MentionEveryone) }],
+      // Nothing left of the entry: it is removed.
+      ["delete", `/channels/${id(60)}/permissions/${id(5)}`],
+      ["lock"],
+      ["guild.edit", { verificationLevel: 2, reason: "Server audit fix by moe" }],
+    ]);
+    // Last change first.
+    expect(outcome.undo.map((op) => op.op)).toEqual(["guildSet", "overwritesSet", "overwriteSet", "overwriteSet", "roleMentionable", "roleSet"]);
+    expect(outcome.undo[0]).toEqual({ op: "guildSet", key: "verificationLevel", value: 0 });
+    expect(outcome.undo[5]).toEqual({ op: "roleSet", roleId: id(5), permissions: P.SendMessages | P.AttachFiles });
+    expect(outcome.undo[3]).toEqual({ op: "overwriteSet", channelId: id(60), targetId: GUILD, type: 0, allow: P.SendMessages | P.AddReactions, deny: P.AttachFiles });
+  });
+
+  it("skips what is already fine, carries on after failures and refuses unknown settings", async () => {
+    const { guild, calls } = liveGuild();
+    const outcome = await applyRepair(guild, [
+      { op: "roleRemove", roleId: id(5), remove: P.KickMembers },
+      { op: "roleSet", roleId: id(6), permissions: P.SendMessages },
+      { op: "roleRemove", roleId: id(404), remove: P.KickMembers },
+      { op: "overwriteDelete", channelId: id(60), targetId: id(404), type: "role" },
+      { op: "guildSet", key: "name", value: "pwned" },
+      { op: "overwriteDelete", channelId: id(60), targetId: id(5), type: "role" },
+    ]);
+    expect(outcome.done).toBe(1);
+    expect(outcome.unchanged).toBe(2);
+    expect(outcome.failed.map((failure) => failure.error)).toEqual(["Missing Permissions", "the role no longer exists", "not a setting the audit may change"]);
+    expect(guild.edit).not.toHaveBeenCalled();
+    expect(calls).toEqual([["delete", `/channels/${id(60)}/permissions/${id(5)}`]]);
+  });
+
+  it("undo puts an entry back exactly", async () => {
+    const { guild, calls } = liveGuild();
+    const first = await applyRepair(guild, [{ op: "overwriteDelete", channelId: id(60), targetId: id(5), type: "role" }]);
+    guild.channels.cache.get(id(60)).permissionOverwrites.cache.delete(id(5));
+    await applyRepair(guild, first.undo);
+    expect(calls.at(-1)).toEqual(["put", `/channels/${id(60)}/permissions/${id(5)}`, { type: 0, allow: "0", deny: String(P.AttachFiles) }]);
+  });
+
+  it("describes operations in plain words", () => {
+    const label = { role: (roleId) => (roleId === GUILD ? "@everyone" : "@Muted"), channel: () => "#chat" };
+    expect(describeOperation({ op: "roleRemove", roleId: GUILD, remove: P.MentionEveryone }, label)).toBe("@everyone: remove Mention @everyone, @here and All Roles");
+    expect(describeOperation({ op: "overwriteChange", channelId: "1", targetId: "2", type: "role", removeDeny: P.AttachFiles, removeAllow: 0n }, label)).toBe("#chat: @Muted: reset denied Attach Files");
+    expect(describeOperation({ op: "overwriteDelete", channelId: "1", targetId: "9", type: "member" }, label)).toBe("#chat: remove the entry for member 9");
+    expect(describeOperation({ op: "guildSet", key: "verificationLevel", value: 2 }, label)).toBe("Server: set verification level to Medium");
+  });
+});
+
 describe("collectSnapshot", () => {
   const perms = (bits) => new PermissionsBitField(bits);
   function fakeGuild({ refuse = false, loaded = true } = {}) {
@@ -465,6 +673,14 @@ describe("audit report", () => {
     expect(areas).toContain("**Staff and members:** nothing found");
   });
 
+  it("puts at most 20 fixable findings on a page", () => {
+    const blocks = Array.from({ length: 45 }, () => "x");
+    expect(pageGroups(blocks, 3600, { counted: (index) => index % 2 === 0, perPage: 20 }).map((group) => group.length)).toEqual([40, 5]);
+    const pages = auditPages(auditServer(messy()), { id: GUILD, name: "Messy" });
+    expect(pages[0].fixable).toEqual([]);
+    expect(pages.flatMap((page) => page.fixable)[0]).toBe(1);
+  });
+
   it("keeps blocks whole when paging, and names the file after the server", () => {
     expect(paginate(["a".repeat(60), "b".repeat(60), "c".repeat(10)], 100)).toEqual(["a".repeat(60), `${"b".repeat(60)}\n\n${"c".repeat(10)}`]);
     expect(reportFileName({ id: GUILD, name: "Moe's Server!" }, Date.UTC(2026, 11, 7))).toBe("audit-moe-s-server-2026-12-07.md");
@@ -481,6 +697,7 @@ function fakeInteraction({ userId = DEV, server = null, guild, guilds = [], isPu
     options: { getString: () => server, getBoolean: () => isPublic, getFocused: () => server ?? "" },
     reply: vi.fn(async () => {}),
     deferReply: vi.fn(async () => {}),
+    deferUpdate: vi.fn(async () => {}),
     editReply: vi.fn(async () => {}),
     update: vi.fn(async () => {}),
     respond: vi.fn(async () => {}),
@@ -579,6 +796,110 @@ describe("/serveraudit", () => {
     expect((await command.execute(other)).status).toBe("refused");
     expect(other.reply.mock.calls[0][0].flags).toBe(64);
     expect(other.deferReply).not.toHaveBeenCalled();
+  });
+
+  it("fixes a finding only after a preview and Apply, and can undo it", async () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Regular", 2, P.SendMessages));
+    const repair = vi.fn(async () => ({ done: 1, unchanged: 0, failed: [], undo: [{ op: "roleSet", roleId: id(5), permissions: P.SendMessages }] }));
+    const command = make({ collect: async () => snapshot, repair });
+    const admin = { ...here, ownerId: OWNER, members: { me: { id: BOT }, cache: new Map([[DEV, { permissions: new PermissionsBitField(P.Administrator) }]]) } };
+    const press = async (customId, extra = {}) => {
+      const interaction = { ...fakeInteraction({ guild: admin, guilds: [admin], ...extra }), customId };
+      interaction.user.username = "moe";
+      return { interaction, outcome: await command.componentPrefixes[PREFIX].handle(interaction) };
+    };
+    const first = fakeInteraction({ guild: admin, guilds: [admin] });
+    await command.execute(first);
+    const sent = first.editReply.mock.calls[0][0];
+    expect(sent.embeds[0].footer.text).toContain("Nothing changes until you press one and confirm");
+    // The Fix button is on the findings page.
+    const next = await press(sent.components[0].toJSON().components[2].custom_id);
+    const page = next.interaction.update.mock.calls[0][0];
+    expect(page.embeds[0].description).toContain("**1. 1 role repeat permissions @everyone already gives** 🔧");
+    const fix = page.components[1].toJSON().components[0];
+    expect(fix.label).toBe("Fix 1");
+
+    // Fix: a private preview, nothing changed yet.
+    const preview = await press(fix.custom_id);
+    const shown = preview.interaction.reply.mock.calls[0][0];
+    expect(shown.flags).toBe(64);
+    expect(shown.content).toContain("Nobody gains or loses access");
+    expect(shown.content).toContain("• @Regular: remove Send Messages");
+    expect(repair).not.toHaveBeenCalled();
+    const [apply, cancel] = shown.components[0].toJSON().components;
+    expect([apply.label, cancel.label]).toEqual(["Apply fix", "Cancel"]);
+
+    // Cancel changes nothing.
+    const cancelled = await press(cancel.custom_id);
+    expect(cancelled.interaction.update.mock.calls[0][0].content).toContain("Nothing was changed");
+    expect(repair).not.toHaveBeenCalled();
+
+    // Someone else can't apply it.
+    const stranger = await press(apply.custom_id, { userId: OWNER });
+    expect(stranger.interaction.reply.mock.calls[0][0].content).toContain("Only the developer who ran this audit");
+    expect(repair).not.toHaveBeenCalled();
+
+    // Apply.
+    const applied = await press(apply.custom_id);
+    expect(applied.outcome.status).toBe("success");
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(repair.mock.calls[0][0]).toBe(admin);
+    expect(repair.mock.calls[0][1]).toEqual([{ op: "roleRemove", roleId: id(5), remove: P.SendMessages, safe: true }]);
+    expect(repair.mock.calls[0][2].reason).toBe(`Server audit fix by moe (${DEV}): 1 role repeat permissions @everyone already gives`);
+    const done = applied.interaction.editReply.mock.calls[0][0];
+    expect(done.content).toContain("1 changed, 0 already fine, 0 failed.");
+    const undo = done.components[0].toJSON().components[0];
+    expect(undo.label).toBe("Undo");
+
+    // Applying twice does nothing, and the page shows it as fixed.
+    const again = await press(apply.custom_id);
+    expect(again.interaction.update.mock.calls[0][0].content).toContain("already applied");
+    expect(repair).toHaveBeenCalledTimes(1);
+    const refreshed = await press(sent.components[0].toJSON().components[2].custom_id);
+    expect(refreshed.interaction.update.mock.calls[0][0].components[1].toJSON().components[0]).toMatchObject({ label: "Fixed 1", disabled: true });
+
+    // Undo runs the saved operations.
+    const undone = await press(undo.custom_id);
+    expect(repair.mock.calls[1][1]).toEqual([{ op: "roleSet", roleId: id(5), permissions: P.SendMessages }]);
+    expect(repair.mock.calls[1][2].reason).toContain("Server audit undo by moe");
+    expect(undone.interaction.editReply.mock.calls[0][0].components).toEqual([]);
+    const nothing = await press(undo.custom_id);
+    expect(nothing.interaction.update.mock.calls[0][0].content).toContain("nothing left to undo");
+  });
+
+  it("refuses to fix a server where the developer isn't an administrator", async () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Regular", 2, P.SendMessages));
+    const repair = vi.fn();
+    const command = make({ collect: async () => snapshot, repair });
+    for (const members of [new Map([[DEV, { permissions: new PermissionsBitField(P.ManageGuild) }]]), new Map()]) {
+      const remote = { ...there, ownerId: OWNER, members: { me: { id: BOT }, cache: members, fetch: async () => Promise.reject(new Error("Unknown Member")) } };
+      const first = fakeInteraction({ guild: here, guilds: [here, remote], server: remote.id });
+      await command.execute(first);
+      const sessionId = first.editReply.mock.calls[0][0].components[0].toJSON().components[0].custom_id.split(":")[1];
+      const apply = { ...fakeInteraction({ guild: here, guilds: [here, remote] }), customId: `${PREFIX}${sessionId}:apply:1` };
+      const outcome = await command.componentPrefixes[PREFIX].handle(apply);
+      expect(outcome.status).toBe("refused");
+      expect(apply.update.mock.calls[0][0].content).toContain("where you are an Administrator or the owner");
+    }
+    expect(repair).not.toHaveBeenCalled();
+  });
+
+  it("ignores Fix buttons for findings without a fix or out of range", async () => {
+    const snapshot = tidy();
+    snapshot.guild.mfaLevel = 0;
+    const repair = vi.fn();
+    const command = make({ collect: async () => snapshot, repair });
+    const first = fakeInteraction({ guild: here });
+    await command.execute(first);
+    const sessionId = first.editReply.mock.calls[0][0].components[0].toJSON().components[0].custom_id.split(":")[1];
+    for (const target of ["apply:1", "apply:99", "fix:0", "apply:x"]) {
+      const interaction = { ...fakeInteraction({ guild: here }), customId: `${PREFIX}${sessionId}:${target}` };
+      await command.componentPrefixes[PREFIX].handle(interaction);
+      expect(interaction.reply.mock.calls[0][0].content).toContain("expired");
+    }
+    expect(repair).not.toHaveBeenCalled();
   });
 
   it("expires page buttons after half an hour", async () => {

@@ -52,7 +52,7 @@ export function detailChecks({ snapshot, add, pass, Severity, Area, h }) {
   if (everyone && !h.isAdmin(everyone.permissions)) {
     const everyday = EVERYDAY.filter(([name]) => h.bit(name) !== undefined && h.has(everyone.permissions, name) && !h.STAFF_PERMISSIONS.includes(name));
     if (everyday.length > 0) {
-      add(Severity.LOW, Area.ROLES, "everyone-extras", "@everyone has permissions members rarely need", "None of these is dangerous alone, but each is a way to annoy the whole server.", "Server Settings > Roles > @everyone: switch them off, and give them to a trusted role if someone needs them.", everyday.map(([name, why]) => `${h.en(name)}: ${why}`));
+      add(Severity.LOW, Area.ROLES, "everyone-extras", "@everyone has permissions members rarely need", "None of these is dangerous alone, but each is a way to annoy the whole server.", "Server Settings > Roles > @everyone: switch them off, and give them to a trusted role if someone needs them.", everyday.map(([name, why]) => `${h.en(name)}: ${why}`), [{ op: "roleRemove", roleId: guild.id, remove: everyday.reduce((bits, [name]) => bits | h.bit(name), 0n) }]);
     } else {
       pass("@everyone has none of the nuisance permissions (TTS, priority speaker, creating emojis or events, external apps).");
     }
@@ -121,7 +121,7 @@ export function detailChecks({ snapshot, add, pass, Severity, Area, h }) {
     const can = (channel, name) => h.everyoneCan(channel, everyone, name);
     const openAnnouncements = channels.filter((channel) => (channel.type === ANNOUNCEMENT || channel.id === guild.rulesChannelId) && can(channel, "ViewChannel") && can(channel, "SendMessages"));
     if (openAnnouncements.length > 0) {
-      add(Severity.MEDIUM, Area.CHANNELS, "announcements-open", "Anyone can post in announcement or rules channels", "These channels are meant to be read-only for members. Followers of an announcement channel can receive what is posted there.", "Edit the channel: deny Send Messages for @everyone and allow it for the staff who post.", openAnnouncements.map(h.channelLabel));
+      add(Severity.MEDIUM, Area.CHANNELS, "announcements-open", "Anyone can post in announcement or rules channels", "These channels are meant to be read-only for members. Followers of an announcement channel can receive what is posted there.", "Edit the channel: deny Send Messages for @everyone and allow it for the staff who post.", openAnnouncements.map(h.channelLabel), openAnnouncements.map((channel) => ({ op: "overwriteChange", channelId: channel.id, targetId: guild.id, type: "role", addDeny: h.bit("SendMessages") })));
     } else if (channels.some((channel) => channel.type === ANNOUNCEMENT || channel.id === guild.rulesChannelId)) {
       pass("Announcement and rules channels are read-only for @everyone.");
     }
