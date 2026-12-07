@@ -492,10 +492,17 @@ async function start() {
   const musicPlaylists = new PlaylistStore(db);
   // Color roles (/color): shared by the command, the color panels and the join color.
   const colors = createColorService({ guildSettings, logger, forcedLanguage });
+  // Who may run the developer-only commands (/serveraudit): the same people as
+  // the dashboard's Developer section. A custom bot has none: its application
+  // belongs to the server, not to Rabble's developers.
+  const developers = isCustom
+    ? null
+    : createDeveloperCheck({ discord: { application: () => client.rest.get(Routes.currentApplication()) }, developerIds: config.developerIds, logger });
   const commands = createCommands({
     logger,
     guildSettings,
     forcedLanguage,
+    developers,
     moderation,
     modLog,
     botDeletions,

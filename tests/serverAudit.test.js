@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { PermissionFlagsBits as P, PermissionsBitField } from "discord.js";
 import { auditEmbeds, auditMarkdown, findingBlock, paginate, reportFileName } from "../src/audit/report.js";
@@ -560,6 +561,16 @@ describe("developer-only commands", () => {
     expect((await check.developerIds()).sort()).toEqual([OWNER, DEV].sort());
     const down = createDeveloperCheck({ discord: { application: async () => Promise.reject(new Error("down")) }, developerIds: [DEV], logger });
     expect(await down.developerIds()).toEqual([DEV]);
+  });
+
+  // The ready handler can't run in tests (no login), so its wiring is checked in the source:
+  // a name used there but never defined once took the command down in production.
+  it("are wired into the bot's start-up", () => {
+    const source = readFileSync(new URL("../src/index.js", import.meta.url), "utf8");
+    expect(source).toMatch(/const developers = isCustom\s+\? null\s+: createDeveloperCheck\(/);
+    expect(source).toMatch(/createCommands\(\{[^}]*\bdevelopers,/);
+    expect(source).toMatch(/createDeveloperCommandSync\(\{[^}]*\bdevelopers,/);
+    expect(source.indexOf("const developers =")).toBeLessThan(source.indexOf("createDeveloperCommandSync({"));
   });
 
   it("reads DEVELOPER_GUILD_IDS", () => {
