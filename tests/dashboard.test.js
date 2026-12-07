@@ -2386,6 +2386,8 @@ describe("dashboard", () => {
     expect(channelId).toBe(TEXT_ID);
     expect(payload.content).toBe(`-# 🧪 Test sent by <@${USER_ID}>. The real message won't have this line.\nHi <@${USER_ID}>, welcome to Rumbleverse Revival!`);
     expect(payload).not.toHaveProperty("allowedMentions");
+    // The member is pinged, as by the real welcome message.
+    expect(discord.postMessage.mock.calls.at(-1)[3]).toEqual({ pingRoles: [], pingUsers: [USER_ID] });
 
     // One test every few seconds per person.
     const again = await test({ kind: "welcome" });

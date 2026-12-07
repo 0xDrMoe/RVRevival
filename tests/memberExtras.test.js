@@ -290,6 +290,7 @@ describe("milestone test message", () => {
     const [message] = buildTestMessages(TestKind.MILESTONE, { guildSettings, guild, member, language: "en" });
     expect(message.channelId).toBe("800000000000000001");
     expect(message.payload.content).toContain("1,300");
-    expect(message.payload.allowedMentions).toEqual({ parse: [] });
+    // The member who reached it is pinged, as by the real post.
+    expect(message.payload.allowedMentions).toEqual({ parse: [], users: ["300000000000000020"] });
   });
 });

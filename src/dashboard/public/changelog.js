@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.16.0",
+    date: "2026-12-07",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Test messages now ping the same roles and people as the real message, in every channel, so you can check that a ping works. This covers `/test` and the dashboard's test buttons.",
+          "A test never pings @everyone or @here.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.15.0",
     date: "2026-12-07",
     changes: [

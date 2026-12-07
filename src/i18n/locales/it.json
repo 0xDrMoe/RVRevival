@@ -1986,7 +1986,7 @@
   "permReadMessageHistory": "Leggere la cronologia dei messaggi",
   "permAddReactions": "Aggiungere reazioni",
 
-  "testBumpDescription": "Pubblica il promemoria di bump DISBOARD, senza menzioni.",
+  "testBumpDescription": "Pubblica il promemoria di bump DISBOARD. I suoi ruoli vengono menzionati.",
   "testReason_bumpOff": "I promemoria di bump sono spenti. Attivali prima con `/automate bump`.",
 
   "reminderSnooze_10": "Rimanda 10 min",
@@ -2079,7 +2079,7 @@
   "giveawayNeedsMemberAge": "Devi essere in questo server da almeno {days} giorni per partecipare.",
   "giveawayJoinedBonus": "Partecipi al giveaway per **{prize}** con {count} partecipazioni grazie al tuo ruolo. Clicca di nuovo per uscire.",
 
-  "testMilestoneDescription": "Pubblica il prossimo traguardo di membri, senza menzioni.",
+  "testMilestoneDescription": "Pubblica il prossimo traguardo di membri, con te come membro.",
   "testRaidDescription": "Pubblica un avviso di raid di esempio dove vanno gli avvisi di raid.",
   "testReason_milestonesOff": "I traguardi di membri sono disattivati. Attivali prima con `/welcome milestones`.",
 

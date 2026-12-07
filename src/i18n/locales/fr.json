@@ -1986,7 +1986,7 @@
   "permReadMessageHistory": "Voir les anciens messages",
   "permAddReactions": "Ajouter des réactions",
 
-  "testBumpDescription": "Publie le rappel de bump DISBOARD, sans mention.",
+  "testBumpDescription": "Publie le rappel de bump DISBOARD. Ses rôles sont mentionnés.",
   "testReason_bumpOff": "Les rappels de bump sont désactivés. Active-les d'abord avec `/automate bump`.",
 
   "reminderSnooze_10": "Reporter 10 min",
@@ -2079,7 +2079,7 @@
   "giveawayNeedsMemberAge": "Tu dois être sur ce serveur depuis au moins {days} jours pour participer.",
   "giveawayJoinedBonus": "Tu participes au concours pour **{prize}** avec {count} participations grâce à ton rôle. Clique encore pour quitter.",
 
-  "testMilestoneDescription": "Publier le prochain palier de membres, sans mention.",
+  "testMilestoneDescription": "Publier le prochain palier de membres, avec toi comme membre.",
   "testRaidDescription": "Publier un exemple d'alerte de raid là où vont les alertes de raid.",
   "testReason_milestonesOff": "Les paliers de membres sont désactivés. Active-les d'abord avec `/welcome milestones`.",
 

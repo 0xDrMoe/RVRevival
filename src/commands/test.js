@@ -12,8 +12,8 @@
 //   /test raid            a sample raid alert, where raid alerts go
 //   /test automod text:   which automod rules a message would break (nothing is posted)
 //
-// Every test message starts with a "Test sent by @you" line and pings nobody
-// (testing/testMessages.js). Only members with Manage Server can use it, one
+// Every test message starts with a "Test sent by @you" line and pings the same
+// roles and people as the real message, never @everyone (testing/testMessages.js). Only members with Manage Server can use it, one
 // test every few seconds.
 
 import { escapeMarkdown, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";

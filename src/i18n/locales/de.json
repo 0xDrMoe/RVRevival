@@ -1986,7 +1986,7 @@
   "permReadMessageHistory": "Nachrichtenverlauf lesen",
   "permAddReactions": "Reaktionen hinzufügen",
 
-  "testBumpDescription": "Die DISBOARD-Bump-Erinnerung posten, ohne Ping.",
+  "testBumpDescription": "Die DISBOARD-Bump-Erinnerung posten. Ihre Rollen werden gepingt.",
   "testReason_bumpOff": "Bump-Erinnerungen sind aus. Schalte sie zuerst mit `/automate bump` ein.",
 
   "reminderSnooze_10": "10 Min. später",
@@ -2079,7 +2079,7 @@
   "giveawayNeedsMemberAge": "Du musst seit mindestens {days} Tagen auf diesem Server sein.",
   "giveawayJoinedBonus": "Du nimmst an der Verlosung für **{prize}** mit {count} Losen dank deiner Rolle teil. Klick erneut zum Verlassen.",
 
-  "testMilestoneDescription": "Den nächsten Mitglieder-Meilenstein posten, ohne Ping.",
+  "testMilestoneDescription": "Den nächsten Mitglieder-Meilenstein posten, mit dir als Mitglied.",
   "testRaidDescription": "Eine Beispiel-Raid-Warnung dort posten, wo Raid-Warnungen landen.",
   "testReason_milestonesOff": "Mitglieder-Meilensteine sind aus. Schalte sie zuerst mit `/welcome milestones` ein.",
 
