@@ -11211,6 +11211,7 @@ function readTicketLook(form) {
     intro: value("tkIntro"),
     nameFormat: value("tkNameFormat"),
     pingStaff: form.querySelector("#tkPingStaff").checked,
+    replyPing: form.querySelector("#tkReplyPing").checked,
     mode: form.querySelector("#tkMode").value,
     categoryId: value("tkCategory"),
     onClose: form.querySelector("#tkOnClose").value,
@@ -11506,6 +11507,7 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
   );
   const singleHelp = h("p", { class: "help" }, t("ticketSingleButtonHelp"));
   const pingStaff = h("input", { id: "tkPingStaff", type: "checkbox", role: "switch", checked: look.pingStaff !== false, "aria-label": t("ticketPingStaff") });
+  const replyPing = h("input", { id: "tkReplyPing", type: "checkbox", role: "switch", checked: look.replyPing === true, "aria-label": t("ticketReplyPing") });
 
   // Where tickets go: private threads, or channels of their own in a category
   // (like the big ticket bots), and what happens when one closes.
@@ -11566,6 +11568,12 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
         { class: "switch-card" },
         h("span", { class: "switch-text" }, h("strong", {}, t("ticketPingStaff")), h("span", { class: "help" }, t("ticketPingStaffHelp"))),
         h("span", { class: "switch" }, pingStaff),
+      ),
+      h(
+        "label",
+        { class: "switch-card" },
+        h("span", { class: "switch-text" }, h("strong", {}, t("ticketReplyPing")), h("span", { class: "help" }, t("ticketReplyPingHelp"))),
+        h("span", { class: "switch" }, replyPing),
       ),
     ],
     review: [reviewList, saveHelp],
@@ -11712,6 +11720,7 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
       ["pick", t("ticketSectionPick"), kinds.length === 0 ? t("ticketReviewSingle", { label: now.buttonLabel || defaults.buttonLabel }) : t(now.layout === "menu" ? "ticketLayoutMenu" : "ticketLayoutButtons")],
       ["new", t("ticketNameFormat"), now.nameFormat || (now.mode === "channel" ? defaults.channelNameFormat : defaults.nameFormat)],
       ["new", t("ticketPingStaff"), t(now.pingStaff ? "featureOn" : "featureOff")],
+      ["new", t("ticketReplyPing"), t(now.replyPing ? "featureOn" : "featureOff")],
     ];
     reviewList.replaceChildren(...lines.map(([stepId, label, value]) => h("div", { class: "wizard-review-row" }, h("dt", {}, label), h("dd", {}, value), edit(stepId))));
   }

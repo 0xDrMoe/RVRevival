@@ -1332,6 +1332,8 @@
   "ticketNameFormatHelp": "Discord taglia i nomi dei thread a 100 caratteri.",
   "ticketPingStaff": "Menziona il ruolo dello staff",
   "ticketPingStaffHelp": "Spento: lo staff viene comunque aggiunto al ticket, ma senza menzione.",
+  "ticketReplyPing": "Avvisa delle risposte",
+  "ticketReplyPingHelp": "Quando il membro scrive, viene menzionato chi ha preso in carico il ticket (o i ruoli dello staff se nessuno l'ha preso). Quando scrive lo staff, viene menzionato il membro. La menzione viene eliminata subito, quindi serve solo da notifica. Al massimo una ogni 2 minuti per parte.",
   "ticketSectionPlace": "Dove vanno i ticket",
   "ticketStepPlaceHelp": "Thread privati nel canale del pannello, o un canale privato per ticket in una categoria, e cosa succede quando un ticket si chiude.",
   "ticketMode": "Ogni ticket è",

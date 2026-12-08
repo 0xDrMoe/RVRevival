@@ -1150,6 +1150,47 @@ describe("ticket claiming, auto-close and ratings", () => {
     expect(t.logPosts.at(-1).title).toBe("🎫 Ticket #1 unclaimed");
   });
 
+  it("pings the other side of a ticket when the panel has reply pings on", async () => {
+    const t = setup();
+    await t.postPanel({ "staff-role": { id: STAFF_ROLE_ID } });
+    await t.openTicket();
+    const thread = t.threads[0];
+    const pings = [];
+    const message = (authorId, extra = {}) => ({
+      author: { id: authorId, bot: false },
+      inGuild: () => true,
+      guildId: GUILD_ID,
+      guild: t.guild,
+      channelId: thread.id,
+      channel: {
+        isThread: () => true,
+        send: async (payload) => {
+          const post = { payload, delete: vi.fn(async () => {}) };
+          pings.push(post);
+          return post;
+        },
+      },
+      createdTimestamp: 1_100_000,
+      ...extra,
+    });
+    // Off by default.
+    await t.command.messageCreated(message(MEMBER_ID));
+    expect(pings).toHaveLength(0);
+
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_PANEL, { replyPing: true });
+    // Unclaimed: the staff role. Bots and system messages ping nobody.
+    await t.command.messageCreated(message(MEMBER_ID));
+    await t.command.messageCreated(message(MEMBER_ID));
+    await t.command.messageCreated(message(BOT_ID, { author: { id: BOT_ID, bot: true } }));
+    await t.command.messageCreated(message(STRANGER_ID, { system: true }));
+    expect(pings.map((ping) => ping.payload)).toEqual([{ content: `<@&${STAFF_ROLE_ID}>`, allowedMentions: { users: [], roles: [STAFF_ROLE_ID] } }]);
+    expect(pings[0].delete).toHaveBeenCalledOnce();
+    // Staff answer: the member.
+    await t.command.messageCreated(message(STRANGER_ID));
+    expect(pings.at(-1).payload).toEqual({ content: `<@${MEMBER_ID}>`, allowedMentions: { users: [MEMBER_ID], roles: [] } });
+    expect(pings).toHaveLength(2);
+  });
+
   it("tracks activity and the first reply from someone other than the member", async () => {
     const t = setup();
     await t.postPanel();

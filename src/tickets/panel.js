@@ -5,6 +5,8 @@
 //   how members pick     "buttons" (one per category) or "menu" (a dropdown)
 //   the single button    its label, emoji and style, when there are no categories
 //   every new ticket     the intro message, the thread name and whether staff are pinged
+//   replies              whether each side is told when the other writes
+//                        (tickets/replyPing.js)
 //   where tickets go     "thread": a private thread in the panel's channel, or
 //                        "channel": a private channel of its own, in `categoryId`
 //                        (empty: the panel channel's category)
@@ -61,6 +63,7 @@ const DEFAULT_LOOK = Object.freeze({
   intro: null,
   nameFormat: null,
   pingStaff: true,
+  replyPing: false,
   mode: "thread",
   categoryId: null,
   onClose: "delete",
@@ -170,6 +173,13 @@ function readLook(value, problem) {
       problem("Ping staff must be on or off.");
     }
   }
+  if (value.replyPing !== undefined && value.replyPing !== null) {
+    if (typeof value.replyPing === "boolean") {
+      look.replyPing = value.replyPing;
+    } else {
+      problem("Reply pings must be on or off.");
+    }
+  }
   choice("mode", TICKET_MODES, "ticket mode");
   choice("onClose", CLOSE_ACTIONS, "close action");
   for (const [key, what] of [
@@ -216,6 +226,7 @@ export function describeLook(saved) {
       look.intro ? "own intro" : null,
       look.nameFormat ? `threads "${look.nameFormat}"` : null,
       look.pingStaff ? null : "no staff ping",
+      look.replyPing ? "reply pings" : null,
       look.mode === "channel" ? `channels${look.categoryId ? ` in <#${look.categoryId}>` : ""}` : null,
       look.onClose === "keep" ? `kept when closed${look.mode === "channel" && look.closedCategoryId ? ` in <#${look.closedCategoryId}>` : ""}` : null,
     ]

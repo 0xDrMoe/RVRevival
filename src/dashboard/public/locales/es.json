@@ -1332,6 +1332,8 @@
   "ticketNameFormatHelp": "Discord corta los nombres de hilo a 100 caracteres.",
   "ticketPingStaff": "Mencionar al rol del equipo",
   "ticketPingStaffHelp": "Desactivado: el equipo se añade igual al ticket, pero sin mención.",
+  "ticketReplyPing": "Avisar de las respuestas",
+  "ticketReplyPingHelp": "Cuando el miembro escribe, se menciona a quien reclamó el ticket (o a los roles del equipo si nadie lo reclamó). Cuando escribe el equipo, se menciona al miembro. La mención se borra al instante, así que solo notifica. Como máximo una cada 2 minutos por lado.",
   "ticketSectionPlace": "Dónde van los tickets",
   "ticketStepPlaceHelp": "Hilos privados en el canal del panel, o un canal privado por ticket en una categoría, y qué pasa cuando un ticket se cierra.",
   "ticketMode": "Cada ticket es",

@@ -106,6 +106,7 @@ import {
 import { normalizeLook } from "../tickets/panel.js";
 import { idleStep, MAX_AUTO_CLOSE_HOURS, normalizeTicketSupport, warningHours } from "../tickets/support.js";
 import { findCategory, subjectFromAnswers } from "../tickets/categories.js";
+import { createReplyPinger } from "../tickets/replyPing.js";
 import { buildTicketTranscript, fetchThreadMessages } from "../tickets/transcript.js";
 import { buildTranscriptData } from "../transcripts/snapshot.js";
 import { noTicketLog, TICKET_EVENTS, TicketEvent } from "../tickets/ticketLog.js";
@@ -305,6 +306,7 @@ export function createTicketsCommand({
   const ticketAi = createTicketAi({ tickets, assistant: ticketAssistant, ticketLog, guildSettings, logger, forcedLanguage, now, memberReplyDelayMs });
   // "<thread id>:<user id>" -> when a change made by a command stops being expected.
   const expectedChanges = new Map();
+  const replyPinger = createReplyPinger({ logger, now });
 
   function expectChange(threadId, userId) {
     const at = now();
@@ -704,15 +706,23 @@ export function createTicketsCommand({
   // A message in a ticket keeps it from closing for inactivity and, from
   // anyone but the member, counts as the first response. The AI may answer
   // the member, or stop answering once someone else writes.
+  // With the panel's reply pings on, the other side of the ticket is told
+  // (tickets/replyPing.js). System messages (a pin, a rename) aren't replies.
   function messageCreated(message) {
-    if (message.author?.bot || !message.inGuild?.() || !(message.channel?.isThread?.() || isTicketChannel(message.channel))) {
+    if (message.author?.bot || message.system || !message.inGuild?.() || !(message.channel?.isThread?.() || isTicketChannel(message.channel))) {
       return;
     }
     const ticket = tickets.byThread(message.channelId);
     if (ticket && ticket.closedAt === null && ticket.guildId === message.guildId) {
       tickets.noteActivity(ticket.id, message.author.id, message.createdTimestamp ?? now());
       ticketAi.messageCreated(message, ticket);
+      const panel = findPanel(guildSettings, ticket.guildId, ticket.panelId);
+      if (panel?.look?.replyPing) {
+        const category = findCategory(panel.categories, ticket.categoryId);
+        return replyPinger.ping({ message, ticket, staffRoleIds: ticketStaffRoleIds(guildSettings, ticket.guildId, panel, category) });
+      }
     }
+    return undefined;
   }
 
   // Warns, then closes, tickets that went quiet, on servers with auto-close
