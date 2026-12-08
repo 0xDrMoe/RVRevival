@@ -27,6 +27,8 @@ const EVERYDAY = [
   ["CreateEvents", "any member can create server events"],
   ["UseExternalApps", "apps members installed for themselves can post in public, outside the server's control"],
   ["ManageEvents", "any member can edit or cancel server events"],
+  ["PinMessages", "any member can pin and unpin messages"],
+  ["BypassSlowmode", "slowmode does nothing, since every member ignores it"],
 ];
 const USES = { autorole: "given to every new member", rolePanel: "self-serve on a role panel", levelReward: "level reward", color: "self-serve color role", weeklyBoard: "weekly top member", birthday: "birthday role", proSupporter: "Pro supporter role", quarantine: "quarantine role" };
 const DESTRUCTIVE = new Set(["ChannelDelete", "RoleDelete", "MemberBanAdd", "MemberKick", "MemberPrune", "WebhookDelete", "EmojiDelete"]);

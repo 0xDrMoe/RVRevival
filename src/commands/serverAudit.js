@@ -15,16 +15,20 @@
 // is an Administrator (or the owner) of the audited server: someone who could
 // make the same change by hand. The audit itself never changes anything.
 //
-// The answer is private by default: embeds with page buttons, plus the whole
-// report as a Markdown file. `public: true` posts it in the channel instead,
+// The answer is split into sections (an overview, one per area, every
+// permission one by one, what passed) with a menu to jump between them and
+// page buttons inside them, plus the whole report as two files: an HTML page
+// (every role and channel, permission by permission) and the same as Markdown.
+// It is private by default. `public: true` posts it in the channel instead,
 // and a private answer has a "Post in channel" button that does the same
 // afterwards. Either way only the developer who ran it can turn the pages.
 
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder, StringSelectMenuBuilder } from "discord.js";
 import { randomBytes } from "node:crypto";
 
 import { applyRepair, describeOperation, isSafe } from "../audit/repairs.js";
-import { auditMarkdown, auditPages, reportFileName } from "../audit/report.js";
+import { auditHtml } from "../audit/htmlReport.js";
+import { auditMarkdown, auditPages, auditSections, reportFileName } from "../audit/report.js";
 import { auditServer } from "../audit/serverAudit.js";
 import { collectSnapshot } from "../audit/snapshot.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -41,6 +45,7 @@ const EXPIRED = "This audit has expired. Run /serveraudit again.";
 const NOT_YOURS = "Only the developer who ran this audit can use its buttons.";
 const NOT_ADMIN = "Fixes can only be applied in a server where you are an Administrator or the owner. You can still read the audit and fix things by hand.";
 const SHARE = "share";
+const SECTION = "section";
 const PREVIEW_LINES = 15;
 
 export function buildServerAuditCommandData() {
@@ -56,8 +61,18 @@ export function buildServerAuditCommandData() {
     .toJSON();
 }
 
-// `share`: adds "Post in channel" (private answers only).
-const reportFile = (report) => new AttachmentBuilder(Buffer.from(report.text, "utf8"), { name: report.name });
+// The report files: the HTML page first, then the Markdown.
+const reportFiles = (reports) => reports.map((report) => new AttachmentBuilder(Buffer.from(report.text, "utf8"), { name: report.name }));
+
+// The menu that jumps to a section's first page.
+export function sectionMenu(sessionId, sections, current) {
+  return new ActionRowBuilder().addComponents(
+    new StringSelectMenuBuilder()
+      .setCustomId(`${PREFIX}${sessionId}:${SECTION}`)
+      .setPlaceholder("Jump to a section")
+      .addOptions(sections.slice(0, 25).map((section) => ({ label: section.label.slice(0, 100), value: section.key, description: `${section.pages} ${section.pages === 1 ? "page" : "pages"}${section.findings > 0 ? ` · ${section.findings} ${section.findings === 1 ? "finding" : "findings"}` : ""}`, default: section.key === current }))),
+  );
+}
 
 // `share`: adds "Post in channel" (private answers only).
 export function pageButtons(sessionId, page, pages, { share = false } = {}) {
@@ -74,7 +89,7 @@ export function pageButtons(sessionId, page, pages, { share = false } = {}) {
 // One "Fix N" button per fixable finding on the page, five to a row.
 export function fixButtons(sessionId, numbers, fixed = new Set()) {
   const rows = [];
-  for (let start = 0; start < numbers.length && rows.length < 4; start += 5) {
+  for (let start = 0; start < numbers.length && rows.length < 3; start += 5) {
     rows.push(
       new ActionRowBuilder().addComponents(
         numbers.slice(start, start + 5).map((number) =>
@@ -97,7 +112,7 @@ export function fixButtons(sessionId, numbers, fixed = new Set()) {
 export function createServerAuditCommand({ developers, guildSettings, memberLoader, logger, collect = collectSnapshot, repair = applyRepair, now = Date.now }) {
   // session id -> { userId, isPublic, expiresAt, audit }, where `audit` is shared
   // by a private answer and its public copy:
-  //   { guildId, pages, report: { text, name }, findings, label, fixed: Set, undo: Map }
+  //   { guildId, pages, sections, reports: [{ text, name }], findings, label, fixed: Set, undo: Map }
   const sessions = new Map();
 
   function remember(userId, audit, isPublic) {
@@ -124,12 +139,13 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     }
   }
 
-  // The page's embed with its buttons: pages, sharing, and a Fix button per fixable finding.
+  // The page's embed with its controls: page buttons, sharing, the section
+  // menu, and a Fix button per fixable finding.
   function view(sessionId, session, page) {
-    const { pages, fixed } = session.audit;
+    const { pages, sections, fixed } = session.audit;
     return {
       embeds: [pages[page].embed],
-      components: [pageButtons(sessionId, page, pages.length, { share: !session.isPublic }), ...fixButtons(sessionId, pages[page].fixable, fixed)],
+      components: [pageButtons(sessionId, page, pages.length, { share: !session.isPublic }), sectionMenu(sessionId, sections, pages[page].section), ...fixButtons(sessionId, pages[page].fixable, fixed)],
     };
   }
 
@@ -155,17 +171,22 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     const audit = auditServer(snapshot);
     const roleNames = new Map(snapshot.roles.map((role) => [role.id, role.id === guild.id ? "@everyone" : `@${role.name}`]));
     const channelNames = new Map(snapshot.channels.map((channel) => [channel.id, `#${channel.name}`]));
+    const pages = auditPages(audit, guild, snapshot);
     const session = {
       guildId: guild.id,
-      pages: auditPages(audit, guild),
-      report: { text: auditMarkdown(audit, guild, { takenAt: snapshot.takenAt, snapshot }), name: reportFileName(guild, snapshot.takenAt) },
+      pages,
+      sections: auditSections(pages).map((section) => ({ ...section, findings: audit.findings.filter((finding) => finding.area === section.label).length })),
+      reports: [
+        { text: auditHtml(audit, guild, { takenAt: snapshot.takenAt, snapshot }), name: reportFileName(guild, snapshot.takenAt, "html") },
+        { text: auditMarkdown(audit, guild, { takenAt: snapshot.takenAt, snapshot }), name: reportFileName(guild, snapshot.takenAt) },
+      ],
       findings: audit.findings,
       label: { role: (id) => roleNames.get(id) ?? `role ${id}`, channel: (id) => channelNames.get(id) ?? `channel ${id}` },
       fixed: new Set(),
       undo: new Map(),
     };
     const sessionId = remember(interaction.user.id, session, isPublic);
-    await interaction.editReply({ ...view(sessionId, sessions.get(sessionId), 0), files: [reportFile(session.report)], allowedMentions: { parse: [] } });
+    await interaction.editReply({ ...view(sessionId, sessions.get(sessionId), 0), files: reportFiles(session.reports), allowedMentions: { parse: [] } });
     logger?.info("A developer ran a server audit", { userId: interaction.user.id, guildId: guild.id, public: isPublic, score: audit.score, findings: audit.findings.length });
     return result(Status.SUCCESS);
   }
@@ -185,7 +206,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
     await interaction.respond(matches);
   }
 
-  // Every button of an audit. Only the person who ran it can use them.
+  // Every button and menu of an audit. Only the person who ran it can use them.
   async function pressed(interaction) {
     const [sessionId, action, argument] = interaction.customId.slice(PREFIX.length).split(":");
     const session = sessions.get(sessionId);
@@ -213,12 +234,12 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
       }
       return action === "fix" ? preview(interaction, sessionId, session, number, finding) : change(interaction, sessionId, session, number, finding, action === "undo");
     }
-    const page = Number(action);
+    const page = action === SECTION ? (session.audit.sections.find((section) => section.key === interaction.values?.[0])?.first ?? -1) : Number(action);
     if (!Number.isInteger(page) || page < 0 || page >= session.audit.pages.length) {
       await interaction.reply({ content: EXPIRED, flags: MessageFlags.Ephemeral });
       return null;
     }
-    // The report file stays attached: only the embed and buttons are replaced.
+    // The report files stay attached: only the embed and buttons are replaced.
     await interaction.update(view(sessionId, session, page));
     return null;
   }
@@ -227,7 +248,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
   // message with its own buttons.
   async function share(interaction, session) {
     const publicId = remember(session.userId, session.audit, true);
-    await interaction.reply({ ...view(publicId, sessions.get(publicId), 0), files: [reportFile(session.audit.report)], allowedMentions: { parse: [] } });
+    await interaction.reply({ ...view(publicId, sessions.get(publicId), 0), files: reportFiles(session.audit.reports), allowedMentions: { parse: [] } });
     return result(Status.SUCCESS);
   }
 
@@ -241,7 +262,7 @@ export function createServerAuditCommand({ developers, guildSettings, memberLoad
       "",
       `${lines.length} ${lines.length === 1 ? "change" : "changes"}:`,
       ...lines.slice(0, PREVIEW_LINES),
-      lines.length > PREVIEW_LINES ? `• and ${lines.length - PREVIEW_LINES} more of the same kind (the report file lists every one)` : null,
+      lines.length > PREVIEW_LINES ? `• and ${lines.length - PREVIEW_LINES} more of the same kind (the report files list every one)` : null,
       "",
       "You can undo it with one button for 30 minutes after the audit.",
     ]

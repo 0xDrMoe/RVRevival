@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { PermissionFlagsBits as P, PermissionsBitField } from "discord.js";
 import { applyRepair, describeOperation, isSafe } from "../src/audit/repairs.js";
-import { auditEmbeds, auditMarkdown, auditPages, findingBlock, pageGroups, paginate, reportFileName } from "../src/audit/report.js";
+import { auditHtml, esc } from "../src/audit/htmlReport.js";
+import { channelMatrix, nodeMatrix, roleMatrix } from "../src/audit/nodeMatrix.js";
+import { ALL_BITS, effectiveIn, inertBits, labelsIn, PERMISSION_NODES } from "../src/audit/permissionNodes.js";
+import { auditEmbeds, auditMarkdown, auditPages, auditSections, findingBlock, FIXES_PER_PAGE, pageGroups, paginate, reportFileName } from "../src/audit/report.js";
 import { collectSnapshot } from "../src/audit/snapshot.js";
 import { auditServer, everyoneCanView, gradeOf, scoreOf, Severity } from "../src/audit/serverAudit.js";
 import { createDeveloperCommandSync, dataFor, developerCommands, developerPresence } from "../src/commands/developerCommands.js";
@@ -26,7 +29,7 @@ const channel = (n, name, extra = {}) => ({ id: id(n), name, type: 0, parentId: 
 
 // A tidy server: nothing the audit should flag above Info.
 function tidy(overrides = {}) {
-  const everyone = { id: GUILD, name: "@everyone", position: 0, permissions: P.ViewChannel | P.SendMessages, managed: false, mentionable: false, members: 200 };
+  const everyone = { id: GUILD, name: "@everyone", position: 0, permissions: P.ViewChannel | P.SendMessages | P.ReadMessageHistory | P.AddReactions | P.UseApplicationCommands, managed: false, mentionable: false, members: 200 };
   const logs = channel(50, "bot-logs", { overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }] });
   return {
     takenAt: Date.UTC(2026, 11, 7),
@@ -129,7 +132,7 @@ describe("auditServer", () => {
   it("skips member-count checks when the member list wasn't loaded", () => {
     const snapshot = tidy({ admins: null, memberIds: null });
     snapshot.roles = snapshot.roles.map((entry) => ({ ...entry, members: null }));
-    snapshot.roles.push(role(5, "Ghost", 2, P.KickMembers, { members: null }));
+    snapshot.roles.push(role(5, "Ghost", 2, P.KickMembers | P.ModerateMembers | P.ManageMessages, { members: null }));
     snapshot.invites.push({ code: "old", maxAge: 3600, maxUses: 0, uses: 1, inviterId: id(999), inviterName: "gone" });
     const audit = auditServer(snapshot);
     expect(ids(audit)).toEqual([]);
@@ -357,7 +360,7 @@ describe("consistency checks", () => {
     snapshot.channels.push(
       channel(60, "chat", {
         overwrites: [
-          { id: GUILD, type: "role", allow: P.SendMessages | P.AddReactions, deny: P.AttachFiles },
+          { id: GUILD, type: "role", allow: P.SendMessages | P.EmbedLinks, deny: P.AttachFiles },
           { id: id(5), type: "role", allow: 0n, deny: P.AttachFiles | P.SendMessages },
           { id: id(6), type: "role", allow: P.AttachFiles | P.ViewChannel, deny: 0n },
           { id: id(4), type: "role", allow: 0n, deny: 0n },
@@ -438,6 +441,211 @@ describe("consistency checks", () => {
     expect(find(audit, "everyone-overwrites").repair).toEqual([{ op: "overwriteChange", channelId: id(61), targetId: GUILD, type: "role", removeAllow: P.ManageWebhooks }]);
     // Things only a person can judge have no button.
     expect(find(audit, "no-2fa").repair).toEqual([]);
+  });
+});
+
+describe("permission by permission", () => {
+  const everyoneOf = (snapshot) => snapshot.roles[0];
+
+  it("lists every Discord permission once, with a plain name, a risk and where it counts", () => {
+    const bits = new Set(Object.values(P));
+    expect(new Set(PERMISSION_NODES.map((node) => node.bit))).toEqual(bits);
+    expect(PERMISSION_NODES).toHaveLength(bits.size);
+    expect(ALL_BITS).toBe([...bits].reduce((all, bit) => all | bit, 0n));
+    for (const node of PERMISSION_NODES) {
+      expect(["critical", "staff", "sensitive", "everyday"]).toContain(node.tier);
+      expect(["server", "voice", "all"]).toContain(node.scope);
+      expect(node.what.length).toBeGreaterThan(10);
+      expect(node.label).not.toBe(node.name === "Administrator" || node.name === "Connect" || node.name === "Speak" ? "" : node.name);
+    }
+    expect(labelsIn(P.KickMembers | P.BanMembers)).toBe("Kick Members, Ban Members");
+  });
+
+  it("knows which permissions do nothing in a channel's entries", () => {
+    const dead = (type, bit) => (inertBits({ type }) & bit) !== 0n;
+    expect(dead(0, P.KickMembers)).toBe(true);
+    expect(dead(0, P.Speak)).toBe(true);
+    expect(dead(2, P.Speak)).toBe(false);
+    expect(dead(4, P.Speak)).toBe(false);
+    expect(dead(4, P.Administrator)).toBe(true);
+    expect(dead(0, P.SendMessages)).toBe(false);
+  });
+
+  it("works out what a role ends up with in a channel, in Discord's order", () => {
+    const snapshot = tidy();
+    const everyone = everyoneOf(snapshot);
+    const helper = role(5, "Helper", 2, P.ManageMessages);
+    const room = channel(60, "room", { overwrites: [{ id: GUILD, type: "role", allow: P.AttachFiles, deny: P.SendMessages }, { id: helper.id, type: "role", allow: P.SendMessages, deny: P.AddReactions }, { id: id(901), type: "member", allow: P.ManageChannels, deny: 0n }] });
+    const forEveryone = effectiveIn(room, everyone);
+    expect(forEveryone & P.SendMessages).toBe(0n);
+    expect(forEveryone & P.AttachFiles).toBe(P.AttachFiles);
+    expect(forEveryone & P.ManageChannels).toBe(0n);
+    const forHelper = effectiveIn(room, everyone, helper);
+    expect(forHelper & P.SendMessages).toBe(P.SendMessages);
+    expect(forHelper & P.AddReactions).toBe(0n);
+    expect(forHelper & P.ManageMessages).toBe(P.ManageMessages);
+    // Hidden means nothing works; Administrator ignores the channel.
+    const hidden = channel(61, "hidden", { overwrites: [{ id: GUILD, type: "role", allow: P.SendMessages, deny: P.ViewChannel }] });
+    expect(effectiveIn(hidden, everyone)).toBe(0n);
+    expect(effectiveIn(hidden, everyone, role(1, "Admin", 10, P.Administrator))).toBe(ALL_BITS);
+  });
+
+  it("flags members missing the basics, and half-equipped staff roles", () => {
+    const snapshot = tidy();
+    everyoneOf(snapshot).permissions = P.ViewChannel | P.SendMessages;
+    snapshot.roles.push(role(5, "Bouncer", 3, P.BanMembers), role(6, "Voice Mod", 3, P.MuteMembers));
+    const audit = auditServer(snapshot);
+    expect(find(audit, "missing-basics")).toMatchObject({ severity: Severity.MEDIUM });
+    expect(find(audit, "missing-basics").items.map((item) => item.split(":")[0])).toEqual(["Use Application Commands", "Read Message History", "Add Reactions"]);
+    const uneven = find(audit, "uneven-staff-roles").items;
+    expect(uneven).toContain("@Bouncer: can ban but not kick; can remove members but not time them out, so every problem ends in a kick or ban");
+    expect(uneven).toContain("@Voice Mod: has only part of the voice moderation set (Mute, Deafen, Move)");
+    expect(uneven.join("\n")).toContain("@Moderator: can delete messages but not read message history");
+    // A role most members hold counts as "most members have it".
+    snapshot.roles.find((entry) => entry.name === "Member").permissions = P.UseApplicationCommands | P.ReadMessageHistory | P.AddReactions;
+    expect(ids(auditServer(snapshot))).not.toContain("missing-basics");
+  });
+
+  it("finds read-only channels left open through threads, and fixes them", () => {
+    const snapshot = tidy();
+    everyoneOf(snapshot).permissions |= P.CreatePublicThreads | P.SendMessagesInThreads;
+    const audit = auditServer(snapshot);
+    const finding = find(audit, "read-only-threads");
+    expect(finding.items).toEqual(["#rules: @everyone can't send messages but can Create Public Threads, Send Messages in Threads"]);
+    expect(finding.repair).toEqual([{ op: "overwriteChange", channelId: id(51), targetId: GUILD, type: "role", addDeny: P.CreatePublicThreads | P.SendMessagesInThreads }]);
+    expect(isSafe(finding.repair)).toBe(false);
+    // Closed to threads as well: fine, and said so.
+    snapshot.channels[0].overwrites[0].deny |= P.CreatePublicThreads | P.SendMessagesInThreads;
+    const closed = auditServer(snapshot);
+    expect(ids(closed)).not.toContain("read-only-threads");
+    expect(closed.passes).toContain("Read-only channels are closed to threads too.");
+  });
+
+  it("notes channels without commands or history, statistics open to ordinary roles, channel-only staff permissions and empty categories", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Fans", 2, P.ViewGuildInsights), role(6, "Host", 2, 0n));
+    snapshot.channels.push(
+      channel(60, "quiet", { overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.UseApplicationCommands | P.ReadMessageHistory }] }),
+      channel(61, "events", { overwrites: [{ id: id(6), type: "role", allow: P.ManageMessages | P.MentionEveryone, deny: 0n }] }),
+      channel(62, "Old stuff", { type: 4 }),
+    );
+    const audit = auditServer(snapshot);
+    expect(find(audit, "no-commands-channels").items).toEqual(["#quiet"]);
+    expect(find(audit, "no-history-channels").items).toEqual(["#quiet"]);
+    expect(find(audit, "analytics-open").items).toEqual(["View Server Insights: @Fans can read the server's statistics"]);
+    expect(find(audit, "channel-only-staff-permissions").items).toEqual(["Mention @everyone, @here and All Roles: @Host in #events", "Manage Messages: @Host in #events"]);
+    expect(find(audit, "empty-categories").items).toEqual(["category Old stuff"]);
+  });
+
+  it("leaves channels synced with their category to the category, and fixes followers with it", () => {
+    const snapshot = tidy();
+    const entry = () => [{ id: GUILD, type: "role", allow: P.SendMessages, deny: 0n }];
+    snapshot.channels.push(channel(60, "Chat", { type: 4, overwrites: entry() }), channel(61, "one", { parentId: id(60), synced: true, overwrites: entry() }), channel(62, "two", { parentId: id(60), synced: true, overwrites: entry() }));
+    const finding = find(auditServer(snapshot), "unneeded-overwrites");
+    expect(finding.items).toEqual(["category Chat (and 2 synced channels): @everyone: allows Send Messages, which @everyone has anyway"]);
+    // The category and both synced channels change together, so they stay synced.
+    expect(finding.repair.map((op) => op.channelId).sort()).toEqual([id(60), id(61), id(62)]);
+  });
+
+  it("counts an Administrator role's other permissions as repeated", () => {
+    const snapshot = tidy();
+    snapshot.roles[1].permissions |= P.BanMembers | P.ManageGuild;
+    const finding = find(auditServer(snapshot), "repeated-role-permissions");
+    expect(finding.items.join("\n")).toContain("@Admin");
+    expect(finding.repair).toContainEqual({ op: "roleRemove", roleId: id(1), remove: P.BanMembers | P.ManageGuild, safe: true });
+  });
+
+  it("flags permissions that do nothing in the kind of channel they are set on", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "DJ", 2, 0n));
+    snapshot.channels.push(channel(60, "music-chat", { overwrites: [{ id: id(5), type: "role", allow: P.Speak | P.EmbedLinks, deny: 0n }] }));
+    const finding = find(auditServer(snapshot), "unneeded-overwrites");
+    expect(finding.items.join("\n")).toContain("#music-chat: @DJ");
+    expect(finding.items.join("\n")).toContain("Speak");
+  });
+
+  it("builds the who-holds-what, per-role and per-channel pictures", () => {
+    const snapshot = tidy();
+    everyoneOf(snapshot).permissions |= P.MentionEveryone;
+    snapshot.channels.push(channel(60, "Staff", { type: 4, position: 5, overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }, { id: id(2), type: "role", allow: P.ViewChannel | P.KickMembers, deny: 0n }] }), channel(61, "mod-chat", { parentId: id(60), synced: true, overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }] }));
+    const matrix = nodeMatrix(snapshot);
+    const of = (name) => matrix.nodes.find((entry) => entry.node.name === name);
+    expect(matrix.adminRoles.map((entry) => entry.name)).toEqual(["Admin"]);
+    expect(of("Administrator")).toMatchObject({ everyone: false, summary: "@Admin" });
+    expect(of("KickMembers").roles.map((entry) => entry.name)).toEqual(["Moderator"]);
+    expect(of("ManageGuild").summary).toBe("Administrator roles and the owner only");
+    expect(of("MentionEveryone")).toMatchObject({ everyone: true, warn: true, summary: "every member" });
+    expect(of("SendMessages")).toMatchObject({ everyone: true, warn: false });
+    // The synced channel is left to its category; a server-wide permission in a channel is marked as doing nothing.
+    expect(of("ViewChannel").denies.map((entry) => `${entry.target} in ${entry.channel.name}`)).toEqual(["@everyone in bot-logs", "@everyone in Staff"]);
+    expect(of("KickMembers").allows).toEqual([expect.objectContaining({ target: "@Moderator", inert: true })]);
+
+    const roles = roleMatrix(snapshot);
+    expect(roles.map((entry) => entry.role.name)).toEqual(["Admin", "Moderator", "Rabble", "Member", "@everyone"]);
+    expect(roles[0].admin).toBe(true);
+    expect(roles[1].extra.map((node) => node.name).sort()).toEqual(["BanMembers", "KickMembers", "ManageMessages", "ModerateMembers"]);
+
+    const rows = channelMatrix(snapshot);
+    expect(rows.map((row) => `${row.depth}:${row.channel.name}`)).toEqual(["0:rules", "0:general", "0:bot-logs", "0:Staff", "1:mod-chat"]);
+    expect(rows[0]).toMatchObject({ visible: true, gained: [] });
+    expect(rows[0].lost.map((node) => node.name)).toEqual(["SendMessages"]);
+    expect(rows[2].visible).toBe(false);
+    expect(rows[3].entries[1]).toMatchObject({ target: "@Moderator" });
+    expect(rows[3].entries[1].inert.map((node) => node.name)).toEqual(["KickMembers"]);
+    expect(rows[4]).toMatchObject({ synced: true, parent: expect.objectContaining({ name: "Staff" }) });
+  });
+
+  it("writes every permission, role and channel into the Markdown file", () => {
+    const snapshot = tidy();
+    const markdown = auditMarkdown(auditServer(snapshot), { id: GUILD, name: "Tidy" }, { snapshot });
+    for (const heading of ["## Permissions, one by one", "## Roles, permission by permission", "## Channels, permission by permission", "### @everyone", "### @Moderator", "### #rules"]) {
+      expect(markdown).toContain(heading);
+    }
+    for (const node of PERMISSION_NODES) {
+      expect(markdown).toContain(`| ${node.label} | ${node.group} |`);
+    }
+    expect(markdown).toContain("- Adds on top of @everyone: Kick Members, Ban Members, Timeout Members, Manage Messages");
+    expect(markdown).toContain("| @everyone | - | Send Messages | - |");
+    expect(markdown).toContain("- @everyone can see it. Loses here: Send Messages.");
+    expect(markdown).toContain("- @everyone can't see it.");
+  });
+
+  it("builds a self-contained HTML report that escapes every name", () => {
+    const snapshot = tidy();
+    snapshot.guild.mfaLevel = 0;
+    snapshot.roles.push(role(5, "<img src=x onerror=alert(1)>", 2, P.SendMessages));
+    snapshot.channels.push(channel(60, "</script><script>alert(1)</script>", { overwrites: [{ id: id(5), type: "role", allow: P.AttachFiles, deny: P.AddReactions }] }));
+    const audit = auditServer(snapshot);
+    const html = auditHtml(audit, { id: GUILD, name: 'Tidy & "Co" <b>' }, { takenAt: Date.UTC(2026, 11, 7, 1, 5), snapshot });
+    expect(html.startsWith("<!DOCTYPE html>")).toBe(true);
+    expect(html).toContain("<title>Server audit: Tidy &amp; &quot;Co&quot; &lt;b&gt;</title>");
+    expect(html).toContain("2026-12-07 01:05 UTC");
+    expect(html).not.toContain("<img src=x");
+    expect(html).not.toContain("<script>alert(1)");
+    expect(html.match(/<script>/g)).toHaveLength(1);
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    // Nothing is loaded from anywhere else.
+    expect(html).not.toMatch(/(src|href)="(https?:)?\/\//);
+    for (const anchor of ["findings", "permissions", "roles", "channels", "reference", "passed"]) {
+      expect(html).toContain(`id="${anchor}"`);
+      expect(html).toContain(`href="#${anchor}"`);
+    }
+    for (const node of PERMISSION_NODES) {
+      expect(html).toContain(`<strong>${esc(node.label)}</strong>`);
+    }
+    for (const [index, finding] of audit.findings.entries()) {
+      expect(html).toContain(`id="finding-${index + 1}"`);
+      expect(html).toContain(esc(finding.title));
+    }
+    expect(html).toContain('<td class="yes">✓</td>');
+    expect(html).toContain('<td class="no">✕</td>');
+    expect(html).toContain("ref-rabble-setup");
+    expect(html).toContain("<td>Logs channel</td><td>#bot-logs</td>");
+    // Without a snapshot: summary, findings and passes only.
+    const short = auditHtml(audit, { id: GUILD, name: "Tidy" });
+    expect(short).not.toContain('id="roles"');
+    expect(short).toContain('id="passed"');
+    expect(esc(`<&>"'`)).toBe("&lt;&amp;&gt;&quot;&#39;");
   });
 });
 
@@ -623,18 +831,23 @@ describe("audit report", () => {
     expect(embeds.length).toBeGreaterThan(1);
     expect(embeds[0].title).toBe("Server audit: Messy");
     expect(embeds[0].description).toContain(`Score ${audit.score}/100`);
-    expect(embeds[0].description).toContain("1. @everyone has server-control permissions");
+    expect(embeds[0].description).toContain("🟥 1. @everyone has server-control permissions");
+    expect(embeds[0].fields.map((field) => field.name)).toContain("How to read this");
     for (const [index, embed] of embeds.entries()) {
       expect(embed.description.length).toBeLessThanOrEqual(4096);
       expect(embed.footer.text).toContain(`Page ${index + 1} of ${embeds.length}`);
     }
+    expect(embeds[1].title).toBe("🎭 Roles and permissions: Messy");
     expect(embeds[1].description).toContain("**Fix:**");
+    expect(embeds[1].description).toContain("*Critical · costs 20 points*");
+    expect(embeds[1].footer.text).toContain("Roles and permissions");
   });
 
   it("shows a few items per finding in the embed and all of them in the file", () => {
     const audit = auditServer(messy());
     const empty = find(audit, "empty-roles");
-    expect(findingBlock(empty)).toContain("and 24 more in the report file");
+    expect(findingBlock(empty)).toContain("and 24 more in the report files");
+    expect(findingBlock(empty)).toContain("**Where (30)**");
     const markdown = auditMarkdown(audit, { id: GUILD, name: "Messy" }, { takenAt: Date.UTC(2026, 11, 7, 1, 5) });
     expect(markdown).toContain("# Server audit: Messy");
     expect(markdown).toContain("2026-12-07 01:05 UTC");
@@ -673,9 +886,38 @@ describe("audit report", () => {
     expect(areas).toContain("**Staff and members:** nothing found");
   });
 
-  it("puts at most 20 fixable findings on a page", () => {
+  it("splits the pages into sections: overview, each area with findings, the permissions and what passed", () => {
+    const snapshot = messy();
+    const audit = auditServer(snapshot);
+    const pages = auditPages(audit, { id: GUILD, name: "Messy" }, snapshot);
+    const sections = auditSections(pages);
+    expect(sections.map((section) => section.label)).toEqual(["Overview", "Roles and permissions", "Safety settings", "Permissions, one by one", "Checked and fine"]);
+    expect(sections[0]).toMatchObject({ key: "overview", first: 0, pages: 1 });
+    expect(sections.reduce((count, section) => count + section.pages, 0)).toBe(pages.length);
+    // Each finding sits in its own area's section, under its number.
+    for (const [index, finding] of audit.findings.entries()) {
+      const home = pages.filter((page) => page.sectionLabel === finding.area).map((page) => page.embed.description).join("\n");
+      expect(home).toContain(`**${index + 1}. ${finding.title}**`);
+    }
+    // Every permission is listed once, with who holds it.
+    const permissions = pages.filter((page) => page.section === "permissions").map((page) => page.embed.description).join("\n");
+    for (const node of PERMISSION_NODES) {
+      expect(permissions.split(`**${node.label}:**`)).toHaveLength(2);
+    }
+    expect(permissions).toContain("**Server control** · can take the server over or empty it");
+    expect(permissions).toContain("**Administrator roles hold all of them:** @Admin");
+    for (const page of pages) {
+      expect(page.embed.description.length).toBeLessThanOrEqual(4096);
+    }
+    expect(pages.at(-1).embed.description).toContain("✅ ");
+    // Without the snapshot there is no permissions section.
+    expect(auditSections(auditPages(audit, { id: GUILD, name: "Messy" })).map((section) => section.key)).not.toContain("permissions");
+  });
+
+  it("puts at most 15 fixable findings on a page, leaving a row for the section menu", () => {
+    expect(FIXES_PER_PAGE).toBe(15);
     const blocks = Array.from({ length: 45 }, () => "x");
-    expect(pageGroups(blocks, 3600, { counted: (index) => index % 2 === 0, perPage: 20 }).map((group) => group.length)).toEqual([40, 5]);
+    expect(pageGroups(blocks, 3600, { counted: (index) => index % 2 === 0, perPage: 15 }).map((group) => group.length)).toEqual([30, 15]);
     const pages = auditPages(auditServer(messy()), { id: GUILD, name: "Messy" });
     expect(pages[0].fixable).toEqual([]);
     expect(pages.flatMap((page) => page.fixable)[0]).toBe(1);
@@ -685,6 +927,7 @@ describe("audit report", () => {
     expect(paginate(["a".repeat(60), "b".repeat(60), "c".repeat(10)], 100)).toEqual(["a".repeat(60), `${"b".repeat(60)}\n\n${"c".repeat(10)}`]);
     expect(reportFileName({ id: GUILD, name: "Moe's Server!" }, Date.UTC(2026, 11, 7))).toBe("audit-moe-s-server-2026-12-07.md");
     expect(reportFileName({ id: GUILD, name: "日本" }, Date.UTC(2026, 11, 7))).toBe(`audit-${GUILD}-2026-12-07.md`);
+    expect(reportFileName({ id: GUILD, name: "Home" }, Date.UTC(2026, 11, 7), "html")).toBe("audit-home-2026-12-07.html");
   });
 });
 
@@ -746,8 +989,9 @@ describe("/serveraudit", () => {
     const sent = interaction.editReply.mock.calls[0][0];
     expect(sent.embeds).toHaveLength(1);
     expect(sent.embeds[0].title).toBe("Server audit: Home");
-    expect(sent.files[0].name).toMatch(/^audit-home-\d{4}-\d\d-\d\d\.md$/);
-    expect(sent.files[0].attachment.toString("utf8")).toContain("# Server audit: Home");
+    expect(sent.files.map((file) => file.name)).toEqual([expect.stringMatching(/^audit-home-\d{4}-\d\d-\d\d\.html$/), expect.stringMatching(/^audit-home-\d{4}-\d\d-\d\d\.md$/)]);
+    expect(sent.files[0].attachment.toString("utf8")).toContain("<title>Server audit: Home</title>");
+    expect(sent.files[1].attachment.toString("utf8")).toContain("# Server audit: Home");
     const buttons = sent.components[0].toJSON().components;
     expect(buttons.map((button) => [button.label, Boolean(button.disabled)])).toEqual([["Previous", true], [`1 / ${buttons[1].label.split(" / ")[1]}`, true], ["Next", false], ["Post in channel", false]]);
 
@@ -755,8 +999,25 @@ describe("/serveraudit", () => {
     const next = { ...fakeInteraction({ guild: here }), customId: buttons[2].custom_id };
     expect(next.customId.startsWith(PREFIX)).toBe(true);
     await command.componentPrefixes[PREFIX].handle(next);
-    expect(next.update.mock.calls[0][0].embeds[0].title).toBe("Findings: Home");
+    expect(next.update.mock.calls[0][0].embeds[0].title).toContain("Roles and permissions");
+    expect(next.update.mock.calls[0][0].embeds[0].title).toContain(": Home");
     expect(next.update.mock.calls[0][0].files).toBeUndefined();
+
+    // The section menu jumps to a section's first page; an unknown section goes nowhere.
+    const menu = sent.components[1].toJSON().components[0];
+    expect(menu.custom_id).toBe(`${buttons[0].custom_id.split(":").slice(0, 2).join(":")}:section`);
+    expect(menu.options.map((option) => option.label)).toEqual(["Overview", "Roles and permissions", "Channels", "Rabble setup", "Permissions, one by one", "Checked and fine"]);
+    expect(menu.options.find((option) => option.default).value).toBe("overview");
+    expect(menu.options[1].description).toMatch(/^\d+ pages? · \d+ findings?$/);
+    const jump = { ...fakeInteraction({ guild: here }), customId: menu.custom_id, values: ["permissions"] };
+    await command.componentPrefixes[PREFIX].handle(jump);
+    const jumped = jump.update.mock.calls[0][0];
+    expect(jumped.embeds[0].title).toContain("Permissions, one by one");
+    expect(jumped.embeds[0].description).toContain("⚠️ **Administrator:** every member");
+    expect(jumped.components[1].toJSON().components[0].options.find((option) => option.default).value).toBe("permissions");
+    const lost = { ...fakeInteraction({ guild: here }), customId: menu.custom_id, values: ["nowhere"] };
+    await command.componentPrefixes[PREFIX].handle(lost);
+    expect(lost.update).not.toHaveBeenCalled();
 
     // Someone else pressing it gets nothing.
     const stranger = { ...fakeInteraction({ userId: OWNER, guild: here }), customId: buttons[2].custom_id };
@@ -772,7 +1033,7 @@ describe("/serveraudit", () => {
     const posted = share.reply.mock.calls[0][0];
     expect(posted.flags).toBeUndefined();
     expect(posted.embeds[0].title).toBe("Server audit: Home");
-    expect(posted.files[0].attachment.toString("utf8")).toContain("# Server audit: Home");
+    expect(posted.files[1].attachment.toString("utf8")).toContain("# Server audit: Home");
     expect(posted.allowedMentions).toEqual({ parse: [] });
     const publicButtons = posted.components[0].toJSON().components;
     expect(publicButtons.map((button) => button.label)).not.toContain("Post in channel");
@@ -780,6 +1041,7 @@ describe("/serveraudit", () => {
     const publicNext = { ...fakeInteraction({ guild: here }), customId: publicButtons[2].custom_id };
     await command.componentPrefixes[PREFIX].handle(publicNext);
     expect(publicNext.update.mock.calls[0][0].components[0].toJSON().components).toHaveLength(3);
+    expect(publicNext.update.mock.calls[0][0].components[1].toJSON().components[0].type).toBe(3);
     const onlooker = { ...fakeInteraction({ userId: OWNER, guild: here }), customId: publicButtons[2].custom_id };
     await command.componentPrefixes[PREFIX].handle(onlooker);
     expect(onlooker.update).not.toHaveBeenCalled();
@@ -817,7 +1079,8 @@ describe("/serveraudit", () => {
     const next = await press(sent.components[0].toJSON().components[2].custom_id);
     const page = next.interaction.update.mock.calls[0][0];
     expect(page.embeds[0].description).toContain("**1. 1 role repeat permissions @everyone already gives** 🔧");
-    const fix = page.components[1].toJSON().components[0];
+    expect(page.embeds[0].description).toContain("*Low · costs 1 points*");
+    const fix = page.components[2].toJSON().components[0];
     expect(fix.label).toBe("Fix 1");
 
     // Fix: a private preview, nothing changed yet.
@@ -857,7 +1120,7 @@ describe("/serveraudit", () => {
     expect(again.interaction.update.mock.calls[0][0].content).toContain("already applied");
     expect(repair).toHaveBeenCalledTimes(1);
     const refreshed = await press(sent.components[0].toJSON().components[2].custom_id);
-    expect(refreshed.interaction.update.mock.calls[0][0].components[1].toJSON().components[0]).toMatchObject({ label: "Fixed 1", disabled: true });
+    expect(refreshed.interaction.update.mock.calls[0][0].components[2].toJSON().components[0]).toMatchObject({ label: "Fixed 1", disabled: true });
 
     // Undo runs the saved operations.
     const undone = await press(undo.custom_id);

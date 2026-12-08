@@ -14,6 +14,7 @@ import { featureName, permissionName } from "../permissions/botAccess.js";
 import { Setting } from "../settings/guildSettings.js";
 import { consistencyChecks } from "./consistencyChecks.js";
 import { detailChecks } from "./detailChecks.js";
+import { nodeChecks } from "./nodeChecks.js";
 
 export const Severity = Object.freeze({ CRITICAL: "critical", HIGH: "high", MEDIUM: "medium", LOW: "low", INFO: "info" });
 export const SEVERITIES = Object.values(Severity);
@@ -639,6 +640,7 @@ export function auditServer(snapshot) {
 
   detailChecks({ snapshot, add, pass, Severity, Area, h: helpers });
   consistencyChecks({ snapshot, add, pass, Severity, Area, h: helpers });
+  nodeChecks({ snapshot, add, pass, Severity, Area, h: helpers });
 
   const order = (finding) => SEVERITIES.indexOf(finding.severity);
   findings.sort((a, b) => order(a) - order(b));
