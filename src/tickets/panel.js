@@ -64,6 +64,7 @@ const DEFAULT_LOOK = Object.freeze({
   nameFormat: null,
   pingStaff: true,
   replyPing: false,
+  claimLock: false,
   mode: "thread",
   categoryId: null,
   onClose: "delete",
@@ -180,6 +181,13 @@ function readLook(value, problem) {
       problem("Reply pings must be on or off.");
     }
   }
+  if (value.claimLock !== undefined && value.claimLock !== null) {
+    if (typeof value.claimLock === "boolean") {
+      look.claimLock = value.claimLock;
+    } else {
+      problem("The claim lock must be on or off.");
+    }
+  }
   choice("mode", TICKET_MODES, "ticket mode");
   choice("onClose", CLOSE_ACTIONS, "close action");
   for (const [key, what] of [
@@ -227,6 +235,7 @@ export function describeLook(saved) {
       look.nameFormat ? `threads "${look.nameFormat}"` : null,
       look.pingStaff ? null : "no staff ping",
       look.replyPing ? "reply pings" : null,
+      look.claimLock ? "claim lock" : null,
       look.mode === "channel" ? `channels${look.categoryId ? ` in <#${look.categoryId}>` : ""}` : null,
       look.onClose === "keep" ? `kept when closed${look.mode === "channel" && look.closedCategoryId ? ` in <#${look.closedCategoryId}>` : ""}` : null,
     ]

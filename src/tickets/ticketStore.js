@@ -37,6 +37,8 @@ function toTicket(row) {
         messageCount: row.message_count ?? null,
         claimedBy: row.claimed_by ?? null,
         claimedAt: row.claimed_at ?? null,
+        // The staff the claimer lets write in the ticket (tickets/claimLock.js).
+        subReps: row.sub_reps ? String(row.sub_reps).split(" ") : [],
         // The AI assistant's notes (ai/ticketAssistant.js): the triage done when
         // it opened, and the summary written when it closed. null without.
         aiTriage: parseTriage(row.ai_triage),
@@ -134,6 +136,7 @@ export class TicketStore {
       countAiReply: this.#db.prepare("UPDATE tickets SET ai_replies = ai_replies + 1 WHERE id = ? RETURNING *"),
       stopAi: this.#db.prepare("UPDATE tickets SET ai_stopped = ? WHERE id = ? AND ai_stopped IS NULL RETURNING *"),
       claim: this.#db.prepare("UPDATE tickets SET claimed_by = ?, claimed_at = ? WHERE id = ? AND closed_at IS NULL RETURNING *"),
+      setSubReps: this.#db.prepare("UPDATE tickets SET sub_reps = ? WHERE id = ? AND closed_at IS NULL RETURNING *"),
       // A message in the ticket: it's active again (any idle warning is
       // forgotten), and the first message by someone other than the member is
       // the first response.
@@ -335,9 +338,21 @@ export class TicketStore {
   }
 
   // Claims an open ticket for a staff member (null unclaims it). Returns the
-  // ticket, or undefined if it's closed.
+  // ticket, or undefined if it's closed. Sub representatives belong to a
+  // claim: letting go clears them, and a new claimer stops being one.
   claim(id, userId, at = Date.now()) {
-    return toTicket(this.#statements.claim.get(userId, userId ? at : null, id));
+    const ticket = toTicket(this.#statements.claim.get(userId, userId ? at : null, id));
+    if (!ticket || !(userId ? ticket.subReps.includes(userId) : ticket.subReps.length > 0)) {
+      return ticket;
+    }
+    return this.setSubReps(id, userId ? ticket.subReps.filter((subRep) => subRep !== userId) : []) ?? ticket;
+  }
+
+  // Replaces an open ticket's sub representatives. Returns the ticket, or
+  // undefined if it's closed.
+  setSubReps(id, userIds) {
+    const list = [...new Set(userIds)];
+    return toTicket(this.#statements.setSubReps.get(list.length > 0 ? list.join(" ") : null, id));
   }
 
   // The AI triage of a new ticket ({ priority, summary, categoryId, articles,

@@ -25,6 +25,9 @@ export const TicketEvent = Object.freeze({
   DELETED: "deleted",
   CLAIMED: "claimed",
   UNCLAIMED: "unclaimed",
+  TRANSFERRED: "transferred",
+  SUB_REP_ADDED: "subRepAdded",
+  SUB_REP_REMOVED: "subRepRemoved",
   RATED: "rated",
   // The AI assistant (ai/ticketAssistant.js): its triage of a new ticket, and
   // each time staff used Summarize or Suggest reply.
@@ -46,6 +49,9 @@ const STYLE = {
   [TicketEvent.DELETED]: { title: "thread deleted", color: 0xed4245 },
   [TicketEvent.CLAIMED]: { title: "claimed", color: 0x7c5cff },
   [TicketEvent.UNCLAIMED]: { title: "unclaimed", color: 0x99aab5 },
+  [TicketEvent.TRANSFERRED]: { title: "transferred", color: 0x7c5cff },
+  [TicketEvent.SUB_REP_ADDED]: { title: "sub representative added", color: 0x3ba55c },
+  [TicketEvent.SUB_REP_REMOVED]: { title: "sub representative removed", color: 0xe67e22 },
   [TicketEvent.RATED]: { title: "rated", color: 0xfee75c },
   [TicketEvent.AI_TRIAGED]: { title: "triaged by AI", color: 0xc061cb },
   [TicketEvent.AI_USED]: { title: "AI helper used", color: 0xc061cb },
@@ -122,7 +128,13 @@ export function buildTicketEventEmbed({ ticket, event, actorId = null, userIds =
       break;
     case TicketEvent.MEMBER_ADDED:
     case TicketEvent.MEMBER_REMOVED:
+    case TicketEvent.SUB_REP_ADDED:
+    case TicketEvent.SUB_REP_REMOVED:
       field("People", userIds.length > 0 ? peopleList(userIds) : null);
+      field("Note", detail);
+      break;
+    case TicketEvent.TRANSFERRED:
+      field("To", userIds.length > 0 ? peopleList(userIds) : null, true);
       field("Note", detail);
       break;
     case TicketEvent.RENAMED:

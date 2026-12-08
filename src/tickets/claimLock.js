@@ -1,0 +1,68 @@
+// The claim lock: a panel option (look.claimLock). Once a ticket is claimed,
+// only the staff member who claimed it and the sub representatives they added
+// (/tickets subrep-add) can write in it. A message from any other ticket
+// staff is deleted, with a short note telling them why that removes itself.
+//
+// Never limited: the member who opened the ticket, people brought in with
+// /tickets add who aren't ticket staff, bots, and anyone with Manage Server.
+// Discord can't stop one person typing in a thread, so the bot removes the
+// message instead; it does the same in ticket channels, so both work alike.
+// It needs Manage Messages for that.
+
+import { PermissionFlagsBits } from "discord.js";
+
+export const MAX_SUB_REPS = 10;
+// How long the note stays, and how soon the same person gets another one.
+export const LOCK_NOTICE_MS = 10_000;
+const NOTICE_COOLDOWN_MS = 30_000;
+const MAX_REMEMBERED = 2_000;
+
+// Whether the claim lock keeps this message's author out of the ticket.
+// `isStaff` says whether the author is staff for this ticket.
+export function lockedOut({ message, ticket, isStaff }) {
+  const authorId = message.author?.id;
+  if (!ticket.claimedBy || !authorId || authorId === ticket.userId || authorId === ticket.claimedBy || ticket.subReps?.includes(authorId)) {
+    return false;
+  }
+  const member = message.member;
+  if (!member || member.permissions?.has(PermissionFlagsBits.ManageGuild)) {
+    return false;
+  }
+  return Boolean(isStaff);
+}
+
+export function createClaimLock({ logger, now = Date.now, sleep }) {
+  // "ticket:user" -> when they were last told.
+  const told = new Map();
+
+  // Removes the message and tells its author why. `notice` is the text.
+  // Returns whether the message was removed. Never throws.
+  async function block({ message, ticket, notice }) {
+    try {
+      await message.delete();
+    } catch (error) {
+      logger.warn("Couldn't remove a message from a claimed ticket (the bot needs Manage Messages)", { guildId: ticket.guildId, ticket: ticket.number, error });
+      return false;
+    }
+    const key = `${ticket.id}:${message.author.id}`;
+    const at = now();
+    if (at - (told.get(key) ?? -Infinity) < NOTICE_COOLDOWN_MS) {
+      return true;
+    }
+    told.delete(key);
+    told.set(key, at);
+    if (told.size > MAX_REMEMBERED) {
+      told.delete(told.keys().next().value);
+    }
+    try {
+      const sent = await message.channel.send({ content: notice, allowedMentions: { users: [message.author.id] } });
+      await sleep(LOCK_NOTICE_MS);
+      await sent?.delete?.();
+    } catch (error) {
+      logger.debug("Couldn't post or remove a claim lock note", { guildId: ticket.guildId, ticket: ticket.number, error });
+    }
+    return true;
+  }
+
+  return { block };
+}

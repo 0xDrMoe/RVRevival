@@ -876,6 +876,24 @@ export const COMMAND_PARTS = [
             options: [],
           },
           {
+            usage: "/tickets transfer member [reason]",
+            what: "Hands the ticket you're in to another staff member. They become the one who has claimed it, are brought into the ticket and pinged there, and get the reply notifications from then on. Sub representatives stay. You can hand over a ticket you claimed, or assign one nobody has claimed; moving someone else's claim needs Manage Server. **Ticket staff.**",
+            options: [
+              ["member", "The staff member who takes over. They must be staff for this ticket: not a bot, and not the member who opened it."],
+              ["reason", "Why it's handed over, like `Billing question`, up to 300 characters. Shown in the ticket and the ticket log."],
+            ],
+          },
+          {
+            usage: "/tickets subrep-add member",
+            what: "Lets another staff member write in the claimed ticket you're in, as a sub representative. It matters on panels with **Only the claimer can reply** on, where a claimed ticket only takes messages from the person who claimed it. Up to 10 per ticket; letting go of the ticket clears them. **The staff member who claimed the ticket, or Manage Server.**",
+            options: [["member", "The staff member to let in. They must be staff for this ticket: not a bot, and not the member who opened it."]],
+          },
+          {
+            usage: "/tickets subrep-remove member",
+            what: "Takes a sub representative off the ticket you're in, so they can no longer write in it. They can still read it. **The staff member who claimed the ticket, or Manage Server.**",
+            options: [["member", "The sub representative to take off."]],
+          },
+          {
             usage: "/tickets rename name",
             what: "Renames the ticket you're in. The ticket log shows the old and new name and who changed it. Discord allows 2 renames every 10 minutes per ticket, so a third one waits. **Ticket staff.**",
             options: [["name", "The new name, up to 100 characters. Ticket channels are shown in lower case with dashes."]],
@@ -904,7 +922,7 @@ export const COMMAND_PARTS = [
             usage: "/tickets log-event event enabled",
             what: "Switches one kind of ticket log entry off or back on. Switched-off kinds are still kept in each ticket's history on the dashboard. **Admins.**",
             options: [
-              ["event", "The kind of entry: opened, closed, reopened, people added, people removed, renamed, thread deleted, claimed, let go or rated."],
+              ["event", "The kind of entry: opened, closed, reopened, people added, people removed, renamed, thread deleted, claimed, let go, transferred, sub representative added, sub representative removed or rated."],
               ["enabled", "`True` posts it, `False` stops posting it."],
             ],
           },

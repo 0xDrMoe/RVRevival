@@ -9,6 +9,9 @@
 //   /tickets add member:@x                bring someone into this ticket
 //   /tickets remove member:@x             take them out again
 //   /tickets list                         the open tickets
+//   /tickets transfer member:@… [reason]  hand the ticket to another staff member (staff)
+//   /tickets subrep-add member:@…         let another staff member write in a claimed ticket (its claimer)
+//   /tickets subrep-remove member:@…      stop that
 //   /tickets rename name:…                rename the ticket you're in (staff)
 //   /tickets close-request [reason:…]     ask the member whether the ticket can be closed, with
 //                                         Close and Keep open buttons for them (staff)
@@ -107,6 +110,7 @@ import { normalizeLook } from "../tickets/panel.js";
 import { idleStep, MAX_AUTO_CLOSE_HOURS, normalizeTicketSupport, warningHours } from "../tickets/support.js";
 import { findCategory, subjectFromAnswers } from "../tickets/categories.js";
 import { createReplyPinger } from "../tickets/replyPing.js";
+import { createClaimLock, lockedOut, MAX_SUB_REPS } from "../tickets/claimLock.js";
 import { buildTicketTranscript, fetchThreadMessages } from "../tickets/transcript.js";
 import { buildTranscriptData } from "../transcripts/snapshot.js";
 import { noTicketLog, TICKET_EVENTS, TicketEvent } from "../tickets/ticketLog.js";
@@ -192,6 +196,21 @@ export function buildTicketsCommandData() {
     .addSubcommand((sub) => withDescription(sub.setName("remove"), "ticketsRemoveDescription").addUserOption(memberOption))
     .addSubcommand((sub) => withDescription(sub.setName("list"), "ticketsListDescription"))
     .addSubcommand((sub) => withDescription(sub.setName("claim"), "ticketsClaimDescription"))
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("transfer"), "ticketsTransferDescription")
+        .addUserOption((option) => withDescription(option.setName("member"), "ticketsTransferMemberOptionDescription").setRequired(true))
+        .addStringOption((option) => withDescription(option.setName("reason"), "ticketsTransferReasonOptionDescription").setMaxLength(MAX_REASON_LENGTH)),
+    )
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("subrep-add"), "ticketsSubRepAddDescription").addUserOption((option) =>
+        withDescription(option.setName("member"), "ticketsSubRepMemberOptionDescription").setRequired(true),
+      ),
+    )
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("subrep-remove"), "ticketsSubRepRemoveDescription").addUserOption((option) =>
+        withDescription(option.setName("member"), "ticketsSubRepMemberOptionDescription").setRequired(true),
+      ),
+    )
     .addSubcommand((sub) =>
       withDescription(sub.setName("rename"), "ticketsRenameDescription").addStringOption((option) =>
         withDescription(option.setName("name"), "ticketsRenameNameOptionDescription").setRequired(true).setMinLength(1).setMaxLength(MAX_TICKET_NAME_LENGTH),
@@ -307,6 +326,7 @@ export function createTicketsCommand({
   // "<thread id>:<user id>" -> when a change made by a command stops being expected.
   const expectedChanges = new Map();
   const replyPinger = createReplyPinger({ logger });
+  const claimLock = createClaimLock({ logger, now, sleep });
 
   function expectChange(threadId, userId) {
     const at = now();
@@ -585,6 +605,131 @@ export function createTicketsCommand({
     return result(Status.SUCCESS, releasing ? "ticketUnclaimedLog" : "ticketClaimedLog", { number: ticket.number });
   }
 
+  // The server member behind `user` when they are staff for this ticket (not
+  // a bot, not the member who opened it), else null.
+  async function staffMemberFor(guild, user, ticket) {
+    if (user.bot || user.id === ticket.userId) {
+      return null;
+    }
+    const member = guild.members.cache.get(user.id) ?? (await guild.members.fetch?.(user.id).catch(() => null));
+    return member && isTicketStaff({ guildId: guild.id, member, memberPermissions: member.permissions }, guildSettings, ticket) ? member : null;
+  }
+
+  // Makes sure a staff member can see the ticket: added to its thread, or
+  // given access to its channel when they have none. Returns whether it worked.
+  async function bringIn(place, member, ticket, reason) {
+    try {
+      if (!isTicketChannel(place)) {
+        expectChange(ticket.threadId, member.id);
+        await place.members.add(member.id);
+      } else if (!place.permissionsFor(member)?.has(PermissionFlagsBits.ViewChannel)) {
+        expectChange(ticket.threadId, member.id);
+        await place.permissionOverwrites.edit(member.id, TICKET_CHANNEL_ACCESS_EDIT, { type: OverwriteType.Member, reason });
+      }
+      return true;
+    } catch (error) {
+      logger.debug("Couldn't bring a staff member into a ticket", { guildId: ticket.guildId, ticket: ticket.number, error });
+      return false;
+    }
+  }
+
+  // /tickets subrep-add and subrep-remove: who else may write in a claimed
+  // ticket whose panel has the claim lock on (tickets/claimLock.js). Only
+  // the staff member who claimed it, or someone with Manage Server.
+  async function changeSubRep(interaction, ticket, adding) {
+    const { answer } = answerer(interaction);
+    const guild = interaction.guild;
+    const actorId = interaction.user.id;
+    const user = interaction.options.getUser("member", true);
+    const values = { member: `<@${user.id}>`, user: `<@${actorId}>`, number: ticket.number, max: MAX_SUB_REPS };
+    const locked = findPanel(guildSettings, guild.id, ticket.panelId)?.look?.claimLock === true;
+    if (!ticket.claimedBy || !locked) {
+      return answer(Status.REFUSED, "ticketSubRepNotNeeded");
+    }
+    if (ticket.claimedBy !== actorId && !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      return answer(Status.REFUSED, "ticketSubRepNoPermission", { user: `<@${ticket.claimedBy}>` });
+    }
+    const language = serverLanguage(guild, forcedLanguage);
+    if (!adding) {
+      if (!ticket.subReps.includes(user.id)) {
+        return answer(Status.REFUSED, "ticketSubRepNot", values);
+      }
+      const updated = tickets.setSubReps(ticket.id, ticket.subReps.filter((subRep) => subRep !== user.id));
+      if (!updated) {
+        return answer(Status.REFUSED, "ticketAlreadyClosed");
+      }
+      await interaction.reply({ content: translate(language, "ticketSubRepRemovedMessage", values), allowedMentions: { parse: [] } });
+      await ticketLog.record(guild, updated, { event: TicketEvent.SUB_REP_REMOVED, actorId, userIds: [user.id] });
+      return result(Status.SUCCESS, "ticketSubRepRemovedLog", { number: ticket.number });
+    }
+    if (user.id === ticket.claimedBy || ticket.subReps.includes(user.id)) {
+      return answer(Status.REFUSED, "ticketSubRepAlready", values);
+    }
+    if (ticket.subReps.length >= MAX_SUB_REPS) {
+      return answer(Status.REFUSED, "ticketSubRepFull", values);
+    }
+    const member = await staffMemberFor(guild, user, ticket);
+    if (!member) {
+      return answer(Status.REFUSED, "ticketNotOnStaff", values);
+    }
+    if (!(await bringIn(interaction.channel, member, ticket, `Sub representative on ticket #${ticket.number}, added by ${actorId}`))) {
+      return answer(Status.FAILED, "ticketCannotAdd", values);
+    }
+    const updated = tickets.setSubReps(ticket.id, [...ticket.subReps, user.id]);
+    if (!updated) {
+      return answer(Status.REFUSED, "ticketAlreadyClosed");
+    }
+    await interaction.reply({ content: translate(language, "ticketSubRepAddedMessage", values), allowedMentions: { users: [user.id] } });
+    await ticketLog.record(guild, updated, { event: TicketEvent.SUB_REP_ADDED, actorId, userIds: [user.id] });
+    return result(Status.SUCCESS, "ticketSubRepAddedLog", { number: ticket.number });
+  }
+
+  // /tickets transfer: hands the ticket to another staff member, who becomes
+  // its claimer (so reply pings go to them from now on). The claimer can hand
+  // over their own ticket and anyone on the ticket's staff can assign an
+  // unclaimed one; moving someone else's claim needs Manage Server, like
+  // taking it over does. The new person has to be staff for this ticket.
+  async function transferTicket(interaction, ticket) {
+    const { answer } = answerer(interaction);
+    const guild = interaction.guild;
+    const actorId = interaction.user.id;
+    const user = interaction.options.getUser("member", true);
+    const values = { member: `<@${user.id}>`, user: `<@${actorId}>`, number: ticket.number };
+    if (user.id === actorId) {
+      return answer(Status.REFUSED, "ticketTransferSelf");
+    }
+    if (user.id === ticket.claimedBy) {
+      return answer(Status.REFUSED, "ticketTransferSame", values);
+    }
+    if (ticket.claimedBy && ticket.claimedBy !== actorId && !interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      return answer(Status.REFUSED, "ticketClaimedByOther", { user: `<@${ticket.claimedBy}>` });
+    }
+    const member = await staffMemberFor(guild, user, ticket);
+    if (!member) {
+      return answer(Status.REFUSED, "ticketNotOnStaff", values);
+    }
+    if (!(await bringIn(interaction.channel, member, ticket, `Ticket #${ticket.number} transferred by ${actorId}`))) {
+      return answer(Status.FAILED, "ticketCannotAdd", values);
+    }
+    const updated = tickets.claim(ticket.id, user.id, now());
+    if (!updated) {
+      return answer(Status.REFUSED, "ticketAlreadyClosed");
+    }
+    const reason = interaction.options.getString("reason")?.replace(/\s+/g, " ").trim() || null;
+    const language = serverLanguage(guild, forcedLanguage);
+    await interaction.reply({
+      content: translate(language, reason ? "ticketTransferredReason" : "ticketTransferredMessage", { ...values, reason }),
+      allowedMentions: { users: [user.id] },
+    });
+    await ticketLog.record(guild, updated, {
+      event: TicketEvent.TRANSFERRED,
+      actorId,
+      userIds: [user.id],
+      detail: [ticket.claimedBy ? `From <@${ticket.claimedBy}>` : "Wasn't claimed before", reason ? `Reason: ${reason}` : null].filter(Boolean).join("\n"),
+    });
+    return result(Status.SUCCESS, "ticketTransferredLog", { number: ticket.number });
+  }
+
   // /tickets rename: Discord limits renames to 2 every 10 minutes per channel,
   // so the reply is deferred while discord.js waits its turn.
   async function renameTicket(interaction, ticket) {
@@ -708,15 +853,27 @@ export function createTicketsCommand({
   // the member, or stop answering once someone else writes.
   // With the panel's reply pings on, the other side of the ticket is told
   // (tickets/replyPing.js). System messages (a pin, a rename) aren't replies.
+  // With the panel's claim lock on, a claimed ticket only takes messages from
+  // its claimer and their sub representatives (tickets/claimLock.js).
   function messageCreated(message) {
     if (message.author?.bot || message.system || !message.inGuild?.() || !(message.channel?.isThread?.() || isTicketChannel(message.channel))) {
       return;
     }
     const ticket = tickets.byThread(message.channelId);
     if (ticket && ticket.closedAt === null && ticket.guildId === message.guildId) {
+      const panel = findPanel(guildSettings, ticket.guildId, ticket.panelId);
+      // Claim lock: other staff's messages in a claimed ticket are removed,
+      // and count for nothing below.
+      if (panel?.look?.claimLock && ticket.claimedBy) {
+        const member = message.member;
+        const isStaff = Boolean(member) && isTicketStaff({ guildId: ticket.guildId, member, memberPermissions: member.permissions }, guildSettings, ticket);
+        if (lockedOut({ message, ticket, isStaff })) {
+          const notice = translate(serverLanguage(message.guild, forcedLanguage), "ticketClaimLockNotice", { user: `<@${message.author.id}>`, claimer: `<@${ticket.claimedBy}>` });
+          return claimLock.block({ message, ticket, notice });
+        }
+      }
       tickets.noteActivity(ticket.id, message.author.id, message.createdTimestamp ?? now());
       ticketAi.messageCreated(message, ticket);
-      const panel = findPanel(guildSettings, ticket.guildId, ticket.panelId);
       if (panel?.look?.replyPing) {
         const category = findCategory(panel.categories, ticket.categoryId);
         return replyPinger.ping({ message, ticket, staffRoleIds: ticketStaffRoleIds(guildSettings, ticket.guildId, panel, category) });
@@ -886,6 +1043,12 @@ export function createTicketsCommand({
     }
     if (subcommand === "claim") {
       return claimTicket(interaction, ticket);
+    }
+    if (subcommand === "transfer") {
+      return transferTicket(interaction, ticket);
+    }
+    if (subcommand === "subrep-add" || subcommand === "subrep-remove") {
+      return changeSubRep(interaction, ticket, subcommand === "subrep-add");
     }
     if (subcommand === "rename") {
       return renameTicket(interaction, ticket);

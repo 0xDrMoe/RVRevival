@@ -62,7 +62,7 @@ const LOG_EVENTS = LOG_EVENT_GROUPS.flatMap((group) => group.events);
 // How server-log entries look and what they include, with their defaults (logs/logEvents.js).
 const LOG_OPTION_DEFAULTS = { compact: false, showIds: true, logBots: false, editDiff: true, whoDidIt: true, invites: true, keepMessages: true };
 // What the ticket log records (tickets/ticketLog.js).
-const TICKET_EVENTS = ["opened", "closed", "reopened", "memberAdded", "memberRemoved", "renamed", "deleted", "claimed", "unclaimed", "rated", "aiTriaged", "aiUsed"];
+const TICKET_EVENTS = ["opened", "closed", "reopened", "memberAdded", "memberRemoved", "renamed", "deleted", "claimed", "unclaimed", "transferred", "subRepAdded", "subRepRemoved", "rated", "aiTriaged", "aiUsed"];
 const CASE_ACTIONS = ["ban", "softban", "unban", "kick", "timeout", "untimeout", "warn", "note"];
 const AUTOMOD_ACTIONS = ["delete", "warn", "timeout", "log"];
 // The numbers each rule uses: where they live in the automod settings, and their range.
@@ -11212,6 +11212,7 @@ function readTicketLook(form) {
     nameFormat: value("tkNameFormat"),
     pingStaff: form.querySelector("#tkPingStaff").checked,
     replyPing: form.querySelector("#tkReplyPing").checked,
+    claimLock: form.querySelector("#tkClaimLock").checked,
     mode: form.querySelector("#tkMode").value,
     categoryId: value("tkCategory"),
     onClose: form.querySelector("#tkOnClose").value,
@@ -11508,6 +11509,7 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
   const singleHelp = h("p", { class: "help" }, t("ticketSingleButtonHelp"));
   const pingStaff = h("input", { id: "tkPingStaff", type: "checkbox", role: "switch", checked: look.pingStaff !== false, "aria-label": t("ticketPingStaff") });
   const replyPing = h("input", { id: "tkReplyPing", type: "checkbox", role: "switch", checked: look.replyPing === true, "aria-label": t("ticketReplyPing") });
+  const claimLock = h("input", { id: "tkClaimLock", type: "checkbox", role: "switch", checked: look.claimLock === true, "aria-label": t("ticketClaimLock") });
 
   // Where tickets go: private threads, or channels of their own in a category
   // (like the big ticket bots), and what happens when one closes.
@@ -11574,6 +11576,12 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
         { class: "switch-card" },
         h("span", { class: "switch-text" }, h("strong", {}, t("ticketReplyPing")), h("span", { class: "help" }, t("ticketReplyPingHelp"))),
         h("span", { class: "switch" }, replyPing),
+      ),
+      h(
+        "label",
+        { class: "switch-card" },
+        h("span", { class: "switch-text" }, h("strong", {}, t("ticketClaimLock")), h("span", { class: "help" }, t("ticketClaimLockHelp"))),
+        h("span", { class: "switch" }, claimLock),
       ),
     ],
     review: [reviewList, saveHelp],
@@ -11721,6 +11729,7 @@ function ticketPanelEditor(guildId, data, panel, { onSaved }) {
       ["new", t("ticketNameFormat"), now.nameFormat || (now.mode === "channel" ? defaults.channelNameFormat : defaults.nameFormat)],
       ["new", t("ticketPingStaff"), t(now.pingStaff ? "featureOn" : "featureOff")],
       ["new", t("ticketReplyPing"), t(now.replyPing ? "featureOn" : "featureOff")],
+      ["new", t("ticketClaimLock"), t(now.claimLock ? "featureOn" : "featureOff")],
     ];
     reviewList.replaceChildren(...lines.map(([stepId, label, value]) => h("div", { class: "wizard-review-row" }, h("dt", {}, label), h("dd", {}, value), edit(stepId))));
   }

@@ -207,7 +207,7 @@ describe("tickets", () => {
     const data = buildTicketsCommandData();
     expect(data.name).toBe("tickets");
     expect(data.default_member_permissions).toBe(String(PermissionFlagsBits.ManageGuild));
-    expect(data.options.map((option) => option.name)).toEqual(["panel", "off", "close", "add", "remove", "list", "claim", "rename", "close-request", "auto-close", "ratings", "log", "log-event"]);
+    expect(data.options.map((option) => option.name)).toEqual(["panel", "off", "close", "add", "remove", "list", "claim", "transfer", "subrep-add", "subrep-remove", "rename", "close-request", "auto-close", "ratings", "log", "log-event"]);
   });
 
   it("posts the panel and saves it", async () => {
@@ -1119,6 +1119,167 @@ describe("customized ticket panels", () => {
 
 describe("ticket claiming, auto-close and ratings", () => {
   const HOUR = 60 * 60 * 1000;
+
+  it("transfers a ticket to another staff member, who becomes its claimer", async () => {
+    const OTHER_STAFF_ID = "300000000000000004";
+    const BOT_ID = "300000000000000005";
+    const t = setup();
+    await t.postPanel({ "staff-role": { id: STAFF_ROLE_ID } });
+    await t.openTicket();
+    const thread = t.threads[0];
+    const memberOf = (id, roleIds = []) => ({ id, roles: { cache: new Map(roleIds.map((role) => [role, {}])) }, permissions: { has: () => false } });
+    t.guild.members.cache.set(OTHER_STAFF_ID, memberOf(OTHER_STAFF_ID, [STAFF_ROLE_ID]));
+    t.guild.members.cache.set(ADMIN_ID, memberOf(ADMIN_ID, [STAFF_ROLE_ID]));
+    t.guild.members.cache.set(MEMBER_ID, memberOf(MEMBER_ID, [STAFF_ROLE_ID]));
+    t.guild.members.cache.set(BOT_ID, memberOf(BOT_ID, [STAFF_ROLE_ID]));
+    t.guild.members.cache.set("300000000000000006", memberOf("300000000000000006"));
+    const transfer = (userId, target, extra = {}) =>
+      t.interaction({ subcommand: "transfer", userId, roleIds: [STAFF_ROLE_ID], channelId: thread.id, ...extra, options: { member: target, ...extra.options } });
+
+    // Only staff, and only to someone on the ticket's staff.
+    const byMember = t.interaction({ subcommand: "transfer", userId: MEMBER_ID, channelId: thread.id, options: { member: { id: OTHER_STAFF_ID } } });
+    expect((await t.command.execute(byMember)).key).toBe("ticketStaffOnly");
+    expect((await t.command.execute(transfer(STRANGER_ID, { id: STRANGER_ID }))).key).toBe("ticketTransferSelf");
+    expect((await t.command.execute(transfer(STRANGER_ID, { id: "300000000000000006" }))).key).toBe("ticketNotOnStaff");
+    expect((await t.command.execute(transfer(STRANGER_ID, { id: "300000000000000007" }))).key).toBe("ticketNotOnStaff");
+    expect((await t.command.execute(transfer(STRANGER_ID, { id: BOT_ID, bot: true }))).key).toBe("ticketNotOnStaff");
+    expect((await t.command.execute(transfer(STRANGER_ID, { id: MEMBER_ID }))).key).toBe("ticketNotOnStaff");
+    expect(t.tickets.byThread(thread.id).claimedBy).toBeNull();
+
+    // An unclaimed ticket can be assigned by any of its staff.
+    const assign = transfer(STRANGER_ID, { id: OTHER_STAFF_ID }, { options: { reason: "  Billing   question " } });
+    expect((await t.command.execute(assign)).status).toBe(Status.SUCCESS);
+    expect(t.tickets.byThread(thread.id).claimedBy).toBe(OTHER_STAFF_ID);
+    expect(thread.members.add).toHaveBeenCalledWith(OTHER_STAFF_ID);
+    const note = assign.reply.mock.calls[0][0];
+    expect(note.content).toContain(`<@${STRANGER_ID}> handed ticket #1 to <@${OTHER_STAFF_ID}>`);
+    expect(note.content).toContain("Reason: Billing question");
+    expect(note.allowedMentions).toEqual({ users: [OTHER_STAFF_ID] });
+    const entry = t.logPosts.at(-1);
+    expect(entry.title).toBe("🎫 Ticket #1 transferred");
+    expect(entry.route).toEqual(["ticketTransferred", "modActions"]);
+    expect(entry.fields.find((field) => field.name === "To").value).toBe(`<@${OTHER_STAFF_ID}>`);
+    expect(entry.fields.find((field) => field.name === "Note").value).toBe("Wasn't claimed before\nReason: Billing question");
+    expect(t.tickets.events(t.tickets.byThread(thread.id).id).at(-1)).toMatchObject({ event: "transferred", actorId: STRANGER_ID, userIds: [OTHER_STAFF_ID] });
+
+    // Someone else's claim: Manage Server only. The claimer hands over their own.
+    expect((await t.command.execute(transfer(STRANGER_ID, { id: ADMIN_ID }))).key).toBe("ticketClaimedByOther");
+    expect((await t.command.execute(transfer(STRANGER_ID, { id: OTHER_STAFF_ID }))).key).toBe("ticketTransferSame");
+    expect((await t.command.execute(transfer(OTHER_STAFF_ID, { id: ADMIN_ID }))).status).toBe(Status.SUCCESS);
+    expect(t.tickets.byThread(thread.id).claimedBy).toBe(ADMIN_ID);
+    expect(t.logPosts.at(-1).fields.find((field) => field.name === "Note").value).toBe(`From <@${OTHER_STAFF_ID}>`);
+    const admin = transfer(STRANGER_ID, { id: OTHER_STAFF_ID }, { manageGuild: true });
+    expect((await t.command.execute(admin)).status).toBe(Status.SUCCESS);
+    expect(t.tickets.byThread(thread.id).claimedBy).toBe(OTHER_STAFF_ID);
+
+    // A ticket the new person can't be brought into stays where it was.
+    thread.members.add.mockRejectedValueOnce(new Error("Missing Access"));
+    expect((await t.command.execute(transfer(OTHER_STAFF_ID, { id: ADMIN_ID }))).key).toBe("ticketCannotAdd");
+    expect(t.tickets.byThread(thread.id).claimedBy).toBe(OTHER_STAFF_ID);
+  });
+
+  it("with the claim lock on, only the claimer and their sub representatives can write in a claimed ticket", async () => {
+    const CLAIMER_ID = "300000000000000004";
+    const HELPER_ID = "300000000000000005";
+    const WITNESS_ID = "300000000000000006";
+    const t = setup();
+    await t.postPanel({ "staff-role": { id: STAFF_ROLE_ID } });
+    await t.openTicket();
+    const thread = t.threads[0];
+    thread.isThread = () => true;
+    const memberOf = (id, roleIds = [], manageGuild = false) => ({
+      id,
+      roles: { cache: new Map(roleIds.map((role) => [role, {}])) },
+      permissions: { has: (bit) => manageGuild && bit === PermissionFlagsBits.ManageGuild },
+    });
+    for (const id of [CLAIMER_ID, HELPER_ID, STRANGER_ID]) {
+      t.guild.members.cache.set(id, memberOf(id, [STAFF_ROLE_ID]));
+    }
+    const write = (authorId, member = t.guild.members.cache.get(authorId) ?? memberOf(authorId)) => {
+      const message = {
+        author: { id: authorId, bot: false },
+        member,
+        system: false,
+        inGuild: () => true,
+        guild: t.guild,
+        guildId: GUILD_ID,
+        channelId: thread.id,
+        channel: thread,
+        createdTimestamp: 2_000_000,
+        mentions: { users: new Map(), roles: new Map() },
+        delete: vi.fn(async () => {}),
+      };
+      return Promise.resolve(t.command.messageCreated(message)).then(() => message);
+    };
+    const subrep = (subcommand, userId, target, extra = {}) =>
+      t.interaction({ subcommand, userId, roleIds: [STAFF_ROLE_ID], channelId: thread.id, options: { member: { id: target } }, ...extra });
+    const ticket = () => t.tickets.byThread(thread.id);
+
+    await t.command.execute(t.interaction({ subcommand: "claim", userId: CLAIMER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id }));
+    // The lock is a panel option: off, everyone on the staff can write.
+    expect((await write(HELPER_ID)).delete).not.toHaveBeenCalled();
+    expect((await t.command.execute(subrep("subrep-add", CLAIMER_ID, HELPER_ID))).key).toBe("ticketSubRepNotNeeded");
+
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_PANEL, { claimLock: true });
+    thread.send.mockClear();
+    const notice = { delete: vi.fn(async () => {}) };
+    thread.send.mockResolvedValue(notice);
+    const blocked = await write(HELPER_ID);
+    expect(blocked.delete).toHaveBeenCalledTimes(1);
+    expect(thread.send.mock.calls[0][0].content).toContain(`<@${HELPER_ID}>, this ticket is claimed by <@${CLAIMER_ID}>`);
+    expect(thread.send.mock.calls[0][0].allowedMentions).toEqual({ users: [HELPER_ID] });
+    expect(notice.delete).toHaveBeenCalledTimes(1);
+    // Told once, not for every message.
+    expect((await write(HELPER_ID)).delete).toHaveBeenCalledTimes(1);
+    expect(thread.send).toHaveBeenCalledTimes(1);
+
+    // Never limited: the member, the claimer, people who aren't staff, admins.
+    for (const message of [await write(MEMBER_ID), await write(CLAIMER_ID), await write(WITNESS_ID), await write(ADMIN_ID, memberOf(ADMIN_ID, [STAFF_ROLE_ID], true))]) {
+      expect(message.delete).not.toHaveBeenCalled();
+    }
+
+    // Only the claimer or an admin picks sub representatives, from the staff.
+    expect((await t.command.execute(subrep("subrep-add", STRANGER_ID, HELPER_ID))).key).toBe("ticketSubRepNoPermission");
+    expect((await t.command.execute(subrep("subrep-add", CLAIMER_ID, WITNESS_ID))).key).toBe("ticketNotOnStaff");
+    expect((await t.command.execute(subrep("subrep-add", CLAIMER_ID, MEMBER_ID))).key).toBe("ticketNotOnStaff");
+    expect((await t.command.execute(subrep("subrep-add", CLAIMER_ID, CLAIMER_ID))).key).toBe("ticketSubRepAlready");
+    expect((await t.command.execute(subrep("subrep-remove", CLAIMER_ID, HELPER_ID))).key).toBe("ticketSubRepNot");
+    const add = subrep("subrep-add", CLAIMER_ID, HELPER_ID);
+    expect((await t.command.execute(add)).status).toBe(Status.SUCCESS);
+    expect(add.reply.mock.calls[0][0].content).toContain(`<@${CLAIMER_ID}> added <@${HELPER_ID}> as a sub representative on ticket #1`);
+    expect(thread.members.add).toHaveBeenCalledWith(HELPER_ID);
+    expect(ticket().subReps).toEqual([HELPER_ID]);
+    expect(t.logPosts.at(-1).title).toBe("🎫 Ticket #1 sub representative added");
+    expect(t.logPosts.at(-1).fields.find((field) => field.name === "People").value).toBe(`<@${HELPER_ID}>`);
+    expect((await t.command.execute(subrep("subrep-add", CLAIMER_ID, HELPER_ID))).key).toBe("ticketSubRepAlready");
+    expect((await write(HELPER_ID)).delete).not.toHaveBeenCalled();
+    expect((await write(STRANGER_ID)).delete).toHaveBeenCalledTimes(1);
+
+    // An admin can take one off again.
+    expect((await t.command.execute(subrep("subrep-remove", ADMIN_ID, HELPER_ID, { manageGuild: true }))).status).toBe(Status.SUCCESS);
+    expect(ticket().subReps).toEqual([]);
+    expect(t.logPosts.at(-1).title).toBe("🎫 Ticket #1 sub representative removed");
+    expect((await write(HELPER_ID)).delete).toHaveBeenCalledTimes(1);
+
+    // Transferring keeps the sub representatives, minus the new claimer; the old claimer is locked out.
+    await t.command.execute(subrep("subrep-add", CLAIMER_ID, HELPER_ID));
+    await t.command.execute(subrep("subrep-add", CLAIMER_ID, STRANGER_ID));
+    expect((await t.command.execute(subrep("transfer", CLAIMER_ID, HELPER_ID))).status).toBe(Status.SUCCESS);
+    expect(ticket()).toMatchObject({ claimedBy: HELPER_ID, subReps: [STRANGER_ID] });
+    expect((await write(CLAIMER_ID)).delete).toHaveBeenCalledTimes(1);
+    expect((await write(STRANGER_ID)).delete).not.toHaveBeenCalled();
+
+    // Without Manage Messages the message stays, and nothing is posted.
+    thread.send.mockClear();
+    const kept = { ...(await write(MEMBER_ID)), author: { id: CLAIMER_ID, bot: false }, member: t.guild.members.cache.get(CLAIMER_ID), delete: vi.fn(async () => Promise.reject(new Error("Missing Permissions"))) };
+    await t.command.messageCreated(kept);
+    expect(thread.send).not.toHaveBeenCalled();
+
+    // Letting go opens the ticket to all its staff again and clears the list.
+    await t.command.execute(t.interaction({ subcommand: "claim", userId: HELPER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id }));
+    expect(ticket()).toMatchObject({ claimedBy: null, subReps: [] });
+    expect((await write(CLAIMER_ID)).delete).not.toHaveBeenCalled();
+  });
 
   it("claims a ticket from the button, lets go of it, and only an admin can take over", async () => {
     const t = setup();
