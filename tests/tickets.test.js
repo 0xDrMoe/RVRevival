@@ -1188,7 +1188,11 @@ describe("ticket claiming, auto-close and ratings", () => {
     // Staff answer: the member.
     await t.command.messageCreated(message(STRANGER_ID));
     expect(pings.at(-1).payload).toEqual({ content: `<@${MEMBER_ID}>`, allowedMentions: { users: [MEMBER_ID], roles: [] } });
+    // More from staff: no second ping until the member has answered.
+    await t.command.messageCreated(message(STRANGER_ID));
     expect(pings).toHaveLength(2);
+    await t.command.messageCreated(message(MEMBER_ID));
+    expect(pings).toHaveLength(3);
   });
 
   it("tracks activity and the first reply from someone other than the member", async () => {

@@ -1333,7 +1333,7 @@
   "ticketPingStaff": "Mencionar o cargo da equipe",
   "ticketPingStaffHelp": "Desligado: a equipe ainda é adicionada ao ticket, só que sem menção.",
   "ticketReplyPing": "Avisar sobre respostas",
-  "ticketReplyPingHelp": "Quando o membro escreve, quem assumiu o ticket é mencionado (ou os cargos da equipe, se ninguém assumiu). Quando a equipe escreve, o membro é mencionado. A menção é apagada na hora, então só notifica. No máximo uma a cada 2 minutos por lado.",
+  "ticketReplyPingHelp": "Quando o membro escreve, quem assumiu o ticket é mencionado (ou os cargos da equipe, se ninguém assumiu). Quando a equipe escreve, o membro é mencionado. A menção é apagada na hora, então só notifica. Cada lado é mencionado uma única vez, e só de novo depois de responder.",
   "ticketSectionPlace": "Para onde vão os tickets",
   "ticketStepPlaceHelp": "Tópicos privados no canal do painel, ou um canal privado por ticket numa categoria, e o que acontece quando um ticket fecha.",
   "ticketMode": "Cada ticket é",

@@ -306,7 +306,7 @@ export function createTicketsCommand({
   const ticketAi = createTicketAi({ tickets, assistant: ticketAssistant, ticketLog, guildSettings, logger, forcedLanguage, now, memberReplyDelayMs });
   // "<thread id>:<user id>" -> when a change made by a command stops being expected.
   const expectedChanges = new Map();
-  const replyPinger = createReplyPinger({ logger, now });
+  const replyPinger = createReplyPinger({ logger });
 
   function expectChange(threadId, userId) {
     const at = now();

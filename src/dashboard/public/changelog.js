@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.18.1",
+    date: "2026-12-08",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Notify on replies** in tickets pings each side only once: several messages in a row are one notification, and the next one comes after the other side has answered.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.18.0",
     date: "2026-12-08",
     changes: [

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createReplyPinger, REPLY_PING_COOLDOWN_MS, replyPingTarget } from "../src/tickets/replyPing.js";
+import { createReplyPinger, replyPingTarget } from "../src/tickets/replyPing.js";
 
 const MEMBER = "100000000000000001";
 const STAFF = "100000000000000002";
@@ -62,7 +62,7 @@ describe("replyPingTarget", () => {
 
 describe("createReplyPinger", () => {
   it("posts a mention and deletes it straight away", async () => {
-    const pinger = createReplyPinger({ logger, now: () => 0 });
+    const pinger = createReplyPinger({ logger });
     const message = fakeMessage(MEMBER);
     expect(await pinger.ping({ message, ticket: ticket(STAFF), staffRoleIds: [ROLE] })).toBe(true);
     expect(message.sent).toHaveLength(1);
@@ -70,27 +70,37 @@ describe("createReplyPinger", () => {
     expect(message.sent[0].delete).toHaveBeenCalledOnce();
   });
 
-  it("pings each side at most once per cooldown, each ticket on its own", async () => {
-    let clock = 0;
-    const pinger = createReplyPinger({ logger, now: () => clock });
+  it("pings each side once, and again only after the other side has answered", async () => {
+    const pinger = createReplyPinger({ logger });
     const open = ticket(STAFF);
     const fromMember = () => pinger.ping({ message: fakeMessage(MEMBER), ticket: open });
-    const fromStaff = () => pinger.ping({ message: fakeMessage(OTHER_STAFF), ticket: open });
+    const fromStaff = (id = STAFF) => pinger.ping({ message: fakeMessage(id), ticket: open });
     expect(await Promise.all([fromMember(), fromMember(), fromMember()])).toEqual([true, false, false]);
-    // The other side has its own cooldown, and so does another ticket.
-    expect(await fromStaff()).toBe(true);
-    expect(await fromStaff()).toBe(false);
-    expect(await pinger.ping({ message: fakeMessage(MEMBER), ticket: { ...open, id: 8 } })).toBe(true);
-    clock = REPLY_PING_COOLDOWN_MS - 1;
     expect(await fromMember()).toBe(false);
-    clock = REPLY_PING_COOLDOWN_MS;
+    // Staff answer, however many of them and however often: one ping for the member.
+    expect(await fromStaff()).toBe(true);
+    expect(await fromStaff(OTHER_STAFF)).toBe(false);
+    expect(await fromStaff()).toBe(false);
+    // The member answers: a new turn.
     expect(await fromMember()).toBe(true);
+    expect(await fromMember()).toBe(false);
+    // Each ticket on its own.
+    expect(await pinger.ping({ message: fakeMessage(MEMBER), ticket: { ...open, id: 8 } })).toBe(true);
+  });
+
+  it("counts a message that already mentions the other side as that turn's ping", async () => {
+    const pinger = createReplyPinger({ logger });
+    expect(await pinger.ping({ message: fakeMessage(MEMBER, { users: [STAFF] }), ticket: ticket(STAFF) })).toBe(false);
+    expect(await pinger.ping({ message: fakeMessage(MEMBER), ticket: ticket(STAFF) })).toBe(false);
   });
 
   it("never throws, and tries again after a ping that couldn't be sent", async () => {
-    const pinger = createReplyPinger({ logger, now: () => 0 });
-    const broken = fakeMessage(MEMBER, { send: vi.fn(async () => Promise.reject(new Error("Missing Access"))) });
-    expect(await pinger.ping({ message: broken, ticket: ticket(STAFF) })).toBe(false);
+    const pinger = createReplyPinger({ logger });
+    const broken = () => fakeMessage(MEMBER, { send: vi.fn(async () => Promise.reject(new Error("Missing Access"))) });
+    expect(await pinger.ping({ message: broken(), ticket: ticket(STAFF) })).toBe(false);
+    expect(await pinger.ping({ message: fakeMessage(MEMBER), ticket: ticket(STAFF) })).toBe(true);
+    expect(await pinger.ping({ message: fakeMessage(STAFF), ticket: ticket(STAFF) })).toBe(true);
+    expect(await pinger.ping({ message: broken(), ticket: ticket(STAFF) })).toBe(false);
     expect(await pinger.ping({ message: fakeMessage(MEMBER), ticket: ticket(STAFF) })).toBe(true);
     // The mention stays when it can't be deleted; the ping still counted.
     const stuck = fakeMessage(OTHER_STAFF, { send: vi.fn(async () => ({ delete: async () => Promise.reject(new Error("Unknown Message")) })) });

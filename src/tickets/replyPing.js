@@ -8,15 +8,15 @@
 //                         bot may ping)
 //   anyone else writes    the member who opened the ticket is pinged
 //
-// Nobody is pinged twice within REPLY_PING_COOLDOWN_MS in the same ticket, so
-// a burst of messages is one notification, and nobody is pinged by a message
+// Each side is pinged once per turn: by the first message after the other
+// side wrote, and not again until the other side has answered. So a run of
+// messages from one side is one notification. Nobody is pinged by a message
 // that already mentions them (Discord told them itself).
 
 import { PermissionFlagsBits } from "discord.js";
 
-export const REPLY_PING_COOLDOWN_MS = 2 * 60_000;
-
-// How many tickets' last pings are remembered before the oldest are dropped.
+// How many tickets' turns are remembered before the oldest are dropped. (After
+// a restart the first message in a ticket counts as a new turn.)
 const MAX_REMEMBERED = 5_000;
 
 // Who a message in a ticket should notify: { side, users, roles }, or null
@@ -45,34 +45,37 @@ export function replyPingTarget({ message, ticket, staffRoleIds = [] }) {
   return roles.length > 0 ? { side: "staff", users: [], roles } : null;
 }
 
-export function createReplyPinger({ logger, now = Date.now, cooldownMs = REPLY_PING_COOLDOWN_MS }) {
-  // "<ticket id>:<side>" -> when that side was last pinged.
-  const lastPinged = new Map();
+export function createReplyPinger({ logger }) {
+  // Ticket id -> the side ("member" or "staff") that wrote last.
+  const lastWrote = new Map();
 
-  function remember(key, at) {
-    // Re-inserting keeps the map in "least recently pinged first" order.
-    lastPinged.delete(key);
-    lastPinged.set(key, at);
-    if (lastPinged.size > MAX_REMEMBERED) {
-      lastPinged.delete(lastPinged.keys().next().value);
+  function remember(ticketId, side) {
+    // Re-inserting keeps the map in "least recently active first" order.
+    lastWrote.delete(ticketId);
+    lastWrote.set(ticketId, side);
+    if (lastWrote.size > MAX_REMEMBERED) {
+      lastWrote.delete(lastWrote.keys().next().value);
     }
   }
 
-  // Pings the other side of the ticket for this message, when it's due.
-  // Returns whether a ping was sent. Never throws.
+  // Pings the other side of the ticket for this message, when it starts a
+  // new turn. Returns whether a ping was sent. Never throws.
   async function ping({ message, ticket, staffRoleIds }) {
+    const authorId = message.author?.id;
+    if (!authorId) {
+      return false;
+    }
+    const wrote = authorId === ticket.userId ? "member" : "staff";
+    const before = lastWrote.get(ticket.id);
+    // Before sending, so messages arriving together make one ping.
+    remember(ticket.id, wrote);
+    if (before === wrote) {
+      return false;
+    }
     const target = replyPingTarget({ message, ticket, staffRoleIds });
     if (!target) {
       return false;
     }
-    const key = `${ticket.id}:${target.side}`;
-    const at = now();
-    const last = lastPinged.get(key);
-    if (last !== undefined && at - last < cooldownMs) {
-      return false;
-    }
-    // Before sending, so messages arriving together make one ping.
-    remember(key, at);
     try {
       const sent = await message.channel.send({
         content: [...target.users.map((id) => `<@${id}>`), ...target.roles.map((id) => `<@&${id}>`)].join(" "),
@@ -81,7 +84,15 @@ export function createReplyPinger({ logger, now = Date.now, cooldownMs = REPLY_P
       await sent.delete().catch((error) => logger.debug("Couldn't delete a ticket reply ping", { guildId: ticket.guildId, ticket: ticket.number, error }));
       return true;
     } catch (error) {
-      lastPinged.delete(key);
+      // The turn's ping didn't go out, so this side's next message tries again
+      // (unless the other side has written meanwhile).
+      if (lastWrote.get(ticket.id) === wrote) {
+        if (before === undefined) {
+          lastWrote.delete(ticket.id);
+        } else {
+          lastWrote.set(ticket.id, before);
+        }
+      }
       logger.debug("Couldn't send a ticket reply ping", { guildId: ticket.guildId, ticket: ticket.number, error });
       return false;
     }

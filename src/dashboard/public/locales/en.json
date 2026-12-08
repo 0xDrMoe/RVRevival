@@ -1333,7 +1333,7 @@
   "ticketPingStaff": "Ping the staff role",
   "ticketPingStaffHelp": "Off: staff are still added to the ticket, just without a ping.",
   "ticketReplyPing": "Notify on replies",
-  "ticketReplyPingHelp": "When the member writes, the staff member who claimed the ticket gets a ping (the staff roles if nobody claimed it). When staff write, the member gets one. The ping is deleted right away, so it only notifies. At most one every 2 minutes per side.",
+  "ticketReplyPingHelp": "When the member writes, the staff member who claimed the ticket gets a ping (the staff roles if nobody claimed it). When staff write, the member gets one. The ping is deleted right away, so it only notifies. Each side is pinged only once, and not again until they have answered.",
   "ticketSectionPlace": "Where tickets go",
   "ticketStepPlaceHelp": "Private threads in the panel's channel, or a private channel per ticket in a category, and what happens when a ticket closes.",
   "ticketMode": "Each ticket is",
