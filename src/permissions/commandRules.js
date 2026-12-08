@@ -71,6 +71,7 @@ export const MOD_ROLE_COMMANDS = new Set([
   "tags",
   "embed",
   "giveaway",
+  "poll",
   "raid",
   "quarantine",
   "temprole",

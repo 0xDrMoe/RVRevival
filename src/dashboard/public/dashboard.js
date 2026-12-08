@@ -8634,7 +8634,7 @@ const PERMISSION_NAMES = [
 ];
 const COMMANDS_WITH_OWN_ROLE = { "country-staff": "staff" };
 // The commands the mod role can use (they check it besides Discord's permission).
-const MODERATION_COMMANDS = ["ban", "unban", "kick", "softban", "timeout", "untimeout", "warn", "note", "purge", "case", "modlogs", "lock", "unlock", "slowmode", "role", "nick", "quarantine", "temprole", "giveaway", "tags"];
+const MODERATION_COMMANDS = ["ban", "unban", "kick", "softban", "timeout", "untimeout", "warn", "note", "purge", "case", "modlogs", "lock", "unlock", "slowmode", "role", "nick", "quarantine", "temprole", "giveaway", "poll", "tags"];
 
 // "/ban", or "Report message" for a right-click app (their names have capitals or spaces).
 const commandLabel = (name) => (/^[a-z0-9_-]+$/.test(name) ? `/${name}` : name);
