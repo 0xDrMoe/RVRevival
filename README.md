@@ -21,6 +21,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Event calendar](#event-calendar) | `/calendar`, `/event`, or the dashboard's Events page | Manage Server (calendars), staff, Manage Events or an event manager role (events), everyone (`/event list`, `/event info`, RSVPs) |
 | [Reminders](#reminders) | `/remind` | Everyone |
 | [Giveaways](#giveaways) | `/giveaway` | Manage Server or the mod role (members click Enter) |
+| [Polls](#polls) | `/poll` | Manage Messages or the mod role (members click an answer) |
 | [Starboard](#starboard) | `/starboard`, or the dashboard's Starboard page | Manage Server (everyone stars messages) |
 | [Support tickets](#support-tickets) | `/tickets` | Manage Server (`panel`, `off`, `log`, `log-event`), ticket staff (the rest); members click Open a ticket |
 | [Raid protection](#raid-protection) | `/raid`, or the dashboard's Raid protection page | Manage Channels or the mod role (`lockdown`, `end`, `status`), Manage Server (`gate`, `gate-off`, `alert`) |
@@ -319,6 +320,16 @@ Staff post a giveaway, members click **🎉 Enter**, and the bot picks random wi
 - `/giveaway end` ends one early, `/giveaway cancel` stops one without winners, `/giveaway reroll` picks new winners for an ended giveaway (never someone who already won it), and `/giveaway list` shows the running ones.
 
 Needs **Manage Server** or the mod role. Up to 10 running per server. Giveaways are saved in `data/bot.db`, so they survive restarts; one that ended while the bot was offline is drawn as soon as it's back. Ended giveaways can be rerolled for 30 days. Entering isn't posted in the logs channel, so a big giveaway doesn't flood it.
+
+### Polls
+
+Staff post a poll with one button per answer (2 to 10). Members vote with a click, and the message shows a bar, a share and a count for each answer as votes come in.
+
+- `/poll create question:<…> option-1:<…> option-2:<…>` posts it in this channel. Optional: `option-3` to `option-10`, `duration` (1 minute to 90 days; without one the poll stays open until `/poll end`), `choices` (how many answers a member can pick, 1 by default), `anonymous` (who voted for what is never shown, even to staff, and can't be changed later), `hide-results` (numbers only when the poll ends), `role` (only that role votes) and `channel`.
+- `/poll edit` changes an open poll: `question`, `duration` (`none` takes the end time off), `choices`, `hide-results`, `role` (`@everyone` lifts the limit), `option` with `text` to reword an answer, `add-option` and `remove-option`. Votes stay, except for a removed answer.
+- `/poll end` closes one now and posts the outcome under it, `/poll reopen` opens an ended poll again with its votes, `/poll delete` removes the poll, its message and its votes, `/poll results` shows the results privately (with a file of who voted for what unless the poll is anonymous), and `/poll list` shows the open polls and the latest ended ones.
+
+Needs **Manage Messages** or the mod role. Up to 5 open per server (15 with Pro). Polls are saved in `data/bot.db` (migration 71: `polls`, `poll_votes`), so they survive restarts; one whose time ran out while the bot was offline is closed as soon as it's back. Ended polls are kept 30 days. Deleting a poll's message deletes the poll. Votes aren't posted in the logs channel, and members can delete theirs with `/mydata`.
 
 ### Starboard
 
@@ -981,6 +992,7 @@ src/
     schedule.js          Scheduled messages: /schedule and the message form
     birthday.js          Birthdays: /birthday
     giveaway.js          Giveaways: /giveaway and its Enter button
+    poll.js              Polls: /poll and the vote buttons
     starboard.js         Starboard: /starboard
     tickets.js           Support tickets: /tickets, the panel's button, the form and the Close button
     levels.js            Leveling: /rank, /leaderboard, /levels
@@ -1009,6 +1021,7 @@ src/
   channels/              Country roles: keeps the /country channel clean
   community/             Community: welcome and leave messages, autoroles (welcome.js), role panels (rolePanels.js), custom commands (tags.js), auto-responders (autoResponders.js), the starboard (starboard.js, starboardStore.js), media-only channels (mediaOnly.js)
   giveaways/             Giveaways: saved in SQLite (giveawayStore.js), drawing winners (giveaways.js), ended on time (giveawayScheduler.js)
+  polls/                 Polls: saved in SQLite (pollStore.js), the message and results (polls.js), closed on time (pollScheduler.js)
   tickets/               Support tickets: saved in SQLite (ticketStore.js), the panel, staff and messages (tickets.js), the panel's look and templates (panel.js), ticket types (categories.js), transcripts (transcript.js), the ticket log and history (ticketLog.js)
   raid/                  Raid protection: lockdown planning and restoring, the new-account gate and join alerts (raid.js), anti-nuke (antiNuke.js)
   permissions/           Who can use what: per-command rules (commandRules.js), the premade setups (presets.js), the command list for the dashboard (catalog.js), what each feature needs from the bot and the checks for it (featureNeeds.js, apiPermissions.js for the dashboard, botAccess.js for the bot)

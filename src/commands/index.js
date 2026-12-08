@@ -9,6 +9,7 @@ import { createCountryHelpCommand } from "./countryHelp.js";
 import { createCountryStaffCommand } from "./countryStaff.js";
 import { createEventCommands } from "./events.js";
 import { createGiveawayCommand } from "./giveaway.js";
+import { createPollCommand } from "./poll.js";
 import { createGuideCommand, createHelpCommand } from "./guide.js";
 import { createDashboardCommand } from "./dashboard.js";
 import { createLevelCommands } from "./levels.js";
@@ -71,7 +72,8 @@ import { createServerAuditCommand } from "./serverAudit.js";
 // `moderation` (moderation/moderationService.js), `modLog` and `botDeletions`
 // are only needed to run the moderation commands, `reminders`
 // (reminders/reminderStore.js) to run /remind, `giveaways`
-// (giveaways/giveawayStore.js) to run /giveaway, `tickets`
+// (giveaways/giveawayStore.js) to run /giveaway, `polls`
+// (polls/pollStore.js) to run /poll, `tickets`
 // (tickets/ticketStore.js) with `ticketLog` (tickets/ticketLog.js) to run /tickets, and `levels` (leveling/levelStore.js)
 // with `leveling` (leveling/leveling.js) to run /rank, /leaderboard and /levels,
 // `tempVoice` (voice/tempVoiceStore.js) to run /voice, `scheduledMessages`
@@ -112,6 +114,7 @@ export function createCommands({
   botDeletions,
   reminders,
   giveaways,
+  polls,
   calendars,
   tickets,
   ticketLog,
@@ -186,6 +189,7 @@ export function createCommands({
     createEmbedCommand({ guildSettings, forcedLanguage, sentMessages }),
     createRemindCommand({ reminders, forcedLanguage, timeZones }),
     createGiveawayCommand({ giveaways, guildSettings, logger, forcedLanguage }),
+    createPollCommand({ polls, guildSettings, logger, forcedLanguage }),
     createStarboardCommand({ guildSettings, forcedLanguage }),
     createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant }),
     createRaidCommand({ guildSettings, modLog, raidStore, lockdowns, logger, forcedLanguage }),

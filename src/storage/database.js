@@ -1165,6 +1165,38 @@ const MIGRATIONS = [
   (db) => {
     addColumns(db, "tickets", { sub_reps: "TEXT" });
   },
+  // 71: polls (/poll) and their votes. `options` is a JSON list of
+  // { id, label }; ended polls are kept 30 days so they can be reopened.
+  `
+  CREATE TABLE IF NOT EXISTS polls (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT NOT NULL,
+    channel_id TEXT NOT NULL,
+    message_id TEXT,
+    author_id TEXT NOT NULL,
+    question TEXT NOT NULL,
+    options TEXT NOT NULL,
+    max_choices INTEGER NOT NULL DEFAULT 1,
+    anonymous INTEGER NOT NULL DEFAULT 0,
+    hide_results INTEGER NOT NULL DEFAULT 0,
+    required_role_id TEXT,
+    created_at INTEGER NOT NULL,
+    ends_at INTEGER,
+    ended_at INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS polls_due ON polls (ended_at, ends_at);
+  CREATE INDEX IF NOT EXISTS polls_by_guild ON polls (guild_id, ended_at);
+  CREATE INDEX IF NOT EXISTS polls_by_message ON polls (message_id);
+  CREATE TABLE IF NOT EXISTS poll_votes (
+    poll_id INTEGER NOT NULL,
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    option_id INTEGER NOT NULL,
+    voted_at INTEGER NOT NULL,
+    PRIMARY KEY (poll_id, user_id, option_id)
+  );
+  CREATE INDEX IF NOT EXISTS poll_votes_by_user ON poll_votes (user_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

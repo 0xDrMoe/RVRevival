@@ -1,5 +1,5 @@
 // A member's own data, for /mydata: what the bot keeps about them that they
-// chose to give it (reminders, highlight words, AFK, birthdays, event answers, playlists, time zone,
+// chose to give it (reminders, highlight words, AFK, birthdays, event answers, poll votes, playlists, time zone,
 // role pick preferences, quotes of them) or that's about them personally (who invited them,
 // being the last to count), in every server, and deleting all of it.
 //
@@ -27,6 +27,9 @@ export const PERSONAL_DATA = [
   // A spot they held on a full event goes to the next person waiting when
   // someone next answers that event.
   { key: "eventRsvps", count: "SELECT COUNT(*) AS total FROM calendar_rsvps WHERE user_id = ?", remove: ["DELETE FROM calendar_rsvps WHERE user_id = ?"] },
+  // Their votes in polls (polls/pollStore.js), in every server. A poll's
+  // message shows the new numbers the next time someone votes in it.
+  { key: "pollVotes", count: "SELECT COUNT(*) AS total FROM poll_votes WHERE user_id = ?", remove: ["DELETE FROM poll_votes WHERE user_id = ?"] },
   { key: "playlists", count: "SELECT COUNT(*) AS total FROM music_playlists WHERE user_id = ?", remove: ["DELETE FROM music_playlists WHERE user_id = ?"] },
   // Quotes of them (quotes/quoteStore.js), in every server. Cards already
   // posted in Discord stay; the member can remove those with Remove my quote.

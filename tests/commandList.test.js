@@ -44,6 +44,7 @@ describe("command list", () => {
       "embed",
       "remind",
       "giveaway",
+      "poll",
       "starboard",
       "tickets",
       "raid",

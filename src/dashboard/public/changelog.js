@@ -17,6 +17,21 @@
 
 export const CHANGELOG = [
   {
+    version: "3.20.0",
+    date: "2026-12-08",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "`/poll` runs polls with one button per answer, up to 10. Members vote with a click and the results update live, with a bar, a share and a count for each answer.",
+          "Polls can let members pick several answers, be limited to a role, keep votes anonymous, hide the results until the end, and close on their own after 1 minute to 90 days.",
+          "`/poll edit` changes an open poll without losing its votes, `/poll end` closes one early and posts the outcome, `/poll reopen` opens an ended one again, and `/poll results`, `/poll list` and `/poll delete` cover the rest.",
+          "Your poll votes are listed in `/mydata`, where you can delete them.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.19.0",
     date: "2026-12-08",
     changes: [
