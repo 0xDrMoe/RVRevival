@@ -3,6 +3,8 @@
 // snapshot doesn't have (audit/snapshot.js) are left out.
 
 import { Setting } from "../settings/guildSettings.js";
+import { channelMatrix, nodeMatrix, roleMatrix } from "./nodeMatrix.js";
+import { TIER_LABEL } from "./permissionNodes.js";
 import { helpers as h } from "./serverAudit.js";
 
 const CATEGORY = 4;
@@ -20,8 +22,11 @@ const strong = (bits) => {
   return list.length > 0 ? h.names(list) : "-";
 };
 
-// Lines of Markdown.
-export function inventoryMarkdown(snapshot) {
+// Lines of Markdown: the reference tables, then the permissions one by one.
+export const inventoryMarkdown = (snapshot) => [...referenceMarkdown(snapshot), ...permissionsMarkdown(snapshot)];
+
+// Settings, roles, staff, bots, channels, invites, webhooks, AutoMod and Rabble's setup.
+export function referenceMarkdown(snapshot) {
   const { guild, roles, channels } = snapshot;
   const settings = snapshot.rabble?.settings ?? {};
   const everyone = roles.find((role) => role.id === guild.id);
@@ -190,4 +195,60 @@ export function inventoryMarkdown(snapshot) {
     ),
   );
   return lines;
+}
+
+const SCOPE = { server: "server-wide only", voice: "voice channels", all: "everywhere" };
+const labels = (nodes) => nodes.map((node) => node.label).join(", ");
+const places = (entries) => entries.map((entry) => `${entry.target} in ${h.channelLabel(entry.channel)}${entry.inert ? " (does nothing there)" : ""}`).join("; ");
+
+// The deep half: every permission, every role and every channel entry, one
+// permission at a time (nodeMatrix.js).
+export function permissionsMarkdown(snapshot) {
+  const matrix = nodeMatrix(snapshot);
+  const lines = [
+    "## Permissions, one by one",
+    "",
+    "Every permission Discord has. \"Held by\" is server-wide; Administrator roles hold everything and are not repeated. Channels synced with their category are covered by the category's entry.",
+    "",
+    ...table(
+      ["Permission", "Kind", "Risk", "Counts", "What it lets someone do", "Held by", "Allowed in channels", "Denied in channels"],
+      matrix.nodes.map((entry) => [entry.node.label, entry.node.group, TIER_LABEL[entry.node.tier], SCOPE[entry.node.scope], entry.node.what, `${entry.warn ? "WARNING: " : ""}${entry.summary}`, places(entry.allows), places(entry.denies)]),
+    ),
+    "## Roles, permission by permission",
+    "",
+  ];
+  for (const entry of roleMatrix(snapshot)) {
+    const { role } = entry;
+    const isEveryone = role.id === snapshot.guild.id;
+    lines.push(
+      `### ${isEveryone ? "@everyone" : h.roleLabel(role)}`,
+      "",
+      `Position ${role.position} · ${role.members === null || role.members === undefined ? "members not counted" : h.plural(role.members, "member")}${role.managed ? " · managed by a bot or integration" : ""}`,
+      "",
+      entry.admin ? "- **Administrator: every permission, in every channel.**" : null,
+      !entry.admin && !isEveryone ? `- Adds on top of @everyone: ${labels(entry.extra) || "nothing"}` : null,
+      !entry.admin ? `- ${isEveryone ? "Gives every member" : "Everything switched on"}: ${labels(entry.nodes) || "nothing"}` : null,
+      "",
+    );
+  }
+  lines.push("## Channels, permission by permission", "", "Each channel's own entries, and what @everyone ends up with there compared with the server-wide setting.", "");
+  for (const row of channelMatrix(snapshot)) {
+    const { channel } = row;
+    lines.push(
+      `### ${h.channelLabel(channel)}`,
+      "",
+      [KIND[channel.type] ?? `type ${channel.type}`, row.parent ? `in ${h.channelLabel(row.parent)}` : null, row.synced === true ? "synced with its category" : row.synced === false ? "NOT synced with its category" : null].filter(Boolean).join(" · "),
+      "",
+    );
+    if (row.entries.length > 0) {
+      lines.push(...table(["Who", "Allows", "Denies", "Does nothing here"], row.entries.map((entry) => [entry.target, labels(entry.allow), labels(entry.deny), labels(entry.inert)])));
+    } else {
+      lines.push("No entries of its own: server-wide permissions apply.", "");
+    }
+    lines.push(
+      row.visible ? `- @everyone can see it.${row.gained.length > 0 ? ` Gains here: ${labels(row.gained)}.` : ""}${row.lost.length > 0 ? ` Loses here: ${labels(row.lost)}.` : ""}${row.gained.length + row.lost.length === 0 ? " Same permissions as server-wide." : ""}` : "- @everyone can't see it.",
+      "",
+    );
+  }
+  return lines.filter((line) => line !== null);
 }

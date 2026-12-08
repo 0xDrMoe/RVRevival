@@ -5,6 +5,7 @@
 // access; the ones that do change access say so.
 
 import { Setting } from "../settings/guildSettings.js";
+import { inertBits, labelsIn, nodesIn } from "./permissionNodes.js";
 
 const CATEGORY = 4;
 // Role names that are about looks, pings or progress, not about what a member may do.
@@ -29,9 +30,8 @@ export function consistencyChecks({ snapshot, add, pass, Severity, Area, h }) {
     return;
   }
   const all = [...h.CRITICAL_PERMISSIONS, ...h.STAFF_PERMISSIONS];
-  const allNames = Object.keys(h.PermissionFlagsBits);
-  const namesOf = (bits) => h.names(allNames.filter((name) => h.has(bits, name)));
-  const count = (bits) => allNames.filter((name) => h.has(bits, name)).length;
+  const namesOf = labelsIn;
+  const count = (bits) => nodesIn(bits).length;
   const human = roles.filter((role) => role.id !== guild.id && !role.managed);
   const roleById = new Map(roles.map((role) => [role.id, role]));
   const everyoneAdmin = h.isAdmin(everyone.permissions);
@@ -39,17 +39,21 @@ export function consistencyChecks({ snapshot, add, pass, Severity, Area, h }) {
 
   // --- Permissions repeated on roles -------------------------------------------------
 
-  const repeated = human.filter((role) => !h.isAdmin(role.permissions) && (role.permissions & everyone.permissions) !== 0n).sort(byPosition);
+  const admin = h.bit("Administrator");
+  // What a role lists for nothing: what @everyone gives anyway, or, on an
+  // Administrator role, everything besides Administrator.
+  const surplus = (role) => (h.isAdmin(role.permissions) ? role.permissions & ~admin : role.permissions & everyone.permissions);
+  const repeated = human.filter((role) => nodesIn(surplus(role)).length > 0).sort(byPosition);
   if (repeated.length > 0 && !everyoneAdmin) {
     add(
       Severity.LOW,
       Area.ROLES,
       "repeated-role-permissions",
-      `${h.plural(repeated.length, "role")} repeat permissions @everyone already gives`,
-      "Every member has these through @everyone, so having them on a role too does nothing. It also hides a trap: switch one off for @everyone later and these roles quietly keep it.",
+      `${h.plural(repeated.length, "role")} repeat permissions ${repeated.every((role) => h.isAdmin(role.permissions)) ? "Administrator already includes" : "@everyone already gives"}`,
+      "Every member has these through @everyone, and Administrator already includes every permission, so listing them on a role too does nothing. It also hides a trap: switch one off for @everyone later, or take Administrator away, and these roles quietly keep it.",
       "Clear them from each role, so a role only lists what it adds. Nobody gains or loses anything.",
-      repeated.map((role) => `${h.roleLabel(role)}: ${count(role.permissions & everyone.permissions)} repeated (${namesOf(role.permissions & everyone.permissions)})`),
-      repeated.map((role) => ({ op: "roleRemove", roleId: role.id, remove: role.permissions & everyone.permissions, safe: true })),
+      repeated.map((role) => `${h.roleLabel(role)}: ${count(surplus(role))} repeated (${h.isAdmin(role.permissions) ? "Administrator already includes " : ""}${namesOf(surplus(role))})`),
+      repeated.map((role) => ({ op: "roleRemove", roleId: role.id, remove: surplus(role), safe: true })),
     );
   } else {
     pass("No role repeats permissions @everyone already gives.");
@@ -112,7 +116,16 @@ export function consistencyChecks({ snapshot, add, pass, Severity, Area, h }) {
   const items = [];
   const repair = [];
   let entries = 0;
+  // A synced channel has its category's entries: it is reported once, on the
+  // category, and the fix is applied to the category and every channel synced
+  // with it, so they stay in sync.
+  const syncedWith = (category) => channels.filter((child) => child.parentId === category.id && child.synced === true);
   for (const channel of channels) {
+    if (channel.synced === true) {
+      continue;
+    }
+    const followers = channel.type === CATEGORY ? syncedWith(channel) : [];
+    const inert = inertBits(channel);
     const own = channel.overwrites.find((entry) => entry.id === guild.id);
     const everyoneDeny = own?.deny ?? 0n;
     const roleDenies = channel.overwrites.filter((entry) => entry.type === "role" && entry.id !== guild.id).reduce((bits, entry) => bits | entry.deny, 0n);
@@ -120,12 +133,19 @@ export function consistencyChecks({ snapshot, add, pass, Severity, Area, h }) {
       const target = entry.type === "member" ? `member ${entry.id}` : entry.id === guild.id ? "@everyone" : roleById.has(entry.id) ? h.roleLabel(roleById.get(entry.id)) : `deleted role ${entry.id}`;
       const note = (text, op) => {
         entries += 1;
-        items.push(`${h.channelLabel(channel)}: ${target}: ${text}`);
-        repair.push({ channelId: channel.id, targetId: entry.id, type: entry.type, safe: true, ...op });
+        items.push(`${h.channelLabel(channel)}${followers.length > 0 ? ` (and ${h.plural(followers.length, "synced channel")})` : ""}: ${target}: ${text}`);
+        for (const place of [channel, ...followers]) {
+          repair.push({ channelId: place.id, targetId: entry.id, type: entry.type, safe: true, ...op });
+        }
       };
       if (entry.allow === 0n && entry.deny === 0n) {
         note("an empty entry (everything neutral)", { op: "overwriteDelete" });
         continue;
+      }
+      // Bits that have no effect in this kind of channel, whoever they are for.
+      const dead = (entry.allow | entry.deny) & inert;
+      if (dead !== 0n) {
+        note(`sets ${namesOf(dead)}, which ${channel.type === CATEGORY || (dead & ~inertBits({ type: CATEGORY })) === 0n ? "only count server-wide" : "do nothing in a channel without voice"}`, { op: "overwriteChange", removeAllow: entry.allow & inert, removeDeny: entry.deny & inert });
       }
       if (entry.type === "member") {
         continue;
@@ -168,7 +188,7 @@ export function consistencyChecks({ snapshot, add, pass, Severity, Area, h }) {
       Area.CHANNELS,
       "unneeded-overwrites",
       `${h.plural(entries, "channel permission entry", "channel permission entries")} that do nothing`,
-      "Allows for what a role has anyway, denies the channel already applies to everyone, empty entries, and entries for deleted or Administrator roles. They change nobody's access and make every channel harder to read and to audit.",
+      "Allows for what a role has anyway, denies the channel already applies to everyone, permissions that have no effect in that kind of channel, empty entries, and entries for deleted or Administrator roles. They change nobody's access and make every channel harder to read and to audit.",
       "Reset them to neutral (/). Entries left empty are removed. Nobody gains or loses anything.",
       items,
       repair,
