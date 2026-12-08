@@ -1332,6 +1332,8 @@
   "ticketNameFormatHelp": "Discord kürzt Thread-Namen auf 100 Zeichen.",
   "ticketPingStaff": "Team-Rolle anpingen",
   "ticketPingStaffHelp": "Aus: Das Team wird trotzdem zum Ticket hinzugefügt, nur ohne Ping.",
+  "ticketReplyPing": "Bei Antworten benachrichtigen",
+  "ticketReplyPingHelp": "Schreibt das Mitglied, wird das Teammitglied angepingt, das das Ticket übernommen hat (oder die Team-Rollen, wenn es niemand übernommen hat). Schreibt das Team, wird das Mitglied angepingt. Der Ping wird sofort gelöscht und benachrichtigt nur. Höchstens einer alle 2 Minuten pro Seite.",
   "ticketSectionPlace": "Wohin Tickets kommen",
   "ticketStepPlaceHelp": "Private Threads im Kanal des Panels oder ein privater Kanal pro Ticket in einer Kategorie, und was beim Schließen passiert.",
   "ticketMode": "Jedes Ticket ist",

@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.18.0",
+    date: "2026-12-08",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "Ticket panels have a **Notify on replies** switch. When the member writes, the staff member who claimed the ticket is notified (the staff roles while nobody has claimed it), and when staff write, the member is. The ping is removed right away, and each side is notified at most once every 2 minutes.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.17.1",
     date: "2026-12-08",
     changes: [

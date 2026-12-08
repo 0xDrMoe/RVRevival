@@ -1332,6 +1332,8 @@
   "ticketNameFormatHelp": "Discord coupe les noms de fil à 100 caractères.",
   "ticketPingStaff": "Mentionner le rôle de l'équipe",
   "ticketPingStaffHelp": "Désactivé : l'équipe est quand même ajoutée au ticket, sans mention.",
+  "ticketReplyPing": "Prévenir des réponses",
+  "ticketReplyPingHelp": "Quand le membre écrit, la personne de l'équipe qui a pris le ticket est mentionnée (ou les rôles de l'équipe si personne ne l'a pris). Quand l'équipe écrit, le membre est mentionné. La mention est supprimée aussitôt : elle ne fait que notifier. Au plus une toutes les 2 minutes par côté.",
   "ticketSectionPlace": "Où vont les tickets",
   "ticketStepPlaceHelp": "Des fils privés dans le salon du panneau, ou un salon privé par ticket dans une catégorie, et ce qui se passe à la fermeture.",
   "ticketMode": "Chaque ticket est",
