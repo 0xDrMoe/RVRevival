@@ -1160,6 +1160,11 @@ const MIGRATIONS = [
     WHERE key IN ('staffRoleId', 'modRoleId') AND json_valid(value) AND json_type(value) = 'text';
   DELETE FROM guild_settings WHERE key IN ('staffRoleId', 'modRoleId');
   `,
+  // 70: a claimed ticket's sub representatives (tickets/claimLock.js): the
+  // staff its claimer lets write in it, as space-separated user IDs.
+  (db) => {
+    addColumns(db, "tickets", { sub_reps: "TEXT" });
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -198,6 +198,10 @@ export function featureNeeds(settings = {}) {
       ...normalizeExtraPanels(settings[Setting.TICKET_PANELS]),
     ];
     for (const panel of panels) {
+      // The claim lock removes other staff's messages from claimed tickets.
+      if (panel.look?.claimLock) {
+        add("tickets", ["ManageMessages"], panel.look.mode === "channel" && isId(panel.look.categoryId) ? panel.look.categoryId : panel.channelId);
+      }
       if (panel.look?.mode === "channel") {
         add("tickets", POST, panel.channelId);
         if (isId(panel.look.categoryId)) {

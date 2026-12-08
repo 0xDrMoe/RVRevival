@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.19.0",
+    date: "2026-12-08",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "`/tickets transfer` hands a ticket to another staff member, with an optional reason. They take over as the one who claimed it, are pinged in the ticket, and it shows in the ticket log.",
+          "Ticket panels have an **Only the claimer can reply** switch. Once a ticket is claimed, only the staff member who claimed it can write in it, plus the sub representatives they add with `/tickets subrep-add`.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.18.1",
     date: "2026-12-08",
     changes: [
