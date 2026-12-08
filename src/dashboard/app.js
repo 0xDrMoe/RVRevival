@@ -279,7 +279,12 @@ const NEXT_COOKIE = "rv_next";
 // Set while someone is adding the bot through /invite, so backing out of
 // Discord's page isn't reported as a failed login.
 const INVITE_COOKIE = "rv_invite";
-export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare)?)$/;
+// Also a server's own page right after the bot was added to it (see /auth/callback).
+export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare)?|\/g\/\d{17,20}\?added=1)$/;
+const ADDED_NEXT = /^\/g\/\d{17,20}\?added=1$/;
+// Adding the bot can take a while (picking a server, reading the permissions,
+// a captcha), so that trip gets longer than a plain login's 10 minutes.
+const INVITE_MINUTES = 60;
 // How long a person's Discord server list (and their permissions) is trusted.
 const GUILD_LIST_MS = 5 * 60 * 1000;
 // The soonest a Refresh asks Discord for the list again.
@@ -670,14 +675,19 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   const authLimit = { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } };
 
-  app.get("/auth/login", authLimit, async (request, reply) => {
+  // Sends the person to Discord to log in. `next` is where they land afterwards.
+  function beginLogin(reply, next) {
     const state = randomBytes(16).toString("base64url");
     reply.setCookie(STATE_COOKIE, state, { ...cookieOptions, signed: true, maxAge: 600 });
-    const next = typeof request.query?.next === "string" && SAFE_NEXT.test(request.query.next) ? request.query.next : null;
     if (next) {
       reply.setCookie(NEXT_COOKIE, next, { ...cookieOptions, signed: true, maxAge: 600 });
     }
-    return reply.redirect(discord.authorizeUrl(state));
+    return reply.header("Cache-Control", "no-store").redirect(discord.authorizeUrl(state));
+  }
+
+  app.get("/auth/login", authLimit, async (request, reply) => {
+    const next = typeof request.query?.next === "string" && SAFE_NEXT.test(request.query.next) ? request.query.next : null;
+    return beginLogin(reply, next);
   });
 
   // Add to Discord, from the site: Discord adds the bot, logs the person in
@@ -689,21 +699,50 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return reply.redirect(inviteLink(discord.clientId));
     }
     const state = randomBytes(16).toString("base64url");
-    reply.setCookie(STATE_COOKIE, state, { ...cookieOptions, signed: true, maxAge: 600 });
-    reply.setCookie(INVITE_COOKIE, "1", { ...cookieOptions, maxAge: 600 });
+    const maxAge = INVITE_MINUTES * 60;
+    reply.setCookie(STATE_COOKIE, state, { ...cookieOptions, signed: true, maxAge });
+    reply.setCookie(INVITE_COOKIE, "1", { ...cookieOptions, maxAge });
     const guildId = DISCORD_ID.test(request.query?.guild ?? "") ? request.query.guild : undefined;
     return reply.header("Cache-Control", "no-store").redirect(discord.inviteUrl(state, INVITE_PERMISSIONS, guildId));
   });
 
+  // The trip back from Discord couldn't be trusted or finished (see `reason`).
+  // When Discord says which server the bot was just added to, that isn't the
+  // end of the road: the bot IS in the server, so the person still belongs on
+  // its dashboard. Someone already logged in goes straight there; anyone else
+  // logs in again first, which Discord does without asking as they have just
+  // approved it. The code from the untrusted trip is never used, and the
+  // server's page checks for itself that they may manage it.
+  function loginTroubled(request, reply, reason, { inviting, loginError } = {}) {
+    const guildId = DISCORD_ID.test(request.query?.guild_id ?? "") ? request.query.guild_id : null;
+    logger.warn("Dashboard login failed", { reason, inviting, addedTo: guildId, error: loginError });
+    const loggedIn = Boolean(sessions.get(request.cookies[SESSION_COOKIE]));
+    if (!guildId) {
+      // Still logged in from before (the same trip arriving twice, say): no error to show.
+      return reply.redirect(loggedIn ? "/servers" : "/?login=failed");
+    }
+    discord.forgetBotGuilds?.();
+    const page = `/g/${guildId}?added=1`;
+    return loggedIn ? reply.redirect(page) : beginLogin(reply, page);
+  }
+
   app.get("/auth/callback", authLimit, async (request, reply) => {
     const { code, state, error } = request.query ?? {};
-    const saved = request.unsignCookie(request.cookies[STATE_COOKIE] ?? "");
+    const stateCookie = request.cookies[STATE_COOKIE];
+    const saved = request.unsignCookie(stateCookie ?? "");
     reply.clearCookie(STATE_COOKIE, cookieOptions);
     const inviting = request.cookies[INVITE_COOKIE] === "1";
     reply.clearCookie(INVITE_COOKIE, cookieOptions);
-    if (error || !code || !saved.valid || !sameText(saved.value, state)) {
-      // Pressing Cancel on Discord's "add to server" page isn't a failed login.
-      return reply.redirect(inviting && error === "access_denied" ? "/" : "/?login=failed");
+    reply.header("Cache-Control", "no-store");
+    // Pressing Cancel on Discord's page isn't a failed login: quietly back home.
+    if (error === "access_denied") {
+      return reply.redirect("/");
+    }
+    if (error || !code) {
+      return loginTroubled(request, reply, error ? "discord-error" : "no-code", { inviting, loginError: error ? String(error).slice(0, 100) : undefined });
+    }
+    if (!saved.valid || !sameText(saved.value, state)) {
+      return loginTroubled(request, reply, stateCookie ? "state-mismatch" : "state-cookie-missing", { inviting });
     }
     let token;
     let user;
@@ -711,8 +750,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       token = await discord.exchangeCode(String(code));
       user = await discord.fetchUser(token.accessToken);
     } catch (loginError) {
-      logger.warn("Dashboard login failed", { error: loginError });
-      return reply.redirect("/?login=failed");
+      return loginTroubled(request, reply, "exchange-failed", { inviting, loginError });
     }
     // Logging in again replaces this browser's old login instead of leaving it behind.
     // (Its Discord token isn't revoked: Discord may end the new one with it.)
@@ -737,7 +775,11 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       logger.info("Bot added through the site", { userId: user.id, guildId: addedTo });
       return reply.redirect(`/g/${addedTo}?added=1`);
     }
-    return reply.redirect(next.valid && SAFE_NEXT.test(next.value ?? "") ? next.value : "/servers");
+    const target = next.valid && SAFE_NEXT.test(next.value ?? "") ? next.value : "/servers";
+    if (ADDED_NEXT.test(target)) {
+      discord.forgetBotGuilds?.();
+    }
+    return reply.redirect(target);
   });
 
   app.post("/auth/logout", async (request, reply) => {

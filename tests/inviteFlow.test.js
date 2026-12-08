@@ -62,13 +62,60 @@ describe("Add to Discord through the site", () => {
     const cancelled = await start(dash);
     const back = await dash.app.inject({ method: "GET", url: `/auth/callback?error=access_denied&state=${cancelled.state}`, cookies: cancelled.cookies });
     expect(back.headers.location).toBe("/");
-    // A wrong state is still a failed login.
+    // Cancelling is quiet even when the browser lost the cookies from /invite.
+    const lost = await dash.app.inject({ method: "GET", url: "/auth/callback?error=access_denied&state=x" });
+    expect(lost.headers.location).toBe("/");
+    // A wrong state without a server is still a failed login.
     const forged = await start(dash);
-    const refused = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=nope&guild_id=${G1}`, cookies: forged.cookies });
+    const refused = await dash.app.inject({ method: "GET", url: "/auth/callback?code=abc&state=nope", cookies: forged.cookies });
     expect(refused.headers.location).toBe("/?login=failed");
     // ?guild= must be a server ID to be passed on.
     const { begin } = await start(dash, "/invite?guild=abc");
     expect(begin.headers.location).not.toContain("guild_id");
+    await dash.app.close();
+    closeDatabase(dash.db);
+  });
+
+  it("still reaches the new server's dashboard when the trip back can't be trusted", async () => {
+    const forgetBotGuilds = vi.fn();
+    const exchangeCode = vi.fn(async () => ({ accessToken: "token", expiresInSeconds: 3600 }));
+    const dash = await proDashboard({ discordExtra: { inviteUrl, forgetBotGuilds, exchangeCode } });
+    // The browser came back without the cookies from /invite (another browser,
+    // or they ran out): the code isn't used, and a fresh login is started that
+    // ends on the server's page.
+    const stray = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=whatever&guild_id=${G1}&permissions=8` });
+    expect(exchangeCode).not.toHaveBeenCalled();
+    const again = new URL(stray.headers.location);
+    expect(again.origin + again.pathname).toBe("https://discord.com/oauth2/authorize");
+    expect(cookieOf(stray, "rv_session")).toBeUndefined();
+    const cookies = { rv_oauth_state: cookieOf(stray, "rv_oauth_state"), rv_next: cookieOf(stray, "rv_next") };
+    const callback = await dash.app.inject({ method: "GET", url: `/auth/callback?code=def&state=${again.searchParams.get("state")}`, cookies });
+    expect(callback.headers.location).toBe(`/g/${G1}?added=1`);
+    const session = cookieOf(callback, "rv_session");
+    expect(session).toBeDefined();
+    expect(forgetBotGuilds).toHaveBeenCalledTimes(2);
+
+    // The same trip arriving a second time, now logged in: straight to the
+    // server's page, and the login is kept.
+    const twice = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=whatever&guild_id=${G1}`, cookies: { rv_session: session } });
+    expect(twice.headers.location).toBe(`/g/${G1}?added=1`);
+    expect(cookieOf(twice, "rv_session")).toBeUndefined();
+    expect((await dash.send({ rv_session: session }, "GET", "/api/me")).statusCode).toBe(200);
+    // A repeated plain login while logged in shows no error either.
+    const repeat = await dash.app.inject({ method: "GET", url: "/auth/callback?code=abc&state=whatever", cookies: { rv_session: session } });
+    expect(repeat.headers.location).toBe("/servers");
+
+    // Discord refused the code (it was already used): same way out.
+    exchangeCode.mockRejectedValueOnce(new Error("invalid_grant"));
+    const begun = await start(dash);
+    const used = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${begun.state}&guild_id=${G1}`, cookies: begun.cookies });
+    expect(new URL(used.headers.location).pathname).toBe("/oauth2/authorize");
+
+    // A server ID that isn't one never becomes an address.
+    const odd = await dash.app.inject({ method: "GET", url: "/auth/callback?code=abc&state=x&guild_id=..%2Fdev" });
+    expect(odd.headers.location).toBe("/?login=failed");
+    // Adding the bot gets an hour, not a login's ten minutes.
+    expect(begun.begin.cookies.find((entry) => entry.name === "rv_oauth_state").maxAge).toBe(3600);
     await dash.app.close();
     closeDatabase(dash.db);
   });

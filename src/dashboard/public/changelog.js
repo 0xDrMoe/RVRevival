@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.17.1",
+    date: "2026-12-08",
+    changes: [
+      {
+        title: "Fixed",
+        items: [
+          "Fixed an issue with opening the dashboard right after adding Rabble to a server.",
+          "Cancelling on Discord's page no longer shows a login error.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.17.0",
     date: "2026-12-07",
     changes: [
