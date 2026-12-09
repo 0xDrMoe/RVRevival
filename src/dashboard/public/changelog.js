@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.22.1",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The bars in the dashboard charts (**Staff statistics**, **Overview** and **Raid protection**) are slimmer and keep a sensible width on wide screens and short ranges.",
+          "The dates under each chart now sit under the bars they belong to.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.22.0",
     date: "2026-12-09",
     changes: [
