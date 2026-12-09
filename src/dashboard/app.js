@@ -1664,8 +1664,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const left = memberEvents.listLeft(guildId);
     const caseCounts = store.countCasesByUser(guildId);
     const now = Date.now();
-    const found = listMembers({ members, left, caseCounts, options, now });
     const rolesById = new Map(guild.roles.filter((role) => role.id !== guildId).map((role) => [role.id, role]));
+    const rolePositions = new Map([...rolesById.values()].map((role) => [role.id, role.position ?? 0]));
+    const found = listMembers({ members, left, caseCounts, rolePositions, options, now });
     // People who left aren't in the list, so their names come from Discord (cached).
     const people = options.show === "left" ? await peopleUsers(found.entries.map((entry) => entry.id)) : {};
     return {
