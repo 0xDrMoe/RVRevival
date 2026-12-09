@@ -1871,7 +1871,7 @@ const FEATURE_PARTS = [
         tone: "purple",
         summary: "Anyone can see what the bot keeps about them, in every server, and delete it.",
         who: "Everyone.",
-        commands: [["/mydata", "Lists your reminders, highlight words, AFK messages, birthdays, playlists, role pick choices, invite records and counting turns, with a **Delete all of it** button."]],
+        commands: [["/mydata", "Lists your reminders, highlight words, AFK messages, birthdays, playlists, the site secrets you found, role pick choices, invite records and counting turns, with a **Delete all of it** button."]],
         example: ["/mydata"],
         tips: [
           "Deleting asks once more first, and can't be undone.",

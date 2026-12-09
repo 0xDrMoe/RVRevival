@@ -37,7 +37,7 @@
 // Everything shown comes from the JSON API in ../app.js. Text from Discord
 // (names, reasons) is always set as text, never as HTML.
 
-import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText } from "./fun.js";
+import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText, syncSecrets } from "./fun.js";
 import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
 import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
 import { PARTNERS } from "./partners.js";
@@ -1043,6 +1043,8 @@ async function logout() {
   state.me = null;
   state.cache = null;
   state.shell = null;
+  // Found secrets belong to the account: put them away with it.
+  syncSecrets();
   renderChrome();
   navigate("/");
 }
@@ -3901,6 +3903,8 @@ async function start() {
   loadAppearance();
   await loadLanguage(preferredLanguage());
   renderChrome();
+  // A style unlocked by a secret comes and goes with the account that found it.
+  document.addEventListener("rabble:secrets", loadAppearance);
   initFun();
   document.getElementById("searchButton").addEventListener("click", openSearch);
   document.getElementById("menuToggle").addEventListener("click", () => document.body.classList.toggle("nav-open"));
