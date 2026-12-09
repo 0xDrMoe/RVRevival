@@ -2,7 +2,8 @@
 // country.js and add it to the list below.
 
 import { CountryRoleService } from "../roles/countryRoles.js";
-import { createCaseCommand, createClearWarnsCommand, createModlogsCommand, createModstatsCommand } from "./cases.js";
+import { createCaseCommand, createClearWarnsCommand, createModstatsCommand } from "./cases.js";
+import { createModlogsCommand } from "./modlogs.js";
 import { createChannelToolCommands } from "./channelTools.js";
 import { createCountryCommand } from "./country.js";
 import { createCountryHelpCommand } from "./countryHelp.js";
@@ -179,7 +180,7 @@ export function createCommands({
     createPurgeCommand({ guildSettings, forcedLanguage, modLog, botDeletions }),
     ...createCleanupCommands({ guildSettings, moderation, modLog, remapChannel, forcedLanguage }),
     createCaseCommand(moderationOptions),
-    createModlogsCommand(moderationOptions),
+    createModlogsCommand({ ...moderationOptions, dashboardUrl }),
     createModstatsCommand(moderationOptions),
     createClearWarnsCommand({ moderation, modLog, forcedLanguage }),
     ...createChannelToolCommands({ guildSettings, modLog, forcedLanguage, channelTimers }),
@@ -224,7 +225,7 @@ export function createCommands({
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
     // Right-click apps: Report message, User info, Moderation history.
-    ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones }),
+    ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, dashboardUrl }),
     createRemindMeMenu({ reminders, forcedLanguage }),
     // /quote and the Make it a quote app.
     ...createQuoteCommands({ quotes }),

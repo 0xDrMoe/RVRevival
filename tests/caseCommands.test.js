@@ -1,6 +1,7 @@
-import { PermissionFlagsBits } from "discord.js";
+import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCaseCommand, createClearWarnsCommand, createModlogsCommand, createModstatsCommand } from "../src/commands/cases.js";
+import { createCaseCommand, createClearWarnsCommand, createModstatsCommand } from "../src/commands/cases.js";
+import { createModlogsCommand, MODLOGS_PAGE_SIZE, parseModlogsId } from "../src/commands/modlogs.js";
 import { Status } from "../src/logs/actionLog.js";
 import { CaseAction, CaseStore } from "../src/moderation/caseStore.js";
 import { createModerationService } from "../src/moderation/moderationService.js";
@@ -100,6 +101,171 @@ describe("/case and /modlogs", () => {
   it("says when a member has no cases", async () => {
     const interaction = fakeInteraction({ user: fakeUser("300000000000000055") });
     expect(await modlogsCommand.execute(interaction)).toMatchObject({ key: "modlogsNone" });
+  });
+});
+
+// A press on a /modlogs button or menu.
+function fakePress({ customId, values, userId = MOD_ID, permissions = [PermissionFlagsBits.ModerateMembers], locale = "en-US" }) {
+  const member = fakeMember(userId);
+  return {
+    locale,
+    customId,
+    values,
+    guildId: GUILD_ID,
+    guild: { id: GUILD_ID },
+    user: member.user,
+    member,
+    inCachedGuild: () => true,
+    memberPermissions: new PermissionsBitField(permissions),
+    client: { users: { fetch: vi.fn(async (id) => fakeUser(id, { tag: "member" })) } },
+    reply: vi.fn(async () => {}),
+    update: vi.fn(async () => {}),
+  };
+}
+
+describe("/modlogs pages and case details", () => {
+  const DASHBOARD = "https://dashboard.example";
+  const NOW = Date.UTC(2026, 11, 9);
+  let store;
+  let command;
+  let press;
+
+  const json = (message) => ({
+    embed: message.embeds[0]?.toJSON(),
+    rows: message.components.map((row) => row.toJSON().components),
+  });
+  const numbers = (embed) => embed.description.split("\n").map((line) => Number(line.match(/^\*\*#(\d+)\*\*/)[1]));
+  const run = async (options = {}) => {
+    const interaction = fakeInteraction({ user: fakeUser(TARGET_ID, { tag: "member" }), ...options });
+    await command.execute(interaction);
+    return json(interaction.reply.mock.calls[0][0]);
+  };
+  const updated = (interaction) => json(interaction.update.mock.calls[0][0]);
+
+  beforeEach(() => {
+    store = new CaseStore();
+    const moderation = createModerationService({ store, modLog: { postCase: vi.fn(), refreshCase: vi.fn(), post: vi.fn() }, logger: fakeLogger() });
+    command = createModlogsCommand({ guildSettings: new GuildSettings(), moderation, dashboardUrl: DASHBOARD, now: () => NOW });
+    press = command.componentPrefixes["ml:"].handle;
+    for (let index = 1; index <= 23; index++) {
+      store.createCase({ guildId: GUILD_ID, action: index % 2 ? CaseAction.WARN : CaseAction.NOTE, userId: TARGET_ID, moderatorId: MOD_ID, reason: `reason ${index}` });
+    }
+  });
+
+  afterEach(() => store.close());
+
+  it("shows the first page with the page count, a case menu and page buttons", async () => {
+    const { embed, rows } = await run();
+    expect(numbers(embed)).toEqual([23, 22, 21, 20, 19, 18, 17, 16, 15, 14]);
+    expect(embed.footer.text).toContain("Page 1 of 3 · 23 cases");
+    const [[menu], [previous, next]] = rows;
+    expect(menu.options).toHaveLength(MODLOGS_PAGE_SIZE);
+    expect(menu.options[0]).toMatchObject({ label: "#23 · Warning", description: "reason 23", value: "23" });
+    expect(previous.disabled).toBe(true);
+    expect(next.disabled).toBe(false);
+    expect(parseModlogsId(next.custom_id)).toEqual({ kind: "p", invokerId: MOD_ID, userId: TARGET_ID, type: undefined, page: 1 });
+    expect(previous.custom_id).not.toBe(next.custom_id);
+  });
+
+  it("leaves the page buttons out when everything fits on one page", async () => {
+    const { rows } = await run({ user: fakeUser(TARGET_ID), reason: undefined });
+    expect(rows).toHaveLength(2);
+    store.deleteCasesOfUser(GUILD_ID, TARGET_ID, CaseAction.WARN);
+    store.deleteCase(GUILD_ID, 2);
+    expect((await run()).rows).toHaveLength(1);
+  });
+
+  it("pages forward to the last page and keeps the type filter", async () => {
+    const first = await run({ reason: CaseAction.WARN });
+    expect(first.embed.footer.text).toContain("Page 1 of 2 · 12 cases");
+    const next = fakePress({ customId: first.rows[1][1].custom_id });
+    expect(await press(next)).toBeNull();
+    const { embed, rows } = updated(next);
+    expect(numbers(embed)).toEqual([3, 1]);
+    expect(embed.title).toBe("Moderation history of member");
+    expect(embed.footer.text).toContain("Page 2 of 2");
+    expect(rows[1][0].disabled).toBe(false);
+    expect(rows[1][1].disabled).toBe(true);
+    expect(rows[1][0].custom_id).not.toBe(rows[1][1].custom_id);
+  });
+
+  it("falls back to the last page when cases were deleted since", async () => {
+    const interaction = fakePress({ customId: `ml:p:${MOD_ID}:${TARGET_ID}:all:9` });
+    await press(interaction);
+    expect(updated(interaction).embed.footer.text).toContain("Page 3 of 3");
+  });
+
+  it("opens a case in full with Back, the mod log post and the dashboard link", async () => {
+    store.updateReason?.(GUILD_ID, 15, "a long reason ".repeat(20).trim());
+    store.setLogMessage(GUILD_ID, 15, "400000000000000001", "500000000000000001");
+    const interaction = fakePress({ customId: `ml:c:${MOD_ID}:${TARGET_ID}:all:1`, values: ["15"] });
+    expect(await press(interaction)).toBeNull();
+    const { embed, rows } = updated(interaction);
+    expect(embed.title).toBe("Case 15 · Warning");
+    expect(embed.fields.find((field) => field.name === "Reason").value).toBe(store.getCase(GUILD_ID, 15).reason);
+    const [back, post, dashboard] = rows[0];
+    expect(post.url).toBe(`https://discord.com/channels/${GUILD_ID}/400000000000000001/500000000000000001`);
+    expect(dashboard.url).toBe(`${DASHBOARD}/g/${GUILD_ID}/cases?case=15`);
+
+    const again = fakePress({ customId: back.custom_id });
+    await press(again);
+    expect(updated(again).embed.footer.text).toContain("Page 2 of 3");
+  });
+
+  it("says whether a timed punishment is still running, ended or was lifted", async () => {
+    const hour = 60 * 60 * 1000;
+    const timed = (action, expiresAt) =>
+      store.createCase({ guildId: GUILD_ID, action, userId: TARGET_ID, moderatorId: MOD_ID, durationMs: hour, expiresAt }).number;
+    const status = async (number) => {
+      const interaction = fakePress({ customId: `ml:c:${MOD_ID}:${TARGET_ID}:all:0`, values: [String(number)] });
+      await press(interaction);
+      return updated(interaction).embed.fields.find((field) => field.name === "Status")?.value;
+    };
+    const ended = timed(CaseAction.TIMEOUT, NOW - hour);
+    const running = timed(CaseAction.TIMEOUT, NOW + hour);
+    expect(await status(ended)).toMatch(/^Ended <t:\d+:R>$/);
+    expect(await status(running)).toMatch(/^Active, ends <t:\d+:R>$/);
+    expect(await status(1)).toBeUndefined();
+
+    const ban = timed(CaseAction.BAN, Date.now() + 24 * hour);
+    const unban = store.createCase({ guildId: GUILD_ID, action: CaseAction.UNBAN, userId: TARGET_ID, moderatorId: MOD_ID }).number;
+    expect(await status(ban)).toBe(`Lifted early (case #${unban})`);
+  });
+
+  it("shows the list again when the chosen case is gone or is someone else's", async () => {
+    const other = store.createCase({ guildId: GUILD_ID, action: CaseAction.BAN, userId: "300000000000000077", moderatorId: MOD_ID });
+    for (const value of ["99", String(other.number), "nope"]) {
+      const interaction = fakePress({ customId: `ml:c:${MOD_ID}:${TARGET_ID}:all:0`, values: [value] });
+      await press(interaction);
+      expect(updated(interaction).embed.title).toBe("Moderation history of member");
+    }
+  });
+
+  it("clears the message when the member has no cases left", async () => {
+    store.deleteCasesOfUser(GUILD_ID, TARGET_ID, CaseAction.WARN);
+    store.deleteCasesOfUser(GUILD_ID, TARGET_ID, CaseAction.NOTE);
+    const interaction = fakePress({ customId: `ml:p:${MOD_ID}:${TARGET_ID}:all:1` });
+    await press(interaction);
+    expect(interaction.update.mock.calls[0][0]).toMatchObject({ embeds: [], components: [] });
+    expect(interaction.update.mock.calls[0][0].content).toContain("has no moderation cases");
+  });
+
+  it("only answers the moderator who ran the command, and only while they may use it", async () => {
+    const customId = `ml:p:${MOD_ID}:${TARGET_ID}:all:1`;
+    const stranger = fakePress({ customId, userId: "300000000000000088" });
+    expect(await press(stranger)).toMatchObject({ status: Status.REFUSED, key: "modlogsNotYours" });
+    expect(stranger.update).not.toHaveBeenCalled();
+
+    const demoted = fakePress({ customId, permissions: [] });
+    expect(await press(demoted)).toMatchObject({ status: Status.REFUSED, key: "modNoPermission" });
+    expect(demoted.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses custom IDs it can't read", async () => {
+    for (const customId of ["ml:p:abc:def:all:0", `ml:x:${MOD_ID}:${TARGET_ID}:all:0`, `ml:p:${MOD_ID}:${TARGET_ID}:bogus:0`, `ml:p:${MOD_ID}:${TARGET_ID}:all:-1`]) {
+      expect(parseModlogsId(customId)).toBeNull();
+      expect(await press(fakePress({ customId }))).toMatchObject({ status: Status.REFUSED, key: "modlogsExpired" });
+    }
   });
 });
 

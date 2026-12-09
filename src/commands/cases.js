@@ -3,21 +3,19 @@
 //   /case view number:12                 show one case
 //   /case reason number:12 reason:…      change its reason (the mod-log post is updated too)
 //   /case delete number:12               delete it (Manage Server only)
-//   /modlogs user:@someone               a member's case history, newest first
 //   /clearwarns user:@someone            delete all their warnings (Manage Server only)
 //   /modstats [period] [moderator]       how many actions each moderator took
+//
+// /modlogs lives in modlogs.js.
 //
 // Usable by members with Moderate Members or the mod role from /settings.
 
 import {
   EmbedBuilder,
-  escapeMarkdown,
   InteractionContextType,
   MessageFlags,
   PermissionFlagsBits,
   SlashCommandBuilder,
-  time,
-  TimestampStyles,
 } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
@@ -28,8 +26,6 @@ import { withDescription } from "./moderation.js";
 import { LogRoute } from "../logs/logRoutes.js";
 
 const MAX_REASON_LENGTH = 512;
-// Cases listed by /modlogs; an embed holds 4096 characters.
-const MODLOGS_LIMIT = 20;
 
 const numberOption = (option) =>
   withDescription(option.setName("number"), "caseNumberOptionDescription").setRequired(true).setMinValue(1);
@@ -54,61 +50,8 @@ export function buildCaseCommandData() {
     .toJSON();
 }
 
-export function buildModlogsCommandData() {
-  const command = new SlashCommandBuilder()
-    .setName("modlogs")
-    .setContexts(InteractionContextType.Guild)
-    .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers);
-  return withDescription(command, "modlogsCommandDescription")
-    .addUserOption((option) => withDescription(option.setName("user"), "modlogsUserOptionDescription").setRequired(true))
-    .addStringOption((option) =>
-      withDescription(option.setName("type"), "modlogsTypeOptionDescription").addChoices(
-        ...Object.values(CaseAction).map((action) => ({
-          name: translate("en", ACTION_KEYS[action]),
-          name_localizations: discordLocalizations(ACTION_KEYS[action]),
-          value: action,
-        })),
-      ),
-    )
-    .toJSON();
-}
-
-// Choice names for /modlogs type, the same words cases use.
-const ACTION_KEYS = {
-  [CaseAction.BAN]: "caseActionBan",
-  [CaseAction.SOFTBAN]: "caseActionSoftban",
-  [CaseAction.UNBAN]: "caseActionUnban",
-  [CaseAction.KICK]: "caseActionKick",
-  [CaseAction.TIMEOUT]: "caseActionTimeout",
-  [CaseAction.UNTIMEOUT]: "caseActionUntimeout",
-  [CaseAction.WARN]: "caseActionWarn",
-  [CaseAction.NOTE]: "caseActionNote",
-};
-
-// One line per case: "**#12** Ban · 3 days ago · reason".
-export function buildModlogsEmbed(user, cases, total, language) {
-  const text = (key, values) => translate(language, key, values);
-  const lines = cases.map((moderationCase) => {
-    const when = time(Math.floor(moderationCase.createdAt / 1000), TimestampStyles.RelativeTime);
-    let reason = moderationCase.reason ?? text("caseNoReason");
-    if (reason.length > 80) {
-      reason = `${reason.slice(0, 79)}…`;
-    }
-    return `**#${moderationCase.number}** ${actionName(language, moderationCase)} · ${when} · ${escapeMarkdown(reason.replace(/\s+/g, " "))}`;
-  });
-  const footer = [text("caseFooter", { id: user.id })];
-  if (total > cases.length) {
-    footer.unshift(text("modlogsMore", { shown: cases.length, total }));
-  }
-  return new EmbedBuilder()
-    .setColor(0x5865f2)
-    .setTitle(text("modlogsTitle", { user: user.tag ?? user.username ?? user.id }))
-    .setDescription(lines.join("\n"))
-    .setFooter({ text: footer.join(" · ") });
-}
-
-// Shared checks and reply helpers for both commands.
-function begin(interaction, { guildSettings, forcedLanguage }) {
+// Shared checks and reply helpers for these commands and /modlogs.
+export function begin(interaction, { guildSettings, forcedLanguage }) {
   const language = pickLanguage(interaction.locale, forcedLanguage);
   const text = (key, values) => translate(language, key, values);
   const answer = async (status, key, values = {}) => {
@@ -174,33 +117,6 @@ export function createCaseCommand({ guildSettings, moderation, forcedLanguage })
   }
 
   return { name: "case", data: buildCaseCommandData(), execute };
-}
-
-export function createModlogsCommand({ guildSettings, moderation, forcedLanguage }) {
-  async function execute(interaction) {
-    const { language, answer, refusal } = begin(interaction, { guildSettings, forcedLanguage });
-    if (refusal) {
-      return refusal();
-    }
-    const user = interaction.options.getUser("user", true);
-    const type = Object.values(CaseAction).includes(interaction.options.getString?.("type")) ? interaction.options.getString("type") : undefined;
-    const counts = moderation.store.countCases(interaction.guildId, user.id);
-    const total = type ? (counts[type] ?? 0) : Object.values(counts).reduce((sum, count) => sum + count, 0);
-    if (total === 0) {
-      return type
-        ? answer(Status.SUCCESS, "modlogsNoneOfType", { user: `<@${user.id}>`, type: translate(language, ACTION_KEYS[type]) })
-        : answer(Status.SUCCESS, "modlogsNone", { user: `<@${user.id}>` });
-    }
-    const cases = moderation.store.listCases(interaction.guildId, user.id, MODLOGS_LIMIT, type);
-    await interaction.reply({
-      embeds: [buildModlogsEmbed(user, cases, total, language)],
-      flags: MessageFlags.Ephemeral,
-      allowedMentions: { parse: [] },
-    });
-    return result(Status.SUCCESS);
-  }
-
-  return { name: "modlogs", data: buildModlogsCommandData(), execute };
 }
 
 export function buildClearWarnsCommandData() {

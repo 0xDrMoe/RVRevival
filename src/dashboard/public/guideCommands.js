@@ -417,17 +417,23 @@ export const COMMAND_PARTS = [
         tone: "pink",
         page: "members",
         related: "cases",
-        summary: "Shows someone's moderation history: their last 20 cases, newest first, and the total.",
+        summary: "Shows someone's whole moderation history, newest first, in pages of 10, and opens any case in full.",
         who: "The mod role, or **Timeout Members**.",
         usages: [
           {
             usage: "/modlogs user [type]",
-            what: "Lists their cases with number, action, moderator, date and reason. Only you see it.",
+            what: "Lists their cases with number, action, date and reason, 10 to a page, with the page and the total at the bottom. Only you see it.",
             options: [["user", USER_OR_ID], ["type", "Only one kind of case: warnings, timeouts, bans, notes and so on. Leave it empty for all."]],
           },
         ],
         example: ["/modlogs user:@Player", "/modlogs user:@Player type:Warn"],
-        tips: ["Run it before every action. The member's page on the dashboard has the full history, including notes, tickets, temporary roles and joins."],
+        tips: [
+          "**Previous** and **Next** turn the page. They show only when there is more than one page.",
+          "The menu under the list opens a case in full: the whole reason, the moderator, the time, the duration, and whether a timeout or ban is still active, has ended or was lifted early. **Back to the list** returns to the page you were on.",
+          "An open case links to its post in the mod log and to the same case on the dashboard.",
+          "The buttons answer only the moderator who ran the command, and keep working after the bot restarts.",
+          "Run it before every action. The member's page on the dashboard has the full history, including notes, tickets, temporary roles and joins.",
+        ],
       },
       {
         id: "cmdmodstats",

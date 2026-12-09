@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.22.0",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "`/modlogs` now shows a member's whole history in pages of 10, with **Previous** and **Next** buttons and a page count.",
+          "A menu under the list opens any case in full: the whole reason, the moderator, the time, the duration and whether it is still active, with links to its mod log post and the dashboard.",
+          "The **Moderation history** right-click app shows the same pages and case details.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.21.0",
     date: "2026-12-09",
     changes: [

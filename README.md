@@ -110,7 +110,7 @@ Dyno-style moderation. Every action gets a numbered case (per server, never reus
 | `/case view number` | Shows a case. | Timeout Members |
 | `/case reason number reason` | Changes a case's reason; its mod-log post is updated too. | Timeout Members |
 | `/case delete number` | Deletes a case. | Manage Server |
-| `/modlogs user` | A member's last 20 cases, newest first, with the total. | Timeout Members |
+| `/modlogs user [type]` | A member's cases, newest first, in pages of 10 with **Previous** and **Next** buttons. A menu opens any case in full (reason, moderator, time, duration, status, links to the mod log post and the dashboard). | Timeout Members |
 | `/clearwarns user` | Deletes all of a member's warnings (other cases stay). Posted in the mod log. | Manage Server |
 
 - **Who can moderate.** Members with the permission in the table, **or** with the mod role from `/settings mod-role` (the staff role from `/settings staff-role` until a mod role is set, unless a [permission setup](#permissions) was chosen), **or** with a role given the command on the [Permissions](#permissions) page. With *Discord permissions count* off on that page, the permission alone isn't enough (Administrators aside). `/case delete` and `/clearwarns` always need Manage Server. None of this needs any setup under *Server Settings > Integrations*: everyone sees the commands in Discord's list, and the bot refuses anyone who isn't allowed.
@@ -986,7 +986,8 @@ src/
     countryHelp.js       Country roles: /country-help
     moderation.js        Moderation: /ban, /unban, /kick, /timeout, /untimeout, /softban, /note, /warn
     purge.js             Moderation: /purge
-    cases.js             Moderation: /case, /modlogs, /clearwarns
+    cases.js             Moderation: /case, /clearwarns, /modstats
+    modlogs.js           Moderation: /modlogs with pages and case details
     channelTools.js      Channel tools: /lock, /unlock, /slowmode
     memberTools.js       Member tools: /role, /nick
     massRole.js          Mass roles: /massrole

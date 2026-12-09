@@ -193,7 +193,6 @@
   "modlogsUserOptionDescription": "The member (or paste a user ID).",
   "modlogsTitle": "Moderation history of {user}",
   "modlogsNone": "{user} has no moderation cases.",
-  "modlogsMore": "Newest {shown} of {total} cases",
   "caseTitle": "Case {number} · {action}",
   "caseUser": "Member",
   "caseModerator": "Moderator",
@@ -2914,5 +2913,18 @@
   "pollResultNoVotes": "📊 The poll **{question}** has ended. Nobody voted.",
   "pollResultWinner": "📊 The poll **{question}** has ended. {options} won with {count} votes ({percent}%).",
   "pollResultTie": "📊 The poll **{question}** has ended in a tie: {options}, with {count} votes each ({percent}%).",
-  "myData_pollVotes": "Poll votes"
+  "myData_pollVotes": "Poll votes",
+  "modlogsPage": "Page {page} of {pages} · {total} cases",
+  "modlogsPrevious": "Previous",
+  "modlogsNext": "Next",
+  "modlogsBack": "Back to the list",
+  "modlogsPickCase": "Open a case to read all of it",
+  "modlogsOpenLogPost": "Mod log post",
+  "modlogsOpenDashboard": "Open on the dashboard",
+  "modlogsNotYours": "Only the moderator who ran the command can use these buttons. Run `/modlogs` yourself.",
+  "modlogsExpired": "This list is too old to use. Run `/modlogs` again.",
+  "caseStatus": "Status",
+  "caseStatusActive": "Active, ends {time}",
+  "caseStatusEnded": "Ended {time}",
+  "caseStatusLifted": "Lifted early (case #{number})"
 }

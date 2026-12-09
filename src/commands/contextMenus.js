@@ -29,7 +29,7 @@ import { hierarchyProblem, isModerator } from "../moderation/checks.js";
 import { ReportStatus } from "../moderation/reports.js";
 import { limitOf } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
-import { buildModlogsEmbed } from "./cases.js";
+import { createModlogsView } from "./modlogs.js";
 import { buildUserInfoEmbed } from "./infoCommands.js";
 
 export const REPORT_COMMAND = "Report message";
@@ -40,7 +40,6 @@ export const REPORT_ACTION_PREFIX = "report:act:";
 const REPORT_REASON = "reason";
 const MAX_REPORT_REASON = 300;
 const REPORT_TIMEOUT_MS = 10 * 60 * 1000;
-const MODLOGS_LIMIT = 10;
 const REPORT_COLOR = 0xf0b232;
 // Report channels, most specific first.
 const REPORT_CHANNELS = [Setting.MOD_LOG_CHANNEL, Setting.LOGS_CHANNEL];
@@ -101,7 +100,10 @@ export function buildReportMessage({ report, message, reporter, timesReported, h
 // Options: guildSettings, reports (moderation/reports.js ReportStore),
 // moderation (moderation/moderationService.js), forcedLanguage, logger, now.
 // Without `reports` and `moderation` (registering) only the data is used.
-export function createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, now = Date.now }) {
+// `dashboardUrl` (may be unset) adds the dashboard link to case details.
+export function createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, dashboardUrl, now = Date.now }) {
+  // The same pages and case details as /modlogs, whose buttons it answers.
+  const modlogsView = moderation ? createModlogsView({ store: moderation.store, dashboardUrl, now }) : null;
   const replyPrivately = async (interaction, key, values = {}, status = Status.REFUSED) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const payload = { content: translate(language, key, values), allowedMentions: { parse: [] } };
@@ -286,14 +288,12 @@ export function createContextMenus({ guildSettings, reports, moderation, forcedL
       return replyPrivately(interaction, "modNoPermission", { permission: translate(pickLanguage(interaction.locale, forcedLanguage), "permModerateMembers") });
     }
     const user = interaction.targetUser;
-    const counts = moderation.store.countCases(interaction.guildId, user.id);
-    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
-    if (total === 0) {
+    const language = pickLanguage(interaction.locale, forcedLanguage);
+    const page = modlogsView.listPage({ guildId: interaction.guildId, invokerId: interaction.user.id, user, language });
+    if (!page) {
       return replyPrivately(interaction, "modlogsNone", { user: `<@${user.id}>` }, Status.SUCCESS);
     }
-    const language = pickLanguage(interaction.locale, forcedLanguage);
-    const cases = moderation.store.listCases(interaction.guildId, user.id, MODLOGS_LIMIT);
-    await interaction.reply({ embeds: [buildModlogsEmbed(user, cases, total, language)], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    await interaction.reply({ ...page, flags: MessageFlags.Ephemeral });
     return result(Status.SUCCESS);
   }
 
