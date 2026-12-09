@@ -593,8 +593,8 @@ export const COMMAND_PARTS = [
         icon: "layers",
         tone: "purple",
         related: "tools",
-        summary: "Gives a member a role, takes one away, swaps one for another, or changes everyone who has another role, with a record in the mod log.",
-        who: "The mod role, or **Manage Roles**.",
+        summary: "Gives and takes roles, and manages the roles themselves: create, delete, rename, colour, icon, order and permissions. Every change is recorded in the mod log with who did it.",
+        who: "The mod role, or **Manage Roles**, for giving and taking roles. Creating, changing and deleting roles needs your own **Manage Roles** permission.",
         usages: [
           {
             usage: "/role add member role [reason]",
@@ -633,8 +633,99 @@ export const COMMAND_PARTS = [
               ["action", "**Give the role** (the default) or **Take the role away**."],
             ],
           },
+          {
+            usage: "/role create name [color] [hoist] [mentionable] [reason]",
+            what: "Makes a new role at the bottom of the role list. It starts with no permissions at all.",
+            options: [
+              ["name", "The role's name, up to 100 characters."],
+              ["color", "A hex code like `#ff8800`, an RGB value like `255,136,0`, or `none`. Left out, the role has no colour."],
+              ["hoist", "Show members with this role separately in the member list. Off unless you say so."],
+              ["mentionable", "Let everyone mention the role. Off unless you say so."],
+              ["reason", "Why, up to 512 characters. Shown in the mod log and audit log."],
+            ],
+          },
+          {
+            usage: "/role delete role [reason]",
+            what: "Deletes a role. It shows how many members have it and waits for you to press **Delete role**; the button works for 5 minutes and only for you.",
+            options: [
+              ["role", "The role. It must be below your highest role and the bot's, and can't be @everyone or a bot or booster role."],
+              ["reason", "Why, up to 512 characters. Shown in the mod log and audit log."],
+            ],
+          },
+          {
+            usage: "/role rename role name",
+            what: "Changes a role's name.",
+            options: [["role", "The role. It must be below your highest role and the bot's, and can't be @everyone or a bot or booster role."], ["name", "The new name, up to 100 characters."]],
+          },
+          {
+            usage: "/role color role color",
+            what: "Changes a role's colour.",
+            options: [["role", "The role. It must be below your highest role and the bot's, and can't be @everyone or a bot or booster role."], ["color", "A hex code like `#ff8800`, an RGB value like `255,136,0`, or `none` to remove the colour."]],
+          },
+          {
+            usage: "/role hoist role [on]",
+            what: "Shows the role's members separately in the member list, or stops.",
+            options: [["role", "The role. It must be below your highest role and the bot's, and can't be @everyone or a bot or booster role."], ["on", "True or False. Left out, it switches to the other one."]],
+          },
+          {
+            usage: "/role mentionable role [on]",
+            what: "Lets everyone mention the role, or stops.",
+            options: [["role", "The role. It must be below your highest role and the bot's, and can't be @everyone or a bot or booster role."], ["on", "True or False. Left out, it switches to the other one."]],
+          },
+          {
+            usage: "/role icon role [emoji] [image] [remove]",
+            what: "Sets or removes the icon shown next to members' names. Discord only allows role icons on servers at boost level 2 or higher. Pick exactly one of the three options.",
+            options: [
+              ["role", "The role. It must be below your highest role and the bot's, and can't be @everyone or a bot or booster role."],
+              ["emoji", "A standard emoji, or one of this server's emojis."],
+              ["image", "A PNG, JPG or WebP picture of at most 256 KB."],
+              ["remove", "True removes the icon."],
+            ],
+          },
+          {
+            usage: "/role move role where target",
+            what: "Moves a role to just above or just below another role. The new place must still be below your highest role and the bot's.",
+            options: [
+              ["role", "The role. It must be below your highest role and the bot's, and can't be @everyone or a bot or booster role."],
+              ["where", "**Above** or **Below**."],
+              ["target", "The role to put it next to."],
+            ],
+          },
+          {
+            usage: "/role permissions role action permission",
+            what: "Gives the role one permission, or takes one away.",
+            options: [
+              ["role", "The role. It must be below your highest role and the bot's, and can't be @everyone or a bot or booster role."],
+              ["action", "**Give the permission** or **Take the permission away**."],
+              ["permission", "Start typing and pick from the list, like **Manage Messages**."],
+            ],
+          },
+          {
+            usage: "/role clone role [name]",
+            what: "Makes a copy of a role with the same colour, settings and permissions, at the bottom of the role list. Members and the icon aren't copied.",
+            options: [
+              ["role", "The role to copy. Any role except @everyone."],
+              ["name", "The copy's name. Left out, the same name is used."],
+            ],
+          },
+          {
+            usage: "/role list",
+            what: "Lists every role from the top down with how many members have it. Only you see the reply. A list too long for one message comes with the full list as a file.",
+            options: [],
+          },
+          {
+            usage: "/role info role [private]",
+            what: "Shows the same card as `/roleinfo`: colour, members, position, settings and key permissions.",
+            options: [
+              ["role", "The role to look up."],
+              ["private", "True shows the card only to you."],
+            ],
+          },
         ],
         example: [
+          "/role create name:Tournament color:#ff8800 hoist:True",
+          "/role permissions role:@Helper action:Give the permission permission:Manage Messages",
+          "/role move role:@Tournament where:Below target:@Moderator",
           "/role add member:@Player role:@Tournament reason:Signed up for the October cup",
           "/role remove member:@Player role:@Tournament",
           "/role change member:@Player add:@Member remove:@Trial",
@@ -642,6 +733,9 @@ export const COMMAND_PARTS = [
           "/role in in-role:@Event role:@Event pings action:Take the role away",
         ],
         tips: [
+          "New roles start with no permissions. **Administrator** can never be given with `/role permissions`; nobody can give a permission they don't have themselves; and admin or moderator permissions can only be given by the server owner or an administrator. The same rules decide whether a role can be copied.",
+          "The mod role alone can give and take roles, but creating, changing and deleting roles needs your own **Manage Roles** permission.",
+          "Roles deleted with `/role delete` count toward the anti-nuke limit of the person who asked.",
           "`/role in` changes about one member a second, one job per server at a time. Stop it with `/massrole cancel`; the final count is posted in the mod-log channel.",
           "A role with admin or moderator permissions (like Administrator, Manage Roles, Ban or Kick) can only be given by the server owner or an administrator. `/role in` never gives one, whoever asks. Taking one away is fine.",
           "To change every member, or only people or only bots, use `/massrole`.",

@@ -505,6 +505,8 @@ async function start() {
     : createDeveloperCheck({ discord: { application: () => client.rest.get(Routes.currentApplication()) }, developerIds: config.developerIds, logger });
   const commands = createCommands({
     logger,
+    // Anti-nuke also counts roles deleted with /role delete.
+    onModeratorAction: (guild, moderatorId, action) => antiNuke?.record(guild, moderatorId, action),
     guildSettings,
     forcedLanguage,
     developers,
