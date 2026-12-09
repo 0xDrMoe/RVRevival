@@ -1197,7 +1197,17 @@ const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS poll_votes_by_user ON poll_votes (user_id);
   `,
-  // 72: the dashboard's Tickets page on servers with thousands of tickets.
+  // 72: the site's secrets (easter eggs) each person found, kept with their
+  // account so they follow them to any browser (dashboard/secretStore.js).
+  `
+  CREATE TABLE IF NOT EXISTS dashboard_secrets (
+    user_id  TEXT    NOT NULL,
+    secret   TEXT    NOT NULL,
+    found_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, secret)
+  ) WITHOUT ROWID;
+  `,
+  // 73: the dashboard's Tickets page on servers with thousands of tickets.
   // One member's tickets, the open ones newest first, and the two halves of
   // the 30-day figures (opened and first reply; closed and rating) each get an
   // index that answers them without reading the tickets themselves, whose

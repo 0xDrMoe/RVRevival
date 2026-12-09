@@ -2098,31 +2098,57 @@ a.stat:hover {
 .chart {
   position: relative;
   padding-top: 18px;
+  /* The widest a bar gets, however few bars share the chart. */
+  --bar-max: 26px;
 }
 
-.chart svg {
-  display: block;
-  width: 100%;
+.chart-plot {
+  position: relative;
   height: 190px;
-  overflow: visible;
 }
 
-.chart .grid {
-  stroke: var(--border);
-  stroke-dasharray: 3 4;
-  vector-effect: non-scaling-stroke;
+.chart-line {
+  position: absolute;
+  inset-inline: 0;
+  border-top: 1px dashed var(--border);
+}
+
+.chart-bars,
+.chart-axis {
+  display: grid;
+  grid-template-columns: repeat(var(--bars, 1), minmax(0, 1fr));
+}
+
+.chart-bars {
+  position: relative;
+  height: 100%;
+}
+
+.chart .bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 0;
+  border-radius: 4px;
+}
+
+.chart .bar:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.chart .bar-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  width: min(70%, var(--bar-max));
+  min-height: 3px;
+  overflow: hidden;
+  border-radius: 3px 3px 0 0;
 }
 
 .chart .seg {
-  fill: var(--act);
-}
-
-.chart .bar-hit {
-  fill: transparent;
-}
-
-.chart .bar:hover .bar-hit {
-  fill: color-mix(in srgb, var(--accent) 8%, transparent);
+  flex: 1 0 0;
+  min-height: 1px;
+  background: var(--act);
 }
 
 .chart-max {
@@ -2134,11 +2160,31 @@ a.stat:hover {
 }
 
 .chart-axis {
-  display: flex;
-  justify-content: space-between;
   margin-top: 6px;
   font-size: 0.78rem;
   color: var(--muted);
+}
+
+/* Each label is centred under its bar. The first and last stay inside the
+   chart when they are wider than their slot. */
+.chart-axis span {
+  grid-row: 1;
+  justify-self: center;
+  white-space: nowrap;
+}
+
+.chart-axis .first,
+.chart-axis .last {
+  min-width: 100%;
+  text-align: center;
+}
+
+.chart-axis .first {
+  justify-self: start;
+}
+
+.chart-axis .last {
+  justify-self: end;
 }
 
 .meters {
@@ -4311,6 +4357,55 @@ input.has-variable-problem {
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
+}
+
+.member-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  min-width: 0;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.member-sort:hover,
+.member-sort:focus-visible,
+.member-sort.active {
+  color: var(--text);
+}
+
+.member-sort:hover {
+  background: var(--surface);
+}
+
+.member-sort-arrow {
+  flex: none;
+  opacity: 0;
+  transition: transform 0.15s, opacity 0.15s;
+}
+
+.member-sort:hover .member-sort-arrow,
+.member-sort:focus-visible .member-sort-arrow {
+  opacity: 0.5;
+}
+
+.member-sort.active .member-sort-arrow {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.member-sort-arrow.up {
+  transform: rotate(180deg);
 }
 
 .member-rows {
@@ -11292,11 +11387,11 @@ dialog.appearance::backdrop {
 }
 
 .raid-chart .seg.raid-join {
-  fill: var(--accent);
+  background: var(--accent);
 }
 
 .raid-chart .seg.raid-spike {
-  fill: #ef4444;
+  background: #ef4444;
 }
 
 .raid-joins {

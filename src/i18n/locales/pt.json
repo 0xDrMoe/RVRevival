@@ -2914,6 +2914,7 @@
   "pollResultWinner": "📊 A enquete **{question}** foi encerrada. {options} venceu com {count} votos ({percent}%).",
   "pollResultTie": "📊 A enquete **{question}** terminou empatada: {options}, com {count} votos cada ({percent}%).",
   "myData_pollVotes": "Votos em enquetes",
+  "myData_secrets": "Segredos do site encontrados",
   "modlogsPage": "Página {page} de {pages} · {total} casos",
   "modlogsPrevious": "Anterior",
   "modlogsNext": "Seguinte",

@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.23.0",
+    version: "3.25.0",
     date: "2026-12-09",
     changes: [
       {
@@ -27,6 +27,50 @@ export const CHANGELOG = [
           "The ticket list is now a table: ticket, member, when it was opened, who is handling it and its status, with open tickets that nobody has claimed marked **Unclaimed**.",
           "The list opens on the open tickets while there are any, and the **Open**, **Closed** and **All** tabs show how many tickets each holds.",
           "Search and the link to **Staff statistics** sit on one bar with the tabs, and the list says how many tickets it is showing out of the total.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.24.0",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The secrets you find around the site are now saved to your Discord account, so they follow you to any browser or device you log in from.",
+          "Secrets already found in a browser move to your account the next time you log in there.",
+          "`/mydata` now lists the site secrets you found, and deletes them with the rest.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["Fixed an issue where a secret's message could show again after it was already found."],
+      },
+    ],
+  },
+  {
+    version: "3.23.0",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "The Members list on the dashboard sorts when you click a column heading: **Member**, **Joined**, **Account**, **Roles** or **Cases**. Click again to turn the order round.",
+          "New ways to sort members: by highest role and by fewest cases.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.22.1",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The bars in the dashboard charts (**Staff statistics**, **Overview** and **Raid protection**) are slimmer and keep a sensible width on wide screens and short ranges.",
+          "The dates under each chart now sit under the bars they belong to.",
         ],
       },
     ],

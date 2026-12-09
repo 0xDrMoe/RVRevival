@@ -2914,6 +2914,7 @@
   "pollResultWinner": "📊 The poll **{question}** has ended. {options} won with {count} votes ({percent}%).",
   "pollResultTie": "📊 The poll **{question}** has ended in a tie: {options}, with {count} votes each ({percent}%).",
   "myData_pollVotes": "Poll votes",
+  "myData_secrets": "Website secrets found",
   "modlogsPage": "Page {page} of {pages} · {total} cases",
   "modlogsPrevious": "Previous",
   "modlogsNext": "Next",
