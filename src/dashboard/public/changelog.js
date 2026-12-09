@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.23.0",
+    version: "3.24.0",
     date: "2026-12-09",
     changes: [
       {
@@ -31,6 +31,19 @@ export const CHANGELOG = [
       {
         title: "Fixed",
         items: ["Fixed an issue where a secret's message could show again after it was already found."],
+      },
+    ],
+  },
+  {
+    version: "3.23.0",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "The Members list on the dashboard sorts when you click a column heading: **Member**, **Joined**, **Account**, **Roles** or **Cases**. Click again to turn the order round.",
+          "New ways to sort members: by highest role and by fewest cases.",
+        ],
       },
     ],
   },
