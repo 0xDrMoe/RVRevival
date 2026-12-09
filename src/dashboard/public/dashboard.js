@@ -2453,37 +2453,27 @@ function raidStatusCard(guildId, data, raid, refresh) {
 function raidJoinsChart(raid) {
   const counts = raid.joins.perHour;
   const max = Math.max(1, ...counts);
-  const width = 10;
-  const height = 100;
   const now = Date.now();
   const hourStart = (index) => now - (counts.length - index) * 3600 * 1000;
   const spikeHours = new Set(
     raid.events.filter((event) => event.kind === "spike" && now - event.at < counts.length * 3600 * 1000).map((event) => counts.length - 1 - Math.floor((now - event.at) / 3600_000)),
   );
   const threshold = raid.gate.alertJoins;
-  const bars = counts.map((count, index) => {
-    const size = (count / max) * (height - 4);
-    return svg(
-      "g",
-      { class: "bar" },
-      svg("title", {}, `${formatDate(hourStart(index))} · ${t("raidJoinsCount", { count: formatNumber(count) })}`),
-      svg("rect", { x: index * width, y: 0, width, height, class: "bar-hit" }),
-      count > 0 ? svg("rect", { x: index * width + 1.5, y: (height - size).toFixed(2), width: width - 3, height: size.toFixed(2), rx: 1.5, class: `seg ${spikeHours.has(index) ? "raid-spike" : "raid-join"}` }) : null,
-    );
-  });
-  const grid = [0.25, 0.5, 0.75].map((fraction) => svg("line", { x1: 0, x2: counts.length * width, y1: height * fraction, y2: height * fraction, class: "grid" }));
+  const bars = counts.map((count, index) => ({
+    title: `${formatDate(hourStart(index))} · ${t("raidJoinsCount", { count: formatNumber(count) })}`,
+    segments: count > 0 ? [{ className: spikeHours.has(index) ? "raid-spike" : "raid-join", value: count }] : [],
+  }));
+  const ticks = [
+    { index: 0, text: t("raidHoursAgo", { count: 24 }) },
+    { index: Math.floor(counts.length / 2), text: t("raidHoursAgo", { count: 12 }) },
+    { index: counts.length - 1, text: t("raidNow") },
+  ];
   return card(
     t("raidJoinsTitle"),
     "chart",
     "blue",
     h("p", { class: "help" }, threshold ? t("raidJoinsHelpOn", { count: threshold, seconds: raid.gate.windowSeconds }) : t("raidJoinsHelpOff")),
-    h(
-      "div",
-      { class: "chart raid-chart" },
-      h("span", { class: "chart-max" }, formatNumber(max)),
-      svg("svg", { viewBox: `0 0 ${counts.length * width} ${height}`, preserveAspectRatio: "none", role: "img", "aria-label": t("raidJoinsTitle") }, grid, bars),
-      h("div", { class: "chart-axis" }, h("span", {}, t("raidHoursAgo", { count: 24 })), h("span", {}, t("raidHoursAgo", { count: 12 })), h("span", {}, t("raidNow"))),
-    ),
+    barChart({ className: "raid-chart", label: t("raidJoinsTitle"), max, bars, ticks }),
   );
 }
 
@@ -9133,7 +9123,7 @@ export async function showOverview(guildId) {
 
   // Cases per day, stacked by action. The legend chips show or hide actions.
   const hiddenActions = new Set();
-  const chartBox = h("div", { class: "chart" });
+  const chartBox = h("div", {});
   const drawChart = () => {
     const days = Array.from({ length: stats.days }, () => ({}));
     stats.perDay.forEach(({ day, action, total: count }) => {
@@ -9143,54 +9133,19 @@ export async function showOverview(guildId) {
     });
     const totals = days.map((day) => Object.values(day).reduce((sum, count) => sum + count, 0));
     const max = Math.max(1, ...totals);
-    const width = 10;
-    const height = 100;
     const bars = days.map((day, index) => {
-      let y = height;
       const actions = CASE_ACTIONS.filter((action) => day[action]);
-      const segments = actions.map((action) => {
-        const size = (day[action] / max) * (height - 4);
-        y -= size;
-        return svg("rect", {
-          x: index * width + 1.5,
-          y: y.toFixed(2),
-          width: width - 3,
-          height: size.toFixed(2),
-          rx: 1.5,
-          class: `seg act-${action}`,
-        });
-      });
       const summary =
         totals[index] === 0
           ? t("chartNoCases")
           : actions.map((action) => `${t(`action_${action}`)}: ${day[action]}`).join(", ");
-      return svg(
-        "g",
-        { class: "bar" },
-        svg("title", {}, `${formatDay(stats.dayStarts[index])} · ${summary}`),
-        svg("rect", { x: index * width, y: 0, width, height, class: "bar-hit" }),
-        segments,
-      );
+      return {
+        title: `${formatDay(stats.dayStarts[index])} · ${summary}`,
+        segments: actions.map((action) => ({ className: `act-${action}`, value: day[action] })),
+      };
     });
-    const grid = [0.25, 0.5, 0.75].map((fraction) =>
-      svg("line", { x1: 0, x2: stats.days * width, y1: height * fraction, y2: height * fraction, class: "grid" }),
-    );
-    chartBox.replaceChildren(
-      h("span", { class: "chart-max" }, formatNumber(max)),
-      svg(
-        "svg",
-        { viewBox: `0 0 ${stats.days * width} ${height}`, preserveAspectRatio: "none", role: "img", "aria-label": t("chartTitle") },
-        grid,
-        bars,
-      ),
-      h(
-        "div",
-        { class: "chart-axis" },
-        h("span", {}, formatDay(stats.dayStarts[0])),
-        h("span", {}, formatDay(stats.dayStarts[Math.floor(stats.days / 2)])),
-        h("span", {}, t("today")),
-      ),
-    );
+    const ticks = chartTicks(stats.days, (index) => (index === stats.days - 1 ? t("today") : formatDay(stats.dayStarts[index])));
+    chartBox.replaceChildren(barChart({ label: t("chartTitle"), max, bars, ticks }));
   };
   const chartActions = CASE_ACTIONS.filter((action) => stats.perDay.some((entry) => entry.action === action));
   const legend = h(
@@ -12265,10 +12220,66 @@ function staffLinkCard(guildId) {
 const ratingText = (rating) => new Intl.NumberFormat(state.language, { maximumFractionDigits: 1 }).format(rating);
 const staffName = (guildId, entry, href = memberLink(guildId, entry.userId)) => h("a", { class: "board-name grow", href }, h("strong", {}, entry.userName ?? entry.userId));
 
+// The most date labels a bar chart shows under its bars, so they fit on a phone.
+const MAX_CHART_TICKS = 5;
+
+// Evenly spread labels for a chart of `count` bars: every bar when there are
+// few, otherwise the first, the last and a few between.
+function chartTicks(count, text) {
+  const most = count <= 7 ? count : MAX_CHART_TICKS;
+  const indexes = new Set(Array.from({ length: most }, (_, step) => (most === 1 ? 0 : Math.round((step * (count - 1)) / (most - 1)))));
+  return [...indexes].map((index) => ({ index, text: text(index) }));
+}
+
+// A stacked bar chart. Every bar gets an equal slot across the full width and
+// sits in the middle of it, never wider than the cap in style.css, so a short
+// range does not turn into a row of slabs. Labels sit under their own bars.
+//   bars: [{ title, segments: [{ className, value }] }], oldest first
+//   ticks: [{ index, text }]
+function barChart({ className = "", label, max, bars, ticks }) {
+  const columns = `--bars: ${Math.max(1, bars.length)}`;
+  const scale = Math.max(1, max);
+  return h(
+    "div",
+    { class: `chart ${className}`.trim(), style: columns },
+    h("span", { class: "chart-max" }, formatNumber(max)),
+    h(
+      "div",
+      { class: "chart-plot", role: "img", "aria-label": label },
+      [25, 50, 75].map((percent) => h("span", { class: "chart-line", style: `top: ${percent}%` })),
+      h(
+        "div",
+        { class: "chart-bars" },
+        bars.map((bar) => {
+          const total = bar.segments.reduce((sum, segment) => sum + segment.value, 0);
+          return h(
+            "div",
+            { class: "bar", title: bar.title },
+            total > 0
+              ? h(
+                  "div",
+                  { class: "bar-stack", style: `height: ${((total / scale) * 96).toFixed(2)}%` },
+                  bar.segments.map((segment) => h("span", { class: `seg ${segment.className}`, style: `flex-grow: ${segment.value}` })),
+                )
+              : null,
+          );
+        }),
+      ),
+    ),
+    h(
+      "div",
+      { class: "chart-axis" },
+      ticks.map(({ index, text }) =>
+        h("span", { class: index === 0 ? "first" : index === bars.length - 1 ? "last" : null, style: `grid-column: ${index + 1}` }, text),
+      ),
+    ),
+  );
+}
+
 // Each kind of work over time, stacked; the legend chips show or hide kinds.
 function staffActivityChart(timeline) {
   const hidden = new Set();
-  const box = h("div", { class: "chart staff-chart" });
+  const box = h("div", {});
   const count = timeline.starts.length;
   const daily = timeline.size <= DAY_MS;
   const label = (index) => {
@@ -12282,31 +12293,16 @@ function staffActivityChart(timeline) {
   const draw = () => {
     const totals = timeline.starts.map((_, index) => STAFF_KINDS.reduce((sum, kind) => sum + (hidden.has(kind) ? 0 : timeline.series[kind][index]), 0));
     const max = Math.max(1, ...totals);
-    const width = 10;
-    const height = 100;
     const bars = timeline.starts.map((_, index) => {
-      let y = height;
       const kinds = STAFF_KINDS.filter((kind) => !hidden.has(kind) && timeline.series[kind][index] > 0);
-      const segments = kinds.map((kind) => {
-        const size = (timeline.series[kind][index] / max) * (height - 4);
-        y -= size;
-        return svg("rect", { x: index * width + 1.5, y: y.toFixed(2), width: width - 3, height: size.toFixed(2), rx: 1.5, class: `seg sk-${kind}` });
-      });
       const summary = totals[index] === 0 ? t("staffChartNothing") : kinds.map((kind) => `${t(`staffKind_${kind}`)}: ${formatNumber(timeline.series[kind][index])}`).join(", ");
-      return svg("g", { class: "bar" }, svg("title", {}, `${label(index)} · ${summary}`), svg("rect", { x: index * width, y: 0, width, height, class: "bar-hit" }), segments);
+      return {
+        title: `${label(index)} · ${summary}`,
+        segments: kinds.map((kind) => ({ className: `sk-${kind}`, value: timeline.series[kind][index] })),
+      };
     });
-    const grid = [0.25, 0.5, 0.75].map((fraction) => svg("line", { x1: 0, x2: count * width, y1: height * fraction, y2: height * fraction, class: "grid" }));
-    box.replaceChildren(
-      h("span", { class: "chart-max" }, formatNumber(max)),
-      svg("svg", { viewBox: `0 0 ${count * width} ${height}`, preserveAspectRatio: "none", role: "img", "aria-label": t("staffChartTitle") }, grid, bars),
-      h(
-        "div",
-        { class: "chart-axis" },
-        h("span", {}, formatDay(timeline.starts[0])),
-        count > 2 ? h("span", {}, formatDay(timeline.starts[Math.floor(count / 2)])) : null,
-        h("span", {}, t("today")),
-      ),
-    );
+    const ticks = chartTicks(count, (index) => (index === count - 1 ? t("today") : formatDay(timeline.starts[index])));
+    box.replaceChildren(barChart({ className: "staff-chart", label: t("staffChartTitle"), max, bars, ticks }));
   };
   const legend = h(
     "div",
