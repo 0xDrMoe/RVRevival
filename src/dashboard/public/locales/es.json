@@ -3674,5 +3674,14 @@
   "layoutHeightAuto": "{name}: tan alta como su contenido.",
   "layoutHid": "{name} oculta.",
   "layoutShown": "{name} visible.",
-  "api_layoutNotSaved": "No se pudo guardar ese diseño."
+  "api_layoutNotSaved": "No se pudo guardar ese diseño.",
+  "ticketsColTicket": "Ticket",
+  "ticketsColMember": "Miembro",
+  "ticketsColOpened": "Abierto",
+  "ticketsColStaff": "Atendido por",
+  "ticketsColStatus": "Estado",
+  "ticketsUnclaimed": "Sin asignar",
+  "ticketsShowing": "Mostrando {shown} de {total}",
+  "ticketsNoneOpen": "No hay tickets abiertos ahora mismo.",
+  "ticketsNoPanel": "Aún no hay ningún panel de tickets publicado. Publica uno en Configuración."
 }

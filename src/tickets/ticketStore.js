@@ -16,6 +16,16 @@ function parseTriage(text) {
   }
 }
 
+// Every column but the transcript text itself, which can be hundreds of
+// kilobytes: lists and look-ups only need to know whether there is one.
+const TICKET_COLUMNS = `
+  id, guild_id, number, user_id, thread_id, subject, created_at, closed_at, closed_by, close_reason,
+  message_count, category_id, category_label, claimed_by, claimed_at, first_response_at, last_activity_at,
+  idle_warned_at, rating, panel_id, place_gone, ai_triage, ai_summary, ai_replies, ai_stopped, sub_reps,
+  transcript IS NOT NULL AS has_transcript`;
+
+const STATUS_WHERE = { open: " AND closed_at IS NULL", closed: " AND closed_at IS NOT NULL", all: "" };
+
 function toTicket(row) {
   return row
     ? {
@@ -33,7 +43,7 @@ function toTicket(row) {
         closedAt: row.closed_at ?? null,
         closedBy: row.closed_by ?? null,
         closeReason: row.close_reason ?? null,
-        hasTranscript: row.transcript !== null && row.transcript !== undefined,
+        hasTranscript: row.has_transcript === undefined ? row.transcript !== null && row.transcript !== undefined : Boolean(row.has_transcript),
         messageCount: row.message_count ?? null,
         claimedBy: row.claimed_by ?? null,
         claimedAt: row.claimed_at ?? null,
@@ -76,6 +86,8 @@ function toEvent(row) {
 export class TicketStore {
   #db;
   #statements;
+  // search() and count() statements, by which filters they use.
+  #filtered = new Map();
 
   // `database` is an open database, or a file name (":memory:" for tests).
   constructor(database = ":memory:") {
@@ -85,15 +97,15 @@ export class TicketStore {
       insert: this.#db.prepare(`
         INSERT INTO tickets (guild_id, number, user_id, subject, created_at, category_id, category_label, panel_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`),
-      get: this.#db.prepare("SELECT * FROM tickets WHERE id = ?"),
-      openForUser: this.#db.prepare("SELECT * FROM tickets WHERE guild_id = ? AND user_id = ? AND closed_at IS NULL"),
-      byThread: this.#db.prepare("SELECT * FROM tickets WHERE thread_id = ?"),
-      listOpen: this.#db.prepare("SELECT * FROM tickets WHERE guild_id = ? AND closed_at IS NULL ORDER BY number"),
+      get: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE id = ?`),
+      openForUser: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE guild_id = ? AND user_id = ? AND closed_at IS NULL`),
+      byThread: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE thread_id = ?`),
+      listOpen: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE guild_id = ? AND closed_at IS NULL ORDER BY number`),
       countOpen: this.#db.prepare("SELECT COUNT(*) AS total FROM tickets WHERE guild_id = ? AND closed_at IS NULL"),
       setThread: this.#db.prepare("UPDATE tickets SET thread_id = ? WHERE id = ?"),
       setGone: this.#db.prepare("UPDATE tickets SET place_gone = ? WHERE id = ? RETURNING *"),
       leftOver: this.#db.prepare(`
-        SELECT * FROM tickets
+        SELECT ${TICKET_COLUMNS} FROM tickets
         WHERE guild_id = ? AND closed_at IS NOT NULL AND place_gone = 0 AND thread_id IS NOT NULL AND transcript IS NOT NULL
         ORDER BY number LIMIT ?`),
       countLeftOver: this.#db.prepare(`
@@ -110,8 +122,8 @@ export class TicketStore {
         INSERT INTO ticket_events (guild_id, ticket_id, event, actor_id, user_ids, detail, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`),
       events: this.#db.prepare("SELECT * FROM ticket_events WHERE ticket_id = ? ORDER BY id"),
-      listForUser: this.#db.prepare("SELECT * FROM tickets WHERE guild_id = ? AND user_id = ? ORDER BY number DESC LIMIT ?"),
-      byNumber: this.#db.prepare("SELECT * FROM tickets WHERE guild_id = ? AND number = ?"),
+      listForUser: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE guild_id = ? AND user_id = ? ORDER BY number DESC LIMIT ?`),
+      byNumber: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE guild_id = ? AND number = ?`),
       setTranscript: this.#db.prepare("UPDATE tickets SET transcript = ?, message_count = ? WHERE id = ?"),
       transcript: this.#db.prepare("SELECT transcript FROM tickets WHERE guild_id = ? AND number = ?"),
       setTranscriptData: this.#db.prepare(`
@@ -122,15 +134,6 @@ export class TicketStore {
         WHERE ticket_id = (SELECT id FROM tickets WHERE guild_id = ? AND number = ?)`),
       deleteTranscriptData: this.#db.prepare("DELETE FROM ticket_transcripts WHERE ticket_id = ?"),
       guildOf: this.#db.prepare("SELECT guild_id FROM tickets WHERE id = ?"),
-      // Newest first. :status is "open", "closed" or "all"; :userId and :before are optional.
-      search: this.#db.prepare(`
-        SELECT * FROM tickets
-        WHERE guild_id = :guildId
-          AND (:status = 'all' OR (:status = 'open' AND closed_at IS NULL) OR (:status = 'closed' AND closed_at IS NOT NULL))
-          AND (:userId IS NULL OR user_id = :userId)
-          AND (:before IS NULL OR number < :before)
-        ORDER BY number DESC
-        LIMIT :limit`),
       setTriage: this.#db.prepare("UPDATE tickets SET ai_triage = ? WHERE id = ? RETURNING *"),
       setAiSummary: this.#db.prepare("UPDATE tickets SET ai_summary = ? WHERE id = ? RETURNING *"),
       countAiReply: this.#db.prepare("UPDATE tickets SET ai_replies = ai_replies + 1 WHERE id = ? RETURNING *"),
@@ -146,18 +149,18 @@ export class TicketStore {
           idle_warned_at = NULL,
           first_response_at = CASE WHEN first_response_at IS NULL AND :authorId <> user_id THEN :at ELSE first_response_at END
         WHERE id = :id AND closed_at IS NULL`),
-      allOpen: this.#db.prepare("SELECT * FROM tickets WHERE closed_at IS NULL AND thread_id IS NOT NULL"),
+      allOpen: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE closed_at IS NULL AND thread_id IS NOT NULL`),
       warned: this.#db.prepare("UPDATE tickets SET idle_warned_at = ? WHERE id = ? AND closed_at IS NULL"),
       rate: this.#db.prepare(`
         UPDATE tickets SET rating = ? WHERE id = ? AND user_id = ? AND closed_at IS NOT NULL AND rating IS NULL RETURNING *`),
-      stats: this.#db.prepare(`
-        SELECT
-          SUM(CASE WHEN created_at >= :since THEN 1 ELSE 0 END) AS opened,
-          SUM(CASE WHEN closed_at >= :since THEN 1 ELSE 0 END) AS closed,
-          AVG(CASE WHEN created_at >= :since AND first_response_at IS NOT NULL THEN first_response_at - created_at END) AS first_response,
-          AVG(CASE WHEN closed_at >= :since AND rating IS NOT NULL THEN rating END) AS rating,
-          SUM(CASE WHEN closed_at >= :since AND rating IS NOT NULL THEN 1 ELSE 0 END) AS ratings
-        FROM tickets WHERE guild_id = :guildId AND (created_at >= :since OR closed_at >= :since)`),
+      // The two halves of stats(): each is answered from its own index
+      // (tickets_opened_at, tickets_closed_at), without reading the tickets.
+      statsOpened: this.#db.prepare(`
+        SELECT COUNT(*) AS opened, AVG(first_response_at - created_at) AS first_response
+        FROM tickets WHERE guild_id = :guildId AND created_at >= :since`),
+      statsClosed: this.#db.prepare(`
+        SELECT COUNT(*) AS closed, AVG(rating) AS rating, COUNT(rating) AS ratings
+        FROM tickets WHERE guild_id = :guildId AND closed_at IS NOT NULL AND closed_at >= :since`),
       // Each staff member's claims: a ticket counts once per person, at the
       // first time they claimed it (taken over, let go and claimed again is
       // still one). The ticket's own claimed_by is included in case its
@@ -241,9 +244,27 @@ export class TicketStore {
     return toTicket(this.#statements.byNumber.get(guildId, number));
   }
 
+  // The WHERE of search() and count(): only the filters asked for, so SQLite
+  // can pick the index that fits (open tickets, one member's, or by number).
+  #filter(kind, status, userId, before, build) {
+    const key = `${kind}:${status}:${userId === null ? 0 : 1}:${before === null ? 0 : 1}`;
+    if (!this.#filtered.has(key)) {
+      const where = `guild_id = :guildId${STATUS_WHERE[status] ?? ""}${userId === null ? "" : " AND user_id = :userId"}${before === null ? "" : " AND number < :before"}`;
+      this.#filtered.set(key, this.#db.prepare(build(where)));
+    }
+    return this.#filtered.get(key);
+  }
+
   // Tickets newest first, a page at a time (`before` = the last number on the previous page).
   search(guildId, { status = "all", userId = null, before = null, limit = 50 } = {}) {
-    return this.#statements.search.all({ guildId, status, userId, before, limit }).map(toTicket);
+    const statement = this.#filter("search", status, userId, before, (where) => `SELECT ${TICKET_COLUMNS} FROM tickets WHERE ${where} ORDER BY number DESC LIMIT :limit`);
+    return statement.all({ guildId, limit, ...(userId === null ? {} : { userId }), ...(before === null ? {} : { before }) }).map(toTicket);
+  }
+
+  // How many tickets search() would find in all.
+  count(guildId, { status = "all", userId = null } = {}) {
+    const statement = this.#filter("count", status, userId, null, (where) => `SELECT COUNT(*) AS total FROM tickets WHERE ${where}`);
+    return Number(statement.get({ guildId, ...(userId === null ? {} : { userId }) }).total);
   }
 
   // `data` (transcripts/snapshot.js) is what the dashboard draws the page from.
@@ -400,13 +421,14 @@ export class TicketStore {
   // Since `since`: tickets opened and closed, the average time to the first
   // reply from someone else (ms) and the average rating, or null without any.
   stats(guildId, since) {
-    const row = this.#statements.stats.get({ guildId, since });
+    const opened = this.#statements.statsOpened.get({ guildId, since });
+    const closed = this.#statements.statsClosed.get({ guildId, since });
     return {
-      opened: Number(row.opened ?? 0),
-      closed: Number(row.closed ?? 0),
-      averageFirstResponseMs: row.first_response === null ? null : Math.round(row.first_response),
-      averageRating: row.rating === null ? null : Math.round(row.rating * 10) / 10,
-      ratings: Number(row.ratings ?? 0),
+      opened: Number(opened.opened ?? 0),
+      closed: Number(closed.closed ?? 0),
+      averageFirstResponseMs: opened.first_response === null ? null : Math.round(opened.first_response),
+      averageRating: closed.rating === null ? null : Math.round(closed.rating * 10) / 10,
+      ratings: Number(closed.ratings ?? 0),
     };
   }
 

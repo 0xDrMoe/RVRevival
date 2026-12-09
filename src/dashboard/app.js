@@ -22,7 +22,8 @@
 //                                         (?show=all|people|bots|left&q=&role=&joined=&flags=&sort=&size=&page=)
 //   GET  /api/guilds/:id/members/:user    one person's history: cases, tickets, joins, leaves, roles, level
 //   GET  /api/guilds/:id/levels           the XP leaderboard (?page=&period=all|week|month)
-//   GET  /api/guilds/:id/tickets          support tickets (?status=open|closed|all&user=&before=)
+//   GET  /api/guilds/:id/tickets          support tickets (?status=open|closed|all|auto&user=&before=)
+//   GET  /api/guilds/:id/people           names for the people on a list (?ids=1,2,3)
 //   GET  /api/guilds/:id/tickets/:number  one ticket, its history and transcript (?download=1 for a .txt file)
 //   POST /api/guilds/:id/permissions/preset  preview or apply a premade permission setup
 //   POST   /api/guilds/:id/role-panels           post a new role panel
@@ -306,6 +307,13 @@ const TICKETS_PAGE = 25;
 const TICKET_PANEL_SETTINGS = [Setting.TICKET_PANEL, Setting.TICKET_CATEGORIES];
 const MAX_TICKET_NAMES = 40;
 const TICKET_STATUSES = ["open", "closed", "all"];
+// How long a person's name is remembered, how long "no such person" is, and
+// how many names at most.
+const NAME_CACHE_MS = 6 * 60 * 60 * 1000;
+const UNKNOWN_NAME_MS = 10 * 60 * 1000;
+const NAME_CACHE_MAX = 20_000;
+// A page of tickets has at most three people each.
+const MAX_PEOPLE_NAMES = 3 * TICKETS_PAGE;
 const MAX_LEADERBOARD_PAGE = 400;
 const MAX_SEARCH_LENGTH = 100;
 const STATS_DAYS = 30;
@@ -1797,16 +1805,58 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // --- Tickets -------------------------------------------------------------
 
-  // Names for the people on a page of tickets, from Discord (cached).
+  // People's names, remembered far longer than the Discord look-ups behind
+  // them (discordApi.js keeps those 30 seconds): a name rarely changes, and a
+  // page of tickets needs dozens, each one its own request to Discord, which
+  // only allows a few a second. Keyed "guild:user"; null = no such person.
+  const nameCache = new Map();
+  const rememberName = (key, name) => {
+    nameCache.delete(key);
+    nameCache.set(key, { name, expiresAt: Date.now() + (name === null ? UNKNOWN_NAME_MS : NAME_CACHE_MS) });
+    // Forget the names learnt longest ago (Maps keep insertion order).
+    while (nameCache.size > NAME_CACHE_MAX) {
+      nameCache.delete(nameCache.keys().next().value);
+    }
+  };
+  // The names already known, without asking Discord: { names, missing }.
+  function knownNames(guildId, userIds) {
+    const names = {};
+    const missing = [];
+    const now = Date.now();
+    for (const userId of new Set(userIds.filter(Boolean))) {
+      const entry = nameCache.get(`${guildId}:${userId}`);
+      if (entry && entry.expiresAt > now) {
+        names[userId] = entry.name;
+      } else {
+        missing.push(userId);
+      }
+    }
+    return { names, missing };
+  }
+  // Names for people, from Discord for the ones not known yet.
   async function peopleNames(guildId, userIds) {
-    const entries = await Promise.all(
-      [...new Set(userIds.filter(Boolean))].map(async (userId) => {
-        const member = await discord.member(guildId, userId).catch(() => null);
-        const user = member?.user ?? (await discord.user(userId).catch(() => null));
-        return [userId, member?.nick ?? user?.global_name ?? user?.username ?? null];
+    const { names, missing } = knownNames(guildId, userIds);
+    await Promise.all(
+      missing.map(async (userId) => {
+        let failed = false;
+        const member = await discord.member(guildId, userId).catch(() => {
+          failed = true;
+          return null;
+        });
+        const user =
+          member?.user ??
+          (await discord.user(userId).catch(() => {
+            failed = true;
+            return null;
+          }));
+        names[userId] = member?.nick ?? user?.global_name ?? user?.username ?? null;
+        // A look-up that failed says nothing about the name: ask again next time.
+        if (names[userId] !== null || !failed) {
+          rememberName(`${guildId}:${userId}`, names[userId]);
+        }
       }),
     );
-    return Object.fromEntries(entries);
+    return names;
   }
 
   const ticketJson = (ticket, names = {}) => ({
@@ -1840,29 +1890,56 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     }
     const { guildId } = access;
     const query = request.query ?? {};
-    const status = TICKET_STATUSES.includes(query.status) ? query.status : "all";
+    const status = query.status === "auto" || TICKET_STATUSES.includes(query.status) ? query.status : "all";
     const userId = typeof query.user === "string" && query.user !== "" ? query.user : null;
     if (userId !== null && !DISCORD_ID.test(userId)) {
       return reply.code(400).send({ error: "bad-user", ...apiMessage("useUserId") });
     }
     const before = Number.parseInt(query.before ?? "", 10);
-    const found = tickets.search(guildId, {
-      status,
-      userId,
-      before: Number.isInteger(before) && before > 0 ? before : null,
-      limit: TICKETS_PAGE + 1,
-    });
+    const firstPage = !(Number.isInteger(before) && before > 0);
+    const openCount = firstPage ? tickets.countOpen(guildId) : null;
+    // "auto" is the page's own choice: the open tickets while there are any
+    // (they're the ones waiting for someone), otherwise all of them.
+    const shown = status === "auto" ? (userId === null && openCount > 0 ? "open" : "all") : status;
+    const found = tickets.search(guildId, { status: shown, userId, before: firstPage ? null : before, limit: TICKETS_PAGE + 1 });
     const page = found.slice(0, TICKETS_PAGE);
-    const names = await peopleNames(guildId, page.flatMap((ticket) => [ticket.userId, ticket.closedBy, ticket.claimedBy]));
-    return {
+    // The list never waits for Discord: it goes out with the names already
+    // known, and the page asks /people for the rest (`unnamed`).
+    const { names, missing } = knownNames(guildId, page.flatMap((ticket) => [ticket.userId, ticket.closedBy, ticket.claimedBy]));
+    const result = {
       tickets: page.map((ticket) => ticketJson(ticket, names)),
       next: found.length > TICKETS_PAGE ? page.at(-1).number : null,
-      openCount: tickets.countOpen(guildId),
+      status: shown,
+      unnamed: missing,
+    };
+    // The figures around the list are the same on every page of it.
+    if (!firstPage) {
+      return result;
+    }
+    return {
+      ...result,
+      total: tickets.count(guildId, { status: shown, userId }),
+      openCount,
+      counts: { open: openCount, closed: tickets.count(guildId, { status: "closed" }), all: tickets.count(guildId) },
       stats: tickets.stats(guildId, Date.now() - STATS_DAYS * DAY_MS),
       panel: Boolean(guildSettings.get(guildId, Setting.TICKETS)?.channelId),
       // Closed tickets whose thread or channel may still be in Discord.
       leftOver: tickets.countLeftOver(guildId),
     };
+  });
+
+  // Names for up to MAX_PEOPLE_NAMES people (?ids=1,2,3), for lists that are
+  // shown before their names are known. Unknown IDs come back as null.
+  app.get("/api/guilds/:id/people", async (request, reply) => {
+    const access = await requireGuild(request, reply);
+    if (!access) {
+      return reply;
+    }
+    const ids = typeof request.query?.ids === "string" ? request.query.ids.split(",").filter(Boolean) : [];
+    if (ids.length === 0 || ids.length > MAX_PEOPLE_NAMES || !ids.every((id) => DISCORD_ID.test(id))) {
+      return reply.code(400).send({ error: "bad-user", ...apiMessage("useUserId") });
+    }
+    return { names: await peopleNames(access.guildId, ids) };
   });
 
   // The Staff statistics page: what each staff member did over the last

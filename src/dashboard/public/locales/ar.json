@@ -3674,5 +3674,14 @@
   "layoutHeightAuto": "{name}: بارتفاع محتواها.",
   "layoutHid": "تم إخفاء {name}.",
   "layoutShown": "تم إظهار {name}.",
-  "api_layoutNotSaved": "تعذّر حفظ هذا التخطيط."
+  "api_layoutNotSaved": "تعذّر حفظ هذا التخطيط.",
+  "ticketsColTicket": "التذكرة",
+  "ticketsColMember": "العضو",
+  "ticketsColOpened": "فُتحت",
+  "ticketsColStaff": "يتولاها",
+  "ticketsColStatus": "الحالة",
+  "ticketsUnclaimed": "غير مستلمة",
+  "ticketsShowing": "عرض {shown} من {total}",
+  "ticketsNoneOpen": "لا توجد تذاكر مفتوحة الآن.",
+  "ticketsNoPanel": "لم تُنشر أي لوحة تذاكر بعد. انشر واحدة من الإعداد."
 }
