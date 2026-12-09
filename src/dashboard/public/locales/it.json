@@ -3670,5 +3670,14 @@
   "layoutHeightAuto": "{name}: alta quanto il contenuto.",
   "layoutHid": "{name} nascosta.",
   "layoutShown": "{name} visibile.",
-  "api_layoutNotSaved": "Non è stato possibile salvare questo layout."
+  "api_layoutNotSaved": "Non è stato possibile salvare questo layout.",
+  "ticketsColTicket": "Ticket",
+  "ticketsColMember": "Membro",
+  "ticketsColOpened": "Aperto",
+  "ticketsColStaff": "Gestito da",
+  "ticketsColStatus": "Stato",
+  "ticketsUnclaimed": "Non assegnato",
+  "ticketsShowing": "{shown} di {total} mostrati",
+  "ticketsNoneOpen": "Nessun ticket aperto al momento.",
+  "ticketsNoPanel": "Nessun pannello ticket è ancora pubblicato. Pubblicane uno in Configurazione."
 }

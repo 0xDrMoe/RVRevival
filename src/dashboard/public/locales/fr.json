@@ -3670,5 +3670,14 @@
   "layoutHeightAuto": "{name} : aussi haute que son contenu.",
   "layoutHid": "{name} masquée.",
   "layoutShown": "{name} affichée.",
-  "api_layoutNotSaved": "Cette disposition n'a pas pu être enregistrée."
+  "api_layoutNotSaved": "Cette disposition n'a pas pu être enregistrée.",
+  "ticketsColTicket": "Ticket",
+  "ticketsColMember": "Membre",
+  "ticketsColOpened": "Ouvert",
+  "ticketsColStaff": "Pris en charge par",
+  "ticketsColStatus": "Statut",
+  "ticketsUnclaimed": "Non pris en charge",
+  "ticketsShowing": "{shown} sur {total} affichés",
+  "ticketsNoneOpen": "Aucun ticket ouvert pour le moment.",
+  "ticketsNoPanel": "Aucun panneau de tickets n'est encore publié. Publiez-en un dans Configuration."
 }

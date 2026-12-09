@@ -1377,8 +1377,27 @@ describe("dashboard", () => {
 
     const first = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets`, cookies })).json();
     expect(first.tickets).toHaveLength(25);
-    expect(first.tickets[0]).toMatchObject({ number: 30, userId: MEMBER_ID, userName: "Champ", closedAt: null, hasTranscript: false });
-    expect(first).toMatchObject({ next: 6, openCount: 2, panel: false, stats: { opened: 0, closed: 0, averageRating: null } });
+    // The list never waits for Discord: names it doesn't know yet are left
+    // for /people, and are remembered from then on.
+    expect(first.tickets[0]).toMatchObject({ number: 30, userId: MEMBER_ID, userName: null, closedAt: null, hasTranscript: false });
+    expect(discord.member).not.toHaveBeenCalledWith(GUILD_ID, MEMBER_ID);
+    expect(first.unnamed).toContain(MEMBER_ID);
+    expect(first).toMatchObject({ next: 6, status: "all", total: 30, openCount: 2, counts: { open: 2, closed: 28, all: 30 }, panel: false, stats: { opened: 0, closed: 0, averageRating: null } });
+    const people = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/people?ids=${first.unnamed.join(",")}`, cookies })).json();
+    expect(people.names[MEMBER_ID]).toBe("Champ");
+    const lookups = discord.member.mock.calls.length;
+    const again = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets`, cookies })).json();
+    expect(again.tickets[0].userName).toBe("Champ");
+    expect(again.unnamed).toEqual([]);
+    await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/people?ids=${MEMBER_ID}`, cookies });
+    expect(discord.member.mock.calls.length).toBe(lookups);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/people?ids=nope`, cookies })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/people`, cookies })).statusCode).toBe(400);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/people?ids=${MEMBER_ID}` })).statusCode).toBe(401);
+    // "auto" shows the open tickets while there are any.
+    const auto = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets?status=auto`, cookies })).json();
+    expect(auto).toMatchObject({ status: "open", total: 2 });
+    expect(auto.tickets.map((ticket) => ticket.number)).toEqual([30, 29]);
     ticketStore.claim(ticketStore.byNumber(GUILD_ID, 30).id, MEMBER_ID);
     const claimed = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets?status=open`, cookies })).json();
     expect(claimed.tickets[0]).toMatchObject({ claimedBy: MEMBER_ID, claimedByName: "Champ", rating: null });
@@ -1415,6 +1434,9 @@ describe("dashboard", () => {
     const rest = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets?before=6`, cookies })).json();
     expect(rest.tickets.map((ticket) => ticket.number)).toEqual([5, 4, 3, 2, 1]);
     expect(rest.next).toBeNull();
+    // Later pages carry only the tickets: the figures don't change between them.
+    expect(rest.stats).toBeUndefined();
+    expect(rest.counts).toBeUndefined();
     const open = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets?status=open`, cookies })).json();
     expect(open.tickets.map((ticket) => ticket.number)).toEqual([30, 29]);
     const mine = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/tickets?user=${MEMBER_ID}`, cookies })).json();

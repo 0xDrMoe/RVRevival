@@ -1197,6 +1197,17 @@ const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS poll_votes_by_user ON poll_votes (user_id);
   `,
+  // 72: the dashboard's Tickets page on servers with thousands of tickets.
+  // One member's tickets, the open ones newest first, and the two halves of
+  // the 30-day figures (opened and first reply; closed and rating) each get an
+  // index that answers them without reading the tickets themselves, whose
+  // rows carry the saved transcript.
+  `
+  CREATE INDEX IF NOT EXISTS tickets_by_user ON tickets (guild_id, user_id, number DESC);
+  CREATE INDEX IF NOT EXISTS tickets_open_by_number ON tickets (guild_id, number DESC) WHERE closed_at IS NULL;
+  CREATE INDEX IF NOT EXISTS tickets_opened_at ON tickets (guild_id, created_at, first_response_at);
+  CREATE INDEX IF NOT EXISTS tickets_closed_at ON tickets (guild_id, closed_at, rating) WHERE closed_at IS NOT NULL;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

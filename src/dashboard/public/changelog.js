@@ -17,6 +17,21 @@
 
 export const CHANGELOG = [
   {
+    version: "3.23.0",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The dashboard **Tickets** page loads much faster on servers with a long ticket history.",
+          "The ticket list is now a table: ticket, member, when it was opened, who is handling it and its status, with open tickets that nobody has claimed marked **Unclaimed**.",
+          "The list opens on the open tickets while there are any, and the **Open**, **Closed** and **All** tabs show how many tickets each holds.",
+          "Search and the link to **Staff statistics** sit on one bar with the tabs, and the list says how many tickets it is showing out of the total.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.22.0",
     date: "2026-12-09",
     changes: [

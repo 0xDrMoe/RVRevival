@@ -10883,36 +10883,70 @@ function ticketBadge(ticket) {
 // A person on a ticket: their name (or ID), linking to their history.
 const ticketPerson = (guildId, id, name) => (id ? h("a", { href: memberLink(guildId, id) }, name ?? id) : h("span", { class: "muted" }, "—"));
 
+// A person's name in the ticket list. Names not known yet show as the ID and
+// are filled in by fillTicketNames once Discord has answered.
+const ticketName = (id, name) => h("span", { class: "tk-name", "data-person": name ? null : id }, name ?? id);
+
+// The subject as saved: "**Title**" and, on later lines, what the form asked.
+function ticketSubjectParts(subject) {
+  const [title = "", ...rest] = subject.replace(/\*\*/g, "").split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  return { title, details: rest.join(" · ") };
+}
+
+// One ticket in the list: the same five columns as the header on wide
+// screens, a small card with labels on phones.
 function ticketRow(guildId, ticket) {
+  const { title, details } = ticketSubjectParts(ticket.subject);
+  const cell = (key, labelKey, ...children) => h("span", { class: `tk-cell tk-${key}`, "data-label": labelKey ? t(labelKey) : null }, ...children);
+  const open = !ticket.closedAt;
   return h(
     "li",
     {},
     h(
       "a",
-      { class: "ticket-row", href: ticketLink(guildId, ticket.number) },
-      h("strong", { class: "ticket-number" }, `#${ticket.number}`),
-      h(
-        "span",
-        { class: "ticket-main" },
-        h("span", { class: "ticket-subject" }, ticket.subject.replace(/\*\*/g, "").replace(/\n+/g, " · ")),
+      { class: `tk-row ${open ? "is-open" : ""}`, href: ticketLink(guildId, ticket.number) },
+      cell(
+        "ticket",
+        null,
+        h("strong", { class: "tk-number" }, `#${ticket.number}`),
         h(
           "span",
-          { class: "muted" },
-          [
-            ticket.category,
-            ticket.userName ?? ticket.userId,
-            formatDate(ticket.createdAt),
-            ticket.hasTranscript ? t("ticketsMessages", { count: formatNumber(ticket.messageCount ?? 0) }) : null,
-            ticket.claimedBy ? t("ticketsClaimedByName", { name: ticket.claimedByName ?? ticket.claimedBy }) : null,
-          ]
-            .filter(Boolean)
-            .join(" · "),
+          { class: "tk-subject" },
+          h("span", { class: "tk-title" }, title, ticket.category ? h("span", { class: "badge tk-type" }, ticket.category) : null),
+          details ? h("span", { class: "muted tk-details" }, details) : null,
         ),
       ),
-      ticket.rating ? ratingStars(ticket.rating) : null,
-      ticketBadge(ticket),
+      cell("member", "ticketsColMember", ticketName(ticket.userId, ticket.userName)),
+      cell("opened", "ticketsColOpened", h("time", { datetime: new Date(ticket.createdAt).toISOString(), title: formatDate(ticket.createdAt) }, formatAgo(ticket.createdAt))),
+      cell(
+        "staff",
+        "ticketsColStaff",
+        ticket.claimedBy ? ticketName(ticket.claimedBy, ticket.claimedByName) : open ? h("span", { class: "badge badge-amber" }, t("ticketsUnclaimed")) : h("span", { class: "muted" }, "–"),
+      ),
+      cell(
+        "status",
+        "ticketsColStatus",
+        ticketBadge(ticket),
+        ticket.hasTranscript ? h("span", { class: "muted tk-count" }, t("ticketsMessages", { count: formatNumber(ticket.messageCount ?? 0) })) : null,
+        ticket.rating ? ratingStars(ticket.rating) : null,
+      ),
     ),
   );
+}
+
+// Asks for the names the list went out without, and writes them in.
+async function fillTicketNames(guildId, list, ids) {
+  if (!ids?.length) {
+    return;
+  }
+  const { names } = await api(`/api/guilds/${guildId}/people?ids=${ids.join(",")}`);
+  for (const element of list.querySelectorAll("[data-person]")) {
+    const name = names[element.dataset.person];
+    if (name) {
+      element.textContent = name;
+      element.removeAttribute("data-person");
+    }
+  }
 }
 
 // --- Ticket panel editor ------------------------------------------------------------
@@ -12035,73 +12069,125 @@ function ticketCleanupCard(guildId) {
   return { card: box, update };
 }
 
-async function showTicketList(guildId, data, query) {
-  const status = TICKET_STATUSES.includes(query.get("status")) ? query.get("status") : "all";
-  const userId = /^\d{17,20}$/.test(query.get("user") ?? "") ? query.get("user") : "";
+const ticketsUrl = (guildId, status, userId, before) => {
+  const params = new URLSearchParams({ status });
+  if (userId) {
+    params.set("user", userId);
+  }
+  if (before) {
+    params.set("before", before);
+  }
+  return `/api/guilds/${guildId}/tickets?${params}`;
+};
+// What the list shows: the status and member in the address. Without a status
+// the server picks ("auto"): the open tickets while there are any, else all.
+function ticketListQuery(query) {
+  return {
+    status: TICKET_STATUSES.includes(query.get("status")) ? query.get("status") : "auto",
+    userId: /^\d{17,20}$/.test(query.get("user") ?? "") ? query.get("user") : "",
+  };
+}
+
+// `firstPage` is the first page of tickets, already on its way (showTickets
+// asks for it alongside the server itself, so neither waits for the other).
+async function showTicketList(guildId, data, query, firstPage) {
+  const asked = ticketListQuery(query);
+  const userId = asked.userId;
+  let status = asked.status;
   const go = (changes) => {
-    const next = new URLSearchParams({ status, user: userId, ...changes });
-    [...next.entries()].forEach(([key, value]) => (value === "" || (key === "status" && value === "all")) && next.delete(key));
+    const next = new URLSearchParams({ status: asked.status === "auto" ? "" : asked.status, user: userId, ...changes });
+    [...next.entries()].forEach(([key, value]) => value === "" && next.delete(key));
     navigate(`/g/${guildId}/tickets${next.size > 0 ? `?${next}` : ""}`);
   };
   const userInput = h("input", {
     type: "search",
-    class: "grow",
     value: userId,
     inputMode: "numeric",
     placeholder: t("ticketsUserPlaceholder"),
     "aria-label": t("ticketsUserPlaceholder"),
   });
-  const filters = h(
-    "form",
-    {
-      class: "card toolbar ticket-filters",
-      onsubmit: (event) => {
-        event.preventDefault();
-        go({ user: userInput.value.trim() });
-      },
-    },
-    segmented(
-      t("ticketsStatus"),
-      TICKET_STATUSES.map((value) => ({ value, text: t(`ticketsStatus_${value}`) })),
-      status,
-      (value) => go({ status: value }),
+  // Open, Closed and All, each with how many there are once that's known.
+  const tabCounts = Object.fromEntries(TICKET_STATUSES.map((value) => [value, h("span", { class: "count-pill", hidden: true })]));
+  const tabs = h(
+    "div",
+    { class: "segmented tk-tabs", role: "group", "aria-label": t("ticketsStatus") },
+    TICKET_STATUSES.map((value) =>
+      h("button", { type: "button", class: "segment", "data-status": value, "aria-pressed": String(value === status), onclick: () => go({ status: value }) }, t(`ticketsStatus_${value}`), tabCounts[value]),
     ),
-    userInput,
-    h("button", { class: "primary", type: "submit" }, icon("search", "icon small"), t("search")),
   );
-  const list = h("ul", { class: "ticket-list" });
+  const toolbar = h(
+    "div",
+    { class: "tk-toolbar" },
+    tabs,
+    h(
+      "form",
+      {
+        class: "tk-search",
+        role: "search",
+        onsubmit: (event) => {
+          event.preventDefault();
+          go({ user: userInput.value.trim() });
+        },
+      },
+      userInput,
+      h("button", { class: "primary", type: "submit" }, icon("search", "icon small"), t("search")),
+    ),
+    h("a", { class: "button ghost tk-staff", href: staffStatsUrl(guildId), title: t("staffLinkHelp") }, icon("trophy", "icon small"), t("staffLinkTitle")),
+  );
+  const head = h(
+    "div",
+    { class: "tk-row tk-head", "aria-hidden": "true" },
+    ["ticketsColTicket", "ticketsColMember", "ticketsColOpened", "ticketsColStaff", "ticketsColStatus"].map((key) => h("span", { class: "tk-cell" }, t(key))),
+  );
+  const list = h("ul", { class: "tk-list", "aria-busy": "true" }, h("li", { class: "tk-loading muted" }, t("loading")));
   const more = h("button", { class: "ghost", type: "button", hidden: true }, t("loadMore"));
-  const summary = h("p", { class: "help" });
-  const empty = h("p", { class: "muted empty", hidden: true }, t("ticketsNone"));
+  const summary = h("p", { class: "help tk-summary" });
+  const notice = h("p", { class: "help", hidden: true }, t("ticketsNoPanel"));
+  const empty = h("p", { class: "muted empty", hidden: true });
   const statsRow = h("div", { class: "stats", "aria-busy": "true" });
   const cleanup = canManageGuild(data) ? ticketCleanupCard(guildId) : null;
   let before = null;
-  const load = async () => {
+  let total = null;
+  const draw = (page) => {
+    if (list.hasAttribute("aria-busy")) {
+      // The first page: it also carries the figures around the list.
+      list.removeAttribute("aria-busy");
+      list.replaceChildren();
+      status = page.status ?? status;
+      total = page.total ?? null;
+      statsRow.removeAttribute("aria-busy");
+      statsRow.replaceChildren(...ticketStats(page.stats, page.openCount));
+      cleanup?.update(page.leftOver ?? 0);
+      notice.hidden = Boolean(page.panel);
+      for (const button of tabs.children) {
+        button.setAttribute("aria-pressed", String(button.dataset.status === status));
+      }
+      for (const [value, pill] of Object.entries(tabCounts)) {
+        pill.hidden = userId !== "" || page.counts?.[value] === undefined;
+        pill.textContent = formatNumber(page.counts?.[value] ?? 0);
+      }
+    }
+    list.append(...page.tickets.map((ticket) => ticketRow(guildId, ticket)));
+    const shown = list.children.length;
+    summary.textContent = total === null || shown === 0 ? "" : t("ticketsShowing", { shown: formatNumber(shown), total: formatNumber(total) });
+    empty.textContent = t(status === "open" && !userId ? "ticketsNoneOpen" : "ticketsNone");
+    empty.hidden = shown > 0;
+    head.hidden = shown === 0;
+    before = page.next;
+    more.hidden = !page.next;
+    // Names come in afterwards; the list is usable without them.
+    fillTicketNames(guildId, list, page.unnamed).catch(() => {});
+  };
+  more.addEventListener("click", async () => {
     setBusy(more, true);
     try {
-      const params = new URLSearchParams({ status });
-      if (userId) {
-        params.set("user", userId);
-      }
-      if (before) {
-        params.set("before", before);
-      }
-      const page = await api(`/api/guilds/${guildId}/tickets?${params}`);
-      if (statsRow.hasAttribute("aria-busy") && page.stats) {
-        statsRow.removeAttribute("aria-busy");
-        statsRow.replaceChildren(...ticketStats(page.stats, page.openCount));
-        cleanup?.update(page.leftOver ?? 0);
-      }
-      list.append(...page.tickets.map((ticket) => ticketRow(guildId, ticket)));
-      summary.textContent = t(page.panel ? "ticketsSummary" : "ticketsSummaryNoPanel", { count: formatNumber(page.openCount) });
-      empty.hidden = list.children.length > 0;
-      before = page.next;
-      more.hidden = !page.next;
+      draw(await api(ticketsUrl(guildId, status, userId, before)));
+    } catch (error) {
+      failed(error);
     } finally {
       setBusy(more, false);
     }
-  };
-  more.addEventListener("click", () => load().catch(failed));
+  });
   // Managers get two views: the tickets themselves, and the setup (panels,
   // auto-close, clean-up). A server with no panel posted yet starts on Setup.
   const canSetUp = canManageGuild(data) && Boolean(data.ticketDefaults || data.settings);
@@ -12116,16 +12202,14 @@ async function showTicketList(guildId, data, query) {
       "tickets",
       pageHero("tickets", t("ticketsIntro"), data, views?.control),
       inList(statsRow),
-      inList(staffLinkCard(guildId)),
       canManageGuild(data) && data.ticketDefaults ? onlyIn("setup", ticketPanelManager(guildId, data)) : null,
       canManageGuild(data) && data.settings ? onlyIn("setup", ticketSupportCard(guildId, data)) : null,
       cleanup?.card ? onlyIn("setup", cleanup.card) : null,
-      inList(filters),
-      inList(card(t("page_tickets"), "ticket", "cyan", summary, empty, list, h("div", { class: "center" }, more))),
+      inList(card(t("page_tickets"), "ticket", "cyan", toolbar, notice, h("div", { class: "tk-table" }, head, list), empty, h("div", { class: "tk-foot" }, summary, more))),
     ),
   );
   views?.apply();
-  await load();
+  draw(await firstPage);
 }
 
 // One ticket's history, oldest first: what happened, who did it, and when.
@@ -12228,9 +12312,15 @@ async function showTicket(guildId, data, number) {
 
 export async function showTickets(guildId) {
   const query = new URLSearchParams(location.search);
-  const data = await loadGuild(guildId);
   const number = Number.parseInt(query.get("ticket") ?? "", 10);
-  return Number.isInteger(number) && number > 0 ? showTicket(guildId, data, number) : showTicketList(guildId, data, query);
+  if (Number.isInteger(number) && number > 0) {
+    return showTicket(guildId, await loadGuild(guildId), number);
+  }
+  // Asked for now, so the tickets and the server load side by side.
+  const { status, userId } = ticketListQuery(query);
+  const firstPage = api(ticketsUrl(guildId, status, userId));
+  firstPage.catch(() => {});
+  return showTicketList(guildId, await loadGuild(guildId), query, firstPage);
 }
 
 // --- Staff statistics ------------------------------------------------------------
@@ -12250,17 +12340,6 @@ const staffKindCount = (entry, kind) =>
     reports: entry.reports.handled,
     appeals: entry.appeals.accepted + entry.appeals.denied,
   })[kind];
-
-// The Tickets page points here for the per-person figures.
-function staffLinkCard(guildId) {
-  return h(
-    "a",
-    { class: "card staff-link", href: staffStatsUrl(guildId) },
-    iconChip("trophy", "amber", "sm"),
-    h("span", { class: "grow" }, h("strong", {}, t("staffLinkTitle")), h("span", { class: "muted" }, t("staffLinkHelp"))),
-    icon("chevronRight", "icon small"),
-  );
-}
 
 const ratingText = (rating) => new Intl.NumberFormat(state.language, { maximumFractionDigits: 1 }).format(rating);
 const staffName = (guildId, entry, href = memberLink(guildId, entry.userId)) => h("a", { class: "board-name grow", href }, h("strong", {}, entry.userName ?? entry.userId));

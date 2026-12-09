@@ -3670,5 +3670,14 @@
   "layoutHeightAuto": "{name}: as tall as its content.",
   "layoutHid": "{name} hidden.",
   "layoutShown": "{name} shown.",
-  "api_layoutNotSaved": "That layout couldn't be saved."
+  "api_layoutNotSaved": "That layout couldn't be saved.",
+  "ticketsColTicket": "Ticket",
+  "ticketsColMember": "Member",
+  "ticketsColOpened": "Opened",
+  "ticketsColStaff": "Handled by",
+  "ticketsColStatus": "Status",
+  "ticketsUnclaimed": "Unclaimed",
+  "ticketsShowing": "Showing {shown} of {total}",
+  "ticketsNoneOpen": "No open tickets right now.",
+  "ticketsNoPanel": "No ticket panel is posted yet. Post one in Setup."
 }
