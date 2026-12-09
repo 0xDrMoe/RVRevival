@@ -2914,6 +2914,7 @@
   "pollResultWinner": "📊 Le sondage **{question}** est terminé. {options} l'emporte avec {count} votes ({percent} %).",
   "pollResultTie": "📊 Le sondage **{question}** se termine sur une égalité : {options}, avec {count} votes chacune ({percent} %).",
   "myData_pollVotes": "Votes aux sondages",
+  "myData_secrets": "Secrets du site trouvés",
   "modlogsPage": "Page {page} sur {pages} · {total} cas",
   "modlogsPrevious": "Précédent",
   "modlogsNext": "Suivant",

@@ -2914,6 +2914,7 @@
   "pollResultWinner": "📊 Die Umfrage **{question}** ist beendet. {options} hat mit {count} Stimmen gewonnen ({percent} %).",
   "pollResultTie": "📊 Die Umfrage **{question}** endet unentschieden: {options}, mit je {count} Stimmen ({percent} %).",
   "myData_pollVotes": "Stimmen in Umfragen",
+  "myData_secrets": "Gefundene Website-Geheimnisse",
   "modlogsPage": "Seite {page} von {pages} · {total} Fälle",
   "modlogsPrevious": "Zurück",
   "modlogsNext": "Weiter",

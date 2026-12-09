@@ -2914,6 +2914,7 @@
   "pollResultWinner": "📊 انتهى الاستطلاع **{question}**. فازت {options} بـ {count} أصوات ({percent}%).",
   "pollResultTie": "📊 انتهى الاستطلاع **{question}** بالتعادل: {options}، ولكلٍّ منها {count} أصوات ({percent}%).",
   "myData_pollVotes": "أصوات في الاستطلاعات",
+  "myData_secrets": "أسرار الموقع التي عثرت عليها",
   "modlogsPage": "الصفحة {page} من {pages} · {total} حالة",
   "modlogsPrevious": "السابق",
   "modlogsNext": "التالي",

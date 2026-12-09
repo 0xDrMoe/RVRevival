@@ -3,8 +3,8 @@
 //   - hidden from screen readers (aria-hidden), apart from the short messages a
 //     person triggers on purpose and the "still loading" notice,
 //   - never catches clicks meant for the page (pointer-events: none),
-//   - never touches saved settings or forms (found secrets are kept in this
-//     browser only, under "rabble-secrets"),
+//   - never touches saved settings or forms (found secrets are saved with the
+//     Discord account that is logged in, see "Found secrets" below),
 //   - stays still when the person asked for less motion (the device setting or
 //     Appearance > Motion).
 //
@@ -32,7 +32,11 @@
 //              corner. Click it.
 
 const SVG = "http://www.w3.org/2000/svg";
+// Found here and not saved to an account yet: a list of secret ids.
 const STORE = "rabble-secrets";
+// The account logged in on this browser and what it has found: { id, found }.
+const ACCOUNT_STORE = "rabble-secrets-account";
+const SECRETS_API = "/api/me/secrets";
 
 export const SECRETS = [
   "konami",
@@ -119,37 +123,150 @@ export function reducedMotion() {
 }
 
 // --- Found secrets -----------------------------------------------------------------
+//
+// Found secrets belong to the Discord account that is logged in, not to the
+// browser or the tab: the server keeps them (/api/me/secrets), so they are the
+// same wherever the person logs in, and logging out puts them away.
+//
+// This browser keeps two things in localStorage:
+//   rabble-secrets          secrets found here that no account has yet: found
+//                           while logged out, or not sent yet. They go to the
+//                           account at the next chance (so does anything found
+//                           before secrets were tied to accounts) and are then
+//                           taken off this list.
+//   rabble-secrets-account  the account logged in here and what it has found,
+//                           so pages don't wait for the server to know.
 
-export function foundSecrets() {
+// Private windows may refuse storage: then it's remembered until the page closes.
+const unsaved = new Map();
+
+function readStore(key) {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE) ?? "[]");
-    return Array.isArray(saved) ? SECRETS.filter((id) => saved.includes(id)) : [];
+    return JSON.parse(localStorage.getItem(key) ?? "null");
   } catch {
-    // Private windows may refuse storage.
-    return [];
+    return unsaved.get(key) ?? null;
   }
+}
+
+function writeStore(key, value) {
+  try {
+    if (value === null) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    unsaved.set(key, value);
+  }
+}
+
+const onlySecrets = (list) => (Array.isArray(list) ? SECRETS.filter((id) => list.includes(id)) : []);
+const waitingSecrets = () => onlySecrets(readStore(STORE));
+
+function knownAccount() {
+  const saved = readStore(ACCOUNT_STORE);
+  return saved && typeof saved.id === "string" ? { id: saved.id, found: onlySecrets(saved.found) } : null;
+}
+
+// The secrets of the account logged in, plus any found here still on their way
+// to it. Logged out: only the ones found here since.
+export function foundSecrets() {
+  const account = knownAccount();
+  const waiting = waitingSecrets();
+  return account ? SECRETS.filter((id) => account.found.includes(id) || waiting.includes(id)) : waiting;
 }
 
 export const hasSecret = (id) => foundSecrets().includes(id);
 
+// Asks the server for the account's secrets, or with `secrets` notes those as
+// found first. { userId, secrets }; userId is null when nobody is logged in.
+async function askServer(secrets) {
+  const response = await fetch(SECRETS_API, {
+    method: secrets ? "POST" : "GET",
+    headers: secrets ? { "Content-Type": "application/json" } : {},
+    body: secrets ? JSON.stringify({ secrets }) : undefined,
+    credentials: "same-origin",
+    cache: "no-store",
+  });
+  if (response.status === 401) {
+    return { userId: null, secrets: [] };
+  }
+  if (!response.ok) {
+    throw new Error(`secrets: ${response.status}`);
+  }
+  return response.json();
+}
+
+// Takes the server's answer as the truth about who is logged in and what they
+// found. Secrets the account now has stop waiting here.
+function keepAnswer(answer) {
+  const before = foundSecrets().join();
+  if (typeof answer?.userId === "string") {
+    const found = onlySecrets(answer.secrets);
+    writeStore(ACCOUNT_STORE, { id: answer.userId, found });
+    const waiting = waitingSecrets().filter((id) => !found.includes(id));
+    writeStore(STORE, waiting.length ? waiting : null);
+  } else {
+    writeStore(ACCOUNT_STORE, null);
+  }
+  if (foundSecrets().join() !== before && typeof document !== "undefined") {
+    // app.js looks again at what the found secrets unlock.
+    document.dispatchEvent(new CustomEvent("rabble:secrets"));
+  }
+}
+
+// Brings this browser and the account in line: reads who is logged in and what
+// they found, and hands the account anything found here that it doesn't have.
+// Runs on every page load and after logging out; offline, it tries again on
+// the next page. Resolves with the found secrets.
+let syncing = null;
+export function syncSecrets() {
+  syncing ??= (async () => {
+    try {
+      const answer = await askServer();
+      keepAnswer(answer);
+      if (typeof answer?.userId === "string" && waitingSecrets().length) {
+        keepAnswer(await askServer(waitingSecrets()));
+      }
+    } catch {
+      // Not reachable: what's waiting here stays until the next page.
+    } finally {
+      syncing = null;
+    }
+    return foundSecrets();
+  })();
+  return syncing;
+}
+
+// Notes a secret as found: here right away, and on the account when someone is
+// logged in. True when it wasn't found before.
+export function noteSecret(id) {
+  if (!SECRETS.includes(id) || hasSecret(id)) {
+    return false;
+  }
+  writeStore(STORE, [...waitingSecrets(), id]);
+  if (knownAccount()) {
+    askServer(waitingSecrets()).then(keepAnswer, () => {});
+  }
+  return true;
+}
+
 // Notes a secret as found and says so. `message` replaces the secret's own text.
 export function discover(id, message = text[`secret_${id}`]) {
-  const found = foundSecrets();
-  const isNew = SECRETS.includes(id) && !found.includes(id);
-  if (isNew) {
-    found.push(id);
-    try {
-      localStorage.setItem(STORE, JSON.stringify(found));
-    } catch {
-      // Still shown, just not remembered.
-    }
-  }
-  const note = isNew ? ` ${fill(text.secretFound, { found: found.length, total: SECRETS.length })}` : "";
+  const isNew = noteSecret(id);
+  const found = foundSecrets().length;
+  const note = isNew ? ` ${fill(text.secretFound, { found, total: SECRETS.length })}` : "";
   funToast(`${message ?? ""}${note}`.trim());
   if (isNew) {
-    document.dispatchEvent(new CustomEvent("rabble:secret", { detail: { id, found: found.length } }));
+    document.dispatchEvent(new CustomEvent("rabble:secret", { detail: { id, found } }));
   }
   return isNew;
+}
+
+// For secrets that are earned along the way instead of by a gesture (pages
+// visited, languages tried): announced once, the first time, and never again.
+function discoverOnce(id) {
+  return hasSecret(id) ? false : discover(id);
 }
 
 // A short message at the bottom of the page, read out politely. Separate from
@@ -622,9 +739,13 @@ function visitSet(key) {
   }
 }
 
-// Adds `value` to this visit's list under `key` and returns how many there are.
+// Adds `value` to this visit's list under `key` and returns how many there are
+// now, or 0 when it was already on the list, so a count is reached only once.
 function countInVisit(key, value) {
   const seen = visitSet(key);
+  if (seen.has(value)) {
+    return 0;
+  }
   seen.add(value);
   try {
     sessionStorage.setItem(key, JSON.stringify([...seen]));
@@ -644,12 +765,12 @@ export function notePage(url = location) {
   if (/^\/(?:guide|g\/\d{17,20}\/guide)\/?$/.test(path)) {
     const page = search.get("topic") ?? search.get("part");
     if (page && countInVisit("rabble-guide-pages", page) === GUIDE_PAGES) {
-      discover("bookworm");
+      discoverOnce("bookworm");
     }
   }
   const server = path.match(/^\/g\/(\d{17,20})\/(\w+)\/?$/);
   if (server && countInVisit(`rabble-pages-${server[1]}`, server[2]) === DASHBOARD_PAGES) {
-    discover("explorer");
+    discoverOnce("explorer");
   }
 }
 
@@ -664,8 +785,8 @@ function onScroll() {
     scrollQueued = false;
     const page = document.documentElement;
     const long = page.scrollHeight > window.innerHeight * 1.5;
-    if (long && window.scrollY + window.innerHeight >= page.scrollHeight - 24 && !hasSecret("historian")) {
-      discover("historian");
+    if (long && window.scrollY + window.innerHeight >= page.scrollHeight - 24) {
+      discoverOnce("historian");
     }
   });
 }
@@ -690,7 +811,7 @@ function watchRoot() {
           discover("indecisive");
         }
       } else if (change.attributeName === "lang" && root.lang && countInVisit("rabble-languages", root.lang) === LANGUAGE_COUNT) {
-        discover("polyglot");
+        discoverOnce("polyglot");
       }
     }
   }).observe(root, { attributes: true, attributeFilter: ["data-theme", "lang"] });
@@ -742,6 +863,7 @@ export function initFun({ date = new Date() } = {}) {
     return;
   }
   started = true;
+  syncSecrets();
   const season = badgeFor(date);
   if (season) {
     document.documentElement.dataset.season = season;

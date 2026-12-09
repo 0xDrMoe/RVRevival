@@ -2914,6 +2914,7 @@
   "pollResultWinner": "📊 La encuesta **{question}** terminó. Ganó {options} con {count} votos ({percent} %).",
   "pollResultTie": "📊 La encuesta **{question}** terminó en empate: {options}, con {count} votos cada una ({percent} %).",
   "myData_pollVotes": "Votos en encuestas",
+  "myData_secrets": "Secretos del sitio web encontrados",
   "modlogsPage": "Página {page} de {pages} · {total} casos",
   "modlogsPrevious": "Anterior",
   "modlogsNext": "Siguiente",

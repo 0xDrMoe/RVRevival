@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.24.0",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The secrets you find around the site are now saved to your Discord account, so they follow you to any browser or device you log in from.",
+          "Secrets already found in a browser move to your account the next time you log in there.",
+          "`/mydata` now lists the site secrets you found, and deletes them with the rest.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["Fixed an issue where a secret's message could show again after it was already found."],
+      },
+    ],
+  },
+  {
     version: "3.23.0",
     date: "2026-12-09",
     changes: [

@@ -1197,6 +1197,16 @@ const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS poll_votes_by_user ON poll_votes (user_id);
   `,
+  // 72: the site's secrets (easter eggs) each person found, kept with their
+  // account so they follow them to any browser (dashboard/secretStore.js).
+  `
+  CREATE TABLE IF NOT EXISTS dashboard_secrets (
+    user_id  TEXT    NOT NULL,
+    secret   TEXT    NOT NULL,
+    found_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, secret)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

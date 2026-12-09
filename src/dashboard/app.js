@@ -7,6 +7,8 @@
 //   GET  /api/me/layouts                  how they arranged each page's cards (routes/layouts.js)
 //   PUT  /api/me/layouts/:page            keep their layout of a page
 //   DELETE /api/me/layouts/:page          back to the page's own layout
+//   GET  /api/me/secrets                  the site's secrets they found (routes/secrets.js)
+//   POST /api/me/secrets                  note secrets as found
 //   GET  /api/guilds/:id                  a server's settings, channels, roles and case counts
 //   GET  /api/guilds/:id/stats            numbers for the overview page (?tz=)
 //   PUT  /api/guilds/:id/settings         change some settings
@@ -159,6 +161,7 @@ import { ProApplicationStore } from "../plans/proApplications.js";
 import { registerIncidentRoutes } from "./routes/incidents.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
 import { LayoutStore } from "./layoutStore.js";
+import { SecretStore } from "./secretStore.js";
 import { apiMessage, planLimitMessage } from "./apiMessages.js";
 import { registerQuoteRoutes } from "./routes/quotes.js";
 import { registerEventRoutes } from "./routes/events.js";
@@ -166,6 +169,7 @@ import { EventStore } from "../events/eventStore.js";
 import { normalizeCalendars } from "../events/options.js";
 import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerLayoutRoutes } from "./routes/layouts.js";
+import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
@@ -458,6 +462,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const feeds = new FeedStore(db);
   const stickies = new StickyStore(db);
   const layouts = new LayoutStore(db);
+  const secrets = new SecretStore(db);
   const formFeeds = new FormFeedStore(db);
   const botStats = new BotStatsStore(db);
   // Outages and their timelines, for /status and the Developer page.
@@ -3022,6 +3027,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerCounterRoutes(app, { discord, guildSettings, requireGuild, logAction });
 
   registerLayoutRoutes(app, { layouts, requireSession });
+  registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(request.cookies[SESSION_COOKIE]) });
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });
   registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGuild, logAction, POSTABLE, discordRefused, testLimiter, logger });
 
