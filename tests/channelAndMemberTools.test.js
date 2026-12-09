@@ -319,7 +319,9 @@ describe("/role and /nick", () => {
     expect(await withMass.get("role").execute(interaction)).toBe("asked");
     expect(massRole.roleIn).toHaveBeenCalledWith(interaction);
     const data = withMass.get("role").data;
-    expect(data.options.map((option) => option.name)).toEqual(["add", "remove", "change", "in"]);
+    expect(data.options.slice(0, 4).map((option) => option.name)).toEqual(["add", "remove", "change", "in"]);
+    // Discord allows 25 subcommands.
+    expect(data.options.length).toBeLessThanOrEqual(25);
     expect(data.options[3].options.map((option) => option.name)).toEqual(["in-role", "role", "action"]);
   });
 

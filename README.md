@@ -136,6 +136,13 @@ The mod-log embeds show the case number, action, member, moderator, duration and
 | `/role add\|remove member role [reason]` | Gives or takes a role. Nobody can hand out a role at or above their own highest role or the bot's, `@everyone`, or a role managed by a bot or integration. A role with admin or moderator permissions can only be given by the server owner or an administrator (also with `/role change` and `/temprole add`). | Manage Roles |
 | `/role change member add remove [reason]` | Gives one role and takes another away in one go, with the same role rules for both. The role is given first; if taking the other one fails, the first is taken back. | Manage Roles |
 | `/role in in-role role [action]` | Gives `role` to (or with `action` takes it from) every member who has `in-role`. Shows the member count with a Confirm button (5 minutes), then runs as a [mass role](#mass-roles) job. | Manage Roles |
+| `/role create name [color] [hoist] [mentionable] [reason]` | Makes a new role with no permissions, at the bottom of the role list. | Manage Roles (the member's own) |
+| `/role delete role [reason]` | Deletes a role after a Delete role button (5 minutes, same member). Counts toward the anti-nuke role limit of whoever asked. | Manage Roles (own) |
+| `/role rename\|color\|hoist\|mentionable\|icon role …` | Changes a role's name, colour, separate listing, mentionability or icon (icons need boost level 2). | Manage Roles (own) |
+| `/role move role where target` | Moves a role to just above or below another; the new place must stay below the member's highest role and the bot's. | Manage Roles (own) |
+| `/role permissions role action permission` | Gives or takes one permission. Never Administrator; never a permission the member lacks; admin or moderator permissions only by the owner or an administrator. | Manage Roles (own) |
+| `/role clone role [name]` | Copies a role's colour, settings and permissions, under the same permission rules. | Manage Roles (own) |
+| `/role list`, `/role info role [private]` | Every role with its member count; the `/roleinfo` card. | Manage Roles |
 | `/nick member [nickname]` | Changes a member's nickname; leave it empty to reset it. | Manage Nicknames |
 
 The mod role can use these too, and the same hierarchy rules as moderation apply (moderators may change their own roles and nickname). Each change is posted in the mod-log channel. The bot needs **Manage Channels** and **Manage Roles** in the channel to lock it, **Manage Channels** for slowmode, and **Manage Nicknames** for `/nick`; replies say so when it can't.

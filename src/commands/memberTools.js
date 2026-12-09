@@ -5,6 +5,9 @@
 //   /role change member:@someone add:@Role remove:@Role [reason]   both in one go
 //   /role in in-role:@Role role:@Role [action]   every member who has in-role
 //                                                (runs in commands/massRole.js)
+//   /role info role [private]             the same card as /roleinfo
+//   /role create, delete, rename, color, hoist, mentionable, icon, move,
+//   permissions, clone, list              the roles themselves (commands/roleManage.js)
 //   /nick member:@someone [nickname]      leave nickname empty to reset it
 //
 // /role needs Manage Roles and /nick needs Manage Nicknames (or the mod role
@@ -24,6 +27,7 @@ import { auditReason } from "../moderation/moderationService.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { beginModerationCommand } from "./commandHelpers.js";
 import { withDescription } from "./moderation.js";
+import { addRoleManageSubcommands, createRoleManager, ROLE_MANAGE_SUBCOMMANDS } from "./roleManage.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { markLoggedMemberChange } from "../logs/recentIds.js";
 
@@ -43,7 +47,7 @@ export function buildRoleCommandData() {
     .setContexts(InteractionContextType.Guild)
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles);
   const roleOption = (option) => withDescription(option.setName("role"), "roleOptionDescription").setRequired(true);
-  return withDescription(command, "roleCommandDescription")
+  const data = withDescription(command, "roleCommandDescription")
     .addSubcommand((sub) =>
       withDescription(sub.setName("add"), "roleAddDescription")
         .addUserOption(memberOption)
@@ -76,7 +80,12 @@ export function buildRoleCommandData() {
           ),
         ),
     )
-    .toJSON();
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("info"), "roleInfoCommandDescription")
+        .addRoleOption((option) => withDescription(option.setName("role"), "roleInfoRoleOptionDescription").setRequired(true))
+        .addBooleanOption((option) => withDescription(option.setName("private"), "infoPrivateOptionDescription")),
+    );
+  return addRoleManageSubcommands(data).toJSON();
 }
 
 export function buildNickCommandData() {
@@ -120,7 +129,12 @@ export function roleProblem({ role, moderator, bot, guild, giving = false }) {
 //   modLog           posts each change in the mod-log channel (see moderation/modLog.js)
 //   forcedLanguage   reply in this language for everyone (BOT_LANGUAGE)
 //   massRole         the /massrole command (commands/massRole.js), which runs /role in
-export function createMemberToolCommands({ guildSettings, modLog = noModLog, forcedLanguage, massRole }) {
+//   roleInfo         /roleinfo's execute (commands/infoCommands.js), which runs /role info
+//   memberLoader     loads the member list for /role list
+//   onModeratorAction  tells anti-nuke about roles deleted through the bot
+export function createMemberToolCommands({ guildSettings, modLog = noModLog, forcedLanguage, massRole, roleInfo, memberLoader, onModeratorAction, logger }) {
+  const roleManager = createRoleManager({ modLog, forcedLanguage, memberLoader, onModeratorAction, logger });
+
   // /role change: gives one role and takes another. The role is given first,
   // so the member is never left with neither; if taking the other one then
   // fails, the first is taken back.
@@ -197,17 +211,26 @@ export function createMemberToolCommands({ guildSettings, modLog = noModLog, for
 
   async function role(interaction) {
     // /role in has its own start (a Confirm button, then one job per server).
-    if (interaction.options.getSubcommand() === "in") {
+    const subcommand = interaction.options.getSubcommand();
+    if (subcommand === "in") {
       return massRole.roleIn(interaction);
     }
-    const { answer, refusal } = beginModerationCommand(interaction, {
+    // /role info is /roleinfo, which anyone may use.
+    if (subcommand === "info" && roleInfo) {
+      return roleInfo(interaction);
+    }
+    const context = beginModerationCommand(interaction, {
       permission: PermissionFlagsBits.ManageRoles,
       permissionKey: "permManageRoles",
       guildSettings,
       forcedLanguage,
     });
+    const { answer, refusal } = context;
     if (refusal) {
       return refusal();
+    }
+    if (ROLE_MANAGE_SUBCOMMANDS.includes(subcommand)) {
+      return roleManager.execute(interaction, context);
     }
     if (interaction.options.getSubcommand() === "change") {
       return changeRoles(interaction, answer);
@@ -327,7 +350,13 @@ export function createMemberToolCommands({ guildSettings, modLog = noModLog, for
   }
 
   return [
-    { name: "role", data: buildRoleCommandData(), execute: role },
+    {
+      name: "role",
+      data: buildRoleCommandData(),
+      execute: role,
+      autocomplete: roleManager.autocomplete,
+      componentPrefixes: roleManager.componentPrefixes,
+    },
     { name: "nick", data: buildNickCommandData(), execute: nick },
   ];
 }

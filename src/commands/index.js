@@ -155,6 +155,7 @@ export function createCommands({
   roleConfirmations = createRoleConfirmations({ guildSettings, store: new RoleConfirmStore(), forcedLanguage }),
   dashboardUrl,
   memberLoader = createMemberLoader(),
+  onModeratorAction,
 }) {
   // Shared, so /country and /country-staff can't change the same member at the same time.
   const roleService = new CountryRoleService(logger);
@@ -163,6 +164,9 @@ export function createCommands({
   // server's member list only once.
   // /massrole also runs /role in, so both share the one job per server.
   const massRole = createMassRoleCommand({ guildSettings, modLog, forcedLanguage, memberLoader });
+  // /role info shows /roleinfo's card.
+  const infoCommands = createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones });
+  const roleInfo = infoCommands.find((command) => command.name === "roleinfo")?.execute;
   const commands = [
     createCountryCommand({ logger, guildSettings, forcedLanguage, roleService, confirmations: roleConfirmations }),
     createCountryStaffCommand({ logger, guildSettings, forcedLanguage, roleService }),
@@ -179,7 +183,7 @@ export function createCommands({
     createModstatsCommand(moderationOptions),
     createClearWarnsCommand({ moderation, modLog, forcedLanguage }),
     ...createChannelToolCommands({ guildSettings, modLog, forcedLanguage, channelTimers }),
-    ...createMemberToolCommands({ guildSettings, modLog, forcedLanguage, massRole }),
+    ...createMemberToolCommands({ guildSettings, modLog, forcedLanguage, massRole, roleInfo, memberLoader, onModeratorAction, logger }),
     massRole,
     createWelcomeCommand({ guildSettings, forcedLanguage }),
     createTestCommand({ guildSettings, forcedLanguage }),
@@ -204,7 +208,7 @@ export function createCommands({
     createAfkCommand({ afk, forcedLanguage }),
     createServerInfoCommand({ guildSettings, forcedLanguage }),
     createCheckupCommand({ guildSettings, forcedLanguage, dashboardUrl }),
-    ...createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones }),
+    ...infoCommands,
     ...createBotInfoCommands({ guildSettings, forcedLanguage, dashboardUrl, commandCount: () => commands.filter((command) => !command.devOnly && (!command.data.type || command.data.type === 1)).length }),
     ...createFunCommands({ forcedLanguage }),
     createStickyCommand({ store: stickyStore, stickies, forcedLanguage }),

@@ -17,6 +17,22 @@
 
 export const CHANGELOG = [
   {
+    version: "3.21.0",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "`/role create` makes a new role, `/role delete` removes one after you confirm, and `/role clone` copies one.",
+          "`/role rename`, `/role color`, `/role hoist`, `/role mentionable` and `/role icon` change how a role looks and behaves.",
+          "`/role move` places a role just above or below another, and `/role permissions` gives a role a permission or takes one away.",
+          "`/role list` shows every role with its member count, and `/role info` shows a role's details.",
+          "Every role change made with these commands is recorded in the mod log with who made it.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.20.0",
     date: "2026-12-08",
     changes: [
