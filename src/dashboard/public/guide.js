@@ -372,7 +372,7 @@ const FEATURE_PARTS = [
         summary: "Every moderation action gets a case number, per server and never reused. The **Cases** and **Members** pages show all of them.",
         who: "The mod role and dashboard roles. Deleting needs an admin.",
         commands: [
-          ["/modlogs user [type]", "A member's last 20 cases and their total. Add `type` to see only warnings, bans and so on."],
+          ["/modlogs user [type]", "A member's cases in pages of 10, newest first. **Previous** and **Next** turn the page, and the menu opens a case in full. Add `type` to see only warnings, bans and so on."],
           ["/modstats [period] [moderator]", "How many actions each moderator took, by kind."],
           ["/case view number", "Shows one case."],
           ["/case reason number reason", "Rewrites a reason. The mod-log post updates too."],

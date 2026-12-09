@@ -193,7 +193,6 @@
   "modlogsUserOptionDescription": "Il membro (o incolla un ID utente).",
   "modlogsTitle": "Cronologia di moderazione di {user}",
   "modlogsNone": "{user} non ha casi di moderazione.",
-  "modlogsMore": "I {shown} più recenti di {total} casi",
   "caseTitle": "Caso {number} · {action}",
   "caseUser": "Membro",
   "caseModerator": "Moderatore",
@@ -2914,5 +2913,18 @@
   "pollResultNoVotes": "📊 Il sondaggio **{question}** è terminato. Nessuno ha votato.",
   "pollResultWinner": "📊 Il sondaggio **{question}** è terminato. Ha vinto {options} con {count} voti ({percent}%).",
   "pollResultTie": "📊 Il sondaggio **{question}** è finito in parità: {options}, con {count} voti ciascuna ({percent}%).",
-  "myData_pollVotes": "Voti nei sondaggi"
+  "myData_pollVotes": "Voti nei sondaggi",
+  "modlogsPage": "Pagina {page} di {pages} · {total} casi",
+  "modlogsPrevious": "Precedente",
+  "modlogsNext": "Successiva",
+  "modlogsBack": "Torna all'elenco",
+  "modlogsPickCase": "Apri un caso per leggerlo tutto",
+  "modlogsOpenLogPost": "Messaggio nel registro",
+  "modlogsOpenDashboard": "Apri nella dashboard",
+  "modlogsNotYours": "Solo il moderatore che ha usato il comando può usare questi pulsanti. Usa `/modlogs` tu stesso.",
+  "modlogsExpired": "Questo elenco è troppo vecchio. Usa di nuovo `/modlogs`.",
+  "caseStatus": "Stato",
+  "caseStatusActive": "Attivo, termina {time}",
+  "caseStatusEnded": "Terminato {time}",
+  "caseStatusLifted": "Revocato in anticipo (caso n. {number})"
 }

@@ -193,7 +193,6 @@
   "modlogsUserOptionDescription": "Das Mitglied (oder eine eingefügte Nutzer-ID).",
   "modlogsTitle": "Moderationsverlauf von {user}",
   "modlogsNone": "{user} hat keine Moderationsfälle.",
-  "modlogsMore": "Die neuesten {shown} von {total} Fällen",
   "caseTitle": "Fall {number} · {action}",
   "caseUser": "Mitglied",
   "caseModerator": "Moderator",
@@ -2914,5 +2913,18 @@
   "pollResultNoVotes": "📊 Die Umfrage **{question}** ist beendet. Niemand hat abgestimmt.",
   "pollResultWinner": "📊 Die Umfrage **{question}** ist beendet. {options} hat mit {count} Stimmen gewonnen ({percent} %).",
   "pollResultTie": "📊 Die Umfrage **{question}** endet unentschieden: {options}, mit je {count} Stimmen ({percent} %).",
-  "myData_pollVotes": "Stimmen in Umfragen"
+  "myData_pollVotes": "Stimmen in Umfragen",
+  "modlogsPage": "Seite {page} von {pages} · {total} Fälle",
+  "modlogsPrevious": "Zurück",
+  "modlogsNext": "Weiter",
+  "modlogsBack": "Zurück zur Liste",
+  "modlogsPickCase": "Einen Fall öffnen und ganz lesen",
+  "modlogsOpenLogPost": "Mod-Log-Eintrag",
+  "modlogsOpenDashboard": "Im Dashboard öffnen",
+  "modlogsNotYours": "Nur der Moderator, der den Befehl ausgeführt hat, kann diese Schaltflächen nutzen. Führe `/modlogs` selbst aus.",
+  "modlogsExpired": "Diese Liste ist zu alt. Führe `/modlogs` erneut aus.",
+  "caseStatus": "Status",
+  "caseStatusActive": "Aktiv, endet {time}",
+  "caseStatusEnded": "Endete {time}",
+  "caseStatusLifted": "Vorzeitig aufgehoben (Fall #{number})"
 }

@@ -193,7 +193,6 @@
   "modlogsUserOptionDescription": "العضو (أو الصق معرّف المستخدم).",
   "modlogsTitle": "سجل الإشراف لـ {user}",
   "modlogsNone": "لا توجد قضايا إشراف لـ {user}.",
-  "modlogsMore": "أحدث {shown} من أصل {total} قضية",
   "caseTitle": "القضية {number} · {action}",
   "caseUser": "العضو",
   "caseModerator": "المشرف",
@@ -2914,5 +2913,18 @@
   "pollResultNoVotes": "📊 انتهى الاستطلاع **{question}**. لم يصوّت أحد.",
   "pollResultWinner": "📊 انتهى الاستطلاع **{question}**. فازت {options} بـ {count} أصوات ({percent}%).",
   "pollResultTie": "📊 انتهى الاستطلاع **{question}** بالتعادل: {options}، ولكلٍّ منها {count} أصوات ({percent}%).",
-  "myData_pollVotes": "أصوات في الاستطلاعات"
+  "myData_pollVotes": "أصوات في الاستطلاعات",
+  "modlogsPage": "الصفحة {page} من {pages} · {total} حالة",
+  "modlogsPrevious": "السابق",
+  "modlogsNext": "التالي",
+  "modlogsBack": "العودة إلى القائمة",
+  "modlogsPickCase": "افتح حالة لقراءتها كاملة",
+  "modlogsOpenLogPost": "رسالة سجل الإشراف",
+  "modlogsOpenDashboard": "فتح في لوحة التحكم",
+  "modlogsNotYours": "هذه الأزرار للمشرف الذي استخدم الأمر فقط. استخدم `/modlogs` بنفسك.",
+  "modlogsExpired": "هذه القائمة قديمة جدًا. استخدم `/modlogs` من جديد.",
+  "caseStatus": "الحالة",
+  "caseStatusActive": "سارية، تنتهي {time}",
+  "caseStatusEnded": "انتهت {time}",
+  "caseStatusLifted": "أُلغيت مبكرًا (الحالة رقم {number})"
 }

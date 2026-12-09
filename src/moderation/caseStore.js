@@ -92,10 +92,14 @@ export class CaseStore {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
       get: db.prepare("SELECT * FROM cases WHERE guild_id = ? AND case_number = ?"),
       listForUser: db.prepare(
-        "SELECT * FROM cases WHERE guild_id = ? AND user_id = ? ORDER BY case_number DESC LIMIT ?",
+        "SELECT * FROM cases WHERE guild_id = ? AND user_id = ? ORDER BY case_number DESC LIMIT ? OFFSET ?",
       ),
       listForUserByAction: db.prepare(
-        "SELECT * FROM cases WHERE guild_id = ? AND user_id = ? AND action = ? ORDER BY case_number DESC LIMIT ?",
+        "SELECT * FROM cases WHERE guild_id = ? AND user_id = ? AND action = ? ORDER BY case_number DESC LIMIT ? OFFSET ?",
+      ),
+      // The first case of one kind a member got after case `number`.
+      nextOfAction: db.prepare(
+        "SELECT * FROM cases WHERE guild_id = ? AND user_id = ? AND action = ? AND case_number > ? ORDER BY case_number LIMIT 1",
       ),
       // For the dashboard: newest first, starting below case `before`. NULL
       // filters match everything. :actions is a JSON list; :text a LIKE pattern
@@ -207,10 +211,19 @@ export class CaseStore {
     return toCase(this.#statements.get.get(guildId, number));
   }
 
-  // The member's most recent cases, newest first; with `action`, only that kind.
-  listCases(guildId, userId, limit = 25, action = undefined) {
-    const rows = action ? this.#statements.listForUserByAction.all(guildId, userId, action, limit) : this.#statements.listForUser.all(guildId, userId, limit);
+  // The member's most recent cases, newest first; with `action`, only that
+  // kind. `offset` skips that many, for pages.
+  listCases(guildId, userId, limit = 25, action = undefined, offset = 0) {
+    const rows = action
+      ? this.#statements.listForUserByAction.all(guildId, userId, action, limit, offset)
+      : this.#statements.listForUser.all(guildId, userId, limit, offset);
     return rows.map(toCase);
+  }
+
+  // The first `action` case the member got after case `number` (the unban
+  // that ended a ban), or undefined.
+  nextCaseOfAction(guildId, userId, action, number) {
+    return toCase(this.#statements.nextOfAction.get(guildId, userId, action, number));
   }
 
   // { ban: 1, warn: 3, … } for one member.
