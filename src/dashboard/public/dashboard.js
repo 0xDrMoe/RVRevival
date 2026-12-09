@@ -10269,8 +10269,18 @@ const MEMBER_SHOWS = ["all", "people", "bots", "left"];
 const MEMBER_JOINED = ["1d", "7d", "30d", "90d", "1y+"];
 const MEMBER_FLAGS = ["cases", "warnings", "timedout", "newaccount", "boosting", "pending", "noroles"];
 const LEFT_FLAGS = ["cases", "warnings", "newaccount"];
-const MEMBER_SORTS = ["joined-desc", "joined-asc", "name-asc", "name-desc", "created-desc", "created-asc", "cases-desc"];
-const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc"];
+const MEMBER_SORTS = ["joined-desc", "joined-asc", "name-asc", "name-desc", "created-desc", "created-asc", "roles-desc", "roles-asc", "cases-desc", "cases-asc"];
+const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc", "cases-asc"];
+// The list's column headings sort it: each column's first click, then the
+// other way round. Same sort names as the "Sort by" menu, so the two agree.
+const MEMBER_COLUMN_SORTS = {
+  memberColMember: ["name-asc", "name-desc"],
+  memberColJoined: ["joined-desc", "joined-asc"],
+  memberColLeft: ["left-desc", "left-asc"],
+  memberColAccount: ["created-desc", "created-asc"],
+  memberColRoles: ["roles-desc", "roles-asc"],
+  memberColCases: ["cases-desc", "cases-asc"],
+};
 const MEMBER_PAGE_SIZES = [25, 50, 100];
 const MEMBER_FLAG_TONES = { cases: "pink", warnings: "amber", timedout: "red", newaccount: "cyan", boosting: "purple", pending: "blue", noroles: "green" };
 
@@ -10488,6 +10498,26 @@ export async function showMembers(guildId) {
     );
   }
 
+  // A column heading: click to sort by it, click again to turn the order round.
+  function sortHeading(key) {
+    const [first, second] = MEMBER_COLUMN_SORTS[key];
+    const current = options.sort === first || options.sort === second;
+    const next = options.sort === first ? second : first;
+    return h(
+      "button",
+      {
+        type: "button",
+        class: `member-sort${current ? " active" : ""}`,
+        "data-sort": current ? options.sort : null,
+        "aria-pressed": String(current),
+        title: t("memberSortBy", { sort: t(`memberSort_${next}`) }),
+        onclick: () => apply({ sort: next }),
+      },
+      h("span", {}, t(key)),
+      icon("chevronDown", `icon small member-sort-arrow${current && options.sort.endsWith("-asc") ? " up" : ""}`),
+    );
+  }
+
   function renderList(page) {
     const left = options.show === "left";
     if (page.entries.length === 0) {
@@ -10508,7 +10538,7 @@ export async function showMembers(guildId) {
       : ["memberColMember", "memberColJoined", "memberColAccount", "memberColRoles", "memberColCases"];
     list.classList.toggle("left", left);
     list.replaceChildren(
-      h("div", { class: "member-row member-head", "aria-hidden": "true" }, columns.map((key) => h("span", {}, t(key)))),
+      h("div", { class: "member-row member-head" }, columns.map(sortHeading)),
       h("ul", { class: "member-rows" }, page.entries.map((entry) => h("li", {}, memberRow(guildId, entry, left)))),
     );
   }

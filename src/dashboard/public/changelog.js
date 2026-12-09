@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.23.0",
+    date: "2026-12-09",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "The Members list on the dashboard sorts when you click a column heading: **Member**, **Joined**, **Account**, **Roles** or **Cases**. Click again to turn the order round.",
+          "New ways to sort members: by highest role and by fewest cases.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.22.0",
     date: "2026-12-09",
     changes: [

@@ -11,8 +11,19 @@ export const MEMBER_SHOWS = ["all", "people", "bots", "left"];
 // Joined in the last day, week, month or three months, or over a year ago.
 export const MEMBER_JOINED = { "1d": 1, "7d": 7, "30d": 30, "90d": 90, "1y+": -365 };
 export const MEMBER_FLAGS = ["cases", "warnings", "timedout", "newaccount", "boosting", "pending", "noroles"];
-export const MEMBER_SORTS = ["joined-desc", "joined-asc", "name-asc", "name-desc", "created-desc", "created-asc", "cases-desc"];
-export const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc"];
+export const MEMBER_SORTS = [
+  "joined-desc",
+  "joined-asc",
+  "name-asc",
+  "name-desc",
+  "created-desc",
+  "created-asc",
+  "roles-desc",
+  "roles-asc",
+  "cases-desc",
+  "cases-asc",
+];
+export const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc", "cases-asc"];
 // Flags that make sense for people who left (the rest need them in the server).
 const LEFT_FLAGS = new Set(["cases", "warnings", "newaccount"]);
 export const MEMBER_PAGE_SIZES = [25, 50, 100];
@@ -108,20 +119,33 @@ const byNumber = (key, direction) => (a, b) => {
   return (x - y) * direction;
 };
 
+const byName = (a, b) => collator.compare(a.displayName ?? "", b.displayName ?? "") || collator.compare(a.id, b.id);
+
+// By highest role (its place in the server's role list), then by how many
+// roles someone has. People with no roles count as the lowest.
+const byRoles = (direction) => (a, b) =>
+  (a.topRole - b.topRole) * direction || (a.roles.length - b.roles.length) * direction || byName(a, b);
+
 function sorter(sort) {
   switch (sort) {
     case "joined-asc":
       return byNumber("joinedAt", 1);
     case "name-asc":
-      return (a, b) => collator.compare(a.displayName ?? "", b.displayName ?? "") || collator.compare(a.id, b.id);
+      return byName;
     case "name-desc":
       return (a, b) => collator.compare(b.displayName ?? "", a.displayName ?? "") || collator.compare(a.id, b.id);
     case "created-desc":
       return byNumber("createdAt", -1);
     case "created-asc":
       return byNumber("createdAt", 1);
+    case "roles-desc":
+      return byRoles(-1);
+    case "roles-asc":
+      return byRoles(1);
     case "cases-desc":
       return (a, b) => b.cases - a.cases || b.warns - a.warns || byNumber("joinedAt", -1)(a, b);
+    case "cases-asc":
+      return (a, b) => a.cases - b.cases || a.warns - b.warns || byNumber("joinedAt", -1)(a, b);
     case "left-desc":
       return byNumber("leftAt", -1);
     case "left-asc":
@@ -133,12 +157,25 @@ function sorter(sort) {
 
 // One page of the list. `members` is the slimmed member list; `left` the
 // people who left ([{ userId, leftAt }]); `caseCounts` a Map of user ID ->
-// { total, warns }. Returns { entries, total, page, pages } where page is
-// clamped to the last page.
-export function listMembers({ members = [], left = [], caseCounts = new Map(), options, now = Date.now() }) {
+// { total, warns }; `rolePositions` a Map of role ID -> position, for sorting
+// by roles. Returns { entries, total, page, pages } where page is clamped to
+// the last page.
+export function listMembers({
+  members = [],
+  left = [],
+  caseCounts = new Map(),
+  rolePositions = new Map(),
+  options,
+  now = Date.now(),
+}) {
+  const byRoleSort = options.sort.startsWith("roles-");
   const decorate = (entry) => {
     const counts = caseCounts.get(entry.id);
-    return { ...entry, createdAt: idCreatedAt(entry.id), cases: counts?.total ?? 0, warns: counts?.warns ?? 0 };
+    const decorated = { ...entry, createdAt: idCreatedAt(entry.id), cases: counts?.total ?? 0, warns: counts?.warns ?? 0 };
+    if (byRoleSort) {
+      decorated.topRole = (entry.roles ?? []).reduce((top, id) => Math.max(top, rolePositions.get(id) ?? 0), -1);
+    }
+    return decorated;
   };
   let found;
   if (options.show === "left") {

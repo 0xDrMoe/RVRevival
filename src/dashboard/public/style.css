@@ -4313,6 +4313,55 @@ input.has-variable-problem {
   text-transform: uppercase;
 }
 
+.member-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  justify-self: start;
+  min-width: 0;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.member-sort:hover,
+.member-sort:focus-visible,
+.member-sort.active {
+  color: var(--text);
+}
+
+.member-sort:hover {
+  background: var(--surface);
+}
+
+.member-sort-arrow {
+  flex: none;
+  opacity: 0;
+  transition: transform 0.15s, opacity 0.15s;
+}
+
+.member-sort:hover .member-sort-arrow,
+.member-sort:focus-visible .member-sort-arrow {
+  opacity: 0.5;
+}
+
+.member-sort.active .member-sort-arrow {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.member-sort-arrow.up {
+  transform: rotate(180deg);
+}
+
 .member-rows {
   list-style: none;
   margin: 0;

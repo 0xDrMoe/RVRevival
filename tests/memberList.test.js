@@ -100,6 +100,27 @@ describe("listing members", () => {
     expect(run({ sort: "cases-desc" }).entries[0]).toMatchObject({ cases: 3, warns: 2 });
   });
 
+  it("sorts by fewest cases, for the Cases column's second click", () => {
+    expect(ids(run({ sort: "cases-asc" })).slice(-2)).toEqual([NEW_ID, OLD(2)]);
+    expect(parseListQuery({ show: "left", sort: "cases-asc" }).sort).toBe("cases-asc");
+  });
+
+  it("sorts by highest role, then by how many roles, with no roles as the lowest", () => {
+    const [low, mid, high] = ["700000000000000011", "700000000000000012", "700000000000000013"];
+    const rolePositions = new Map([[low, 1], [mid, 5], [high, 9]]);
+    const members = [
+      member({ id: OLD(1), displayName: "None" }),
+      member({ id: OLD(2), displayName: "Mid", roles: [mid] }),
+      member({ id: OLD(3), displayName: "Top", roles: [low, high] }),
+      member({ id: OLD(4), displayName: "Mid plus", roles: [low, mid] }),
+      member({ id: OLD(5), displayName: "Gone role", roles: ["700000000000000099"] }),
+    ];
+    expect(ids(run({ sort: "roles-desc" }, { members, rolePositions }))).toEqual([OLD(3), OLD(4), OLD(2), OLD(5), OLD(1)]);
+    expect(ids(run({ sort: "roles-asc" }, { members, rolePositions }))).toEqual([OLD(1), OLD(5), OLD(2), OLD(4), OLD(3)]);
+    // Roles make no sense for people who left.
+    expect(parseListQuery({ show: "left", sort: "roles-desc" }).sort).toBe("left-desc");
+  });
+
   it("pages, and clamps a page past the end to the last one", () => {
     const many = Array.from({ length: 60 }, (_, index) => member({ id: OLD(100 + index), joinedAt: NOW - index * DAY }));
     const first = run({}, { members: many });
