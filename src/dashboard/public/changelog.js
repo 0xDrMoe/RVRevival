@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.28.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Quick setup** on the dashboard: four short questions set up logs, moderators, spam protection and welcome messages in one pass. It opens right after you add Rabble, and from the Setup card on the Overview.",
+          "Quick setup can make a private logs channel for you.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.27.0",
     date: "2026-12-10",
     changes: [

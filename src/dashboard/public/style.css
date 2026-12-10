@@ -14224,3 +14224,80 @@ button.layout-auto:disabled {
     min-height: 40px;
   }
 }
+
+/* Quick setup: the basics in one pass (dashboard.js openQuickSetup). */
+dialog.quick-setup {
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+}
+
+.quick-setup form {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+}
+
+.quick-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.quick-head h2 {
+  margin: 0 0 4px;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.quick-head p,
+.quick-body p {
+  margin: 0;
+}
+
+.quick-head .quick-fly {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.quick-step {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.quick-number {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  font-size: 0.875rem;
+}
+
+.quick-body {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.quick-title {
+  font-weight: 600;
+}
+
+.quick-body select {
+  width: 100%;
+}
+
+.quick-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
