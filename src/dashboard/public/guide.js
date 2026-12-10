@@ -102,7 +102,7 @@ const FEATURE_PARTS = [
         table: {
           head: ["Who", "Can use"],
           rows: [
-            ["**Everyone**", "`/guide` (or `/help`), `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` `/avatar` `/roleinfo`, `/botinfo` `/ping`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
+            ["**Everyone**", "`/guide` (or `/help`), `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` `/avatar` `/roleinfo`, `/botinfo` `/ping` `/vote`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
             ["**Mod role**", "`/warn` `/note` `/timeout` `/untimeout` `/kick` `/softban` `/ban` `/unban` `/purge`, `/massban` `/nuke`, `/modlogs` `/modstats` `/case view` `/case reason`, `/lock` `/unlock` `/slowmode` `/role` `/nick` `/massrole`, `/temprole`, `/quarantine add` `release` `list`, `/tags`, `/giveaway`, `/poll`, `/raid lockdown` `end` `status` `history`."],
             ["**Staff role**", "`/country-staff`."],
             ["**Ticket staff**", "`/tickets close` `add` `remove` `list`. That's the staff roles of the ticket's panel or type, the mod role, or anyone with Manage Threads."],
@@ -1129,7 +1129,7 @@ const FEATURE_PARTS = [
           "Boosts go from 1x to 5x and don't add up: a member gets their highest one.",
           "Message variables: `{user}`, `{username}`, `{level}` and `{server}` (see **Message variables**).",
           "Reward roles must be below the bot's role. Only use `set` and `reset` to fix mistakes or cheating.",
-          "Rank cards can carry a small badge above the name: one for Pro supporters, and a **Voter** badge for 7 days after you vote for the bot on a bot list (the Vote button in `/botinfo`, where there is one). Badges are for looks only.",
+          "Rank cards can carry a small badge above the name: one for Pro supporters, and a **Voter** badge for 7 days after you vote for the bot on a bot list (`/vote`, or the Vote button in `/botinfo`, where there is one). Badges are for looks only.",
           "**Weekly leaderboard** (dashboard, Leveling page): every Monday (UTC) the bot posts the 10 members who earned the most XP in the week before. Pick a **top member role** too and the week's winner holds it until the next post.",
         ],
       },
@@ -1423,8 +1423,9 @@ const FEATURE_PARTS = [
         commands: [
           ["/botinfo [private]", "Posts the bot's card, with **Dashboard**, **Add to server** and **Privacy** buttons."],
           ["/ping", "Shows privately how quickly Discord and the bot answer."],
+          ["/vote", "A private link to the bot's voting page, when you can vote again, and a **Remind me** button for the next time."],
         ],
-        example: ["/botinfo", "/ping"],
+        example: ["/botinfo", "/ping", "/vote"],
         tips: ["A round trip under 500 ms is normal. If `/ping` is slow for everyone, check the bot's status on the home page before reporting it."],
       },
       {

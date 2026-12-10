@@ -17,12 +17,22 @@
 
 export const CHANGELOG = [
   {
-    version: "3.31.0",
+    version: "3.32.0",
     date: "2026-12-10",
     changes: [
       {
         title: "Added",
         items: ["**Embed builder**: export the message you are building as JSON. Copy it or download it as a `.json` file, then import it again later or in another server."],
+      },
+    ],
+  },
+  {
+    version: "3.31.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: ["`/vote` gives you the bot's voting page, shows when you last voted and when you can vote again, and has a **Remind me** button. Reminders are only ever set by the person pressing it."],
       },
     ],
   },

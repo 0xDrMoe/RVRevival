@@ -40,7 +40,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Server info](#server-info) | `/serverinfo` | Everyone |
 | [Permission checkup](#permission-checkup) | `/checkup`, the dashboard's Overview and every page's warning | Manage Server |
 | [Member and role info](#member-and-role-info) | `/userinfo`, `/avatar`, `/roleinfo` | Everyone |
-| [Bot info](#bot-info) | `/botinfo`, `/ping` | Everyone |
+| [Bot info](#bot-info) | `/botinfo`, `/ping`, `/vote` | Everyone |
 | [Fun commands](#fun-commands) | `/coinflip`, `/roll`, `/choose`, `/8ball` | Everyone |
 | [Mass roles](#mass-roles) | `/massrole` | Manage Roles or the mod role |
 | [Guide](#guide) | `/guide`, the dashboard's Guide page, or the public guide at `/guide` on the website (no login) | Everyone |
@@ -679,7 +679,7 @@ Everyone can use these. Each posts a card in the channel, or only to you with `p
 
 ### Bot info
 
-**`/botinfo [private]`** posts the bot's card: servers, members across them, number of commands, online since, gateway ping, memory and versions, with **Dashboard**, **Add to server** and **Privacy** buttons (Dashboard and Privacy only when `DASHBOARD_URL` is set). **`/ping`** replies privately with the round trip and the gateway ping.
+**`/botinfo [private]`** posts the bot's card: servers, members across them, number of commands, online since, gateway ping, memory and versions, with **Dashboard**, **Add to server** and **Privacy** buttons (Dashboard and Privacy only when `DASHBOARD_URL` is set). **`/ping`** replies privately with the round trip and the gateway ping. **`/vote`** (needs `VOTE_URL`) replies privately with the voting page, when the person last voted and can vote again, and a **Remind me** button that sets one private `/remind` reminder; the bot never messages anyone about voting on its own.
 
 ### Fun commands
 
@@ -1016,6 +1016,7 @@ src/
     checkup.js           Permission checkup: /checkup
     infoCommands.js      Member and role info: /userinfo, /avatar, /roleinfo
     botInfo.js           Bot info: /botinfo, /ping
+    vote.js              /vote: the voting page and an opt-in reminder
     fun.js               Fun: /coinflip, /roll, /choose, /8ball
     embed.js             Quick embeds: /embed
     guide.js             Guide: /guide, its page buttons and menus

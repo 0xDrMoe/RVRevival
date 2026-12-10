@@ -245,7 +245,8 @@ async function start() {
   const plans = new PlanStore(db);
   usePlanStore(plans);
   // Votes the dashboard saved (bot lists): a voter's badge on rank cards.
-  useVoteStore(new VoteStore(db));
+  const votes = new VoteStore(db);
+  useVoteStore(votes);
   useLaunchOfferEnd(config.launchEndsAt);
   useCardBackgrounds(new CardBackgroundStore(db));
   // Automod's old warning escalation now lives in the warning steps.
@@ -522,6 +523,7 @@ async function start() {
     modLog,
     botDeletions,
     reminders,
+    votes,
     scheduledMessages,
     birthdays: birthdayStore,
     quarantine,

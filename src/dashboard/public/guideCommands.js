@@ -3268,6 +3268,29 @@ export const COMMAND_PARTS = [
         tips: ["**Add to server** opens the invite with every permission the bot's features need."],
       },
       {
+        id: "cmdvote",
+        command: "/vote",
+        title: "/vote",
+        icon: "star",
+        tone: "amber",
+        related: "botinfo",
+        summary: "Gives you the bot's voting page, when you last voted and a reminder for the next time.",
+        who: "Everyone.",
+        usages: [
+          {
+            usage: "/vote",
+            what: "Replies privately with a **Vote** button, when you last voted and when you can vote again (every 12 hours), and a **Remind me** button.",
+            options: [],
+          },
+        ],
+        example: ["/vote"],
+        tips: [
+          "**Remind me** sets one private reminder for when you can vote again. The bot never messages anyone about voting unless they press it.",
+          "The reminder is an ordinary one: see it with `/remind list` and cancel it with `/remind cancel`.",
+          "Voting gives a **Voter** badge on your rank card for 7 days. It never unlocks features.",
+        ],
+      },
+      {
         id: "cmdping",
         command: "/ping",
         title: "/ping",
