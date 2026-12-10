@@ -3683,5 +3683,14 @@
   "ticketsUnclaimed": "Nicht übernommen",
   "ticketsShowing": "{shown} von {total} angezeigt",
   "ticketsNoneOpen": "Im Moment gibt es keine offenen Tickets.",
-  "ticketsNoPanel": "Es ist noch kein Ticket-Panel gepostet. Poste eines unter Einrichtung."
+  "ticketsNoPanel": "Es ist noch kein Ticket-Panel gepostet. Poste eines unter Einrichtung.",
+  "devGrowthTitle": "Serverwachstum",
+  "devGrowthNone": "Seit dem Einschalten wurde kein Server hinzugefügt oder entfernt.",
+  "devGrowthWeek": "Woche ab",
+  "devGrowthAdded": "Hinzugefügt",
+  "devGrowthSetUp": "In {days} Tagen eingerichtet",
+  "devGrowthRemoved": "Entfernt",
+  "devGrowthNet": "Netto",
+  "devGrowthWaiting": "{count} Server, die in den letzten {days} Tagen hinzugefügt wurden, sind noch nicht eingerichtet.",
+  "devGrowthNote": "Eingerichtet heißt: die erste im Dashboard gespeicherte Änderung oder der erste Einstellungsbefehl in Discord. Gezählt werden nur Server, die seit Version 3.27.0 hinzugefügt wurden."
 }

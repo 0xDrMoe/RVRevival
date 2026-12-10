@@ -1218,6 +1218,21 @@ const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS tickets_opened_at ON tickets (guild_id, created_at, first_response_at);
   CREATE INDEX IF NOT EXISTS tickets_closed_at ON tickets (guild_id, closed_at, rating) WHERE closed_at IS NOT NULL;
   `,
+  // 74: how the bot is growing (stats/serverGrowth.js). Weekly counts that
+  // name no server, and when each server arrived and was first set up.
+  `
+  CREATE TABLE IF NOT EXISTS server_growth_weeks (
+    week    INTEGER PRIMARY KEY,
+    added   INTEGER NOT NULL DEFAULT 0,
+    set_up  INTEGER NOT NULL DEFAULT 0,
+    removed INTEGER NOT NULL DEFAULT 0
+  ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS server_arrivals (
+    guild_id  TEXT    PRIMARY KEY,
+    joined_at INTEGER NOT NULL,
+    set_up_at INTEGER
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

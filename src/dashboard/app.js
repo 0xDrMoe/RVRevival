@@ -197,6 +197,7 @@ import { normalizeCommandRules } from "../permissions/commandRules.js";
 import { CUSTOM, InvalidPreset, planPreset } from "../permissions/presets.js";
 import { pageRenderer, publicRobots, publicSitemap } from "./seo.js";
 import { compressedAsset } from "./staticAssets.js";
+import { ServerGrowthStore } from "../stats/serverGrowth.js";
 import { parseTranscriptData } from "../transcripts/snapshot.js";
 import { ticketTranscriptPage } from "../transcripts/ticketPage.js";
 import { renderNotice } from "../transcripts/render.js";
@@ -508,6 +509,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const scheduledMessages = new ScheduledMessageStore(db);
   const activity = new ActivityStore(db);
   const commandUsage = new CommandUsageStore(db);
+  // Servers added, set up and removed each week, for the Developer page.
+  const serverGrowth = new ServerGrowthStore(db);
   const savedRoles = new SavedRoleStore(db);
   const tempRoles = new TempRoleStore(db);
   const appeals = new AppealStore(db);
@@ -1289,6 +1292,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   async function logAction(guildId, session, summary, lines = [], undo = null, { sections, notes = [] } = {}) {
     try {
       activity.add({ guildId, userId: session.userId, userName: session.username, summary, lines, undo });
+      serverGrowth.setUp(guildId);
     } catch (error) {
       logger.warn("Couldn't save a dashboard change", { guildId, error });
     }
@@ -1401,7 +1405,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
   registerIncidentRoutes(app, { incidents, botStats, developers, devActions, requireSession, logger });
-  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, feeds, devActions, incidents, plans, applications: proApplications, logger });
+  registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications: proApplications, logger });
 
   app.get("/api/guilds/:id", async (request, reply) => {
     const access = await requireGuild(request, reply);

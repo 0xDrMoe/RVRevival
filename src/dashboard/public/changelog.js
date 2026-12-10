@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.27.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Changed",
+        items: ["Behind-the-scenes improvements to how we measure and improve the first-time setup experience."],
+      },
+    ],
+  },
+  {
     version: "3.26.0",
     date: "2026-12-10",
     changes: [

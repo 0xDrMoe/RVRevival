@@ -47,6 +47,7 @@ import { createLivePoller } from "./feeds/livePoller.js";
 import { BotStatsStore, HEARTBEAT_MS, OFFLINE_AFTER_MS } from "./stats/botStats.js";
 import { IncidentStore } from "./stats/incidents.js";
 import { commandUsageName, CommandUsageStore } from "./stats/commandUsage.js";
+import { isSetupCommand, ServerGrowthStore } from "./stats/serverGrowth.js";
 import { createStatsUpdater } from "./stats/statsUpdater.js";
 import { createMemberLoader } from "./guilds/memberCache.js";
 import { createAfk } from "./afk/afk.js";
@@ -323,6 +324,8 @@ async function start() {
   settingsReload.unref();
   // Keeps SQLite's query plans good as tables grow.
   const commandUsage = new CommandUsageStore(db);
+  // Servers added, set up and removed each week, for the Developer page.
+  const serverGrowth = new ServerGrowthStore(db);
   const dbHousekeeping = setInterval(() => {
     if (isCustom) {
       return;
@@ -792,6 +795,9 @@ async function start() {
       }
       if (interaction.guildId && (interaction.isChatInputCommand() || interaction.isContextMenuCommand())) {
         countSafely("command usage", () => commandUsage.count(interaction.guildId, commandUsageName(interaction)));
+        if (!isCustom && isSetupCommand(commandUsageName(interaction))) {
+          countSafely("server growth", () => serverGrowth.setUp(interaction.guildId));
+        }
       }
       handleInteraction(interaction).catch((error) => logger.error("Interaction handler crashed", { error }));
     });
@@ -895,6 +901,9 @@ async function start() {
       client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));
       client.on(Events.GuildCreate, (guild) => countSafely("returning server", () => departedGuilds.guildJoined(guild)));
       client.on(Events.GuildDelete, (guild) => countSafely("departed server", () => departedGuilds.guildLeft(guild)));
+      client.on(Events.GuildCreate, (guild) => countSafely("server growth", () => serverGrowth.joined(guild.id)));
+      // An outage (guild.available false) isn't a removal.
+      client.on(Events.GuildDelete, (guild) => guild?.available !== false && countSafely("server growth", () => serverGrowth.left(guild.id)));
     } else {
       // Joining or leaving its server shows on the dashboard at once.
       client.on(Events.GuildCreate, reportCustom);

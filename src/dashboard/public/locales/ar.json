@@ -3683,5 +3683,14 @@
   "ticketsUnclaimed": "غير مستلمة",
   "ticketsShowing": "عرض {shown} من {total}",
   "ticketsNoneOpen": "لا توجد تذاكر مفتوحة الآن.",
-  "ticketsNoPanel": "لم تُنشر أي لوحة تذاكر بعد. انشر واحدة من الإعداد."
+  "ticketsNoPanel": "لم تُنشر أي لوحة تذاكر بعد. انشر واحدة من الإعداد.",
+  "devGrowthTitle": "نمو الخوادم",
+  "devGrowthNone": "لم يُضف أو يُزل أي خادم منذ تفعيل هذه الميزة.",
+  "devGrowthWeek": "أسبوع",
+  "devGrowthAdded": "المضافة",
+  "devGrowthSetUp": "أُعدّت خلال {days} أيام",
+  "devGrowthRemoved": "المُزالة",
+  "devGrowthNet": "الصافي",
+  "devGrowthWaiting": "{count} خوادم أُضيفت خلال آخر {days} أيام لم تُعدّ بعد.",
+  "devGrowthNote": "الإعداد يعني أول تغيير محفوظ في لوحة التحكم أو أول أمر إعدادات في ديسكورد. تُحسب فقط الخوادم المضافة منذ الإصدار 3.27.0."
 }
