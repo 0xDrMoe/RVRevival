@@ -24,6 +24,7 @@
 //   GET  /api/guilds/:id/levels           the XP leaderboard (?page=&period=all|week|month)
 //   GET  /api/guilds/:id/tickets          support tickets (?status=open|closed|all|auto&user=&before=)
 //   GET  /api/guilds/:id/people           names for the people on a list (?ids=1,2,3)
+//   GET  /api/guilds/:id/invites/top      the members who invited the most people
 //   GET  /api/guilds/:id/tickets/:number  one ticket, its history and transcript (?download=1 for a .txt file)
 //   POST /api/guilds/:id/permissions/preset  preview or apply a premade permission setup
 //   POST   /api/guilds/:id/role-panels           post a new role panel
@@ -79,6 +80,7 @@ import { levelProgress, normalizeLeveling } from "../leveling/config.js";
 import { LevelStore, Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "../moderation/caseStore.js";
+import { GrowthStore } from "../members/growthStore.js";
 import { MemberEventStore } from "../members/memberEventStore.js";
 import { TicketStore } from "../tickets/ticketStore.js";
 import { buildStaffStats, STAFF_STATS_DAYS, StaffStatsStore } from "../stats/staffStats.js";
@@ -363,6 +365,8 @@ const UNKNOWN_NAME_MS = 10 * 60 * 1000;
 const NAME_CACHE_MAX = 20_000;
 // A page of tickets has at most three people each.
 const MAX_PEOPLE_NAMES = 3 * TICKETS_PAGE;
+// How many people the Welcome page's "Top inviters" list shows.
+const TOP_INVITERS = 10;
 const MAX_LEADERBOARD_PAGE = 400;
 const MAX_SEARCH_LENGTH = 100;
 const STATS_DAYS = 30;
@@ -514,6 +518,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const commandUsage = new CommandUsageStore(db);
   // Servers added, set up and removed each week, for the Developer page.
   const serverGrowth = new ServerGrowthStore(db);
+  const inviteJoins = new GrowthStore(db);
   // What the bot couldn't do for lack of a permission, written by the bot.
   const botProblems = new BotProblemStore(db);
   const savedRoles = new SavedRoleStore(db);
@@ -2050,6 +2055,24 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return reply.code(400).send({ error: "bad-user", ...apiMessage("useUserId") });
     }
     return { names: await peopleNames(access.guildId, ids) };
+  });
+
+  // The Welcome page's "Top inviters" list: who brought in the most people
+  // (members/growthStore.js, the same figures as /invites top). Like the
+  // tickets list it never waits for Discord: names not known yet come back
+  // in `unnamed` and the page asks /people for them.
+  app.get("/api/guilds/:id/invites/top", async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const top = inviteJoins.top(access.guildId, TOP_INVITERS);
+    const { names, missing } = knownNames(access.guildId, top.map((row) => row.inviterId));
+    return {
+      tracking: guildSettings.get(access.guildId, Setting.INVITE_TRACKING) === true,
+      inviters: top.map((row) => ({ userId: row.inviterId, name: names[row.inviterId] ?? null, here: row.here, left: row.left, total: row.total })),
+      unnamed: missing,
+    };
   });
 
   // The Staff statistics page: what each staff member did over the last
