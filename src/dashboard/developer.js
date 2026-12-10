@@ -20,7 +20,11 @@
 // opened that way is saved in dev_actions.
 
 import { ChannelType, PermissionFlagsBits } from "discord.js";
+import { ErrorGroupStore } from "../logs/errorGroups.js";
 import { BACKUP_REPORT, BotHealthStore, COMMANDS_REPORT } from "../stats/botHealth.js";
+
+// How many error groups the Developer page lists.
+const ERROR_GROUPS_SHOWN = 30;
 import { HEARTBEAT_MS, OFFLINE_AFTER_MS } from "../stats/botStats.js";
 import { Setting } from "../settings/guildSettings.js";
 import { isPlan } from "./public/planLimits.js";
@@ -301,6 +305,7 @@ async function eachLimited(items, limit, work) {
 // login). `developers` from createDeveloperCheck.
 export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, logger }) {
   const health = new BotHealthStore(db);
+  const errorGroups = new ErrorGroupStore(db);
   const ownerNames = new Map();
 
   // The session of a developer, or undefined after replying 401 or 404.
@@ -401,6 +406,8 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       bot: report ? { ...report, reportedAt: healthRow.updatedAt, fresh: reportFresh } : null,
       // Nightly database backups (storage/backups.js) and whether Discord has
       // the current slash commands (commands/registration.js); both written by the bot.
+      // Errors counted per message across restarts, bot and dashboard (logs/errorGroups.js).
+      errorGroups: errorGroups.list(ERROR_GROUPS_SHOWN),
       backup: healthEntry(BACKUP_REPORT),
       commandSync: healthEntry(COMMANDS_REPORT),
       heartbeatMs: HEARTBEAT_MS,

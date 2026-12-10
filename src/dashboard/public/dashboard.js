@@ -972,6 +972,29 @@ function devOverviewContent(data) {
               ),
         ]
       : h("p", { class: "muted empty" }, t("devNoReport")),
+    // Kept across restarts, for the bot and the dashboard (logs/errorGroups.js).
+    data.errorGroups?.length > 0
+      ? [
+          h("h3", { class: "dev-subtitle" }, t("devErrorGroups")),
+          h("p", { class: "help" }, t("devErrorGroupsHelp")),
+          h(
+            "ol",
+            { class: "dev-error-groups" },
+            data.errorGroups.map((group) =>
+              h(
+                "li",
+                {},
+                h("code", { dir: "ltr" }, group.message),
+                h(
+                  "span",
+                  { class: "muted" },
+                  t("devErrorGroupMeta", { source: t(`devErrorSource_${group.source}`), count: formatNumber(group.count), first: formatDate(group.firstAt), last: formatAgo(group.lastAt) }),
+                ),
+              ),
+            ),
+          ),
+        ]
+      : null,
   );
 
   const maintenanceCard = devMaintenanceCard(data, row);

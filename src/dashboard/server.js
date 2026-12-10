@@ -7,10 +7,16 @@ import { CaseStore } from "../moderation/caseStore.js";
 import { GuildSettings } from "../settings/guildSettings.js";
 import { moveAutomodEscalation } from "../moderation/warnStepsMigration.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase } from "../storage/database.js";
-import { logger, registerSecret } from "../utils/logger.js";
+import { createErrorAlerts, createErrorTracker, errorWebhookUrl, ErrorGroupStore } from "../logs/errorGroups.js";
+import { logger, onProblem, redact, registerSecret } from "../utils/logger.js";
 import { liveSecrets } from "../feeds/liveApis.js";
 import { buildDashboard } from "./app.js";
 import { createDiscordApi } from "./discordApi.js";
+
+// How long a crash may spend saving error counts and telling the developers,
+// and how long a normal shutdown may take, before the process ends anyway.
+const CRASH_GRACE_MS = 3000;
+const SHUTDOWN_GRACE_MS = 8000;
 
 async function start() {
   const config = loadDashboardConfig();
@@ -30,10 +36,40 @@ async function start() {
   const discord = createDiscordApi({ config });
   const app = await buildDashboard({ config, db, discord, guildSettings, store, logger });
 
+  // The dashboard's errors counted per message for the Developer page, and a
+  // note to ERROR_WEBHOOK_URL for new ones and crashes (logs/errorGroups.js).
+  let errorAlerts = null;
+  try {
+    const webhook = errorWebhookUrl();
+    if (webhook) {
+      registerSecret(webhook);
+      errorAlerts = createErrorAlerts({ url: webhook });
+    }
+  } catch (error) {
+    logger.warn(error.message);
+  }
+  const errorTracker = createErrorTracker({ store: new ErrorGroupStore(db), source: "dashboard", alert: (text) => errorAlerts?.send(text) });
+  onProblem(errorTracker.record);
+  errorTracker.start();
+  const crashed = (what) => (error) => {
+    logger.error(what, { error });
+    const exit = () => process.exit(1);
+    setTimeout(exit, CRASH_GRACE_MS).unref();
+    errorTracker.flush();
+    Promise.resolve(errorAlerts?.send(`The dashboard crashed and is restarting: ${redact(String(error?.message ?? error)).slice(0, 300)}`))
+      .catch(() => {})
+      .finally(exit);
+  };
+  process.on("uncaughtException", crashed("Unexpected crash, shutting down"));
+  process.on("unhandledRejection", (error) => logger.error("Unhandled promise rejection", { error }));
+
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.once(signal, async () => {
       logger.info("Dashboard shutting down");
+      // Requests in flight get to finish; one that hangs doesn't hold the restart.
+      setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS).unref();
       await app.close().catch(() => {});
+      errorTracker.stop();
       closeDatabase(db);
       process.exit(0);
     });

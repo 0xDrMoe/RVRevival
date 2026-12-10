@@ -14404,3 +14404,33 @@ dialog.quick-setup {
     text-align: start;
   }
 }
+
+/* The Developer page's error groups (dashboard.js devOverviewContent). */
+.dev-subtitle {
+  margin: 16px 0 2px;
+  font-size: 1rem;
+}
+
+.dev-error-groups {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+}
+
+.dev-error-groups li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 2px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.875rem;
+}
+
+.dev-error-groups li:last-child {
+  border-bottom: 0;
+}
+
+.dev-error-groups code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
