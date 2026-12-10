@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.31.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: ["`/vote` gives you the bot's voting page, shows when you last voted and when you can vote again, and has a **Remind me** button. Reminders are only ever set by the person pressing it."],
+      },
+    ],
+  },
+  {
     version: "3.30.0",
     date: "2026-12-10",
     changes: [

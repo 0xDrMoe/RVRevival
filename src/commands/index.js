@@ -13,6 +13,7 @@ import { createGiveawayCommand } from "./giveaway.js";
 import { createPollCommand } from "./poll.js";
 import { createGuideCommand, createHelpCommand } from "./guide.js";
 import { createDashboardCommand } from "./dashboard.js";
+import { createVoteCommand } from "./vote.js";
 import { createLevelCommands } from "./levels.js";
 import { createMemberToolCommands } from "./memberTools.js";
 import { createModerationCommands } from "./moderation.js";
@@ -114,6 +115,7 @@ export function createCommands({
   modLog,
   botDeletions,
   reminders,
+  votes,
   giveaways,
   polls,
   calendars,
@@ -176,6 +178,7 @@ export function createCommands({
     createGuideCommand({ forcedLanguage, dashboardUrl }),
     createHelpCommand({ forcedLanguage, dashboardUrl }),
     createDashboardCommand({ forcedLanguage, dashboardUrl }),
+    createVoteCommand({ votes, reminders, forcedLanguage }),
     ...createModerationCommands(moderationOptions),
     createPurgeCommand({ guildSettings, forcedLanguage, modLog, botDeletions }),
     ...createCleanupCommands({ guildSettings, moderation, modLog, remapChannel, forcedLanguage }),

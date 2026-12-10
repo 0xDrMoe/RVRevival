@@ -14,6 +14,7 @@ describe("command list", () => {
       "guide",
       "help",
       "dashboard",
+      "vote",
       "ban",
       "unban",
       "kick",
