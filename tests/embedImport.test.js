@@ -2,7 +2,7 @@
 // what it leaves out.
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { IMPORT_ERRORS, IMPORT_LIMITS, IMPORT_NOTES, IMPORT_TYPES, MAX_JSON_LENGTH, readEmbedJson } from "../src/dashboard/public/embedImport.js";
+import { exportFileName, IMPORT_ERRORS, IMPORT_LIMITS, IMPORT_NOTES, IMPORT_TYPES, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "../src/dashboard/public/embedImport.js";
 import { checkMessage, LIMITS } from "../src/messages/embedMessage.js";
 import { dashboardSource } from "./helpers/pageSource.js";
 
@@ -233,9 +233,91 @@ describe("in step with the rest", () => {
 
   it("the page has the box, Validate and Import", () => {
     const page = dashboardSource();
-    expect(page).toContain('import { MAX_JSON_LENGTH, readEmbedJson } from "./embedImport.js";');
+    expect(page).toContain('import { exportFileName, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";');
     expect(page).toMatch(/id: "embedJson"/);
     expect(page).toContain('t("embedJsonValidate")');
     expect(page).toContain('t("embedJsonImport")');
+  });
+});
+
+describe("export as JSON", () => {
+  const blank = { title: "", url: "", description: "", color: null, author: { name: "", icon_url: "" }, footer: { text: "" }, image: { url: "" }, thumbnail: { url: "" }, fields: [] };
+  const full = {
+    content: "Hey @everyone\nsecond line",
+    embed: {
+      title: "Server rules",
+      url: "https://example.com/rules",
+      description: 'Be kind. "Quotes", <b>markup</b> and emoji 🦋 stay as they are.',
+      color: 0,
+      author: { name: "Rabble", icon_url: "https://example.com/icon.png" },
+      footer: { text: "Updated today" },
+      image: { url: "https://example.com/banner.png" },
+      thumbnail: { url: "https://example.com/thumb.png" },
+      fields: [
+        { name: "One", value: "First", inline: true },
+        { name: "Two", value: "Second", inline: false },
+      ],
+    },
+  };
+
+  it("writes a Discord message: content and embeds", () => {
+    const json = JSON.parse(writeEmbedJson(full));
+    expect(Object.keys(json)).toEqual(["content", "embeds"]);
+    expect(json.embeds).toHaveLength(1);
+    expect(json.embeds[0]).toEqual(full.embed);
+  });
+
+  it("an export imports back as the same message, with nothing left out", () => {
+    const cases = [
+      full,
+      { content: "Only text", embed: blank },
+      { content: "", embed: { ...blank, description: "Only a description" } },
+      { content: "", embed: { ...blank, title: "Colored", color: 0xff73fa } },
+      { content: "", embed: { ...blank, image: { url: "https://example.com/a.png" } } },
+      { content: "", embed: { ...blank, fields: [{ name: "A", value: "B", inline: false }] } },
+    ];
+    for (const message of cases) {
+      const result = readEmbedJson(writeEmbedJson(message));
+      expect(result.errors).toEqual([]);
+      expect(result.notes).toEqual([]);
+      expect(result.message).toEqual(message);
+      expect(() => checkMessage(result.message)).not.toThrow();
+    }
+  });
+
+  it("writes only what is filled in", () => {
+    expect(JSON.parse(writeEmbedJson({ content: " Hi ", embed: blank }))).toEqual({ content: "Hi" });
+    expect(JSON.parse(writeEmbedJson({ content: "", embed: { ...blank, title: "T", fields: [{ name: "", value: "", inline: false }] } }))).toEqual({ embeds: [{ title: "T" }] });
+    // A color with nothing to show is not an embed.
+    expect(JSON.parse(writeEmbedJson({ content: "Hi", embed: { ...blank, color: 255 } }))).toEqual({ content: "Hi" });
+  });
+
+  it("gives nothing for an empty builder", () => {
+    expect(writeEmbedJson({ content: "", embed: blank })).toBeNull();
+    expect(writeEmbedJson({ content: "  ", embed: { ...blank, color: 255 } })).toBeNull();
+    expect(writeEmbedJson(null)).toBeNull();
+  });
+
+  it("names the file after the title", () => {
+    expect(exportFileName(full)).toBe("embed-server-rules.json");
+    expect(exportFileName({ embed: { title: "Événement: ../../etc/passwd <x>" } })).toBe("embed-evenement-etc-passwd-x.json");
+    expect(exportFileName({ embed: { title: "🦋🦋" } })).toBe("embed.json");
+    expect(exportFileName({ embed: { title: "a".repeat(200) } })).toBe(`embed-${"a".repeat(40)}.json`);
+    expect(exportFileName(null)).toBe("embed.json");
+  });
+
+  it("the page has Copy and Download, in every language", () => {
+    const page = dashboardSource();
+    const keys = ["embedExportCopy", "embedExportDownload", "embedExportCopied", "embedExportEmpty", "embedExportCopyFailed"];
+    for (const key of keys) {
+      expect(page).toContain(`t("${key}")`);
+    }
+    const folder = new URL("../src/dashboard/public/locales/", import.meta.url);
+    for (const file of readdirSync(folder)) {
+      const strings = JSON.parse(readFileSync(new URL(file, folder), "utf8"));
+      for (const key of keys) {
+        expect(strings, `${file} ${key}`).toHaveProperty(key);
+      }
+    }
   });
 });
