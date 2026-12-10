@@ -22,6 +22,7 @@ const BY_GUILD = new Set([
   "deleteRole",
   "setRolePositions",
   "deleteChannel",
+  "createPrivateChannel",
   "botMember",
   "botMemberKept",
   "botInviter",

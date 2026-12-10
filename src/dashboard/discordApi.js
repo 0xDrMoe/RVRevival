@@ -438,6 +438,27 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       guilds.forget(guildId);
     },
 
+    // Makes a text channel only the bot (and the server's administrators) can
+    // see, for logs (Quick setup). Needs Manage Channels. `reason` goes in the audit log.
+    async createPrivateChannel(guildId, name, reason) {
+      const VIEW = 1n << 10n;
+      const POST = VIEW | (1n << 11n) | (1n << 14n) | (1n << 15n) | (1n << 16n);
+      const channel = await bot.post(Routes.guildChannels(guildId), {
+        body: {
+          name,
+          type: 0,
+          permission_overwrites: [
+            // Everyone: can't see it. The bot: can see it and post embeds and files.
+            { id: guildId, type: 0, deny: String(VIEW) },
+            { id: config.clientId, type: 1, allow: String(POST) },
+          ],
+        },
+        reason,
+      });
+      channels.forget(guildId);
+      return channel;
+    },
+
     // Deletes a channel the bot made (a stats counter). `reason` goes in the audit log.
     async deleteChannel(guildId, channelId, reason) {
       await bot.delete(Routes.channel(channelId), { reason });

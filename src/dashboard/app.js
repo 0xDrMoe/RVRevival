@@ -69,7 +69,7 @@ import fastifyCookie from "@fastify/cookie";
 import fastifyRateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import Fastify from "fastify";
-import { PermissionFlagsBits } from "discord.js";
+import { ChannelType, PermissionFlagsBits } from "discord.js";
 import { normalizeAutomod } from "../automod/config.js";
 import { countryList, normalizeName } from "../countries/countries.js";
 import { normalizeAntiNuke } from "../raid/antiNuke.js";
@@ -225,6 +225,8 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
 export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+// The private channel Quick setup makes for logs.
+const SETUP_LOG_CHANNEL = "rabble-logs";
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css|json)\?v=[0-9a-f]{12}$/;
 const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
 
@@ -1460,6 +1462,33 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       countryGuide: manage ? countryGuideInfo(guildId, guild) : null,
       ticketDefaults: manage ? ticketDefaults(guildId, guild) : null,
     };
+  });
+
+  // Quick setup: makes a private channel for the logs when the server has
+  // none to pick. The page then saves it as the logs channel like any other.
+  app.post("/api/guilds/:id/setup/log-channel", { config: { rateLimit: { max: 5, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    if (typeof discord.createPrivateChannel !== "function") {
+      return reply.code(503).send({ error: "unavailable", ...apiMessage("setupNoChannel") });
+    }
+    // One is enough: a second press gets the channel the first one made.
+    const existing = (await discord.channels(guildId)).find((channel) => channel.type === ChannelType.GuildText && channel.name === SETUP_LOG_CHANNEL);
+    if (existing) {
+      return { channel: { id: existing.id, name: existing.name }, created: false };
+    }
+    let channel;
+    try {
+      channel = await discord.createPrivateChannel(guildId, SETUP_LOG_CHANNEL, `Quick setup by ${session.username}`);
+    } catch (error) {
+      logger.warn("Couldn't make a logs channel for Quick setup", { guildId, error });
+      return reply.code(403).send({ error: "no-permission", ...apiMessage("setupNoChannel") });
+    }
+    await logAction(guildId, session, `**Logs channel created** <#${channel.id}>`, [`Created #${channel.name} for logs`]);
+    return { channel: { id: channel.id, name: channel.name }, created: true };
   });
 
   // The server's one free Pro trial (plans/plans.js), started by its owner.

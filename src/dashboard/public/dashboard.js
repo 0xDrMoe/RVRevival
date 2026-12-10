@@ -9332,6 +9332,10 @@ export async function showOverview(guildId) {
   // Everything under the header can be arranged (Edit layout). The widths are
   // the ones the page's own layout gives each card on a wide screen.
   const checkup = stats.checkup ? checkupCard(stats.checkup, guildId) : null;
+  // Fresh from Add to Discord: the basics in one pass, before anything else.
+  if (justAdded && manage && !data.devView) {
+    queueMicrotask(() => openQuickSetup(data, () => route()));
+  }
   const featureList = manage ? featuresCard(data) : null;
   const planInfo = manage ? planCard(data) : null;
   const setup = manage && !justAdded ? setupCard(data) : null;
@@ -9698,6 +9702,9 @@ function setupCard(data, { open = false } = {}) {
       { class: "toolbar" },
       h("h2", { class: "card-title grow" }, iconChip("check", "green"), t("setupTitle")),
       h("span", { class: "count-pill" }, progress),
+      canManageGuild(data) && !data.devView
+        ? h("button", { type: "button", class: "button primary small", onclick: () => openQuickSetup(data, () => route()) }, t("quickOpen"))
+        : null,
       folded
         ? h("button", { type: "button", class: "button ghost small", onclick: () => redraw({ open: true }) }, t("setupShow"))
         : todo.length > 1
@@ -9736,6 +9743,96 @@ function setupCard(data, { open = false } = {}) {
         ),
   );
   return section;
+}
+
+// Quick setup: the basics in one pass, for a server that just added the bot
+// (and from the Setup card afterwards). Four short questions; anything left
+// empty is left as it is. Saved with one request, like a settings page.
+function openQuickSetup(data, onSaved) {
+  const { guild, settings } = data;
+  document.querySelectorAll("dialog.quick-setup").forEach((open) => open.close());
+  const NEW_CHANNEL = "new";
+  const option = (value, label, selected) => h("option", { value, selected: selected ? "" : undefined }, label);
+  const channels = postableChannels(data);
+  const channelSelect = (id, saved, first) =>
+    h("select", { id }, ...first, ...channels.map((channel) => option(channel.id, channel.label, channel.id === saved)));
+  const logs = channelSelect("quickLogs", settings.logsChannelId, [
+    settings.logsChannelId ? null : option(NEW_CHANNEL, t("quickLogsNew"), true),
+    option("", t("quickLeave"), false),
+  ]);
+  const savedMod = (settings.modRoleIds ?? [])[0];
+  const mods = h("select", { id: "quickMods" }, option("", t("quickLeave"), !savedMod), ...roleOptions(data).map((role) => option(role.id, role.label, role.id === savedMod)));
+  const automodOn = Boolean(settings.automod?.enabled);
+  // Ticked for a server that doesn't have automod yet; one that does keeps its own setup.
+  const automod = h("input", { type: "checkbox", id: "quickAutomod" });
+  automod.checked = !automodOn;
+  automod.disabled = automodOn;
+  const welcome = channelSelect("quickWelcome", settings.welcomeChannelId, [option("", t("quickLeave"), !settings.welcomeChannelId)]);
+  const question = (number, titleKey, helpKey, control) =>
+    h(
+      "div",
+      { class: "quick-step" },
+      h("span", { class: "quick-number", "aria-hidden": "true" }, String(number)),
+      h("div", { class: "quick-body" }, h("label", { class: "quick-title", for: control.id }, t(titleKey)), h("p", { class: "muted" }, t(helpKey)), control.type === "checkbox" ? h("label", { class: "check" }, control, t("quickAutomodOn")) : control),
+    );
+  const save = h("button", { type: "submit", class: "button primary" }, t("quickSave"));
+  const later = h("button", { type: "button", class: "button ghost" }, t("quickLater"));
+  const dialog = h(
+    "dialog",
+    { class: "quick-setup", "aria-labelledby": "quickSetupTitle" },
+    h(
+      "form",
+      {
+        method: "dialog",
+        onsubmit: async (event) => {
+          event.preventDefault();
+          setBusy(save, true);
+          try {
+            const changes = {};
+            let logsId = logs.value;
+            if (logsId === NEW_CHANNEL) {
+              logsId = (await api(`/api/guilds/${guild.id}/setup/log-channel`, { method: "POST", body: {} })).channel.id;
+            }
+            if (logsId && logsId !== settings.logsChannelId) {
+              changes.logsChannelId = logsId;
+              // The detailed server log goes to the same place unless it has its own.
+              if (!settings.serverLogChannelId) {
+                changes.serverLogChannelId = logsId;
+              }
+            }
+            if (mods.value && mods.value !== savedMod) {
+              changes.modRoleIds = [...new Set([mods.value, ...(settings.modRoleIds ?? [])])];
+            }
+            if (automod.checked && !automodOn) {
+              changes.automod = { ...applyAutomodPreset(settings.automod, RECOMMENDED_AUTOMOD), enabled: true };
+            }
+            if (welcome.value && welcome.value !== settings.welcomeChannelId) {
+              changes.welcomeChannelId = welcome.value;
+            }
+            if (Object.keys(changes).length > 0) {
+              await api(`/api/guilds/${guild.id}/settings`, { method: "PUT", body: changes });
+            }
+            dialog.close();
+            toast(t(Object.keys(changes).length > 0 ? "quickSaved" : "quickNothing"));
+            onSaved();
+          } catch (error) {
+            failed(error);
+            setBusy(save, false);
+          }
+        },
+      },
+      h("div", { class: "quick-head" }, butterfly("quick-fly"), h("div", {}, h("h2", { id: "quickSetupTitle" }, t("quickTitle", { name: guild.name })), h("p", { class: "muted" }, t("quickIntro")))),
+      question(1, "quickLogsTitle", "quickLogsHelp", logs),
+      question(2, "quickModsTitle", "quickModsHelp", mods),
+      question(3, "quickAutomodTitle", "quickAutomodHelp", automod),
+      question(4, "quickWelcomeTitle", "quickWelcomeHelp", welcome),
+      h("div", { class: "quick-actions" }, later, h("span", { class: "grow" }), save),
+    ),
+  );
+  later.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // --- Cases -------------------------------------------------------------------
