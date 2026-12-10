@@ -17,12 +17,22 @@
 
 export const CHANGELOG = [
   {
-    version: "3.33.0",
+    version: "3.34.0",
     date: "2026-12-10",
     changes: [
       {
         title: "Added",
         items: ["For people who host the bot: each nightly database backup can also be uploaded to S3-compatible storage somewhere else (`BACKUP_S3_*` in `.env`), so losing the server does not lose the data. The Developer page shows the last upload and warns when one fails."],
+      },
+    ],
+  },
+  {
+    version: "3.33.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: ["**Embed builder**: export the message you are building as JSON. Copy it or download it as a `.json` file, then import it again later or in another server."],
       },
     ],
   },
