@@ -1247,6 +1247,19 @@ const MIGRATIONS = [
     PRIMARY KEY (guild_id, feature, channel_id, permissions)
   ) WITHOUT ROWID;
   `,
+  // 76: the errors the bot and the dashboard logged, counted per message
+  // (logs/errorGroups.js), for the Developer page. Messages only, no details.
+  `
+  CREATE TABLE IF NOT EXISTS error_groups (
+    source   TEXT    NOT NULL,
+    message  TEXT    NOT NULL,
+    count    INTEGER NOT NULL,
+    first_at INTEGER NOT NULL,
+    last_at  INTEGER NOT NULL,
+    PRIMARY KEY (source, message)
+  );
+  CREATE INDEX IF NOT EXISTS error_groups_by_time ON error_groups (last_at);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

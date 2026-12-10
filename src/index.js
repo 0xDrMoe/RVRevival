@@ -126,7 +126,8 @@ import { createDepartedGuildCleanup, DepartedGuilds } from "./guilds/departedGui
 import { scopeClientEvents, servedGuilds, useGuildScope } from "./guilds/guildScope.js";
 import { CUSTOM_BOT_HEARTBEAT_MS, CustomBotStore } from "./customBots/customBotStore.js";
 import { parseVaultKey } from "./customBots/vault.js";
-import { logger, onProblem, registerSecret } from "./utils/logger.js";
+import { logger, onProblem, redact, registerSecret } from "./utils/logger.js";
+import { createErrorAlerts, createErrorTracker, errorWebhookUrl, ErrorGroupStore } from "./logs/errorGroups.js";
 import { BotHealthStore, createProblemCounter, GUILD_SYNC_MS, guildRow, healthReport } from "./stats/botHealth.js";
 import { isRenameLimited } from "./utils/rateLimits.js";
 import { withoutChannel } from "./logs/logRoutes.js";
@@ -135,9 +136,20 @@ import { withoutChannel } from "./logs/logRoutes.js";
 process.on("unhandledRejection", (error) => {
   logger.error("Unhandled promise rejection", { error });
 });
+// What to finish before a crash ends the process (main() sets it): saving the
+// error counts and telling the developers. Never longer than CRASH_GRACE_MS.
+let beforeCrash = null;
+const CRASH_GRACE_MS = 3000;
+// How long a normal shutdown may take before the process ends anyway.
+const SHUTDOWN_GRACE_MS = 8000;
 process.on("uncaughtException", (error) => {
   logger.error("Unexpected crash, shutting down", { error });
-  process.exit(1);
+  const exit = () => process.exit(1);
+  setTimeout(exit, CRASH_GRACE_MS).unref();
+  Promise.resolve()
+    .then(() => beforeCrash?.(error))
+    .catch(() => {})
+    .finally(exit);
 });
 
 // Guilds keeps servers, roles, channels and the bot's own member info up to
@@ -289,6 +301,26 @@ async function start() {
   const botHealth = new BotHealthStore(db);
   const problems = createProblemCounter();
   onProblem((level, message) => problems.record(level, message));
+  // Every error counted per message across restarts, for the Developer page,
+  // and a note to ERROR_WEBHOOK_URL for new ones and crashes (logs/errorGroups.js).
+  const errorGroups = new ErrorGroupStore(db);
+  let errorAlerts = null;
+  try {
+    const webhook = errorWebhookUrl();
+    if (webhook) {
+      registerSecret(webhook);
+      errorAlerts = createErrorAlerts({ url: webhook });
+    }
+  } catch (error) {
+    logger.warn(error.message);
+  }
+  const errorTracker = createErrorTracker({ store: errorGroups, source: isCustom ? "custom" : "bot", alert: (text) => errorAlerts?.send(text) });
+  onProblem(errorTracker.record);
+  errorTracker.start();
+  beforeCrash = async (error) => {
+    errorTracker.flush();
+    await errorAlerts?.send(`The ${isCustom ? "custom bot" : "bot"} crashed and is restarting: ${redact(String(error?.message ?? error)).slice(0, 300)}`);
+  };
   const processStartedAt = Date.now();
   const syncGuildList = (readyClient) =>
     countSafely("server list", () => botHealth.syncGuilds([...readyClient.guilds.cache.values()].map(guildRow)));
@@ -336,6 +368,7 @@ async function start() {
     optimizeDatabase(db);
     countSafely("command usage cleanup", () => commandUsage.prune());
     countSafely("problems cleanup", () => botProblems.prune());
+    countSafely("error groups cleanup", () => errorGroups.prune());
   }, 6 * 60 * 60 * 1000);
   dbHousekeeping.unref();
   // A copy of data/bot.db every day, kept 14 days (storage/backups.js).
@@ -1179,7 +1212,10 @@ async function start() {
       if (isCustom) {
         countSafely("custom bot stop", () => customBots.stopped(CUSTOM_GUILD_ID));
       }
+      // A shutdown that hangs (Discord not answering) still ends.
+      setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS).unref();
       await client?.destroy().catch(() => {});
+      errorTracker.stop();
       closeDatabase(db);
       process.exit(0);
     });

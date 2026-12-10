@@ -17,6 +17,22 @@
 
 export const CHANGELOG = [
   {
+    version: "3.35.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "For people who host the bot: every error is counted per message and kept across restarts, listed on the Developer page with how often it happened and when. An optional private webhook (`ERROR_WEBHOOK_URL`) gets a note for new errors and crashes.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["Restarts are gentler: the bot and the dashboard finish what they are doing before they stop, and never hang while stopping."],
+      },
+    ],
+  },
+  {
     version: "3.34.0",
     date: "2026-12-10",
     changes: [
