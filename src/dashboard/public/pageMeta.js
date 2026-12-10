@@ -22,6 +22,8 @@
 // loaded them (app.js loads them only when a page needs them). Until then, guide
 // addresses are named like the guide's first page.
 
+import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
+
 // Hands over the guide (guide.js GUIDE) and/or the changelog (changelog.js CHANGELOG).
 export function usePageContent({ guide, changelog } = {}) {
   if (guide) {
@@ -192,6 +194,30 @@ const PUBLIC_PAGES = {
   },
 };
 
+// --- The feature pages: /features and /features/<slug> (features.js) -----------
+
+const FEATURES_HOME = {
+  title: `Features · ${SITE_NAME}`,
+  heading: `${SITE_NAME} features`,
+  description: "Everything Rabble does for a Discord server: moderation, automod, tickets, leveling, welcome messages, logs, role panels, feeds, music and more. All free.",
+  path: "/features",
+  index: true,
+  crumbs: [{ name: "Features", path: "/features" }],
+};
+
+function featureMeta(feature) {
+  return {
+    title: `${feature.title} · ${SITE_NAME}`,
+    heading: `${feature.title} · ${SITE_NAME}`,
+    description: feature.description,
+    path: featurePath(feature),
+    index: true,
+    crumbs: [...FEATURES_HOME.crumbs, { name: feature.name, path: featurePath(feature) }],
+    // The page's slug, for its questions and answers (seo.js).
+    feature: feature.slug,
+  };
+}
+
 // --- Pages behind a login -----------------------------------------------------
 // Named, so a link pasted in Discord says which page it opens, but kept out of
 // search results. Nothing here names a server: anyone can ask for these pages.
@@ -253,6 +279,14 @@ export function pageMeta(pathname, search = "", pageLabel) {
   if (Object.hasOwn(PUBLIC_PAGES, path)) {
     return { ...PUBLIC_PAGES[path], path, index: true };
   }
+  if (path === "/features") {
+    return FEATURES_HOME;
+  }
+  if (path.startsWith("/features/")) {
+    // An unknown feature is the list, which is also what the app shows.
+    const feature = featurePage(path.slice("/features/".length));
+    return feature ? featureMeta(feature) : FEATURES_HOME;
+  }
   if (path === "/servers") {
     return SERVERS;
   }
@@ -272,11 +306,13 @@ export function pageMeta(pathname, search = "", pageLabel) {
   return { ...PUBLIC_PAGES["/"], path: "/", index: true };
 }
 
-// Every address worth listing in the sitemap: the site's pages, then each
-// guide part and topic.
+// Every address worth listing in the sitemap: the site's pages, the feature
+// pages, then each guide part and topic.
 export function publicPaths() {
   return [
     ...Object.keys(PUBLIC_PAGES),
+    FEATURES_HOME.path,
+    ...FEATURE_PAGES.map(featurePath),
     GUIDE_HOME.path,
     ...[...PARTS.values()].map(partPath),
     ...[...TOPICS.values()].map(({ section }) => topicPath(section)),

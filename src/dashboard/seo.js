@@ -7,8 +7,9 @@
 
 import { readFileSync } from "node:fs";
 import { CHANGELOG } from "./public/changelog.js";
+import { featurePage } from "./public/features.js";
 import { GUIDE } from "./public/guide.js";
-import { SITE_NAME, pageMeta, publicPaths, usePageContent } from "./public/pageMeta.js";
+import { SITE_NAME, pageMeta, plainText, publicPaths, usePageContent } from "./public/pageMeta.js";
 import { PRO_PRICES } from "./public/planLimits.js";
 import { faqPairs, LANDING_FAQ, pageBody, PRO_FAQ } from "./prerender.js";
 
@@ -89,7 +90,7 @@ function structuredData(meta, baseUrl) {
     })].join("\n    ");
   }
   if (meta.crumbs) {
-    return jsonLd({
+    const crumbs = jsonLd({
       "@context": "https://schema.org",
       "@type": "BreadcrumbList",
       itemListElement: meta.crumbs.map((crumb, index) => ({
@@ -99,6 +100,18 @@ function structuredData(meta, baseUrl) {
         item: `${baseUrl}${crumb.path}`,
       })),
     });
+    // A feature page also carries its questions and answers.
+    const faq = meta.feature ? featurePage(meta.feature)?.faq : null;
+    return faq?.length
+      ? [
+          crumbs,
+          jsonLd({
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            mainEntity: faq.map(([question, answer]) => ({ "@type": "Question", name: question, acceptedAnswer: { "@type": "Answer", text: plainText(answer) } })),
+          }),
+        ].join("\n    ")
+      : crumbs;
   }
   return null;
 }

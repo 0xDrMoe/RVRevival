@@ -13,6 +13,7 @@
 
 import { readFileSync } from "node:fs";
 import { CHANGELOG } from "./public/changelog.js";
+import { FEATURE_PAGES, featurePage, featurePath } from "./public/features.js";
 import { GUIDE } from "./public/guide.js";
 import { PARTNERS } from "./public/partners.js";
 import { LIMIT_KEYS, PLAN_LIMITS, PRO_PRICES } from "./public/planLimits.js";
@@ -123,6 +124,7 @@ function landing() {
     tag("h2", escapeHtml(text("landingFeaturesTitle"))),
     tag("p", escapeHtml(text("landingFeaturesIntro"))),
     list(FEATURES.map(([key, topic]) => `${link(`/guide?topic=${topic}`, text(`${key}_title`))}: ${escapeHtml(text(`${key}_text`))}`)),
+    tag("p", `${link("/features", text("featuresSeeAll"))}: ${FEATURE_PAGES.map((page) => link(featurePath(page), page.name)).join(", ")}`),
     tag("h2", escapeHtml(text("landingStepsTitle"))),
     list(STEPS.map((key) => `${tag("strong", escapeHtml(text(`${key}_title`)))}: ${escapeHtml(text(`${key}_text`))}`), true),
     tag("h2", escapeHtml(text("landingPricingTitle"))),
@@ -247,6 +249,36 @@ function status() {
   ].join("");
 }
 
+// /features: every feature page, with what it covers.
+function features() {
+  return [
+    tag("h1", `${SITE_NAME} features`),
+    tag("p", "Everything here is free. Pick a feature to see what it does and how to set it up."),
+    list(FEATURE_PAGES.map((page) => `${link(featurePath(page), page.name)}: ${escapeHtml(page.description)}`)),
+    tag("p", `${link("/", SITE_NAME)} · ${link("/guide", "Guide")} · ${link("/pro", "Pricing")}`),
+  ].join("");
+}
+
+// /features/<slug>: one feature in full, with links to its Guide topics.
+function feature(page) {
+  return [
+    tag("p", `${link("/features", "Features")} › ${escapeHtml(page.name)}`),
+    tag("h1", escapeHtml(page.title)),
+    tag("p", inline(page.intro)),
+    tag("h2", "What you get"),
+    list(page.points.map(([title, body]) => `${tag("strong", escapeHtml(title))}: ${inline(body)}`)),
+    tag("h2", "How to set it up"),
+    list(page.steps.map(inline), true),
+    tag("h2", "Questions"),
+    page.faq.map(([question, answer]) => tag("h3", escapeHtml(question)) + tag("p", inline(answer))).join(""),
+    tag("h2", "In the Guide"),
+    list(page.guide.map(([id, title]) => link(`/guide?topic=${encodeURIComponent(id)}`, title))),
+    tag("h2", "More features"),
+    list(FEATURE_PAGES.filter((other) => other !== page).map((other) => link(featurePath(other), other.name))),
+    tag("p", `${link("/invite", `Add ${SITE_NAME} to your server`)} · ${link("/", SITE_NAME)}`),
+  ].join("");
+}
+
 // The page text for a public address (`meta` from pageMeta), or "" for pages
 // behind a login, which have nothing to say to a visitor.
 export function pageBody(meta, search = "") {
@@ -267,6 +299,10 @@ export function pageBody(meta, search = "") {
               ? partners()
               : path === "/status"
                 ? status()
-                : "";
+                : path === "/features"
+                  ? features()
+                  : meta.feature
+                    ? feature(featurePage(meta.feature))
+                    : "";
   return body ? `<div class="prerender">${body}</div>` : "";
 }
