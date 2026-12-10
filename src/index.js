@@ -20,7 +20,7 @@ import { saveEntitlement, syncEntitlements } from "./plans/discordEntitlements.j
 import { createStarboard } from "./community/starboard.js";
 import { StarboardStore } from "./community/starboardStore.js";
 import { createWelcomer } from "./community/welcome.js";
-import { createGuildJoinHandler } from "./guilds/guildJoin.js";
+import { createGuildJoinHandler, RECENT_JOIN_MS } from "./guilds/guildJoin.js";
 import { loadCommandMentions } from "./commands/commandMentions.js";
 import { normalizeAppeals } from "./appeals/config.js";
 import { AppealStore } from "./appeals/appealStore.js";
@@ -901,7 +901,9 @@ async function start() {
       client.on(Events.GuildDelete, (guild) => countSafely("server list", () => botHealth.removeGuild(guild.id)));
       client.on(Events.GuildCreate, (guild) => countSafely("returning server", () => departedGuilds.guildJoined(guild)));
       client.on(Events.GuildDelete, (guild) => countSafely("departed server", () => departedGuilds.guildLeft(guild)));
-      client.on(Events.GuildCreate, (guild) => countSafely("server growth", () => serverGrowth.joined(guild.id)));
+      // Discord also sends this when a server comes back from an outage: only a
+      // server the bot joined moments ago (as for the hello message) is new.
+      client.on(Events.GuildCreate, (guild) => Date.now() - (guild.joinedTimestamp ?? 0) <= RECENT_JOIN_MS && countSafely("server growth", () => serverGrowth.joined(guild.id)));
       // An outage (guild.available false) isn't a removal.
       client.on(Events.GuildDelete, (guild) => guild?.available !== false && countSafely("server growth", () => serverGrowth.left(guild.id)));
     } else {
