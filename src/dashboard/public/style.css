@@ -14526,3 +14526,38 @@ dialog.quick-setup {
     flex-direction: column;
   }
 }
+
+/* The home page's "What servers say" section (app.js landingTestimonials). */
+.voice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.voice-card {
+  display: grid;
+  align-content: space-between;
+  gap: 16px;
+  margin: 0;
+}
+
+.voice-card blockquote {
+  margin: 0;
+  font-size: 1.02rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.voice-card blockquote::before {
+  content: "“";
+}
+
+.voice-card blockquote::after {
+  content: "”";
+}
+
+.voice-card figcaption {
+  display: grid;
+  gap: 2px;
+  font-size: 0.9rem;
+}
