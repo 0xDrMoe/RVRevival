@@ -159,7 +159,40 @@ export function stripeSettings(env = process.env) {
   // (TRIAL_DAYS long), card taken up front and charged when it ends. Off by
   // default; the free trial without a card on each server stays either way.
   const cardTrial = /^(on|true|1|yes)$/i.test(env.STRIPE_CARD_TRIAL?.trim() ?? "");
-  return { secretKey, webhookSecret, priceId, yearlyPriceId, managedPayments, giftPriceIds, launchCoupon, cardTrial };
+  // The custom branding tier (monthly, yearly) and the lifetime plans (paid
+  // once), each optional: a plan without a price isn't offered.
+  const taken = new Set([priceId, yearlyPriceId, ...Object.values(giftPriceIds)].filter(Boolean));
+  const extraPrice = (name, label) => {
+    const value = env[name]?.trim() || null;
+    if (value !== null && !/^price_\w+$/.test(value)) {
+      throw new ConfigError(`${name} should be the ${label} price's ID, starting with price_ (or empty to not offer it).`);
+    }
+    if (value !== null && taken.has(value)) {
+      throw new ConfigError(`${name} should be its own price: another STRIPE_ price setting already uses that ID.`);
+    }
+    if (value !== null) {
+      taken.add(value);
+    }
+    return value;
+  };
+  const brandingPriceId = extraPrice("STRIPE_BRANDING_PRICE_ID", "monthly custom branding");
+  const brandingYearlyPriceId = extraPrice("STRIPE_BRANDING_PRICE_ID_YEARLY", "yearly custom branding");
+  const lifetimePriceId = extraPrice("STRIPE_LIFETIME_PRICE_ID", "one-time lifetime Pro");
+  const brandingLifetimePriceId = extraPrice("STRIPE_BRANDING_LIFETIME_PRICE_ID", "one-time lifetime custom branding");
+  return {
+    secretKey,
+    webhookSecret,
+    priceId,
+    yearlyPriceId,
+    managedPayments,
+    giftPriceIds,
+    launchCoupon,
+    cardTrial,
+    brandingPriceId,
+    brandingYearlyPriceId,
+    lifetimePriceId,
+    brandingLifetimePriceId,
+  };
 }
 
 // LAUNCH_OFFER_ENDS (YYYY-MM-DD, the offer's last day, UTC) as the time it

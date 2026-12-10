@@ -80,6 +80,23 @@ export const PRO_PRICES = Object.freeze({
   year: Object.freeze({ amount: 4999, currency: "usd" }),
 });
 
+// What a subscription is for: Pro, or Pro with custom branding (the server's
+// own bot: its name, picture and profile on everything Rabble does).
+export const Tier = Object.freeze({ PRO: "pro", BRANDING: "branding" });
+export const TIERS = Object.freeze(Object.values(Tier));
+export const normalizeTier = (value) => (value === Tier.BRANDING ? Tier.BRANDING : Tier.PRO);
+// "lifetime" is paid once and never renews.
+export const LIFETIME = "lifetime";
+export const BUY_PERIODS = Object.freeze(["month", "year", LIFETIME]);
+
+// Every price, per tier and period (same rule as PRO_PRICES: keep them the
+// same as the prices in the Stripe Dashboard). A year costs ten months.
+const usd = (amount) => Object.freeze({ amount, currency: "usd" });
+export const PLAN_PRICES = Object.freeze({
+  [Tier.PRO]: Object.freeze({ month: PRO_PRICES.month, year: PRO_PRICES.year, [LIFETIME]: usd(12500) }),
+  [Tier.BRANDING]: Object.freeze({ month: usd(999), year: usd(9999), [LIFETIME]: usd(25000) }),
+});
+
 export const isPlan = (value) => PLANS.includes(value);
 export const normalizePlan = (value) => (value === Plan.PRO ? Plan.PRO : Plan.FREE);
 

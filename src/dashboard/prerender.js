@@ -17,7 +17,7 @@ import { FEATURE_PAGES, featurePage, featurePath } from "./public/features.js";
 import { GUIDE } from "./public/guide.js";
 import { PARTNERS } from "./public/partners.js";
 import { TESTIMONIALS } from "./public/testimonials.js";
-import { LIMIT_KEYS, PLAN_LIMITS, PRO_PRICES } from "./public/planLimits.js";
+import { LIMIT_KEYS, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES } from "./public/planLimits.js";
 import { SITE_NAME } from "./public/pageMeta.js";
 import { TRIAL_DAYS } from "../plans/plans.js";
 import { SERVERS_PER_SUBSCRIPTION } from "../plans/subscriptions.js";
@@ -106,13 +106,21 @@ function pricingSummary() {
     tag("h3", "Free"),
     list(["landingPlanFree1", "landingPlanFree2", "landingPlanFree3", "landingPlanFree4"].map((key) => escapeHtml(text(key)))),
     tag("h3", "Pro"),
-    tag("p", escapeHtml(`${month} ${text("proPerMonth")}, ${text("landingPlanYearly", { price: year, percent: yearlySaving() })}.`)),
+    tag("p", escapeHtml(`${month} ${text("proPerMonth")}, ${text("landingPlanYearly", { price: year, percent: yearlySaving() })}, ${text("landingPlanLifetime", { price: money(PLAN_PRICES.pro.lifetime) })}.`)),
     list([
       escapeHtml(text("landingPlanPro1")),
       escapeHtml(text("landingPlanPro2", { count: SERVERS_PER_SUBSCRIPTION })),
       escapeHtml(text("landingPlanPro3")),
       escapeHtml(text("landingPlanPro4", { days: TRIAL_DAYS })),
     ]),
+    tag("h3", escapeHtml(text("tierBranding"))),
+    tag(
+      "p",
+      escapeHtml(
+        `${money(PLAN_PRICES.branding.month)} ${text("proPerMonth")}, ${text("landingPlanYearly", { price: money(PLAN_PRICES.branding.year), percent: yearlySaving(PLAN_PRICES.branding) })}, ${text("landingPlanLifetime", { price: money(PLAN_PRICES.branding.lifetime) })}.`,
+      ),
+    ),
+    list(["landingPlanBrand1", "landingPlanBrand2", "landingPlanBrand3"].map((key) => escapeHtml(text(key)))),
   ].join("");
 }
 

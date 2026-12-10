@@ -1113,6 +1113,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       // A trial that ended in the last two weeks, for the plan card's note.
       trialEndedAt: state.trialEndedAt && Date.now() - state.trialEndedAt < 14 * 24 * 60 * 60 * 1000 ? state.trialEndedAt : null,
       fromYou: Boolean(session && state.subscriber === session.userId),
+      // Whether the server has custom branding (its own bot).
+      branding: plans.branding(guildId),
       // Whether Pro can be bought here (Discord or a card), for the plan card.
       canBuy: Boolean(config.proSkuId || config.stripe),
     };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SAFE_NEXT } from "../src/dashboard/app.js";
-import { PRO_PRICES } from "../src/dashboard/public/planLimits.js";
+import { PLAN_PRICES, PRO_PRICES } from "../src/dashboard/public/planLimits.js";
 import { TRIAL_DAYS } from "../src/plans/plans.js";
 import { SERVERS_PER_SUBSCRIPTION } from "../src/plans/subscriptions.js";
 import { closeDatabase } from "../src/storage/database.js";
@@ -16,6 +16,8 @@ describe("the Pro page for visitors", () => {
       buy: { discord: null, card: false, yearly: false, gifts: [], cardTrialDays: null },
       launch: null,
       prices: PRO_PRICES,
+      plans: PLAN_PRICES,
+      brandingServers: 0,
       trialDays: TRIAL_DAYS,
       perSubscription: SERVERS_PER_SUBSCRIPTION,
       servers: 0,

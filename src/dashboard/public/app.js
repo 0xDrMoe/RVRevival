@@ -43,7 +43,7 @@ import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
 import { PARTNERS } from "./partners.js";
 import { TESTIMONIALS } from "./testimonials.js";
 import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
-import { limitFor, Plan, PLAN_LIMITS, PRO_PRICES } from "./planLimits.js";
+import { limitFor, Plan, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES } from "./planLimits.js";
 import { h, icon, iconChip } from "./ui.js";
 
 // The signed-in pages (your servers, a server's dashboard, Pro, the developer
@@ -1476,7 +1476,7 @@ const LANDING_PRO_LIMITS = ["feeds", "tags", "ticketPanels", "colorRoles", "quot
 // The landing page's Free and Pro section: every feature is free, Pro raises
 // how much a server can keep, for a small price.
 function landingPricing(stagger) {
-  const money = (period) => formatMoney(PRO_PRICES[period].amount, PRO_PRICES[period].currency);
+  const money = (period, tier = "pro") => formatMoney(PLAN_PRICES[tier][period].amount, PLAN_PRICES[tier][period].currency);
   const saving = yearlySaving(PRO_PRICES);
   const proHref = "/pro";
   const compareHref = "/pro?section=compare";
@@ -1502,7 +1502,7 @@ function landingPricing(stagger) {
         ...landingButterflies(2, "landing-plan-fly"),
         h("h3", {}, "Rabble ", proBadge()),
         h("p", { class: "landing-plan-price" }, h("strong", {}, money("month")), h("span", {}, t("proPerMonth"))),
-        h("p", { class: "landing-plan-for" }, t("landingPlanYearly", { price: money("year"), percent: saving })),
+        h("p", { class: "landing-plan-for" }, t("landingPlanYearly", { price: money("year"), percent: saving }), h("br"), t("landingPlanLifetime", { price: money("lifetime") })),
         list([["landingPlanPro1"], ["landingPlanPro2", { count: 3 }], ["landingPlanPro3"], ["landingPlanPro4", { days: 7 }]]),
         h(
           "div",
@@ -1522,6 +1522,21 @@ function landingPricing(stagger) {
           h("a", { class: "button primary big", href: proHref }, icon("sparkles"), t("landingGetPro")),
           h("a", { class: "button ghost big", href: compareHref }, icon("list"), t("planCompare")),
         ),
+      ),
+      h(
+        "article",
+        { class: "landing-plan reveal", style: stagger(2) },
+        h("h3", {}, t("tierBranding")),
+        h("p", { class: "landing-plan-price" }, h("strong", {}, money("month", "branding")), h("span", {}, t("proPerMonth"))),
+        h(
+          "p",
+          { class: "landing-plan-for" },
+          t("landingPlanYearly", { price: money("year", "branding"), percent: yearlySaving(PLAN_PRICES.branding) }),
+          h("br"),
+          t("landingPlanLifetime", { price: money("lifetime", "branding") }),
+        ),
+        list([["landingPlanBrand1"], ["landingPlanBrand2"], ["landingPlanBrand3"], ["landingPlanPro2", { count: 3 }]]),
+        h("div", { class: "landing-actions" }, h("a", { class: "button ghost big", href: "/pro?plan=branding" }, icon("bot"), t("landingGetBranding"))),
       ),
     ),
     h("p", { class: "landing-plan-note reveal" }, t("landingPricingNote")),
@@ -2479,59 +2494,94 @@ function proContent(data, wanted, draw) {
   };
   // A referral link's code (/pro?ref=...), remembered until they subscribe.
   // A visitor logs in first and comes back to this page to pay.
-  const checkout = (period) =>
+  const checkout = (period, tier = "pro") =>
     data.visitor
       ? async () => {
           location.href = "/auth/login?next=%2Fpro";
         }
-      : openStripe("/api/pro/checkout", { period, ref: recall("proRef") ?? undefined });
-  const periodPrice = (period) => (prices[period] ? formatMoney(prices[period].amount, prices[period].currency) : "");
-  const saving = yearlySaving(prices);
+      : openStripe("/api/pro/checkout", { period, tier, ref: recall("proRef") ?? undefined });
+  // Every plan on sale: { pro: { month, year, lifetime }, branding: ... }
+  // (an older answer only has Pro's `prices`).
+  const plans = data.plans && Object.keys(data.plans).length > 0 ? data.plans : Object.keys(prices).length > 0 ? { pro: prices } : {};
+  const tiers = ["pro", "branding"].filter((tier) => plans[tier]);
+  const tierName = (tier) => (tier === "branding" ? t("tierBranding") : "Pro");
   const active = data.subscriptions.filter((entry) => entry.active);
   const subscribed = active.length > 0;
   const canBuy = data.buy.card || data.buy.discord;
   // Days free on the card for a first subscription (off unless the site turned it on).
   const cardTrialDays = !subscribed && Number.isInteger(data.buy.cardTrialDays) && data.buy.cardTrialDays > 0 ? data.buy.cardTrialDays : null;
 
+  const perWord = (period) => t(period === "lifetime" ? "proOnce" : period === "year" ? "proPerYear" : "proPerMonth");
   // One plan to choose: its price, what it includes and its button.
-  const planOption = (period, featured) => {
-    const price = prices[period];
+  const planOption = (tier, period, featured) => {
+    const price = plans[tier][period];
+    const shown = price ? formatMoney(price.amount, price.currency) : "";
+    const saving = yearlySaving(plans[tier]);
     const perMonth = period === "year" && price ? formatMoney(Math.round(price.amount / 12), price.currency) : null;
+    const lifetime = period === "lifetime";
+    // A free trial on the card is for a first subscription, never a one-time payment.
+    const trialDays = lifetime ? null : cardTrialDays;
+    const includes = [
+      t("proIncludesServers", { count: data.perSubscription }),
+      t("proIncludesLimits"),
+      tier === "branding" ? t("proIncludesBranding") : t("proIncludesMove"),
+      lifetime ? t("proIncludesLifetime") : t("proIncludesCancel"),
+    ];
     return h(
       "article",
       { class: `pro-option${featured ? " featured" : ""}` },
       h(
         "div",
         { class: "pro-option-head" },
-        h("h3", {}, t(period === "year" ? "proYearly" : "proMonthly")),
+        h("h3", {}, t(lifetime ? "proLifetime" : period === "year" ? "proYearly" : "proMonthly")),
         period === "year" && saving > 0 ? h("span", { class: "badge badge-accent" }, t("proSave", { percent: saving })) : null,
       ),
-      price
-        ? h("p", { class: "pro-price" }, h("strong", {}, periodPrice(period)), h("span", { class: "muted" }, t(period === "year" ? "proPerYear" : "proPerMonth")))
-        : null,
-      h("p", { class: "help" }, period === "year" ? (perMonth ? t("proYearlyNote", { price: perMonth }) : t("proYearlyNoteShort")) : t("proMonthlyNote")),
+      price ? h("p", { class: "pro-price" }, h("strong", {}, shown), h("span", { class: "muted" }, perWord(period))) : null,
+      h("p", { class: "help" }, lifetime ? t("proLifetimeNote") : period === "year" ? (perMonth ? t("proYearlyNote", { price: perMonth }) : t("proYearlyNoteShort")) : t("proMonthlyNote")),
       // A first subscription that starts with a free trial: say what happens when it ends.
-      cardTrialDays && price
-        ? h("p", { class: "help" }, t("proCardTrialNote", { days: cardTrialDays, price: `${periodPrice(period)} ${t(period === "year" ? "proPerYear" : "proPerMonth")}` }))
-        : null,
+      trialDays && price ? h("p", { class: "help" }, t("proCardTrialNote", { days: trialDays, price: `${shown} ${perWord(period)}` })) : null,
       h(
         "ul",
         { class: "pro-option-list" },
-        [t("proIncludesServers", { count: data.perSubscription }), t("proIncludesLimits"), t("proIncludesMove"), t("proIncludesCancel")].map((text) => h("li", {}, icon("check", "icon small"), text)),
+        includes.map((text) => h("li", {}, icon("check", "icon small"), text)),
       ),
       busyButton(
-        subscribed ? t(period === "year" ? "proAddYearly" : "proAddMonthly") : cardTrialDays ? t("proTrialStart", { days: cardTrialDays }) : t(period === "year" ? "proSubscribeYearly" : "proSubscribeMonthly"),
+        lifetime
+          ? t("proBuyLifetime")
+          : subscribed
+            ? t(period === "year" ? "proAddYearly" : "proAddMonthly")
+            : trialDays
+              ? t("proTrialStart", { days: trialDays })
+              : t(period === "year" ? "proSubscribeYearly" : "proSubscribeMonthly"),
         "creditCard",
         featured && !subscribed ? "primary" : "ghost",
-        checkout(period),
+        checkout(period, tier),
       ),
     );
   };
-  // A visitor sees every price there is, even before card payments are set up.
-  const periods = data.visitor ? Object.keys(prices).filter((period) => period === "month" || period === "year") : data.buy.card ? (data.buy.yearly ? ["month", "year"] : ["month"]) : [];
-  const options = periods.length
-    ? h("div", { class: "pro-options" }, periods.map((period) => planOption(period, period === "year" || periods.length === 1)))
-    : null;
+  // The plans to choose from: Pro or Custom branding (a switch, when both are
+  // sold), then that plan by the month, by the year, or once for life.
+  let options = null;
+  if (tiers.length > 0) {
+    const cards = h("div", { class: "pro-options" });
+    const note = h("p", { class: "help pro-tier-note" });
+    const tierButtons = tiers.map((tier) => h("button", { class: "segment", type: "button", "aria-pressed": "false", onclick: () => showTier(tier) }, tierName(tier)));
+    function showTier(tier) {
+      const periods = ["month", "year", "lifetime"].filter((period) => plans[tier][period]);
+      tierButtons.forEach((button, index) => button.setAttribute("aria-pressed", String(tiers[index] === tier)));
+      note.textContent = t(tier === "branding" ? "proTierBrandingNote" : "proTierProNote");
+      cards.replaceChildren(...periods.map((period) => planOption(tier, period, period === "year" || periods.length === 1)));
+    }
+    showTier(new URLSearchParams(location.search).get("plan") === "branding" && tiers.includes("branding") ? "branding" : tiers[0]);
+    options = h(
+      "div",
+      { class: "pro-tiers" },
+      tiers.length > 1 ? h("div", { class: "segmented", role: "group", "aria-label": t("proTierPick") }, tierButtons) : null,
+      tiers.includes("branding") ? note : null,
+      cards,
+      subscribed && data.billingPortal && tiers.length > 1 ? h("p", { class: "help" }, t("proSwitchNote")) : null,
+    );
+  }
   const discordBuy = data.buy.discord
     ? h("a", { class: "button ghost", href: data.buy.discord, target: "_blank", rel: "noopener" }, icon("external", "icon small"), t("proBuyDiscord"))
     : null;
@@ -2546,12 +2596,16 @@ function proContent(data, wanted, draw) {
           ? t("proFromGift")
           : entry.provider === "reward"
             ? t("proFromReward")
-            : entry.period === "year"
-          ? t("proPlanYearly")
-          : entry.period === "month"
-            ? t("proPlanMonthly")
-            : t("proFromCard");
-    const price = entry.amount !== null && entry.currency ? `${formatMoney(entry.amount, entry.currency)} ${t(entry.period === "year" ? "proPerYear" : "proPerMonth")}` : null;
+            : entry.period === "lifetime" || entry.tier === "branding"
+              ? entry.period
+                ? t("proPlanNamed", { plan: tierName(entry.tier), period: t(`proPeriod_${entry.period}`) })
+                : tierName(entry.tier)
+              : entry.period === "year"
+                ? t("proPlanYearly")
+                : entry.period === "month"
+                  ? t("proPlanMonthly")
+                  : t("proFromCard");
+    const price = entry.amount !== null && entry.currency ? `${formatMoney(entry.amount, entry.currency)} ${perWord(entry.period)}` : null;
     const day = (ms) => formatShortDate(ms);
     let status;
     let line;
@@ -2576,7 +2630,7 @@ function proContent(data, wanted, draw) {
       line = price ? t("proRenewsLine", { date: day(entry.renewsAt), price }) : t("proRenewsLineNoPrice", { date: day(entry.renewsAt) });
     } else {
       status = h("span", { class: "badge badge-accent" }, t("proActive"));
-      line = entry.endsAt ? t("proCancelsLine", { date: day(entry.endsAt) }) : entry.provider === "discord" ? t("proDiscordLine") : null;
+      line = entry.endsAt ? t("proCancelsLine", { date: day(entry.endsAt) }) : entry.period === "lifetime" ? t("proLifetimeLine") : entry.provider === "discord" ? t("proDiscordLine") : null;
     }
     return h(
       "li",
@@ -2633,7 +2687,9 @@ function proContent(data, wanted, draw) {
   const serverRow = ({ guild, pick }) => {
     const status = pick
       ? pick.counted
-        ? proBadge()
+        ? pick.branding
+          ? h("span", { class: "pro-server-badges" }, proBadge(), h("span", { class: "badge badge-accent" }, t("tierBranding")))
+          : proBadge()
         : h("span", { class: "badge badge-warn", title: t("proWaitingHelp") }, t("proWaiting"))
       : guild.plan === "pro" || guild.plan === "trial"
         ? h("span", { class: "badge" }, t(guild.plan === "trial" ? "planBadgeTrial" : "proProOther"))
@@ -2671,6 +2727,8 @@ function proContent(data, wanted, draw) {
     "accent",
     meter,
     data.servers > 0 ? h("p", { class: "help" }, t("proServersHelp")) : null,
+    // Some of the servers get custom branding, not all: say which.
+    data.brandingServers > 0 && data.brandingServers < data.servers ? h("p", { class: "help" }, t("proBrandingCovers", { count: data.brandingServers })) : null,
     rows.length > 0 ? h("ul", { class: "pro-servers" }, rows.map(serverRow)) : h("p", { class: "muted empty" }, t("proNoServers")),
   );
 
@@ -2680,6 +2738,8 @@ function proContent(data, wanted, draw) {
   const faq = [
     ["proFaqServers", { count: data.perSubscription }],
     ["proFaqMore", { count: data.perSubscription }],
+    ...(plans.branding ? [["proFaqBranding", {}]] : []),
+    ...(tiers.some((tier) => plans[tier].lifetime) ? [["proFaqLifetime", { count: data.perSubscription }]] : []),
     ["proFaqBilling", {}],
     ["proFaqSwitch", {}],
     ["proFaqCancel", {}],

@@ -22,11 +22,17 @@ const MAX_RESTART_MS = 10 * 60 * 1000;
 // A reason the bot wrote itself that's worth keeping over "stopped".
 const TOKEN_REFUSED = /token/i;
 
-// Which custom bots should run now: enabled, and their server has Pro.
-export function wantedBots(store, planOf, limit = Infinity) {
+// Which custom bots should run now: enabled, and their server may run one
+// (`allowed(guildId, bot)`: custom branding, or a bot kept from when it came
+// with Pro). A function that answers with a plan still works: Pro runs it.
+export function wantedBots(store, allowed, limit = Infinity) {
+  const runs = (bot) => {
+    const answer = allowed(bot.guildId, bot);
+    return answer === true || answer === Plan.PRO;
+  };
   return store
     .all()
-    .filter((bot) => bot.enabled && planOf(bot.guildId) === Plan.PRO)
+    .filter((bot) => bot.enabled && runs(bot))
     .slice(0, limit);
 }
 
@@ -125,7 +131,7 @@ async function main() {
   const limit = Number.parseInt(process.env.CUSTOM_BOTS_MAX ?? "", 10) || 25;
   const runner = createRunner({
     store,
-    planOf: (guildId) => plans.plan(guildId),
+    planOf: (guildId, bot) => plans.branding(guildId) || (bot?.kept === true && plans.plan(guildId) === Plan.PRO),
     limit,
     spawn: (guildId) => fork(BOT_ENTRY, [], { env: { ...process.env, CUSTOM_BOT_GUILD_ID: guildId }, stdio: "inherit" }),
   });

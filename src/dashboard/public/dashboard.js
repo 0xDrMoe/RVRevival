@@ -15634,7 +15634,7 @@ export async function showCustomBot(guildId) {
       parts.push(card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotUnavailable"))));
     } else if (!state.bot && !state.pro) {
       parts.push(
-        card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotProHelp")), h("div", { class: "toolbar" }, proBadge(), h("a", { class: "button primary small", href: "/pro" }, icon("sparkles", "icon small"), t("customBotGetPro")))),
+        card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotProHelp")), h("div", { class: "toolbar" }, h("span", { class: "badge badge-accent" }, t("tierBranding")), h("a", { class: "button primary small", href: "/pro?plan=branding" }, icon("sparkles", "icon small"), t("customBotGetPro")))),
         steps(),
       );
     } else {
@@ -15646,7 +15646,7 @@ export async function showCustomBot(guildId) {
       } else if (state.pro) {
         parts.push(tokenForm(state, Boolean(state.bot)));
       } else {
-        parts.push(card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotProEnded")), proBadge()));
+        parts.push(card(t("customBotTitle"), "bot", "purple", h("p", { class: "help" }, t("customBotProEnded")), h("div", { class: "toolbar" }, h("a", { class: "button primary small", href: "/pro?plan=branding" }, icon("sparkles", "icon small"), t("customBotGetPro")))));
       }
       if (!state.bot) {
         parts.push(steps());

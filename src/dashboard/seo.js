@@ -10,7 +10,7 @@ import { CHANGELOG } from "./public/changelog.js";
 import { featurePage } from "./public/features.js";
 import { GUIDE } from "./public/guide.js";
 import { SITE_NAME, pageMeta, plainText, publicPaths, usePageContent } from "./public/pageMeta.js";
-import { PRO_PRICES } from "./public/planLimits.js";
+import { PLAN_PRICES } from "./public/planLimits.js";
 import { faqPairs, LANDING_FAQ, pageBody, PRO_FAQ } from "./prerender.js";
 
 usePageContent({ guide: GUIDE, changelog: CHANGELOG });
@@ -43,17 +43,19 @@ const faqData = (entries) => ({
   })),
 });
 
-// What the bot costs: free, and Pro by the month or the year (PRO_PRICES,
-// the same numbers the page shows).
+// What the bot costs: free, and Pro or Custom branding by the month, by the
+// year or once for life (PLAN_PRICES, the same numbers the page shows).
 const offers = (baseUrl) => [
   { "@type": "Offer", name: "Free", price: "0", priceCurrency: "USD", url: `${baseUrl}/pro` },
-  ...Object.entries(PRO_PRICES).map(([period, { amount, currency }]) => ({
-    "@type": "Offer",
-    name: period === "year" ? "Pro, yearly" : "Pro, monthly",
-    price: (amount / 100).toFixed(2),
-    priceCurrency: currency.toUpperCase(),
-    url: `${baseUrl}/pro`,
-  })),
+  ...Object.entries(PLAN_PRICES).flatMap(([tier, periods]) =>
+    Object.entries(periods).map(([period, { amount, currency }]) => ({
+      "@type": "Offer",
+      name: `${tier === "branding" ? "Custom branding" : "Pro"}, ${period === "year" ? "yearly" : period === "month" ? "monthly" : "lifetime"}`,
+      price: (amount / 100).toFixed(2),
+      priceCurrency: currency.toUpperCase(),
+      url: `${baseUrl}/pro`,
+    })),
+  ),
 ];
 
 // What search engines are told about the page: the bot itself on the home

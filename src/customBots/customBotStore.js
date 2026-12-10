@@ -29,6 +29,8 @@ const toBot = (row) =>
     heartbeatAt: row.heartbeat_at ?? null,
     inGuild: row.in_guild === 1,
     lastError: row.last_error ?? null,
+    // Set up while custom bots came with Pro: it keeps running on Pro alone.
+    kept: row.kept === 1,
   };
 
 export class CustomBotStore {
