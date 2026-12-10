@@ -3683,5 +3683,14 @@
   "ticketsUnclaimed": "Sin asignar",
   "ticketsShowing": "Mostrando {shown} de {total}",
   "ticketsNoneOpen": "No hay tickets abiertos ahora mismo.",
-  "ticketsNoPanel": "Aún no hay ningún panel de tickets publicado. Publica uno en Configuración."
+  "ticketsNoPanel": "Aún no hay ningún panel de tickets publicado. Publica uno en Configuración.",
+  "devGrowthTitle": "Crecimiento de servidores",
+  "devGrowthNone": "No se ha añadido ni quitado ningún servidor desde que esto se activó.",
+  "devGrowthWeek": "Semana del",
+  "devGrowthAdded": "Añadidos",
+  "devGrowthSetUp": "Configurados en {days} días",
+  "devGrowthRemoved": "Quitados",
+  "devGrowthNet": "Neto",
+  "devGrowthWaiting": "{count} servidores añadidos en los últimos {days} días aún no se han configurado.",
+  "devGrowthNote": "Configurado significa el primer cambio guardado en el panel o el primer comando de ajustes en Discord. Solo cuentan los servidores añadidos desde la versión 3.27.0."
 }

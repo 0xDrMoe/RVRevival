@@ -3683,5 +3683,14 @@
   "ticketsUnclaimed": "Unclaimed",
   "ticketsShowing": "Showing {shown} of {total}",
   "ticketsNoneOpen": "No open tickets right now.",
-  "ticketsNoPanel": "No ticket panel is posted yet. Post one in Setup."
+  "ticketsNoPanel": "No ticket panel is posted yet. Post one in Setup.",
+  "devGrowthTitle": "Server growth",
+  "devGrowthNone": "No servers have been added or removed since this was switched on.",
+  "devGrowthWeek": "Week of",
+  "devGrowthAdded": "Added",
+  "devGrowthSetUp": "Set up within {days} days",
+  "devGrowthRemoved": "Removed",
+  "devGrowthNet": "Net",
+  "devGrowthWaiting": "{count} servers added in the last {days} days haven't been set up yet.",
+  "devGrowthNote": "Set up means the first change saved on the dashboard or the first settings command in Discord. Only servers added since version 3.27.0 are counted."
 }

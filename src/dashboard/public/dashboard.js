@@ -856,6 +856,47 @@ function devOverviewContent(data) {
     commands.top.length === 0 ? h("p", { class: "muted empty" }, t("commandsNone")) : devMeters(commands.top.map((entry) => ({ label: h("code", {}, entry.command), value: entry.uses }))),
   );
 
+  // Servers added, set up within a week and removed, week by week, newest first.
+  const growth = data.growth;
+  const growthCard = card(
+    t("devGrowthTitle"),
+    "activity",
+    "purple",
+    !growth || growth.weeks.every((week) => week.added + week.removed === 0)
+      ? h("p", { class: "muted empty" }, t("devGrowthNone"))
+      : h(
+          "div",
+          { class: "table-wrap" },
+          h(
+            "table",
+            { class: "table dev-growth" },
+            h(
+              "thead",
+              {},
+              h("tr", {}, h("th", {}, t("devGrowthWeek")), h("th", { class: "num" }, t("devGrowthAdded")), h("th", { class: "num" }, t("devGrowthSetUp", { days: growth.setupDays })), h("th", { class: "num" }, t("devGrowthRemoved")), h("th", { class: "num" }, t("devGrowthNet"))),
+            ),
+            h(
+              "tbody",
+              {},
+              [...growth.weeks].reverse().map((week) => {
+                const net = week.added - week.removed;
+                return h(
+                  "tr",
+                  {},
+                  h("td", {}, formatDay(week.week)),
+                  h("td", { class: "num" }, formatNumber(week.added)),
+                  h("td", { class: "num" }, week.added === 0 ? "–" : `${formatNumber(week.setUp)} (${Math.round((week.setUp / week.added) * 100)}%)`),
+                  h("td", { class: "num" }, formatNumber(week.removed)),
+                  h("td", { class: "num" }, h("span", { class: net < 0 ? "badge badge-red" : net > 0 ? "badge badge-green" : "badge" }, `${net > 0 ? "+" : ""}${formatNumber(net)}`)),
+                );
+              }),
+            ),
+          ),
+        ),
+    growth && growth.waiting > 0 ? h("p", { class: "muted" }, t("devGrowthWaiting", { count: formatNumber(growth.waiting), days: growth.setupDays })) : null,
+    h("p", { class: "muted small" }, t("devGrowthNote", { days: growth?.setupDays ?? 7 })),
+  );
+
   const row = (label, value) => h("div", { class: "dev-kv" }, h("dt", {}, label), h("dd", {}, value));
   const processCard = card(
     t("devProcessTitle"),
@@ -990,7 +1031,7 @@ function devOverviewContent(data) {
     incidentNote,
     staleNote,
     tiles,
-    h("div", { class: "grid-2" }, uptimeCard, commandsCard, processCard, errorsCard, featureCard, h("div", { class: "dev-stack" }, maintenanceCard, biggestCard, actionsCard)),
+    h("div", { class: "grid-2" }, uptimeCard, commandsCard, growthCard, featureCard, processCard, errorsCard, h("div", { class: "dev-stack" }, maintenanceCard, biggestCard, actionsCard)),
   ].filter(Boolean);
 }
 
