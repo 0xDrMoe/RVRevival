@@ -315,8 +315,12 @@ function t(key, values = {}) {
   return text.replace(/\{(\w+)\}/g, (match, name) => (name in values ? String(values[name]) : match));
 }
 
+// "?v=<version>", as this script was asked for: files fetched under it can be
+// kept by the browser for good, since a deploy changes the version.
+const ASSET_VERSION = new URL(import.meta.url).search;
+
 async function loadLanguage(language) {
-  const load = async (code) => (await fetch(`/locales/${code}.json`)).json();
+  const load = async (code) => (await fetch(`/locales/${code}.json${ASSET_VERSION}`)).json();
   state.english = Object.keys(state.english).length > 0 ? state.english : await load("en");
   state.strings = language === "en" ? state.english : await load(language);
   state.language = language;

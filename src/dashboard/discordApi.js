@@ -17,6 +17,9 @@ const API = "https://discord.com/api/v10";
 // their server list (with their permissions in each).
 const SCOPES = ["identify", "guilds"];
 const CACHE_MS = 30_000;
+// How long a kept server, channel list or name may still be shown while a
+// fresh one is fetched behind it (see cached()).
+const STALE_MS = 10 * 60 * 1000;
 // Logins and server lists go straight to Discord; give up on a hung request.
 const OAUTH_TIMEOUT_MS = 15_000;
 // Expired cache entries are cleared out once a cache holds this many.
@@ -73,38 +76,61 @@ export class DiscordApiError extends Error {
 // A value kept for CACHE_MS, then fetched again. A page asks for several
 // things at once, so requests for a key already being fetched share that one
 // request instead of each asking Discord (and using up the rate limit).
-function cached(load) {
+//
+// With `staleMs`, a value older than CACHE_MS but younger than staleMs is
+// still handed out at once, while a fresh one is fetched behind it for the
+// next request. A page then never waits on Discord for something it was
+// shown minutes ago, and a change made in Discord shows one page load later.
+// Only for what pages display (names, channels, roles): what decides whether
+// someone may do something is asked for again once CACHE_MS has passed.
+function cached(load, { staleMs = 0 } = {}) {
   const entries = new Map();
   const loading = new Map();
+  const fetchFresh = (key) => {
+    if (loading.has(key)) {
+      return loading.get(key);
+    }
+    const request = Promise.resolve()
+      .then(() => load(key))
+      .then((value) => {
+        // forget() during the request means the answer may already be out of date.
+        if (loading.get(key) === request) {
+          if (entries.size >= CACHE_SWEEP_SIZE) {
+            const now = Date.now();
+            entries.forEach((old, oldKey) => old.staleAt <= now && entries.delete(oldKey));
+          }
+          const now = Date.now();
+          entries.set(key, { value, expiresAt: now + CACHE_MS, staleAt: now + Math.max(CACHE_MS, staleMs) });
+        }
+        return value;
+      })
+      .finally(() => {
+        if (loading.get(key) === request) {
+          loading.delete(key);
+        }
+      });
+    loading.set(key, request);
+    return request;
+  };
   return {
     async get(key) {
       const entry = entries.get(key);
-      if (entry && entry.expiresAt > Date.now()) {
+      const now = Date.now();
+      if (entry && entry.expiresAt > now) {
         return entry.value;
       }
-      if (loading.has(key)) {
-        return loading.get(key);
+      if (entry && entry.staleAt > now) {
+        // If Discord can't be reached, the kept value stays until it is too old.
+        fetchFresh(key).catch(() => {});
+        return entry.value;
       }
-      const request = Promise.resolve()
-        .then(() => load(key))
-        .then((value) => {
-          // forget() during the request means the answer may already be out of date.
-          if (loading.get(key) === request) {
-            if (entries.size >= CACHE_SWEEP_SIZE) {
-              const now = Date.now();
-              entries.forEach((old, oldKey) => old.expiresAt <= now && entries.delete(oldKey));
-            }
-            entries.set(key, { value, expiresAt: Date.now() + CACHE_MS });
-          }
-          return value;
-        })
-        .finally(() => {
-          if (loading.get(key) === request) {
-            loading.delete(key);
-          }
-        });
-      loading.set(key, request);
-      return request;
+      return fetchFresh(key);
+    },
+    // The value as Discord has it now, give or take a few seconds: for a
+    // request that changes something, which must not act on a stale answer.
+    async current(key) {
+      const entry = entries.get(key);
+      return entry && entry.expiresAt - Date.now() > CACHE_MS / 2 ? entry.value : fetchFresh(key);
     },
     forget: (key) => {
       loading.delete(key);
@@ -175,11 +201,11 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       }
       after = page.at(-1).id;
     }
-  });
+  }, { staleMs: STALE_MS });
 
   // A server's name, icon, roles and rough member counts (GET /guilds/:id
   // includes the roles).
-  const guilds = cached((guildId) => bot.get(Routes.guild(guildId), { query: new URLSearchParams({ with_counts: "true" }) }));
+  const guilds = cached((guildId) => bot.get(Routes.guild(guildId), { query: new URLSearchParams({ with_counts: "true" }) }), { staleMs: STALE_MS });
   // A member's roles in a server, or null if they aren't in it. Keyed "guild:user".
   const members = cached(async (key) => {
     const [guildId, userId] = key.split(":");
@@ -192,7 +218,9 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       throw error;
     }
   });
-  const channels = cached((guildId) => bot.get(Routes.guildChannels(guildId)));
+  const channels = cached((guildId) => bot.get(Routes.guildChannels(guildId)), { staleMs: STALE_MS });
+  // The bot's own member in a server (its roles there).
+  const botMembers = cached((guildId) => bot.get(Routes.guildMember(guildId, config.clientId)), { staleMs: STALE_MS });
 
   // Everyone in a server, trimmed to what the Members page uses: { members, complete, loadedAt }.
   // Needs the Server Members intent (Discord answers 403 without it).
@@ -239,7 +267,7 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
     return memberListLoads.get(guildId);
   }
   // Any Discord user (also people who left), or null if there's no such user.
-  const users = cached((userId) => orNull(bot.get(Routes.user(userId))));
+  const users = cached((userId) => orNull(bot.get(Routes.user(userId))), { staleMs: STALE_MS });
   // A ban { reason, user }, or null if they aren't banned. Keyed "guild:user".
   const bans = cached((key) => orNull(bot.get(Routes.guildBan(...key.split(":")))));
 
@@ -324,6 +352,10 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
       return { servers: ids.size, members };
     },
     guild: (guildId) => guilds.get(guildId),
+    // Before a change is made: waits until the server and its channels are as
+    // Discord has them now, so the checks that follow (who owns the server,
+    // which roles and channels exist) never run on what was true minutes ago.
+    settleGuild: (guildId) => Promise.all([guilds.current(guildId), channels.current(guildId)]),
     channels: (guildId) => channels.get(guildId),
     member: (guildId, userId) => members.get(`${guildId}:${userId}`),
     user: (userId) => users.get(userId),
@@ -431,6 +463,9 @@ export function createDiscordApi({ config, fetch = globalThis.fetch, rest }) {
     // The bot's member in a server: its nickname, avatar and banner there.
     // Not cached, so the Branding page always shows what Discord has now.
     botMember: (guildId) => bot.get(Routes.guildMember(guildId, config.clientId)),
+    // The same, kept like a server's details: for the permission warnings every
+    // settings page shows, which only need the bot's roles.
+    botMemberKept: (guildId) => botMembers.get(guildId),
     // Changes the bot's own profile in one server: { nick, avatar, banner },
     // images as data: URLs and null for the bot's default. Returns the member.
     async editBotProfile(guildId, profile, reason) {

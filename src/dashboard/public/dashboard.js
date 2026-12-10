@@ -1494,18 +1494,21 @@ const devViewBanner = (data) =>
 // --- One server ----------------------------------------------------------------
 
 async function loadGuild(guildId, { fresh = false } = {}) {
-  if (!state.me) {
-    state.me = await api("/api/me");
-    renderChrome();
-  }
+  // Who is signed in, asked for alongside the server instead of before it.
+  const me = state.me
+    ? null
+    : api("/api/me").then((account) => {
+        state.me = account;
+        renderChrome();
+      });
   const cached = state.cache;
   if (!fresh && cached?.guildId === guildId && Date.now() - cached.at < GUILD_CACHE_MS) {
-    await loadGuide();
+    await Promise.all([me, loadGuide()]);
     state.guild = cached.data;
     return cached.data;
   }
   // Every server page links to its guide topic, so the guide loads alongside.
-  [state.guild] = await Promise.all([api(`/api/guilds/${guildId}`), loadGuide()]);
+  [state.guild] = await Promise.all([api(`/api/guilds/${guildId}`), loadGuide(), me]);
   state.cache = { guildId, data: state.guild, at: Date.now() };
   return state.guild;
 }

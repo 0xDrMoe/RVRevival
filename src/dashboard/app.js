@@ -196,6 +196,7 @@ import { botCommandCatalog } from "../permissions/catalog.js";
 import { normalizeCommandRules } from "../permissions/commandRules.js";
 import { CUSTOM, InvalidPreset, planPreset } from "../permissions/presets.js";
 import { pageRenderer, publicRobots, publicSitemap } from "./seo.js";
+import { compressedAsset } from "./staticAssets.js";
 import { parseTranscriptData } from "../transcripts/snapshot.js";
 import { ticketTranscriptPage } from "../transcripts/ticketPage.js";
 import { renderNotice } from "../transcripts/render.js";
@@ -223,7 +224,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
 export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
-const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css)\?v=[0-9a-f]{12}$/;
+const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css|json)\?v=[0-9a-f]{12}$/;
 const LONG_LIVED_ASSET = /^\/(?:fonts\/[\w.-]+|og-image\.jpg|favicon\.svg)$/;
 
 // The scripts in public/ import each other ("./fun.js"). Sent as they are,
@@ -242,6 +243,50 @@ export function versionedScripts(version, folder = PUBLIC_FOLDER) {
   }
   return scripts;
 }
+
+// What a script needs before it can run: itself and everything it imports up
+// front (not `import()`), followed through, as versioned addresses. The page
+// names these in <link rel="modulepreload">, so the browser fetches them all
+// at once instead of finding each layer only after the one above has arrived.
+const STATIC_IMPORT = /^import\s(?:[^;]*?\sfrom\s+)?"\.(\/[\w.-]+\.js)\?v=[0-9a-f]+";/gm;
+export function scriptsNeeded(scripts, entries) {
+  const found = new Set();
+  const visit = (path) => {
+    if (found.has(path) || scripts[path] === undefined) {
+      return;
+    }
+    found.add(path);
+    for (const [, imported] of scripts[path].matchAll(STATIC_IMPORT)) {
+      visit(imported);
+    }
+  };
+  entries.forEach(visit);
+  return [...found];
+}
+
+// The <link> tags for the page at `pathname`. Every page runs app.js; the
+// signed-in pages also run dashboard.js and show Guide links, and the public
+// Guide reads the Guide. Fetching those alongside app.js, instead of once
+// app.js has run and asked for them, takes whole round trips off the wait.
+const SIGNED_IN_PAGE = /^\/(?:g|servers|dev)(?:\/|$)/;
+const GUIDE_PAGE = /^\/guide(?:\/|$)/;
+export function preloadTags(scripts, version, pathname) {
+  const entries = ["/app.js"];
+  if (SIGNED_IN_PAGE.test(pathname)) {
+    entries.push("/dashboard.js", "/guide.js");
+  } else if (GUIDE_PAGE.test(pathname)) {
+    entries.push("/guide.js");
+  }
+  return [
+    // The page's words. `crossorigin` makes this match the script's own fetch().
+    `<link rel="preload" href="/locales/en.json?v=${version}" as="fetch" crossorigin="anonymous" />`,
+    // app.js itself is the page's <script>.
+    ...scriptsNeeded(scripts, entries)
+      .filter((path) => path !== "/app.js")
+      .map((path) => `<link rel="modulepreload" href="${path}?v=${version}" />`),
+  ].join("\n    ");
+}
+const PRELOAD_MARKER = "<!--%PRELOAD%-->";
 
 // A short hash of everything in public/, so links carrying it change on deploy.
 export function assetVersion(folder = PUBLIC_FOLDER) {
@@ -505,9 +550,22 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   await app.register(fastifyCompress, { brotliOptions: { params: { [zlib.BROTLI_PARAM_QUALITY]: 5 } } });
   // The page's scripts, with their imports versioned (versionedScripts). Every
   // other file in public/ is sent as it is.
+  // These, the stylesheet and the page's words are the site's big downloads:
+  // each is compressed once and kept (staticAssets.js), not on every request.
   const publicVersion = assetVersion();
-  for (const [path, text] of Object.entries(versionedScripts(publicVersion))) {
-    app.get(path, (_request, reply) => reply.header("Cache-Control", "public, max-age=0").type("text/javascript; charset=utf-8").send(text));
+  const scripts = versionedScripts(publicVersion);
+  const serveKept = (path, text, contentType) => {
+    const asset = compressedAsset(text, contentType);
+    app.get(path, (request, reply) => asset.send(request, reply.header("Cache-Control", "public, max-age=0")));
+  };
+  for (const [path, text] of Object.entries(scripts)) {
+    serveKept(path, text, "text/javascript; charset=utf-8");
+  }
+  serveKept("/style.css", readFileSync(`${PUBLIC_FOLDER}style.css`, "utf8"), "text/css; charset=utf-8");
+  for (const name of readdirSync(`${PUBLIC_FOLDER}locales`)) {
+    if (/^[\w-]+\.json$/.test(name)) {
+      serveKept(`/locales/${name}`, readFileSync(`${PUBLIC_FOLDER}locales/${name}`, "utf8"), "application/json; charset=utf-8");
+    }
   }
   await app.register(fastifyStatic, { root: PUBLIC_FOLDER, index: false });
 
@@ -521,14 +579,24 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     readFileSync(new URL("./public/index.html", import.meta.url), "utf8").replaceAll("%VERSION%", publicVersion),
     baseUrl,
   );
+  // Three sets of preload tags at most, worked out once each.
+  const preloads = new Map();
+  const preloadsFor = (pathname) => {
+    const kind = SIGNED_IN_PAGE.test(pathname) ? "signed-in" : GUIDE_PAGE.test(pathname) ? "guide" : "public";
+    if (!preloads.has(kind)) {
+      preloads.set(kind, preloadTags(scripts, publicVersion, pathname));
+    }
+    return preloads.get(kind);
+  };
   const sendPage = (request, reply) => {
     const queryAt = request.url.indexOf("?");
     const pathname = queryAt === -1 ? request.url : request.url.slice(0, queryAt);
     const search = queryAt === -1 ? "" : request.url.slice(queryAt);
+    const page = pathname === "/index.html" ? "/" : pathname;
     return reply
       .header("Cache-Control", "no-cache")
       .type("text/html; charset=utf-8")
-      .send(renderPage(pathname === "/index.html" ? "/" : pathname, search));
+      .send(renderPage(page, search).replace(PRELOAD_MARKER, () => preloadsFor(page)));
   };
   app.get("/", sendPage);
   app.get("/index.html", sendPage);
@@ -925,6 +993,12 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     }
     if (!guild || !access || (manage && access !== Access.MANAGE)) {
       return refuse(403, "forbidden");
+    }
+    // Pages are shown what Discord said a moment ago (discordApi.js keeps it
+    // for a few minutes). A change is checked against what Discord says now:
+    // who owns the server, and which roles and channels exist.
+    if (!READ_METHODS.has(request.method) && typeof discord.settleGuild === "function") {
+      await discord.settleGuild(guildId).catch(() => {});
     }
     return { session, guildId, access };
   }
@@ -1413,7 +1487,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const [guild, channels, me] = await Promise.all([
       discord.guild(guildId),
       discord.channels(guildId),
-      discord.botMember(guildId).catch((error) => {
+      (discord.botMemberKept ?? discord.botMember)(guildId).catch((error) => {
         logger.debug("Couldn't read the bot's member for the checkup", { guildId, error });
         return null;
       }),
@@ -1436,7 +1510,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const [guild, channels, me] = await Promise.all([
       discord.guild(guildId),
       discord.channels(guildId),
-      discord.botMember(guildId).catch((error) => {
+      (discord.botMemberKept ?? discord.botMember)(guildId).catch((error) => {
         logger.debug("Couldn't read the bot's member for the permission check", { guildId, error });
         return null;
       }),
