@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.26.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The site and dashboard load faster: everything a page needs is fetched at once, and less is downloaded on a first visit.",
+          "Moving between a server's pages no longer waits on Discord for details the dashboard was shown moments ago.",
+          "Returning visitors reuse more of what their browser already has.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.25.0",
     date: "2026-12-09",
     changes: [

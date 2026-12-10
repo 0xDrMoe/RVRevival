@@ -12,11 +12,10 @@
     <!-- Marks the page as scripted before anything is painted (see below). -->
     <script src="/boot.js?v=%VERSION%"></script>
     <link rel="stylesheet" href="/style.css?v=%VERSION%" />
-    <!-- Fetched at once instead of after app.js has loaded. -->
-    <link rel="modulepreload" href="/ui.js" />
-    <link rel="modulepreload" href="/pageMeta.js" />
-    <link rel="modulepreload" href="/fun.js" />
-    <link rel="preload" href="/locales/en.json" as="fetch" crossorigin="anonymous" />
+    <!-- Everything the page's script needs, fetched at once instead of layer
+         by layer as each script arrives. The server lists them (preloadTags
+         in ../app.js), under the same versioned addresses the scripts use. -->
+    <!--%PRELOAD%-->
     <script type="module" src="/app.js?v=%VERSION%"></script>
   </head>
   <body>
