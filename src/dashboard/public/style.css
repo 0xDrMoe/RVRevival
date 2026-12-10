@@ -5971,6 +5971,14 @@ a.tk-row:hover {
   margin-bottom: 6px;
 }
 
+.question-choices-field {
+  grid-column: 1 / -1;
+}
+
+.question-row .field[hidden] {
+  display: none;
+}
+
 @media (max-width: 900px) {
   .question-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

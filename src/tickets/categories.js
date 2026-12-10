@@ -29,7 +29,11 @@ export const MAX_NAME_FORMAT_LENGTH = 90;
 export const MAX_TICKET_ROLES = 10;
 
 export const BUTTON_STYLES = ["primary", "secondary", "success", "danger"];
-export const QUESTION_STYLES = ["short", "paragraph"];
+// "choice" is a pick-one list (`choices`) instead of a text box.
+export const QUESTION_STYLES = ["short", "paragraph", "choice"];
+export const MIN_QUESTION_CHOICES = 2;
+export const MAX_QUESTION_CHOICES = 10;
+export const MAX_CHOICE_LENGTH = 80;
 
 const ID = /^[a-z0-9]{1,12}$/;
 const SNOWFLAKE = /^\d{17,20}$/;
@@ -67,6 +71,23 @@ function readQuestion(value, problem, where) {
   const style = QUESTION_STYLES.includes(question.style) ? question.style : "paragraph";
   if (question.style !== undefined && question.style !== null && !QUESTION_STYLES.includes(question.style)) {
     problem(`${where}: "${label}" has an unknown answer size.`);
+  }
+  if (style === "choice") {
+    // The choices, tidied and without repeats (the member's pick is matched by position).
+    const choices = [...new Set((Array.isArray(question.choices) ? question.choices : []).map(clean).filter(Boolean))];
+    if (choices.length < MIN_QUESTION_CHOICES || choices.length > MAX_QUESTION_CHOICES || choices.some((choice) => choice.length > MAX_CHOICE_LENGTH)) {
+      problem(`${where}: "${label}" needs ${MIN_QUESTION_CHOICES} to ${MAX_QUESTION_CHOICES} choices of up to ${MAX_CHOICE_LENGTH} characters each.`);
+      return null;
+    }
+    return {
+      label,
+      placeholder: placeholder && placeholder.length <= MAX_PLACEHOLDER_LENGTH ? placeholder : null,
+      style,
+      required: question.required !== false,
+      minLength: null,
+      maxLength: null,
+      choices,
+    };
   }
   const minLength = question.minLength === undefined || question.minLength === null ? null : question.minLength;
   const maxLength = question.maxLength === undefined || question.maxLength === null ? null : question.maxLength;

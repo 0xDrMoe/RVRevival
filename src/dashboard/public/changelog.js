@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.32.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: ["Ticket form questions can be a **pick-one list**: give 2 to 10 choices and members choose from a dropdown instead of typing. Set it under a ticket type's questions on the Tickets page."],
+      },
+    ],
+  },
+  {
     version: "3.31.0",
     date: "2026-12-10",
     changes: [
