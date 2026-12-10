@@ -10,16 +10,22 @@
 // keep Pro, and the others are back on free until they pay again or change
 // their picks. Nothing is ever deleted because a subscription ended.
 //
-// Saved in data/bot.db (migrations 56 and 57). The bot writes Discord's changes, the
+// Saved in data/bot.db (migrations 56, 57 and 77). The bot writes Discord's changes, the
 // dashboard writes Stripe's and the picks; both read on every check.
 
 // "gift": a gift code someone redeemed (gifts.js). "reward": a free month for
 // bringing a new subscriber (referrals.js). Both are time-limited and start
 // when the one before them ends (starts_at).
+import { LIFETIME, normalizeTier, Tier, TIERS } from "../dashboard/public/planLimits.js";
+
+// What a subscription is for: Pro, or Pro with custom branding (planLimits.js).
+export { Tier, TIERS, LIFETIME };
+
 export const Provider = Object.freeze({ DISCORD: "discord", STRIPE: "stripe", GIFT: "gift", REWARD: "reward" });
 // The providers people pay through.
 export const PAID_PROVIDERS = Object.freeze([Provider.DISCORD, Provider.STRIPE]);
 const DAY_MS = 24 * 60 * 60 * 1000;
+const PERIODS = ["month", "year", LIFETIME];
 export const PROVIDERS = Object.freeze(Object.values(Provider));
 export const SubscriptionStatus = Object.freeze({ ACTIVE: "active", ENDED: "ended" });
 export const SERVERS_PER_SUBSCRIPTION = 3;
@@ -41,9 +47,12 @@ const ACTIVE = "status = 'active' AND (ends_at IS NULL OR ends_at > :now) AND (s
 // Each person's picks, numbered by when they were made, against how many
 // servers their active subscriptions give. A pick counts while its number fits.
 const COUNTED_PICKS = `
-  WITH totals AS (SELECT user_id, SUM(servers) AS servers FROM subscriptions WHERE ${ACTIVE} GROUP BY user_id),
+  WITH totals AS (
+    SELECT user_id, SUM(servers) AS servers, SUM(CASE WHEN tier = 'branding' THEN servers ELSE 0 END) AS branding
+    FROM subscriptions WHERE ${ACTIVE} GROUP BY user_id),
   picks AS (SELECT user_id, guild_id, added_at, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY added_at, guild_id) AS n FROM pro_servers)
-  SELECT picks.user_id, picks.guild_id, picks.added_at, picks.n <= COALESCE(totals.servers, 0) AS counted
+  SELECT picks.user_id, picks.guild_id, picks.added_at, picks.n <= COALESCE(totals.servers, 0) AS counted,
+    picks.n <= COALESCE(totals.branding, 0) AS branding
   FROM picks LEFT JOIN totals ON totals.user_id = picks.user_id`;
 
 const toSubscription = (row) => ({
@@ -62,6 +71,7 @@ const toSubscription = (row) => ({
   startsAt: row.starts_at ?? null,
   cancels: row.cancels === 1,
   providerStatus: row.provider_status ?? null,
+  tier: normalizeTier(row.tier),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -74,17 +84,19 @@ export class SubscriptionStore {
     this.#now = now;
     this.#statements = {
       upsert: db.prepare(
-        `INSERT INTO subscriptions (provider, external_id, user_id, status, servers, ends_at, customer_id, period, amount, currency, renews_at, cancels, provider_status, created_at, updated_at)
-         VALUES (:provider, :externalId, :userId, :status, :servers, :endsAt, :customerId, :period, :amount, :currency, :renewsAt, :cancels, :providerStatus, :at, :at)
+        `INSERT INTO subscriptions (provider, external_id, user_id, status, servers, ends_at, customer_id, period, amount, currency, renews_at, cancels, provider_status, tier, created_at, updated_at)
+         VALUES (:provider, :externalId, :userId, :status, :servers, :endsAt, :customerId, :period, :amount, :currency, :renewsAt, :cancels, :providerStatus, :tier, :at, :at)
          ON CONFLICT (provider, external_id) DO UPDATE SET user_id = excluded.user_id, status = excluded.status, servers = excluded.servers,
            ends_at = excluded.ends_at, customer_id = COALESCE(excluded.customer_id, subscriptions.customer_id),
            period = COALESCE(excluded.period, subscriptions.period), amount = COALESCE(excluded.amount, subscriptions.amount),
            currency = COALESCE(excluded.currency, subscriptions.currency), renews_at = excluded.renews_at, cancels = excluded.cancels,
-           provider_status = excluded.provider_status, updated_at = excluded.updated_at`,
+           provider_status = excluded.provider_status, tier = excluded.tier, updated_at = excluded.updated_at`,
       ),
       get: db.prepare("SELECT * FROM subscriptions WHERE provider = ? AND external_id = ?"),
       forUser: db.prepare("SELECT * FROM subscriptions WHERE user_id = ? ORDER BY created_at DESC, id DESC"),
       servers: db.prepare(`SELECT COALESCE(SUM(servers), 0) AS servers FROM subscriptions WHERE user_id = :userId AND ${ACTIVE}`),
+      brandingServers: db.prepare(`SELECT COALESCE(SUM(servers), 0) AS servers FROM subscriptions WHERE user_id = :userId AND tier = 'branding' AND ${ACTIVE}`),
+      guildBranding: db.prepare(`SELECT 1 FROM (${COUNTED_PICKS}) WHERE guild_id = :guildId AND counted AND branding LIMIT 1`),
       customer: db.prepare("SELECT customer_id FROM subscriptions WHERE user_id = ? AND provider = 'stripe' AND customer_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1"),
       customerUser: db.prepare("SELECT user_id FROM subscriptions WHERE provider = 'stripe' AND customer_id = ? ORDER BY updated_at DESC LIMIT 1"),
       picks: db.prepare(`SELECT * FROM (${COUNTED_PICKS}) WHERE user_id = :userId ORDER BY added_at, guild_id`),
@@ -105,8 +117,8 @@ export class SubscriptionStore {
   }
 
   // Saves what a provider says about one subscription. `customerId`,
-  // `period`, `amount` and `currency` left out keep the ones saved. Returns
-  // the saved subscription.
+  // `period`, `amount` and `currency` left out keep the ones saved. `tier`
+  // left out is Pro. Returns the saved subscription.
   save({
     provider,
     externalId,
@@ -121,6 +133,7 @@ export class SubscriptionStore {
     renewsAt = null,
     cancels = false,
     providerStatus = null,
+    tier = Tier.PRO,
   }) {
     if (!PROVIDERS.includes(provider) || typeof externalId !== "string" || !externalId || !SNOWFLAKE.test(String(userId))) {
       throw new TypeError("A subscription needs a provider, its ID there and the buyer's Discord user ID.");
@@ -137,12 +150,13 @@ export class SubscriptionStore {
       servers,
       endsAt,
       customerId,
-      period: period === "month" || period === "year" ? period : null,
+      period: PERIODS.includes(period) ? period : null,
       amount: whole(amount),
       currency: typeof currency === "string" && /^[a-z]{3}$/i.test(currency) ? currency.toLowerCase() : null,
       renewsAt: whole(renewsAt),
       cancels: cancels ? 1 : 0,
       providerStatus: typeof providerStatus === "string" ? providerStatus.slice(0, 32) : null,
+      tier: normalizeTier(tier),
       at: this.#now(),
     });
     return toSubscription(this.#statements.get.get(provider, externalId));
@@ -191,6 +205,11 @@ export class SubscriptionStore {
     return Math.min(Number(this.#statements.servers.get({ userId: String(userId), now: this.#now() }).servers), MAX_PRO_SERVERS);
   }
 
+  // How many of those servers also get custom branding: the ones picked first.
+  brandingServers(userId) {
+    return Math.min(Number(this.#statements.brandingServers.get({ userId: String(userId), now: this.#now() }).servers), MAX_PRO_SERVERS);
+  }
+
   // The person's Stripe customer, for the billing portal, or null.
   customerOf(userId) {
     return this.#statements.customer.get(String(userId))?.customer_id ?? null;
@@ -201,9 +220,10 @@ export class SubscriptionStore {
     return customerId ? (this.#statements.customerUser.get(String(customerId))?.user_id ?? null) : null;
   }
 
-  // The servers a person picked, oldest pick first: [{ guildId, addedAt, counted }].
+  // The servers a person picked, oldest pick first:
+  // [{ guildId, addedAt, counted, branding }].
   picks(userId) {
-    return this.#statements.picks.all({ userId: String(userId), now: this.#now() }).map((row) => ({ guildId: row.guild_id, addedAt: row.added_at, counted: Boolean(row.counted) }));
+    return this.#statements.picks.all({ userId: String(userId), now: this.#now() }).map((row) => ({ guildId: row.guild_id, addedAt: row.added_at, counted: Boolean(row.counted), branding: Boolean(row.branding) }));
   }
 
   // Puts the person's Pro on a server. Refuses ("no-servers") when every
@@ -234,6 +254,11 @@ export class SubscriptionStore {
   // Who gives this server Pro right now, or null.
   proFrom(guildId) {
     return this.#statements.guildPro.get({ guildId: String(guildId), now: this.#now() })?.user_id ?? null;
+  }
+
+  // Whether someone's custom branding subscription covers this server right now.
+  brandingFrom(guildId) {
+    return Boolean(this.#statements.guildBranding.get({ guildId: String(guildId), now: this.#now() }));
   }
 
   // Every server that has Pro from a subscription right now.

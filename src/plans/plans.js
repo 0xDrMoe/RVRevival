@@ -134,6 +134,16 @@ export class PlanStore {
     return this.get(guildId).plan;
   }
 
+  // Whether the server has custom branding (its own bot): a custom branding
+  // subscription covers it, or the developers gave it Pro. A trial doesn't.
+  branding(guildId) {
+    if (this.subscriptions.brandingFrom(guildId)) {
+      return true;
+    }
+    const state = this.get(guildId);
+    return state.plan === Plan.PRO && state.source === ProSource.GRANT;
+  }
+
   // A developer grant (or taking Pro away with plan "free"). `expiresAt` null
   // = no end. A server that had a trial keeps that noted.
   grant(guildId, plan, { by = null, source = ProSource.GRANT, expiresAt = null, note = null } = {}) {
@@ -192,6 +202,23 @@ export function planOf(guildId) {
     return Plan.FREE;
   }
 }
+
+// Whether the server has custom branding. A plan source that only knows plans
+// (tests) counts Pro as having it.
+export function brandingOf(guildId) {
+  if (!guildId) {
+    return false;
+  }
+  try {
+    return typeof source.branding === "function" ? Boolean(source.branding(guildId)) : normalizePlan(source.plan(guildId)) === Plan.PRO;
+  } catch {
+    return false;
+  }
+}
+
+// Whether the server's own bot may run: it has custom branding, or the bot
+// was set up while custom bots came with Pro (`kept`) and the server has Pro.
+export const customBotAllowed = (guildId, bot = null) => brandingOf(guildId) || (bot?.kept === true && planOf(guildId) === Plan.PRO);
 
 // Every server with Pro right now (empty until usePlanStore, or when it can't be read).
 export function proGuildIds() {

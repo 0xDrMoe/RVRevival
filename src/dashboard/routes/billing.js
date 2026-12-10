@@ -5,8 +5,10 @@
 //                                    picked, and the ways to buy
 //   POST   /api/guilds/:id/pro       puts their Pro on a server they manage
 //   DELETE /api/pro/servers/:guildId takes it off again
-//   POST   /api/pro/checkout         a Stripe Checkout page to subscribe by card,
-//                                    { period: "month" | "year" } (month if left out)
+//   POST   /api/pro/checkout         a Stripe Checkout page to pay by card,
+//                                    { period: "month" | "year" | "lifetime",
+//                                    tier: "pro" | "branding" } (monthly Pro
+//                                    if left out; lifetime is paid once)
 //   POST   /api/pro/portal           a Stripe billing portal page (card, cancel)
 //   POST   /api/pro/gift-checkout    a Stripe Checkout page to buy a gift code,
 //                                    { period: "month" | "year" }
@@ -25,7 +27,7 @@ import { GiftRefused, GiftStore } from "../../plans/gifts.js";
 import { cleanReferralCode, ReferralStore } from "../../plans/referrals.js";
 import { ApplicationRefused, APPLICATION_KINDS, MAX_ABOUT, MIN_ABOUT } from "../../plans/proApplications.js";
 import { TRIAL_DAYS } from "../../plans/plans.js";
-import { PRO_PRICES } from "../public/planLimits.js";
+import { BUY_PERIODS, LIFETIME, PLAN_PRICES, PRO_PRICES, Tier, TIERS } from "../public/planLimits.js";
 import { apiMessage } from "../apiMessages.js";
 
 export const STRIPE_HOOK_PATH = "/hooks/stripe";
@@ -52,6 +54,8 @@ export function registerBillingRoutes(app, options) {
         yearlyPriceId: config.stripe.yearlyPriceId ?? null,
         managedPayments: config.stripe.managedPayments === true,
         giftPriceIds: config.stripe.giftPriceIds ?? {},
+        lifetimePriceId: config.stripe.lifetimePriceId ?? null,
+        brandingPriceIds: { month: config.stripe.brandingPriceId ?? null, year: config.stripe.brandingYearlyPriceId ?? null, lifetime: config.stripe.brandingLifetimePriceId ?? null },
       })) : null;
   // The launch offer: on while its coupon is set and its last day hasn't passed.
   const launchOn = () => Boolean(stripe && config.stripe?.launchCoupon && config.launchEndsAt && Date.now() < config.launchEndsAt);
@@ -70,7 +74,7 @@ export function registerBillingRoutes(app, options) {
   // A referral's free month as a credit on the referrer's next card invoice,
   // when they pay by card; false sends a month of Pro instead.
   async function referralCredit(referrerId) {
-    const paying = subscriptions.forUser(referrerId).find((entry) => entry.provider === "stripe" && entry.active && !entry.cancels);
+    const paying = subscriptions.forUser(referrerId).find((entry) => entry.provider === "stripe" && entry.active && !entry.cancels && entry.period !== LIFETIME);
     const customerId = paying ? subscriptions.customerOf(referrerId) : null;
     if (!customerId || typeof stripe?.credit !== "function") {
       return false;
@@ -98,6 +102,31 @@ export function registerBillingRoutes(app, options) {
     }
     const sold = Object.values(BillingPeriod).filter((period) => typeof stripe.sells !== "function" || stripe.sells(period));
     return Object.fromEntries(sold.map((period) => [period, priceCache.read[period] ?? PRO_PRICES[period]]));
+  }
+
+  // Every plan Checkout sells, { pro: { month, year, lifetime }, branding: ... }
+  // with each one's price: Stripe's own when the key may read it, else
+  // PLAN_PRICES. A visitor (`all`) sees every plan there is, to know what it
+  // costs before card payments are set up.
+  let planCache = null;
+  async function planPrices({ all = false } = {}) {
+    const sells = (period, tier) => (stripe ? (typeof stripe.sells !== "function" ? tier === Tier.PRO && period !== LIFETIME : stripe.sells(period, tier)) : false);
+    if (stripe && (!planCache || Date.now() - planCache.at > PRICES_MS)) {
+      const read = {};
+      for (const tier of TIERS) {
+        read[tier] = typeof stripe.prices === "function" ? await stripe.prices(tier).catch(() => ({})) : {};
+      }
+      planCache = { at: Date.now(), read };
+    }
+    const anySold = TIERS.some((tier) => BUY_PERIODS.some((period) => sells(period, tier)));
+    const result = {};
+    for (const tier of TIERS) {
+      const periods = BUY_PERIODS.filter((period) => sells(period, tier) || (all && !anySold));
+      if (periods.length > 0) {
+        result[tier] = Object.fromEntries(periods.map((period) => [period, planCache?.read?.[tier]?.[period] ?? PLAN_PRICES[tier][period]]));
+      }
+    }
+    return result;
   }
 
   async function fillIn(userId) {
@@ -149,12 +178,16 @@ export function registerBillingRoutes(app, options) {
       gifts: gifts.boughtBy(session.userId).map((gift) => ({ code: gift.code, period: gift.period, createdAt: gift.createdAt, redeemed: Boolean(gift.redeemedBy), redeemedAt: gift.redeemedAt })),
       referral: { code: referrals.codeFor(session.userId), link: `${config.url}/pro?ref=${referrals.codeFor(session.userId)}`, ...referrals.counts(session.userId) },
       prices: await prices(),
+      plans: await planPrices(),
       trialDays: TRIAL_DAYS,
       perSubscription: SERVERS_PER_SUBSCRIPTION,
       servers: subscriptions.servers(session.userId),
+      // How many of those servers also get custom branding (the first picked).
+      brandingServers: subscriptions.brandingServers(session.userId),
       billingPortal: Boolean(stripe && subscriptions.customerOf(session.userId)),
       subscriptions: subscriptions.forUser(session.userId).map((entry) => ({
         provider: entry.provider,
+        tier: entry.tier,
         startsAt: entry.startsAt,
         active: entry.active,
         servers: entry.servers,
@@ -172,7 +205,7 @@ export function registerBillingRoutes(app, options) {
       })),
       picks: subscriptions.picks(session.userId).map((pick) => {
         const guild = byId.get(pick.guildId);
-        return { guildId: pick.guildId, name: guild?.name ?? null, icon: guild?.icon ?? null, counted: pick.counted, botPresent: botGuilds.has(pick.guildId) };
+        return { guildId: pick.guildId, name: guild?.name ?? null, icon: guild?.icon ?? null, counted: pick.counted, branding: pick.counted && pick.branding, botPresent: botGuilds.has(pick.guildId) };
       }),
     };
   }
@@ -187,6 +220,8 @@ export function registerBillingRoutes(app, options) {
       launch: launchOn() ? { endsAt: config.launchEndsAt } : null,
       // Without a way to pay yet, the page still says what Pro will cost.
       prices: Object.keys(shown).length > 0 ? shown : PRO_PRICES,
+      plans: await planPrices({ all: true }),
+      brandingServers: 0,
       trialDays: TRIAL_DAYS,
       perSubscription: SERVERS_PER_SUBSCRIPTION,
       servers: 0,
@@ -251,8 +286,24 @@ export function registerBillingRoutes(app, options) {
       return reply.code(404).send({ error: "no-card", ...apiMessage("proNoCard") });
     }
     const period = request.body?.period ?? BillingPeriod.MONTH;
-    if (!Object.values(BillingPeriod).includes(period) || !stripe.sells(period)) {
+    const tier = request.body?.tier ?? Tier.PRO;
+    if (!BUY_PERIODS.includes(period) || !TIERS.includes(tier) || !stripe.sells(period, tier)) {
       return reply.code(400).send({ error: "bad-period" });
+    }
+    if (period === LIFETIME) {
+      try {
+        const url = await stripe.lifetimeCheckout({
+          tier,
+          userId: session.userId,
+          successUrl: `${config.url}/pro?paid=1`,
+          cancelUrl: `${config.url}/pro`,
+          customerId: subscriptions.customerOf(session.userId),
+        });
+        return { url };
+      } catch (error) {
+        logger.error("Couldn't open Stripe Checkout for a lifetime plan", { userId: session.userId, error });
+        return reply.code(502).send({ error: "stripe", ...apiMessage("proStripeDown") });
+      }
     }
     // A referral only counts for someone who never paid for Pro, and never for yourself.
     const ref = typeof request.body?.ref === "string" ? cleanReferralCode(request.body.ref) : null;
@@ -260,11 +311,12 @@ export function registerBillingRoutes(app, options) {
     try {
       const url = await stripe.checkout({
         period,
+        tier,
         userId: session.userId,
         successUrl: `${config.url}/pro?paid=1`,
         cancelUrl: `${config.url}/pro`,
         customerId: subscriptions.customerOf(session.userId),
-        coupon: period === BillingPeriod.MONTH && launchFor(session.userId) ? config.stripe.launchCoupon : null,
+        coupon: period === BillingPeriod.MONTH && tier === Tier.PRO && launchFor(session.userId) ? config.stripe.launchCoupon : null,
         referrer,
         trialDays: cardTrialFor(session.userId) ? TRIAL_DAYS : null,
       });
@@ -387,7 +439,7 @@ export function registerBillingRoutes(app, options) {
         const onReward = ({ kind }) => logger.info("Referral rewarded", { kind });
         const saved = await handleStripeEvent(event, { stripe, subscriptions, gifts, referrals, credit: referralCredit, onRisk, onReward });
         if (saved) {
-          logger.info("Pro subscription by card changed", { userId: saved.userId, status: saved.status, event: event.type });
+          logger.info("Pro subscription by card changed", { userId: saved.userId, status: saved.status, tier: saved.tier, period: saved.period, event: event.type });
         }
       } catch (error) {
         // Stripe tries again later.

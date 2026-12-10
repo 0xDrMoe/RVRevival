@@ -18,7 +18,7 @@
 // Command pages also have command, related and usages (see guideCommands.js).
 
 import { COMMAND_PARTS } from "./guideCommands.js";
-import { PLAN_LIMITS, PRO_PRICES } from "./planLimits.js";
+import { PLAN_LIMITS, PLAN_PRICES, PRO_PRICES } from "./planLimits.js";
 import { VARIABLE_CONTEXTS, VARIABLES, contextsUsing } from "./variables.js";
 
 // A Pro price in US dollars, "$4.99".
@@ -234,7 +234,8 @@ const FEATURE_PARTS = [
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
           "**Try Pro.** The server owner can start one free 7-day trial per server from that card. Nothing is charged, and it ends by itself. Rabble sends the owner a DM two days before the trial ends and when it has ended, and the card says so too.",
-          `**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe with a card: ${usd(PRO_PRICES.month)} a month, or ${usd(PRO_PRICES.year)} a year. Each subscription covers 3 servers you manage.`,
+          `**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe with a card: ${usd(PRO_PRICES.month)} a month, ${usd(PRO_PRICES.year)} a year, or ${usd(PLAN_PRICES.pro.lifetime)} once for a lifetime plan. Each one covers 3 servers you manage.`,
+          `**Custom branding.** The same page has a second plan with everything in Pro plus your own bot (see **Custom bot**): ${usd(PLAN_PRICES.branding.month)} a month, ${usd(PLAN_PRICES.branding.year)} a year, or ${usd(PLAN_PRICES.branding.lifetime)} once.`,
           "**Pick your servers.** On the same page, press **Use Pro here** next to a server. You can move Pro to another server any time.",
           "**Partner, small and non-profit servers** can ask the Rabble team for Pro for free.",
         ],
@@ -249,6 +250,8 @@ const FEATURE_PARTS = [
           "**Billing.** Pro is paid at the start of each month or year and renews by itself on the same date. Stripe handles the payment, sends receipts and adds any sales tax, VAT or GST for where you live; prices are in US dollars and checkout may show your own currency.",
           "**Manage billing** on the Pro page changes your card, switches between monthly and yearly, shows invoices and cancels. Cancelling stops the next payment; Pro stays until the end of the month or year you paid for.",
           "Need Pro on more than 3 servers? Each extra subscription adds 3 more.",
+          "**Lifetime plans** are paid once and never renew. They last for as long as Rabble runs. If you also have a subscription, cancel it under **Manage billing** so you aren't charged again.",
+          "**Changing plans.** To move between Pro and Custom branding, use **Manage billing** instead of subscribing a second time. With both kinds of plan, Custom branding covers the servers you picked first.",
           "**Gifts and referrals.** On the Pro page, buy Pro as a gift code for someone else, redeem a code you were given, or share your referral link: you get a free month for each new subscriber it brings.",
           "**Free Pro program.** Non-profit, education, partner and community servers can ask for Pro for free at the bottom of the Pro page. The Rabble team reads every request.",
           "**Supporter roles.** Everyone with Pro gets a supporter role in the Rabble support server. On a Pro server, the Overview's plan card can name a Pro supporter role the bot gives to whoever gives the server Pro.",
@@ -1795,7 +1798,7 @@ const FEATURE_PARTS = [
           "Logs, cases, the starboard and giveaways keep their own colours, because there the colour means something.",
           "Panels already posted pick up a new colour the next time they're updated.",
           "Discord limits how often a bot's profile can change, so save changes together.",
-          "On Pro, **Custom bot** goes further: every feature runs under your own bot, with its name everywhere, also in the command list and DMs.",
+          "On the Custom branding plan, **Custom bot** goes further: every feature runs under your own bot, with its name everywhere, also in the command list and DMs.",
         ],
       },
       {
@@ -1804,7 +1807,7 @@ const FEATURE_PARTS = [
         icon: "bot",
         tone: "purple",
         page: "custombot",
-        summary: "Pro: run every feature under your own bot, with its own name, picture and profile everywhere in Discord.",
+        summary: "Custom branding plan: run every feature under your own bot, with its own name, picture and profile everywhere in Discord.",
         who: "The server's owner.",
         steps: [
           "In the Discord Developer Portal, create a **New Application**. On its **Bot** tab, set the picture and turn on **Server Members Intent** and **Message Content Intent**.",
@@ -1818,6 +1821,8 @@ const FEATURE_PARTS = [
           "The token is stored encrypted. Nobody can read it back, and only the owner can change it.",
           "**Pause** hands the server back to Rabble without forgetting your bot.",
           "One bot application per server.",
+          "The Custom branding plan covers 3 servers, like Pro, and includes everything in Pro. Get it on the **Rabble Pro** page.",
+          "A bot set up while custom bots were part of Pro keeps running for as long as its server has Pro.",
         ],
       },
       {

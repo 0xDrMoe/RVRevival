@@ -6,7 +6,7 @@
 
 import { InvalidBotToken, checkBotToken } from "../../customBots/discordCheck.js";
 import { INVITE_PERMISSIONS } from "../../guilds/invite.js";
-import { Plan, planOf } from "../../plans/plans.js";
+import { customBotAllowed } from "../../plans/plans.js";
 import { apiMessage } from "../apiMessages.js";
 
 // The invite link for a server's own bot, for that server only.
@@ -22,7 +22,8 @@ export function registerCustomBotRoutes(app, { discord, customBots, config, requ
     const bot = customBots.get(guildId);
     return {
       available: customBots.available,
-      pro: planOf(guildId) === Plan.PRO,
+      // Whether the server may run its own bot (custom branding).
+      pro: customBotAllowed(guildId, bot),
       isOwner,
       bot: bot && {
         appId: bot.appId,
@@ -73,8 +74,8 @@ export function registerCustomBotRoutes(app, { discord, customBots, config, requ
     if (!customBots.available) {
       return reply.code(503).send({ error: "custom-bots-off", ...apiMessage("customBotsOff") });
     }
-    if (planOf(guildId) !== Plan.PRO) {
-      return reply.code(403).send({ error: "pro-only", ...apiMessage("proOnly") });
+    if (!customBotAllowed(guildId, customBots.get(guildId))) {
+      return reply.code(403).send({ error: "pro-only", ...apiMessage("brandingOnly") });
     }
     const token = typeof request.body?.token === "string" ? request.body.token.trim() : "";
     let checked;
@@ -115,8 +116,8 @@ export function registerCustomBotRoutes(app, { discord, customBots, config, requ
     if (!bot) {
       return reply.code(404).send({ error: "not-found", ...apiMessage("customBotNone") });
     }
-    if (enabled && planOf(guildId) !== Plan.PRO) {
-      return reply.code(403).send({ error: "pro-only", ...apiMessage("proOnly") });
+    if (enabled && !customBotAllowed(guildId, bot)) {
+      return reply.code(403).send({ error: "pro-only", ...apiMessage("brandingOnly") });
     }
     if (bot.enabled !== enabled) {
       customBots.setEnabled(guildId, enabled);

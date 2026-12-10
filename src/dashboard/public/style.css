@@ -12776,7 +12776,7 @@ dialog.appearance::backdrop {
 /* The landing page's Free and Pro section. */
 .landing-plans {
   display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: 18px;
   align-items: stretch;
 }
@@ -12907,10 +12907,32 @@ dialog.appearance::backdrop {
 .landing-plan-fly-1 { top: 10%; right: 8%; }
 .landing-plan-fly-2 { bottom: 12%; right: 30%; animation-delay: -11s; opacity: 0.35; }
 
-@media (max-width: 860px) {
+@media (max-width: 1080px) {
   .landing-plans {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* The Pro page's plan switch (Pro or Custom branding) above the price cards. */
+.pro-tiers {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.pro-tiers > .pro-options {
+  justify-self: stretch;
+  margin-block: 0;
+}
+
+.pro-tier-note {
+  margin: 0;
+}
+
+.pro-server-badges {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 @media (prefers-reduced-motion: reduce) {

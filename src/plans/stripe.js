@@ -10,6 +10,12 @@
 // Each Stripe subscription is saved as a subscription (subscriptions.js,
 // provider "stripe").
 //
+// Two tiers are sold, Pro and custom branding (Pro with the server's own bot),
+// each by the month, by the year, or once for life ("lifetime": a one-time
+// payment saved as a subscription that never ends; a full refund or a dispute
+// ends it). Which tier a subscription is comes from its price, so a plan
+// changed in the billing portal is followed.
+//
 // Needs STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET and STRIPE_PRICE_ID (monthly)
 // in .env, and STRIPE_PRICE_ID_YEARLY for a yearly choice (config.js
 // stripeSettings). STRIPE_CARD_TRIAL=on starts a person's first card
@@ -20,7 +26,7 @@
 // doesn't). Card details never reach Rabble.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { Provider, SERVERS_PER_SUBSCRIPTION, SubscriptionStatus } from "./subscriptions.js";
+import { LIFETIME, Provider, SERVERS_PER_SUBSCRIPTION, SubscriptionStatus, Tier, TIERS } from "./subscriptions.js";
 
 const API = "https://api.stripe.com/v1";
 // The Stripe API version these requests and the fields read below are written for.
@@ -92,6 +98,8 @@ export function verifyStripeSignature(header, rawBody, secret, { now = Date.now(
 }
 
 // A Stripe subscription as what to save, or null when it has no Discord user.
+// Its tier is metadata.tier (Checkout sets it; syncStripeSubscription corrects
+// it from the price).
 export function stripeSubscription(subscription) {
   const userId = subscription?.metadata?.user_id;
   if (!subscription?.id || !SNOWFLAKE.test(String(userId ?? ""))) {
@@ -123,6 +131,7 @@ export function stripeSubscription(subscription) {
     renewsAt: keeps ? (cancelAt ?? periodEnd) : null,
     cancels: keeps && cancelAt !== null,
     providerStatus: typeof subscription.status === "string" ? subscription.status : null,
+    tier: subscription.metadata?.tier === Tier.BRANDING ? Tier.BRANDING : Tier.PRO,
   };
 }
 
@@ -143,10 +152,41 @@ export function stripeForm(values, prefix = "", form = new URLSearchParams()) {
 }
 
 // Options: secretKey, priceId (monthly), yearlyPriceId (or null for monthly
-// only), managedPayments (Stripe as merchant of record), fetch (replaceable
-// in tests).
-export function createStripe({ secretKey, priceId, yearlyPriceId = null, managedPayments = false, giftPriceIds = {}, fetch = globalThis.fetch }) {
-  const prices = { [BillingPeriod.MONTH]: priceId, [BillingPeriod.YEAR]: yearlyPriceId };
+// only), brandingPriceIds { month, year, lifetime } and lifetimePriceId (each
+// optional), managedPayments (Stripe as merchant of record), fetch
+// (replaceable in tests).
+export function createStripe({
+  secretKey,
+  priceId,
+  yearlyPriceId = null,
+  lifetimePriceId = null,
+  brandingPriceIds = {},
+  managedPayments = false,
+  giftPriceIds = {},
+  fetch = globalThis.fetch,
+}) {
+  const tierPrices = {
+    [Tier.PRO]: { [BillingPeriod.MONTH]: priceId, [BillingPeriod.YEAR]: yearlyPriceId, [LIFETIME]: lifetimePriceId },
+    [Tier.BRANDING]: {
+      [BillingPeriod.MONTH]: brandingPriceIds?.month ?? null,
+      [BillingPeriod.YEAR]: brandingPriceIds?.year ?? null,
+      [LIFETIME]: brandingPriceIds?.lifetime ?? null,
+    },
+  };
+  const priceOf = (period, tier = Tier.PRO) => tierPrices[TIERS.includes(tier) ? tier : Tier.PRO]?.[period] ?? null;
+  // Runs a Checkout request, and once more without a customer Stripe no
+  // longer has (say, one from a sandbox before the switch to live keys):
+  // Checkout then makes a new one.
+  async function openCheckout(values, customerId) {
+    try {
+      return (await request("POST", "/checkout/sessions", values)).url;
+    } catch (error) {
+      if (customerId && error instanceof StripeError && error.code === "resource_missing" && error.param === "customer") {
+        return (await request("POST", "/checkout/sessions", { ...values, customer: undefined })).url;
+      }
+      throw error;
+    }
+  }
   const giftPrices = { [BillingPeriod.MONTH]: giftPriceIds?.month ?? null, [BillingPeriod.YEAR]: giftPriceIds?.year ?? null };
   async function request(method, path, values) {
     const response = await fetch(`${API}${path}`, {
@@ -168,8 +208,10 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
   }
 
   return {
-    // Whether Checkout can sell this period.
-    sells: (period) => Boolean(prices[period]),
+    // Whether Checkout can sell this period ("month", "year" or "lifetime") of a tier.
+    sells: (period, tier = Tier.PRO) => Boolean(priceOf(period, tier)),
+    // Which tier a price belongs to, or null when it's none of ours.
+    tierOfPrice: (id) => (id ? (TIERS.find((tier) => Object.values(tierPrices[tier]).includes(id)) ?? null) : null),
     // Whether Checkout can sell a gift of this period.
     sellsGift: (period) => Boolean(giftPrices[period]),
     // A Checkout page for one Pro subscription, billed each `period`.
@@ -179,10 +221,10 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
     // the other). `referrer`: the Discord user ID whose link brought them.
     // `trialDays`: start with a free trial this long (the card is taken now
     // and charged when the trial ends, unless they cancel first); null = pay now.
-    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH, coupon = null, referrer = null, trialDays = null }) {
-      const price = prices[period];
+    async checkout({ userId, successUrl, cancelUrl, customerId = null, period = BillingPeriod.MONTH, tier = Tier.PRO, coupon = null, referrer = null, trialDays = null }) {
+      const price = period === LIFETIME ? null : priceOf(period, tier);
       if (!price) {
-        throw new TypeError(`No Stripe price for a ${period}ly subscription.`);
+        throw new TypeError(`No Stripe price for a ${period}ly ${tier} subscription.`);
       }
       const values = {
         mode: "subscription",
@@ -197,22 +239,37 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
         customer: customerId ?? undefined,
         allow_promotion_codes: coupon ? undefined : "true",
         discounts: coupon ? [{ coupon }] : undefined,
-        metadata: { user_id: String(userId), period, referrer: referrer ?? undefined },
+        metadata: { user_id: String(userId), period, tier, referrer: referrer ?? undefined },
         subscription_data: {
-          metadata: { user_id: String(userId), referrer: referrer ?? undefined },
+          metadata: { user_id: String(userId), tier, referrer: referrer ?? undefined },
           trial_period_days: Number.isInteger(trialDays) && trialDays > 0 ? trialDays : undefined,
         },
       };
-      try {
-        return (await request("POST", "/checkout/sessions", values)).url;
-      } catch (error) {
-        // A customer Stripe no longer has (say, one from a sandbox before the
-        // switch to live keys): start without it, and Checkout makes a new one.
-        if (customerId && error instanceof StripeError && error.code === "resource_missing" && error.param === "customer") {
-          return (await request("POST", "/checkout/sessions", { ...values, customer: undefined })).url;
-        }
-        throw error;
+      return openCheckout(values, customerId);
+    },
+    // A Checkout page to pay once for a tier for life. The plan is saved when
+    // Stripe says it's paid (handleStripeEvent).
+    async lifetimeCheckout({ userId, successUrl, cancelUrl, customerId = null, tier = Tier.PRO }) {
+      const price = priceOf(LIFETIME, tier);
+      if (!price) {
+        throw new TypeError(`No Stripe price for lifetime ${tier}.`);
       }
+      const values = {
+        mode: "payment",
+        line_items: [{ price, quantity: 1 }],
+        managed_payments: managedPayments ? { enabled: "true" } : undefined,
+        integration_identifier: CHECKOUT_IDENTIFIER,
+        success_url: successUrl,
+        cancel_url: cancelUrl,
+        client_reference_id: String(userId),
+        customer: customerId ?? undefined,
+        // Without a saved customer, make one, so the billing portal has the
+        // receipt (Managed Payments looks after customers itself).
+        customer_creation: customerId || managedPayments ? undefined : "always",
+        metadata: { kind: LIFETIME, user_id: String(userId), tier },
+        payment_intent_data: managedPayments ? undefined : { metadata: { kind: LIFETIME, user_id: String(userId), tier } },
+      };
+      return openCheckout(values, customerId);
     },
     // A Checkout page to pay once for a gift of Pro (`period` long). The code
     // is made when Stripe says it's paid (handleStripeEvent).
@@ -233,14 +290,7 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
         allow_promotion_codes: "true",
         metadata: { kind: "gift", user_id: String(userId), period },
       };
-      try {
-        return (await request("POST", "/checkout/sessions", values)).url;
-      } catch (error) {
-        if (customerId && error instanceof StripeError && error.code === "resource_missing" && error.param === "customer") {
-          return (await request("POST", "/checkout/sessions", { ...values, customer: undefined })).url;
-        }
-        throw error;
-      }
+      return openCheckout(values, customerId);
     },
     // Takes `amount` (smallest unit, e.g. cents) off the customer's next
     // invoices: a referral's free month.
@@ -252,12 +302,12 @@ export function createStripe({ secretKey, priceId, yearlyPriceId = null, managed
       return session.url;
     },
     subscription: (id) => request("GET", `/subscriptions/${encodeURIComponent(id)}`),
-    // What each period costs, { month: { amount, currency }, year: ... },
-    // read from Stripe (needs Read on Prices; the page falls back to
-    // PRO_PRICES without it).
-    async prices() {
+    // What each period of a tier costs, { month: { amount, currency }, year:
+    // ..., lifetime: ... }, read from Stripe (needs Read on Prices; the page
+    // falls back to PLAN_PRICES without it).
+    async prices(tier = Tier.PRO) {
       const result = {};
-      for (const [period, id] of Object.entries(prices)) {
+      for (const [period, id] of Object.entries(tierPrices[TIERS.includes(tier) ? tier : Tier.PRO])) {
         if (id) {
           const price = await request("GET", `/prices/${encodeURIComponent(id)}`);
           if (Number.isInteger(price?.unit_amount) && typeof price?.currency === "string") {
@@ -296,6 +346,9 @@ export function eventSubscriptionId(event) {
 // null when the event isn't about a Pro subscription. Risk events are only
 // logged (`onRisk`).
 //
+// A paid lifetime Checkout is saved as a subscription that never ends, under
+// its payment's ID; a full refund of that payment, or a dispute, ends it.
+//
 // Also: a paid gift Checkout makes the gift's code (`gifts`); a Checkout from a
 // referral link notes the referral, and the subscription's first paid invoice
 // rewards it (`referrals`, with `credit(referrerId)` trying a Stripe credit).
@@ -303,6 +356,13 @@ export async function handleStripeEvent(event, { stripe, subscriptions, gifts = 
   if (STRIPE_RISK_EVENTS.includes(event?.type)) {
     const object = event.data?.object ?? {};
     onRisk({ type: event.type, id: object.id ?? null, charge: idOf(object.charge), customer: idOf(object.customer), amount: object.amount ?? null });
+    // Money back for a lifetime plan (all of it), or a dispute over it: the plan ends.
+    const payment = idOf(object.payment_intent);
+    const lifetime = payment ? subscriptions.get(Provider.STRIPE, payment) : null;
+    const takenBack = event.type === "charge.dispute.created" || (event.type === "charge.refunded" && object.refunded === true);
+    if (lifetime?.period === LIFETIME && lifetime.status === SubscriptionStatus.ACTIVE && takenBack) {
+      return subscriptions.save({ ...lifetime, status: SubscriptionStatus.ENDED, endsAt: Date.now(), providerStatus: event.type === "charge.refunded" ? "refunded" : "disputed" });
+    }
     return null;
   }
   if (!STRIPE_EVENTS.includes(event?.type)) {
@@ -314,6 +374,30 @@ export async function handleStripeEvent(event, { stripe, subscriptions, gifts = 
       gifts.createForSession({ sessionId: String(object.id), buyerId: object.metadata.user_id, period: object.metadata.period });
     }
     return null;
+  }
+  if (event.type.startsWith("checkout.session.") && object.metadata?.kind === LIFETIME) {
+    const userId = object.metadata.user_id;
+    if (object.payment_status !== "paid" || !object.id || !SNOWFLAKE.test(String(userId ?? ""))) {
+      return null;
+    }
+    const externalId = String(idOf(object.payment_intent) ?? object.id);
+    // Stripe sends an event again now and then: a plan that was refunded stays ended.
+    const before = subscriptions.get(Provider.STRIPE, externalId);
+    if (before) {
+      return before;
+    }
+    return subscriptions.save({
+      provider: Provider.STRIPE,
+      externalId,
+      userId: String(userId),
+      status: SubscriptionStatus.ACTIVE,
+      customerId: idOf(object.customer),
+      period: LIFETIME,
+      amount: Number.isInteger(object.amount_total) ? object.amount_total : null,
+      currency: typeof object.currency === "string" ? object.currency : null,
+      providerStatus: "paid",
+      tier: object.metadata.tier === Tier.BRANDING ? Tier.BRANDING : Tier.PRO,
+    });
   }
   const subscriptionId = eventSubscriptionId(event);
   if (!subscriptionId) {
@@ -336,8 +420,13 @@ export async function handleStripeEvent(event, { stripe, subscriptions, gifts = 
 // in what an older save didn't keep). Returns the saved subscription, or null.
 export async function syncStripeSubscription(subscriptionId, { stripe, subscriptions }) {
   const subscription = await stripe.subscription(subscriptionId);
-  const known = subscriptions.get("stripe", subscriptionId)?.userId ?? subscriptions.userOfCustomer?.(idOf(subscription?.customer)) ?? null;
+  const before = subscriptions.get("stripe", subscriptionId);
+  const known = before?.userId ?? subscriptions.userOfCustomer?.(idOf(subscription?.customer)) ?? null;
   const userId = known ?? subscription?.metadata?.user_id;
-  const record = stripeSubscription(subscription ? { ...subscription, metadata: { ...subscription.metadata, user_id: userId } } : subscription);
+  // The tier: what the price says (a plan changed in the billing portal keeps
+  // its old metadata), else what Checkout wrote, else what was saved before.
+  const item = subscription?.items?.data?.[0];
+  const tier = stripe.tierOfPrice?.(idOf(item?.price) ?? idOf(item?.plan)) ?? subscription?.metadata?.tier ?? before?.tier;
+  const record = stripeSubscription(subscription ? { ...subscription, metadata: { ...subscription.metadata, user_id: userId, tier } } : subscription);
   return record ? subscriptions.save(record) : null;
 }

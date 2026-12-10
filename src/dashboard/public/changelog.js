@@ -17,6 +17,26 @@
 
 export const CHANGELOG = [
   {
+    version: "3.38.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Custom branding plan**: everything in Pro, plus your own bot on the servers you choose. Monthly or yearly, on the Pro page.",
+          "**Lifetime plans**: pay once for Pro or Custom branding and keep it, with nothing to renew.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "**Your own bot** is now part of the Custom branding plan. Bots that are already set up keep running on Pro.",
+          "The Terms of Service cover the new plans.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.37.0",
     date: "2026-12-10",
     changes: [

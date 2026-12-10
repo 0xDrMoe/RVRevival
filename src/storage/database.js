@@ -1260,6 +1260,19 @@ const MIGRATIONS = [
   );
   CREATE INDEX IF NOT EXISTS error_groups_by_time ON error_groups (last_at);
   `,
+  // 77: the custom branding tier and lifetime plans (plans/subscriptions.js).
+  // subscriptions.tier: "pro", or "branding" (Pro with the server's own bot).
+  // A lifetime plan is a subscription whose `period` is "lifetime". Custom
+  // bots set up while they came with Pro are `kept`: they go on running on
+  // Pro alone. Marked only when the column is new, so it happens once.
+  (db) => {
+    addColumns(db, "subscriptions", { tier: "TEXT NOT NULL DEFAULT 'pro'" });
+    const had = db.prepare("PRAGMA table_info(custom_bots)").all().some((column) => column.name === "kept");
+    if (!had) {
+      db.exec("ALTER TABLE custom_bots ADD COLUMN kept INTEGER NOT NULL DEFAULT 0");
+      db.exec("UPDATE custom_bots SET kept = 1");
+    }
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
