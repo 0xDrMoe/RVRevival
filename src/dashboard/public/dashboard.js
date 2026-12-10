@@ -4826,6 +4826,7 @@ export async function showWelcome(guildId) {
           h("span", { class: "switch-text" }, h("strong", {}, t("inviteTrackingOn")), h("span", { class: "help" }, t("inviteTrackingHelp"))),
           h("span", { class: "switch" }, h("input", { id: "inviteTracking", type: "checkbox", role: "switch", checked: settings.inviteTracking === true, "aria-label": t("inviteTrackingOn") })),
         ),
+        canManageGuild(data) ? topInviters(guildId) : null,
       )),
     ],
     fields: {
@@ -11058,6 +11059,39 @@ function ticketRow(guildId, ticket) {
       ),
     ),
   );
+}
+
+// The Welcome page's "Top inviters" list: who brought in the most people
+// still in the server. It fills in after the page is shown, so the page
+// never waits for it.
+function topInviters(guildId) {
+  const box = h("div", { class: "inviters" }, h("h3", {}, t("invitersTitle")), h("p", { class: "help" }, t("loading")));
+  const show = (...content) => box.replaceChildren(h("h3", {}, t("invitersTitle")), ...content);
+  api(`/api/guilds/${guildId}/invites/top`)
+    .then(({ inviters, unnamed, tracking }) => {
+      if (inviters.length === 0) {
+        show(h("p", { class: "help" }, t(tracking ? "invitersEmpty" : "invitersOff")));
+        return;
+      }
+      const list = h(
+        "ol",
+        { class: "inviter-list" },
+        inviters.map((inviter, index) =>
+          h(
+            "li",
+            { class: "inviter-row" },
+            h("span", { class: "inviter-rank" }, formatNumber(index + 1)),
+            h("span", { class: "inviter-name", "data-person": inviter.name ? null : inviter.userId }, inviter.name ?? inviter.userId),
+            h("span", { class: "inviter-count" }, t("invitersHere", { count: formatNumber(inviter.here) })),
+            h("span", { class: "muted inviter-left" }, t("invitersLeft", { count: formatNumber(inviter.left) })),
+          ),
+        ),
+      );
+      show(h("p", { class: "help" }, t("invitersHelp")), list);
+      fillTicketNames(guildId, list, unnamed).catch(() => {});
+    })
+    .catch(() => show(h("p", { class: "help" }, t("invitersFailed"))));
+  return box;
 }
 
 // Asks for the names the list went out without, and writes them in.

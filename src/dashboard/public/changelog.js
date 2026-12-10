@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.30.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: ["The Welcome page shows a **Top inviters** list under invite tracking: the ten members whose invites brought in the most people, with how many are still in the server and how many left."],
+      },
+    ],
+  },
+  {
     version: "3.29.0",
     date: "2026-12-10",
     changes: [
