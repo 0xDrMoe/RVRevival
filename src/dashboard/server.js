@@ -34,7 +34,9 @@ async function start() {
   await moveAutomodEscalation(guildSettings, logger);
   const store = new CaseStore(db);
   const discord = createDiscordApi({ config });
-  const app = await buildDashboard({ config, db, discord, guildSettings, store, logger });
+  // MINIFY_SCRIPTS=off sends the page's scripts as written (for debugging in the browser).
+  const minifyScripts = !/^(off|false|0|no)$/i.test(process.env.MINIFY_SCRIPTS?.trim() ?? "");
+  const app = await buildDashboard({ config, db, discord, guildSettings, store, logger, minifyScripts });
 
   // The dashboard's errors counted per message for the Developer page, and a
   // note to ERROR_WEBHOOK_URL for new ones and crashes (logs/errorGroups.js).
