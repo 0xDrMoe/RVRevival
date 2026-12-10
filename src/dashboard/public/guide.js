@@ -1564,6 +1564,7 @@ const FEATURE_PARTS = [
           "Check the preview and press **Send**.",
           "To change a post later, paste its message link and press **Load**, edit it, then press **Save changes**.",
           "Already have the embed as JSON? Open **Import from JSON**, paste it, press **Validate**, then **Import into the builder**.",
+          "To keep a copy or reuse a message elsewhere, press **Copy JSON** or **Download .json** under the preview.",
         ],
         commands: [
           ["/embed post [channel]", "Opens a quick form in Discord (title, description, colour, image, footer) and posts the embed."],
@@ -1574,6 +1575,7 @@ const FEATURE_PARTS = [
           "Mentions in embeds never ping.",
           "Only messages the bot posted can be edited.",
           "**Import from JSON** takes one embed, a whole message (`content` and `embeds`) or a list of embeds. It lists every mistake with where it is, such as a title over 256 characters or a link that doesn't start with `https://`. The builder holds one embed, so more embeds, timestamps, footer icons and buttons are left out, and the page says so.",
+          "**Copy JSON** and **Download .json** give the message as Discord message JSON (`content` and `embeds`), the same format **Import from JSON** reads, so an export can be imported again here or in another server.",
           "`/embed` needs **Manage Messages** or the mod role, and you must be able to post in the channel yourself.",
           "Embeds posted with `/embed` show up in this page's list of sent messages, so you can add fields, an author or a thumbnail here later. Editing with `/embed edit` keeps those parts.",
         ],

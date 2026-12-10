@@ -344,3 +344,63 @@ export function readEmbedJson(source) {
   }
   return { errors, notes, message: { content, embed } };
 }
+
+// The builder's message ({ content, embed }) as the JSON Discord and other
+// embed tools use: { "content": "…", "embeds": [ { … } ] }. Only what is
+// filled in is written, so readEmbedJson gives the same message back. Returns
+// null when there is nothing to export.
+export function writeEmbedJson(message) {
+  const text = (value) => (typeof value === "string" ? clean(value) : "");
+  const source = isObject(message?.embed) ? message.embed : {};
+  const embed = {};
+  const put = (key, value) => {
+    if (value) {
+      embed[key] = value;
+    }
+  };
+  put("title", text(source.title));
+  put("url", text(source.url));
+  put("description", text(source.description));
+  if (Number.isInteger(source.color) && source.color >= 0 && source.color <= 0xffffff) {
+    embed.color = source.color;
+  }
+  const authorName = text(source.author?.name);
+  const authorIcon = text(source.author?.icon_url);
+  if (authorName || authorIcon) {
+    embed.author = { ...(authorName ? { name: authorName } : {}), ...(authorIcon ? { icon_url: authorIcon } : {}) };
+  }
+  put("footer", text(source.footer?.text) ? { text: text(source.footer.text) } : null);
+  put("image", text(source.image?.url) ? { url: text(source.image.url) } : null);
+  put("thumbnail", text(source.thumbnail?.url) ? { url: text(source.thumbnail.url) } : null);
+  // Rows left empty in the builder are not fields; a half-filled one is kept,
+  // so nothing typed is lost (Import then says what it still needs).
+  const fields = (Array.isArray(source.fields) ? source.fields : [])
+    .map((field) => ({ name: text(field?.name), value: text(field?.value), inline: field?.inline === true }))
+    .filter((field) => field.name || field.value);
+  if (fields.length > 0) {
+    embed.fields = fields;
+  }
+
+  const content = text(message?.content);
+  // A color alone shows nothing in Discord.
+  const shows = Object.keys(embed).some((key) => key !== "color");
+  if (!content && !shows) {
+    return null;
+  }
+  return JSON.stringify({ ...(content ? { content } : {}), ...(shows ? { embeds: [embed] } : {}) }, null, 2);
+}
+
+// A file name for the export, from the embed's title when it has one:
+// "Server rules!" → "embed-server-rules.json".
+export function exportFileName(message) {
+  const title = typeof message?.embed?.title === "string" ? message.embed.title : "";
+  const slug = title
+    .normalize("NFKD")
+    .replace(/\p{M}+/gu, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 40)
+    .replace(/-+$/, "");
+  return slug ? `embed-${slug}.json` : "embed.json";
+}

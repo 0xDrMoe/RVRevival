@@ -15,7 +15,7 @@ import {
   RECOMMENDED_PRESET as RECOMMENDED_AUTOMOD,
 } from "./automodPresets.js";
 import { butterfly } from "./fun.js";
-import { MAX_JSON_LENGTH, readEmbedJson } from "./embedImport.js";
+import { exportFileName, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";
 import { Plan, PLAN_LIMITS, PRO_PRICES, proRaises } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
@@ -13500,6 +13500,57 @@ export async function showEmbeds(guildId) {
     jsonResult,
   );
 
+  // Export as JSON: the builder as it is now, in the format Import reads back.
+  // null (with a message) when the builder is empty.
+  function exportJson() {
+    const message = readEmbedForm(form);
+    const json = writeEmbedJson(message);
+    if (json === null) {
+      toast(t("embedExportEmpty"), "error");
+      return null;
+    }
+    return { json, name: exportFileName(message) };
+  }
+  async function copyJson() {
+    const exported = exportJson();
+    if (!exported) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(exported.json);
+      toast(t("embedExportCopied"));
+    } catch {
+      // No clipboard here (blocked, or not allowed by the browser): the JSON
+      // goes in the import box, selected, to copy by hand.
+      jsonBox.value = exported.json;
+      jsonBox.dispatchEvent(new Event("input"));
+      jsonCard.open = true;
+      jsonBox.focus();
+      jsonBox.select();
+      jsonCard.scrollIntoView({ behavior: "smooth", block: "center" });
+      toast(t("embedExportCopyFailed"), "error");
+    }
+  }
+  function downloadJson() {
+    const exported = exportJson();
+    if (!exported) {
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([`${exported.json}\n`], { type: "application/json" }));
+    const link = h("a", { href: url, download: exported.name, hidden: true });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    // After the browser has started the download.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const exportBar = h(
+    "div",
+    { class: "toolbar embed-export" },
+    h("button", { class: "ghost small", type: "button", onclick: copyJson }, icon("copy", "icon small"), h("span", {}, t("embedExportCopy"))),
+    h("button", { class: "ghost small", type: "button", onclick: downloadJson }, icon("download", "icon small"), h("span", {}, t("embedExportDownload"))),
+  );
+
   const sentList = h("ul", { class: "ticket-list" });
   const sentEmpty = h("p", { class: "muted empty" }, t("embedNoneSent"));
   async function loadSent() {
@@ -13515,7 +13566,7 @@ export async function showEmbeds(guildId) {
       pageHero("embeds", t("embedsIntro"), data),
       editBar,
       jsonCard,
-      h("div", { class: "embed-layout" }, form, h("aside", { class: "embed-side" }, card(t("embedPreview"), "eye", "green", preview))),
+      h("div", { class: "embed-layout" }, form, h("aside", { class: "embed-side" }, card(t("embedPreview"), "eye", "green", preview, exportBar))),
       card(t("embedRecent"), "list", "amber", sentEmpty, sentList),
     ),
   );
