@@ -489,7 +489,7 @@ const FEATURE_PARTS = [
           "**Design it** with a live preview: colour, author, title, text, image, thumbnail and footer, and the button's label, emoji and colour.",
           "**Choose who's involved:** any number of **staff roles** (brought into each ticket and allowed to handle it; none means the mod role) and, if you like, **who can open tickets** (only members with one of those roles; empty means everyone).",
           "**Add ticket types** if one button isn't enough: up to 25 per panel (say 🐞 Bug report, 🚩 Report a player, 💬 Other), shown as buttons five to a row or as one dropdown. Each can have its own button colour, staff roles, who can open it, intro message, thread name and up to 5 questions. Leave a type's roles empty to use the panel's.",
-          "**Ask questions up front.** A question can be one line or a paragraph, optional or required, with a hint and a length limit. The answers are in the ticket's first message, so staff don't have to ask.",
+          "**Ask questions up front.** A question can be one line, a paragraph or a pick-one list of 2 to 10 choices, optional or required, with a hint and (for typed answers) a length limit. The answers are in the ticket's first message, so staff don't have to ask.",
           "**Post it** by picking its channel and saving, or with `/tickets panel`. Saving later updates the posted panel in place; picking another channel moves it.",
           "**Pick a ticket log** with `/tickets log` or on the **Logging** page, so opened and closed tickets (with transcripts) land in one place.",
         ],

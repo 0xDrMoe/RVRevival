@@ -49,6 +49,7 @@ import {
   ModalBuilder,
   PermissionFlagsBits,
   SlashCommandBuilder,
+  StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
   OverwriteType,
@@ -275,17 +276,38 @@ function buildTicketForm(language, category, panelId) {
   const form = new ModalBuilder()
     .setCustomId(panelCustomId(panelId, "form", category?.id))
     .setTitle((category?.label ?? translate(language, "ticketFormTitle")).slice(0, 45));
+  // A pick-one question: the choices as a dropdown, each one's value its position.
+  const choiceInput = (customId, question) => {
+    const menu = new StringSelectMenuBuilder()
+      .setCustomId(customId)
+      .setRequired(question.required ?? true)
+      .setMinValues(question.required === false ? 0 : 1)
+      .setMaxValues(1)
+      .addOptions(question.choices.map((choice, index) => ({ label: choice, value: String(index) })));
+    return question.placeholder ? menu.setPlaceholder(question.placeholder) : menu;
+  };
   if (category?.questions.length > 0) {
     return form.addLabelComponents(
-      category.questions.map((question, index) => new LabelBuilder().setLabel(question.label).setTextInputComponent(answerInput(questionInput(index), question))),
+      category.questions.map((question, index) => {
+        const label = new LabelBuilder().setLabel(question.label);
+        return question.style === "choice" && question.choices?.length > 0
+          ? label.setStringSelectMenuComponent(choiceInput(questionInput(index), question))
+          : label.setTextInputComponent(answerInput(questionInput(index), question));
+      }),
     );
   }
   return form.addLabelComponents(new LabelBuilder().setLabel(translate(language, "ticketFormLabel")).setTextInputComponent(answerInput(FORM_INPUT)));
 }
 
-// A text box's answer, or undefined if the form didn't have it.
-function formValue(interaction, customId) {
+// A question's answer, or undefined if the form didn't have it. A pick-one
+// question answers with the choice's text ("" when nothing was picked); a
+// choice that is no longer on the list is treated as no answer.
+function formValue(interaction, customId, question = null) {
   try {
+    if (question?.style === "choice") {
+      const [picked] = interaction.fields.getStringSelectValues(customId);
+      return picked === undefined ? "" : (question.choices?.[Number(picked)] ?? "");
+    }
     return interaction.fields.getTextInputValue(customId);
   } catch {
     return undefined;
@@ -1298,7 +1320,7 @@ export function createTicketsCommand({
       category?.questions.length > 0
         ? category.questions
             .map((question, index) => {
-              const value = formValue(interaction, questionInput(index));
+              const value = formValue(interaction, questionInput(index), question);
               return value === undefined ? null : { question: question.label, answer: cleanAnswer(value) || "—" };
             })
             .filter(Boolean)

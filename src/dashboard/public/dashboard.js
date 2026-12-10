@@ -11152,11 +11152,18 @@ function ticketQuestionRow(question, onRemove) {
           "select",
           { class: "question-style" },
           h("option", { value: "short", selected: value.style === "short" }, t("ticketQuestionShort")),
-          h("option", { value: "paragraph", selected: value.style !== "short" }, t("ticketQuestionParagraph")),
+          h("option", { value: "paragraph", selected: value.style !== "short" && value.style !== "choice" }, t("ticketQuestionParagraph")),
+          h("option", { value: "choice", selected: value.style === "choice" }, t("ticketQuestionChoice")),
         ),
       ),
       ticketField("ticketQuestionMin", number("question-min", value.minLength, 0), "question-number"),
       ticketField("ticketQuestionMax", number("question-max", value.maxLength, 1), "question-number"),
+      // A pick-one question lists its choices instead of answer lengths.
+      ticketField(
+        "ticketQuestionChoices",
+        h("textarea", { class: "question-choices", rows: 4, placeholder: t("ticketQuestionChoicesPlaceholder") }, (value.choices ?? []).join("\n")),
+        "question-choices-field",
+      ),
     ),
     h(
       "div",
@@ -11166,19 +11173,34 @@ function ticketQuestionRow(question, onRemove) {
       h("button", { class: "ghost small", type: "button", onclick: () => onRemove(row) }, t("tagRemove")),
     ),
   );
+  const style = row.querySelector(".question-style");
+  const showFor = () => {
+    const choice = style.value === "choice";
+    row.querySelector(".question-choices-field").hidden = !choice;
+    for (const field of row.querySelectorAll(".question-number")) {
+      field.hidden = choice;
+    }
+  };
+  style.addEventListener("change", showFor);
+  showFor();
   return row;
 }
 
 function readTicketQuestions(container) {
   const number = (input) => (input.value.trim() === "" ? null : Number(input.value));
-  return [...container.querySelectorAll(".question-row")].map((row) => ({
-    label: row.querySelector(".question-label").value.trim(),
-    placeholder: row.querySelector(".question-hint").value.trim() || null,
-    style: row.querySelector(".question-style").value,
-    required: row.querySelector(".question-required").checked,
-    minLength: number(row.querySelector(".question-min")),
-    maxLength: number(row.querySelector(".question-max")),
-  }));
+  return [...container.querySelectorAll(".question-row")].map((row) => {
+    const style = row.querySelector(".question-style").value;
+    const question = {
+      label: row.querySelector(".question-label").value.trim(),
+      placeholder: row.querySelector(".question-hint").value.trim() || null,
+      style,
+      required: row.querySelector(".question-required").checked,
+      minLength: style === "choice" ? null : number(row.querySelector(".question-min")),
+      maxLength: style === "choice" ? null : number(row.querySelector(".question-max")),
+    };
+    // One choice per line.
+    return style === "choice" ? { ...question, choices: row.querySelector(".question-choices").value.split("\n").map((line) => line.trim()).filter(Boolean) } : question;
+  });
 }
 
 // Several roles at once, compact enough for each ticket type: the chosen ones

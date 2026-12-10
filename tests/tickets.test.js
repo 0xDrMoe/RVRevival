@@ -1066,6 +1066,26 @@ describe("customized ticket panels", () => {
     expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Platform**\n—\n\n**What happened?**\nIt crashed");
   });
 
+  it("asks a pick-one question as a dropdown and saves the chosen text", async () => {
+    const t = setup();
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [
+      { ...bugs, questions: [{ label: "Platform", style: "choice", placeholder: "Pick one", choices: ["PC", "Xbox", "PlayStation"] }, { label: "Region", style: "choice", required: false, choices: ["EU", "NA"] }, "What happened?"] },
+    ]);
+    await t.postPanel();
+    const click = t.interaction({ customId: "tk:open:bugs", userId: MEMBER_ID });
+    await t.command.componentPrefixes["tk:open:"].handle(click);
+    const [platform, region, happened] = click.showModal.mock.calls[0][0].toJSON().components.map((label) => label.component);
+    expect(platform).toMatchObject({ type: 3, required: true, min_values: 1, max_values: 1, placeholder: "Pick one" });
+    expect(platform.options).toEqual([{ label: "PC", value: "0" }, { label: "Xbox", value: "1" }, { label: "PlayStation", value: "2" }]);
+    expect(region).toMatchObject({ type: 3, required: false, min_values: 0 });
+    expect(happened.type).toBe(4);
+
+    const form = t.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
+    form.fields = { getTextInputValue: () => "It crashed", getStringSelectValues: (id) => (id === "q0" ? ["1"] : []) };
+    await t.command.componentPrefixes["tk:form:"].handle(form);
+    expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Platform**\nXbox\n\n**Region**\n—\n\n**What happened?**\nIt crashed");
+  });
+
   it("starts a ticket with the category's intro and thread name, falling back to the panel's", async () => {
     const t = setup();
     t.guild.roles.cache.set(BUGS_ROLE_ID, { id: BUGS_ROLE_ID, mentionable: true, members: new Map() });
