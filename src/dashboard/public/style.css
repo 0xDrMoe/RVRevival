@@ -14561,3 +14561,41 @@ dialog.quick-setup {
   gap: 2px;
   font-size: 0.9rem;
 }
+
+/* A custom command's fold: who can use it, where, and its buttons (dashboard.js tagOptions). */
+.tag-more {
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
+}
+
+.tag-more summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.tag-more[open] summary {
+  margin-bottom: 10px;
+}
+
+.tag-buttons {
+  display: grid;
+  gap: 8px;
+}
+
+.tag-button-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+
+.tag-button-row [hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .tag-button-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

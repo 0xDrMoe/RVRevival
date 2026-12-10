@@ -111,6 +111,17 @@ export function featureNeeds(settings = {}) {
     }
   });
 
+  // Custom commands: a button that gives or takes a role.
+  safely(() => {
+    const tags = Array.isArray(settings[Setting.TAGS]) ? settings[Setting.TAGS] : [];
+    const givesRoles = tags.some(
+      (tag) => Array.isArray(tag?.buttons) && tag.buttons.some((button) => button?.kind === "role" && isId(button.value)),
+    );
+    if (givesRoles) {
+      add("tags", ["ManageRoles"]);
+    }
+  });
+
   // Staff roles page: dehoisting, quarantine, warning steps.
   safely(() => {
     if (settings[Setting.DEHOIST] === true) {
