@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.37.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Buttons in custom commands**: up to 3 under an answer. A button can open a link, give or take a role, or show another custom command privately.",
+          "**Limits for custom commands**: let only chosen roles post an answer, or allow it only in chosen channels. Set both under **Buttons and limits** on the Custom commands page.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.36.0",
     date: "2026-12-10",
     changes: [

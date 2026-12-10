@@ -8,7 +8,7 @@ import { isValidTimeZone, MAX_BIRTHDAY_MESSAGE_LENGTH } from "../birthdays/birth
 import { checkResponders, InvalidResponders } from "../community/autoResponders.js";
 import { cleanEmoji } from "../community/rolePanels.js";
 import { MAX_THRESHOLD, MIN_THRESHOLD } from "../community/starboard.js";
-import { cleanTagContent, cleanTagName, MAX_TAG_LENGTH, MAX_TAGS, sortTags } from "../community/tags.js";
+import { cleanTagContent, cleanTagExtras, cleanTagName, MAX_TAG_LENGTH, MAX_TAGS, sortTags } from "../community/tags.js";
 import { MAX_AUTOROLES, MAX_MESSAGE_LENGTH } from "../community/welcome.js";
 import { checkWelcomeEmbed, describeWelcomeEmbed } from "../community/welcomeEmbeds.js";
 import { checkMilestones, describeMilestones, InvalidMilestones, normalizeMilestones } from "../community/milestones.js";
@@ -74,6 +74,8 @@ const IGNORABLE_CHANNELS = [
   ChannelType.GuildCategory,
 ];
 const RESPONDER_CHANNELS = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum, ChannelType.GuildCategory];
+// Where a custom command can be limited to.
+const TAG_CHANNELS = [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum];
 const MAX_IGNORED_CHANNELS = 100;
 const MAX_DASHBOARD_ROLES = ceilingFor("dashboardRoles");
 const MAX_IGNORED_ROLES = 25;
@@ -258,7 +260,7 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
       if (!Array.isArray(value) || value.length > MAX_TAGS) {
         throw new InvalidSetting(setting, `Add at most ${MAX_TAGS} custom commands.`);
       }
-      const tags = value.map((tag) => ({ name: cleanTagName(tag?.name), content: cleanTagContent(tag?.content) }));
+      let tags = value.map((tag) => ({ ...tag, name: cleanTagName(tag?.name), content: cleanTagContent(tag?.content) }));
       const bad = tags.find((tag) => !tag.name);
       if (bad) {
         throw new InvalidSetting(setting, "Custom command names can only use letters, numbers and dashes (up to 32).");
@@ -272,6 +274,23 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
       if (duplicate) {
         throw new InvalidSetting(setting, `There are two custom commands called "${duplicate}".`);
       }
+      // Who can use each one, where, and its buttons (community/tags.js).
+      tags = tags.map((tag) => ({
+        name: tag.name,
+        content: tag.content,
+        ...cleanTagExtras(tag, {
+          problem: (text) => {
+            throw new InvalidSetting(setting, text);
+          },
+          roleOk,
+          channelOk: (id) => channelOk(id, TAG_CHANNELS),
+          grantable: (id) => {
+            const role = roles.find((entry) => entry.id === id);
+            return Boolean(role) && !role.managed && !isModeratorRole(role);
+          },
+          tagExists: (name) => names.includes(name),
+        }),
+      }));
       return tags.length > 0 ? sortTags(tags) : null;
     }
     case "starboard": {

@@ -6870,7 +6870,103 @@ function cleanTagName(text) {
 }
 
 // One custom command: its name, its text and a remove button.
-function tagRow(tag, onRemove) {
+// A custom command's buttons: up to MAX_TAG_BUTTONS, each a label and what it
+// does (community/tags.js). `lists` has the roles a button may give.
+const MAX_TAG_BUTTONS = 3;
+const TAG_BUTTON_KINDS = ["link", "role", "tag"];
+
+function tagButtonRow(button, lists, onRemove) {
+  const value = button ?? { label: "", kind: "link", value: "" };
+  const kind = h("select", { class: "tag-button-kind", "aria-label": t("tagButtonKind") }, TAG_BUTTON_KINDS.map((id) => h("option", { value: id, selected: id === value.kind }, t(`tagButtonKind_${id}`))));
+  const url = h("input", { class: "tag-button-url", type: "url", maxLength: 512, placeholder: "https://", value: value.kind === "link" ? value.value : "", "aria-label": t("tagButtonKind_link") });
+  const role = h(
+    "select",
+    { class: "tag-button-role", "aria-label": t("tagButtonKind_role") },
+    h("option", { value: "" }, t("tagButtonPickRole")),
+    lists.grantable.map((item) => h("option", { value: item.id, selected: value.kind === "role" && item.id === value.value }, item.label)),
+  );
+  const other = h("input", { class: "tag-button-tag", type: "text", maxLength: 32, placeholder: t("tagNamePlaceholder"), value: value.kind === "tag" ? value.value : "", "aria-label": t("tagButtonKind_tag"), spellcheck: false });
+  const row = h(
+    "div",
+    { class: "tag-button-row" },
+    h("input", { class: "tag-button-label", type: "text", maxLength: 80, placeholder: t("tagButtonLabel"), value: value.label, "aria-label": t("tagButtonLabel") }),
+    kind,
+    url,
+    role,
+    other,
+    h("button", { class: "ghost small", type: "button", onclick: () => onRemove(row) }, t("tagRemove")),
+  );
+  const showFor = () => {
+    url.hidden = kind.value !== "link";
+    role.hidden = kind.value !== "role";
+    other.hidden = kind.value !== "tag";
+  };
+  kind.addEventListener("change", showFor);
+  showFor();
+  return row;
+}
+
+// The fold under a custom command: who can use it, where, and its buttons.
+function tagOptions(tag, lists) {
+  const roles = roleChooser({ className: "tag-roles", roles: lists.roles, value: tag.roleIds ?? [], emptyKey: "tagRolesEveryone", labelKey: "tagRoles" });
+  const channels = roleChooser({ className: "tag-channels", roles: lists.channels, value: tag.channelIds ?? [], emptyKey: "tagChannelsAnywhere", labelKey: "tagChannels", addKey: "tagChannelsAdd", fullKey: "tagChannelsFull" });
+  const list = h("div", { class: "tag-buttons" });
+  const add = h("button", { class: "ghost small", type: "button" }, icon("plus", "icon small"), t("tagButtonAdd"));
+  const update = () => {
+    add.disabled = list.children.length >= MAX_TAG_BUTTONS;
+  };
+  const remove = (row) => {
+    row.remove();
+    update();
+    list.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  for (const button of (tag.buttons ?? []).slice(0, MAX_TAG_BUTTONS)) {
+    list.append(tagButtonRow(button, lists, remove));
+  }
+  add.addEventListener("click", () => {
+    const row = tagButtonRow(null, lists, remove);
+    list.append(row);
+    update();
+    row.querySelector(".tag-button-label").focus();
+  });
+  update();
+  const used = (tag.roleIds?.length ?? 0) + (tag.channelIds?.length ?? 0) + (tag.buttons?.length ?? 0);
+  return h(
+    "details",
+    { class: "tag-more", open: used > 0 },
+    h("summary", {}, t("tagMore")),
+    h("div", { class: "field" }, h("span", { class: "field-label" }, t("tagRoles")), roles, h("span", { class: "help" }, t("tagRolesHelp"))),
+    h("div", { class: "field" }, h("span", { class: "field-label" }, t("tagChannels")), channels),
+    h("div", { class: "field" }, h("span", { class: "field-label" }, t("tagButtons")), h("span", { class: "help" }, t("tagButtonsHelp")), list, h("div", {}, add)),
+  );
+}
+
+// What the fold holds, as the bot saves it: only the parts in use.
+function readTagOptions(row) {
+  const options = {};
+  const roleIds = readRoleChooser(row.querySelector(".tag-roles"));
+  const channelIds = readRoleChooser(row.querySelector(".tag-channels"));
+  const buttons = [...row.querySelectorAll(".tag-button-row")]
+    .map((entry) => {
+      const kind = entry.querySelector(".tag-button-kind").value;
+      const value = kind === "link" ? entry.querySelector(".tag-button-url").value : kind === "role" ? entry.querySelector(".tag-button-role").value : entry.querySelector(".tag-button-tag").value;
+      return { label: entry.querySelector(".tag-button-label").value.trim(), kind, value: value.trim() };
+    })
+    // A row left completely empty is ignored; a half-filled one is sent so the server explains.
+    .filter((button) => button.label || button.value);
+  if (roleIds.length > 0) {
+    options.roleIds = roleIds;
+  }
+  if (channelIds.length > 0) {
+    options.channelIds = channelIds;
+  }
+  if (buttons.length > 0) {
+    options.buttons = buttons;
+  }
+  return options;
+}
+
+function tagRow(tag, onRemove, lists) {
   const row = h(
     "div",
     { class: "tag-row" },
@@ -6889,6 +6985,7 @@ function tagRow(tag, onRemove) {
       h("button", { class: "ghost small", type: "button", onclick: () => onRemove(row) }, t("tagRemove")),
     ),
     h("textarea", { class: "tag-content", rows: 3, maxLength: MAX_TAG_LENGTH, placeholder: t("tagContentPlaceholder"), "aria-label": t("tagContent") }, tag.content),
+    lists ? tagOptions(tag, lists) : null,
   );
   return row;
 }
@@ -6900,9 +6997,10 @@ function readTags(form) {
     .map((row) => ({
       typed: row.querySelector(".tag-name").value,
       content: row.querySelector(".tag-content").value.replace(/\r\n?/g, "\n").trim(),
+      options: row.querySelector(".tag-more") ? readTagOptions(row) : {},
     }))
     .filter((tag) => tag.typed.trim() || tag.content)
-    .map((tag) => ({ name: cleanTagName(tag.typed) || tag.typed, content: tag.content }))
+    .map((tag) => ({ name: cleanTagName(tag.typed) || tag.typed, content: tag.content, ...tag.options }))
     .sort((a, b) => a.name.localeCompare(b.name));
   return tags.length > 0 ? tags : null;
 }
@@ -7078,10 +7176,17 @@ export async function showTags(guildId) {
   if (!data) {
     return;
   }
+  // Who can use a command, where, and the roles its buttons may give (never
+  // bots' roles or roles with moderator permissions; the server checks too).
+  const lists = {
+    roles: data.roles.filter((role) => role.id !== guildId && !role.managed).map((role) => roleItem(role)),
+    grantable: data.roles.filter((role) => role.id !== guildId && !role.managed).map((role) => roleItem(role)),
+    channels: data.channels.filter((channel) => [CHANNEL.TEXT, CHANNEL.ANNOUNCEMENT, CHANNEL.FORUM].includes(channel.type)).map((channel) => channelItem(channel, data.channels)),
+  };
   const tags = editableList({
     items: data.settings.tags ?? [],
     limitKey: "tags",
-    makeRow: (tag, remove) => tagRow(tag ?? { name: "", content: "" }, remove),
+    makeRow: (tag, remove) => tagRow(tag ?? { name: "", content: "" }, remove, lists),
     focus: ".tag-name",
     emptyKey: "tagsNone",
     addKey: "tagAdd",
@@ -11243,7 +11348,7 @@ function readTicketQuestions(container) {
 // Read the choice back with readRoleChooser().
 const MAX_TICKET_ROLES = 10;
 
-function roleChooser({ className, roles, value = [], emptyKey, labelKey, max = MAX_TICKET_ROLES }) {
+function roleChooser({ className, roles, value = [], emptyKey, labelKey, max = MAX_TICKET_ROLES, addKey = "ticketRolesAdd", fullKey = "ticketRolesFull" }) {
   const chosen = [...new Set(value)];
   const chips = h("div", { class: "role-chips" });
   const empty = h("span", { class: "muted small-text" }, t(emptyKey));
@@ -11281,7 +11386,7 @@ function roleChooser({ className, roles, value = [], emptyKey, labelKey, max = M
     );
     const left = roles.filter((role) => !chosen.includes(role.id));
     add.replaceChildren(
-      h("option", { value: "" }, chosen.length >= max ? t("ticketRolesFull", { max }) : t("ticketRolesAdd")),
+      h("option", { value: "" }, chosen.length >= max ? t(fullKey, { max }) : t(addKey)),
       ...left.map((role) => h("option", { value: role.id }, role.label)),
     );
     add.disabled = chosen.length >= max || left.length === 0;

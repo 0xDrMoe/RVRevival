@@ -6,7 +6,10 @@
 //   /tags remove name:<tag>
 //   /tags list
 //
-// Anyone can use /tag. /tags needs Manage Messages or the mod role, like the
+// Anyone can use /tag, unless the command is limited to some roles or channels
+// (set on the dashboard; staff always can). A command can carry buttons: links,
+// a role the presser gets or gives back, or another command shown privately
+// (community/tags.js). /tags needs Manage Messages or the mod role, like the
 // moderation commands. The same tags are on the dashboard's Custom commands page.
 
 import {
@@ -25,8 +28,12 @@ import {
   MAX_TAG_LENGTH,
   MAX_TAG_NAME_LENGTH,
   sortTags,
+  TAG_BUTTON_PREFIX,
+  tagAllowed,
+  tagComponents,
   tagsOf,
 } from "../community/tags.js";
+import { roleProblem } from "../community/rolePanels.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { isModerator } from "../moderation/checks.js";
@@ -108,6 +115,11 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
   const save = (guildId, tags) =>
     tags.length > 0 ? guildSettings.set(guildId, Setting.TAGS, sortTags(tags)) : guildSettings.clear(guildId, Setting.TAGS);
   const canManage = (interaction) => isModerator(interaction, PermissionFlagsBits.ManageMessages, guildSettings);
+  // The member's roles, and the channel (with a thread's parent), for tagAllowed.
+  const whereOf = (interaction) => ({
+    roleIds: [...(interaction.member?.roles?.cache?.keys() ?? [])],
+    channelIds: [interaction.channelId, interaction.channel?.isThread?.() ? interaction.channel.parentId : null].filter(Boolean),
+  });
 
   async function executeTag(interaction) {
     const { answer } = helpers(interaction);
@@ -117,6 +129,11 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
     const tag = findTag(interaction.guildId, interaction.options.getString("name", true));
     if (!tag) {
       return answer(Status.REFUSED, "tagNotFound");
+    }
+    // Limited to some roles or channels; staff can post it anywhere.
+    const allowed = canManage(interaction) ? { ok: true } : tagAllowed(tag, whereOf(interaction));
+    if (!allowed.ok) {
+      return answer(Status.REFUSED, allowed.reason === "role" ? "tagNotForYou" : "tagNotHere");
     }
     const key = `${interaction.guildId}:${interaction.user.id}`;
     const last = lastUsed.get(key) ?? 0;
@@ -133,8 +150,52 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
     // Only the member picked in `user` is pinged; the tag's own text can't ping anyone.
     const user = interaction.options.getUser("user");
     const content = user ? `<@${user.id}>\n${tag.content}` : tag.content;
-    await interaction.reply({ content: content.slice(0, 2000), allowedMentions: { users: user ? [user.id] : [] } });
+    const components = tagComponents(tag);
+    await interaction.reply({ content: content.slice(0, 2000), ...(components.length > 0 ? { components } : {}), allowedMentions: { users: user ? [user.id] : [] } });
     return { status: Status.SUCCESS, note: `Posted the "${tag.name}" tag${user ? ` for <@${user.id}>` : ""}.` };
+  }
+
+  // A button under a posted command: a role for whoever presses it, or
+  // another command shown only to them.
+  async function pressButton(interaction) {
+    const { answer } = helpers(interaction);
+    const match = /^tagbtn:([rt]):(.{1,40})$/u.exec(interaction.customId ?? "");
+    if (!interaction.inCachedGuild() || !match) {
+      return answer(Status.REFUSED, "tagButtonGone");
+    }
+    const tags = tagsOf(guildSettings, interaction.guildId);
+    if (match[1] === "t") {
+      const tag = tags.find((entry) => entry.name === match[2]);
+      if (!tag) {
+        return answer(Status.REFUSED, "tagButtonGone");
+      }
+      const allowed = canManage(interaction) ? { ok: true } : tagAllowed(tag, { roleIds: [...interaction.member.roles.cache.keys()] });
+      if (!allowed.ok) {
+        return answer(Status.REFUSED, "tagNotForYou");
+      }
+      await interaction.reply({ content: tag.content.slice(0, 2000), components: tagComponents(tag), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      return { status: Status.SUCCESS, note: `Showed the "${tag.name}" tag.` };
+    }
+    // The role must still be on a command's button: a button on an old
+    // message stops working once staff take the role off.
+    const offered = tags.some((tag) => (tag.buttons ?? []).some((button) => button.kind === "role" && button.value === match[2]));
+    const { guild, member } = interaction;
+    const role = guild.roles.cache.get(match[2]);
+    if (!offered || !role) {
+      return answer(Status.REFUSED, "tagButtonGone");
+    }
+    // Checked every time: the role's permissions may have changed since.
+    const me = guild.members.me;
+    if (roleProblem(role, { guild, bot: me }) || !me?.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      return answer(Status.FAILED, "tagButtonBroken");
+    }
+    const has = member.roles.cache.has(role.id);
+    try {
+      await (has ? member.roles.remove(role.id, "Custom command button") : member.roles.add(role.id, "Custom command button"));
+    } catch {
+      return answer(Status.FAILED, "tagButtonBroken");
+    }
+    return answer(Status.SUCCESS, has ? "tagRoleRemoved" : "tagRoleGiven", { role: `<@&${role.id}>` });
   }
 
   async function executeTags(interaction) {
@@ -230,7 +291,8 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
       if (!exists) {
         return answer(Status.REFUSED, "tagNotFound");
       }
-      await save(guildId, current.map((tag) => (tag.name === name ? { name, content } : tag)));
+      // Its roles, channels and buttons (set on the dashboard) stay as they are.
+      await save(guildId, current.map((tag) => (tag.name === name ? { ...tag, name, content } : tag)));
       return answer(Status.SUCCESS, "tagsEdited", { name });
     });
   }
@@ -246,7 +308,7 @@ export function createTagCommands({ guildSettings, forcedLanguage, now = Date.no
   }
 
   return [
-    { name: "tag", data: buildTagCommandData(), execute: executeTag, autocomplete },
+    { name: "tag", data: buildTagCommandData(), execute: executeTag, autocomplete, componentPrefixes: { [TAG_BUTTON_PREFIX]: { label: "Custom command button", handle: pressButton } } },
     {
       name: "tags",
       data: buildTagsCommandData(),

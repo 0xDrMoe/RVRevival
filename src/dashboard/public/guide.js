@@ -1505,6 +1505,9 @@ const FEATURE_PARTS = [
         tips: [
           "Names are lowercase letters, numbers and dashes, up to 50 per server.",
           "The saved text never pings anyone. Only the member picked with `user` is pinged.",
+          "**Buttons and limits** on the **Custom commands** page adds up to 3 buttons under an answer: a link, a button that gives or takes a role, or a button that shows another custom command privately.",
+          "The same fold limits an answer to chosen roles or channels. Staff who manage custom commands can always post it.",
+          "A role button only works for roles below Rabble's own role that carry no moderator permissions, and Rabble needs **Manage Roles**.",
           "No idea where to start? The **Custom commands** page has templates (rules, how to ask for help, reporting, roles, invite link, socials). **Use** adds one to the list so you can edit it before saving.",
         ],
       },
