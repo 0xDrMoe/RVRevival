@@ -46,6 +46,10 @@ describe("ticket categories", () => {
       [{ ...bug, questions: [{ label: "Age", minLength: 10, maxLength: 5 }] }],
       [{ ...bug, questions: [{ label: "Age", maxLength: 5000 }] }],
       [{ ...bug, questions: [{ label: "Age", placeholder: "x".repeat(101) }] }],
+      [{ ...bug, questions: [{ label: "Platform", style: "choice", choices: ["PC"] }] }],
+      [{ ...bug, questions: [{ label: "Platform", style: "choice", choices: Array.from({ length: 11 }, (_, n) => `c${n}`) }] }],
+      [{ ...bug, questions: [{ label: "Platform", style: "choice", choices: ["PC", "x".repeat(81)] }] }],
+      [{ ...bug, questions: [{ label: "Platform", style: "choice" }] }],
       Array.from({ length: MAX_CATEGORIES + 1 }, (_, index) => ({ ...bug, id: `c${index}` })),
     ];
     for (const value of bad) {
@@ -75,6 +79,11 @@ describe("ticket categories", () => {
         questions: [{ label: "Your platform", placeholder: "PC, PlayStation…", style: "short", required: false, minLength: 2, maxLength: 40 }, cleaned.questions[0]],
       },
     ]);
+  });
+
+  it("keeps a pick-one question's choices, tidied and without repeats", () => {
+    const [category] = checkCategories([{ ...bug, questions: [{ label: "Platform", style: "choice", minLength: 3, choices: [" PC ", "Xbox", "PC", "", "Play  Station"] }] }], { isRole });
+    expect(category.questions).toEqual([{ label: "Platform", placeholder: null, style: "choice", required: true, minLength: null, maxLength: null, choices: ["PC", "Xbox", "Play Station"] }]);
   });
 
   it("allows up to 25 categories, for five rows of buttons or one dropdown", () => {
