@@ -81,6 +81,7 @@ import { LevelStore, Period, periodAllowed, PERIODS, periodStart } from "../leve
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "../moderation/caseStore.js";
 import { GrowthStore } from "../members/growthStore.js";
+import { FEATURE_PAGES, featurePath } from "./public/features.js";
 import { MemberEventStore } from "../members/memberEventStore.js";
 import { TicketStore } from "../tickets/ticketStore.js";
 import { buildStaffStats, STAFF_STATS_DAYS, StaffStatsStore } from "../stats/staffStats.js";
@@ -227,7 +228,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 // The private channel Quick setup makes for logs.
 const SETUP_LOG_CHANNEL = "rabble-logs";
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css|json)\?v=[0-9a-f]{12}$/;

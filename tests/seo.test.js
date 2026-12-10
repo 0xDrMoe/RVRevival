@@ -1,3 +1,4 @@
+import { FEATURE_PAGES } from "../src/dashboard/public/features.js";
 import { describe, expect, it } from "vitest";
 import { PAGE_PATHS } from "../src/dashboard/app.js";
 import { CHANGELOG } from "../src/dashboard/public/changelog.js";
@@ -19,10 +20,11 @@ describe("page titles and descriptions", () => {
 
   it("lists every site page, guide part and guide topic once", () => {
     const topics = GUIDE.flatMap((part) => part.sections);
-    expect(pages.length).toBe(8 + GUIDE.length + topics.length);
+    // The site's 8 pages, /features and its pages, then the guide.
+    expect(pages.length).toBe(8 + 1 + FEATURE_PAGES.length + GUIDE.length + topics.length);
     expect(new Set(publicPaths()).size).toBe(pages.length);
     for (const { path, meta } of pages) {
-      expect(path).toMatch(/^\/\w*(?:\?(?:part|topic)=\w+)?$/);
+      expect(path).toMatch(/^\/\w*(?:\/[a-z-]+)?(?:\?(?:part|topic)=\w+)?$/);
       expect(meta.path, path).toBe(path);
       expect(meta.index, path).toBe(true);
     }

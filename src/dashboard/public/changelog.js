@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.36.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Feature pages** on the site: one page each for moderation, automod, tickets, leveling, welcome and autoroles, server logs, role panels, raid and anti-nuke, giveaways and polls, custom commands, feeds and music. Each says what you get, how to set it up, and links to the Guide. Find them under **Features** in the footer, the home page and search.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.35.0",
     date: "2026-12-10",
     changes: [

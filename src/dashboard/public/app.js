@@ -41,6 +41,7 @@ import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedM
 import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
 import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
 import { PARTNERS } from "./partners.js";
+import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
 import { limitFor, Plan, PLAN_LIMITS, PRO_PRICES } from "./planLimits.js";
 import { h, icon, iconChip } from "./ui.js";
 
@@ -1638,6 +1639,81 @@ async function showPartners() {
   }
 }
 
+// --- Feature pages: /features and /features/<slug> (features.js) -----------------
+
+const featureCard = (page) =>
+  h(
+    "article",
+    { class: `landing-feature tone-${page.tone}` },
+    iconChip(page.icon, page.tone),
+    // The title's link covers the whole card.
+    h("h3", {}, h("a", { class: "landing-feature-link", href: featurePath(page) }, page.name)),
+    h("p", {}, page.description),
+  );
+
+// The two ways on from a feature page: add the bot, or read the details.
+const featureActions = (guideHref) =>
+  h(
+    "div",
+    { class: "landing-actions" },
+    h("a", { class: "button primary big", href: "/invite", target: "_blank", rel: "noopener" }, icon("plus"), t("landingAdd")),
+    h("a", { class: "button ghost big", href: guideHref }, icon("book"), t("featureReadGuide")),
+  );
+
+// /features: every feature page as a card.
+async function showFeatures() {
+  await loadMeQuietly();
+  show(
+    h(
+      "div",
+      { class: "public-page features-page" },
+      publicBar(),
+      h("h1", {}, t("featuresTitle")),
+      h("p", { class: "landing-intro" }, t("featuresIntro")),
+      h("div", { class: "landing-features feature-grid" }, FEATURE_PAGES.map(featureCard)),
+      featureActions("/guide"),
+      siteFooter(),
+    ),
+  );
+}
+
+// /features/<slug>: what one feature does, how to set it up, and where the
+// Guide has the details. An unknown slug shows the list.
+async function showFeature(slug) {
+  const page = featurePage(slug);
+  if (!page) {
+    history.replaceState(null, "", "/features");
+    state.lastUrl = currentUrl();
+    updatePageMeta();
+    return showFeatures();
+  }
+  await loadMeQuietly();
+  const section = (titleKey, ...content) => h("section", { class: "feature-section" }, h("h2", {}, t(titleKey)), ...content);
+  return show(
+    h(
+      "div",
+      { class: "public-page feature-page" },
+      publicBar(),
+      h("nav", { class: "feature-crumbs", "aria-label": t("featuresTitle") }, h("a", { href: "/features" }, t("featuresTitle")), h("span", { "aria-hidden": "true" }, "›"), h("span", {}, page.name)),
+      h("header", { class: `feature-head tone-${page.tone}` }, iconChip(page.icon, page.tone, "lg"), h("div", {}, h("h1", {}, page.title), h("p", { class: "landing-intro" }, guideText(page.intro)))),
+      featureActions(guideLink(null, page.guide[0][0])),
+      section(
+        "featureWhat",
+        h(
+          "div",
+          { class: "feature-points" },
+          page.points.map(([title, text]) => h("article", { class: "card feature-point" }, h("h3", {}, title), h("p", {}, guideText(text)))),
+        ),
+      ),
+      section("featureSetup", h("ol", { class: "feature-steps" }, page.steps.map((step) => h("li", {}, guideText(step))))),
+      section("featureQuestions", h("div", { class: "landing-faq" }, page.faq.map(([question, answer]) => h("details", {}, h("summary", {}, question), h("p", {}, guideText(answer)))))),
+      section("featureInGuide", h("ul", { class: "feature-links" }, page.guide.map(([id, title]) => h("li", {}, h("a", { href: guideLink(null, id) }, icon("book", "icon small"), title))))),
+      section("featureMore", h("div", { class: "landing-features feature-grid" }, FEATURE_PAGES.filter((other) => other !== page).map(featureCard))),
+      siteFooter(),
+    ),
+  );
+}
+
 // Jumps to a section without touching the URL hash, which is the router's.
 const landingJump = (id, label) =>
   h(
@@ -1686,6 +1762,7 @@ function siteFooter() {
       column(
         t("footerProduct"),
         h("a", { href: "/" }, t("topHome")),
+        h("a", { href: "/features" }, t("featuresTitle")),
         h("a", { href: state.me ? "/servers" : "/auth/login" }, t("landingDashboard")),
         h("a", { href: "/changelog" }, t("navChangelog")),
         h("a", { href: "/partners" }, t("navPartners")),
@@ -2161,6 +2238,7 @@ function showLanding(failedLogin = false) {
           ),
         ),
       ),
+      h("div", { class: "landing-actions landing-more" }, h("a", { class: "button ghost", href: "/features" }, icon("list"), t("featuresSeeAll"))),
     ),
     landingSection(
       "steps",
@@ -2919,6 +2997,8 @@ function searchItems() {
     ["/status", "activity", "green", t("navStatus")],
     ["/changelog", "clock", "blue", t("navChangelog")],
     ["/partners", "heart", "pink", t("navPartners")],
+    ["/features", "sparkles", "purple", t("featuresTitle")],
+    ...FEATURE_PAGES.map((page) => [featurePath(page), page.icon, page.tone, page.name]),
   ];
   for (const [href, iconName, tone, title] of sitePages) {
     items.push({ kind: "page", icon: iconName, tone, title, sub: t("searchSite"), text: searchable(`${title} ${pageMeta(href).description ?? ""}`), href });
@@ -3816,6 +3896,10 @@ async function route() {
       await showChangelog();
     } else if (path === "/partners") {
       await showPartners();
+    } else if (path === "/features") {
+      await showFeatures();
+    } else if (path.startsWith("/features/")) {
+      await showFeature(path.slice("/features/".length).replace(/\/+$/, ""));
     } else if (path === "/dev") {
       await showDevOverview();
     } else if (path === "/dev/servers") {

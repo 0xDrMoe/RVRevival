@@ -14434,3 +14434,95 @@ dialog.quick-setup {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
+/* The feature pages: /features and /features/<slug> (app.js showFeature). */
+.feature-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.feature-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.feature-head {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.feature-head h1 {
+  margin: 0 0 8px;
+}
+
+.feature-head .landing-intro {
+  margin: 0;
+}
+
+.feature-section {
+  display: grid;
+  gap: 12px;
+}
+
+.feature-section h2 {
+  margin: 12px 0 0;
+  font-size: 1.3rem;
+}
+
+.feature-points {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.feature-point h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.feature-point p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.feature-steps {
+  margin: 0;
+  padding-inline-start: 1.4em;
+  display: grid;
+  gap: 8px;
+}
+
+.feature-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.feature-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 900px) {
+  .feature-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .feature-grid,
+  .feature-points {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .feature-head {
+    flex-direction: column;
+  }
+}
