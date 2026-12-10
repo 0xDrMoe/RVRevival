@@ -118,6 +118,7 @@ import { createTicketAssistant } from "./ai/ticketAssistant.js";
 import { AiUsageStore } from "./ai/usageStore.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } from "./storage/database.js";
 import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
+import { createOffsiteUploader, offsiteSettings } from "./storage/offsite.js";
 import { autoRegisterOn, registrationPayload, syncCommands } from "./commands/registration.js";
 import { createDeveloperCommandSync } from "./commands/developerCommands.js";
 import { createDeveloperCheck } from "./dashboard/developer.js";
@@ -344,7 +345,15 @@ async function start() {
   } catch (error) {
     logger.error(`${error.message} Using ${DEFAULT_KEEP_DAYS} days.`);
   }
-  const backups = createBackupScheduler({ db, health: botHealth, logger, ...backupOptions });
+  // With the BACKUP_S3_* keys, each backup is also copied off this server (storage/offsite.js).
+  let offsite = null;
+  try {
+    const offsiteOptions = offsiteSettings();
+    offsite = offsiteOptions ? createOffsiteUploader(offsiteOptions) : null;
+  } catch (error) {
+    logger.error(`${error.message} Backups stay on this server only.`);
+  }
+  const backups = createBackupScheduler({ db, health: botHealth, logger, offsite, ...backupOptions });
   if (!isCustom) {
     backups.start();
   }
