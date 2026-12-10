@@ -38,9 +38,22 @@ export function preferredEncoding(header) {
 }
 
 // One file's text, ready to send in whichever encoding the browser takes.
-// `send(request, reply)` is a route handler's whole body.
-export function compressedAsset(text, contentType) {
-  const plain = Buffer.from(text, "utf8");
+// `send(request, reply)` is a route handler's whole body. `prepare(text)`
+// (optional) makes the text smaller first, once (minify.js); it starts right
+// away, the first requests wait for it, and if it fails the text is sent as
+// it was given.
+export function compressedAsset(text, contentType, { prepare = null } = {}) {
+  let plain = Buffer.from(text, "utf8");
+  const prepared = prepare
+    ? Promise.resolve()
+        .then(() => prepare(text))
+        .then((smaller) => {
+          if (typeof smaller === "string" && smaller.length > 0) {
+            plain = Buffer.from(smaller, "utf8");
+          }
+        })
+        .catch(() => {})
+    : null;
   const kept = new Map();
   const compressed = (encoding) => {
     if (!kept.has(encoding)) {
@@ -57,6 +70,7 @@ export function compressedAsset(text, contentType) {
   };
   return {
     async send(request, reply) {
+      await prepared;
       reply.type(contentType).header("Vary", "Accept-Encoding");
       const encoding = plain.length >= MIN_COMPRESSED_BYTES ? preferredEncoding(request.headers["accept-encoding"]) : undefined;
       if (!encoding) {

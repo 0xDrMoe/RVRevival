@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.38.1",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**Faster first load**: the dashboard's scripts are about a third smaller to download."],
+      },
+    ],
+  },
+  {
     version: "3.38.0",
     date: "2026-12-10",
     changes: [

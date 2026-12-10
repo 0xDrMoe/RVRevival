@@ -200,6 +200,7 @@ import { normalizeCommandRules } from "../permissions/commandRules.js";
 import { CUSTOM, InvalidPreset, planPreset } from "../permissions/presets.js";
 import { pageRenderer, publicRobots, publicSitemap } from "./seo.js";
 import { compressedAsset } from "./staticAssets.js";
+import { scriptMinifier } from "./minify.js";
 import { ServerGrowthStore } from "../stats/serverGrowth.js";
 import { BotProblemStore, KEEP_DAYS as PROBLEM_KEEP_DAYS } from "../logs/botProblems.js";
 import { parseTranscriptData } from "../transcripts/snapshot.js";
@@ -500,7 +501,7 @@ const sameText = (a, b) =>
 //   store           CaseStore on the same database
 //   logger
 // `feedFetchOptions` replaces fetch and DNS for feeds in tests, `live` the Twitch and Kick APIs.
-export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken }) {
+export async function buildDashboard({ config, db, discord: rabbleDiscord, guildSettings, store, logger, feedFetchOptions, live: liveApis, aiClient, stripe: stripeClient, customDiscord, checkBotToken, minifyScripts = false }) {
   // Servers with their own bot (Pro): the dashboard uses that bot's token for them.
   const customBots = new CustomBotStore(db, { key: config.customBotKey ?? null });
   const discord = routeDiscordByGuild(rabbleDiscord, {
@@ -568,12 +569,15 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // each is compressed once and kept (staticAssets.js), not on every request.
   const publicVersion = assetVersion();
   const scripts = versionedScripts(publicVersion);
-  const serveKept = (path, text, contentType) => {
-    const asset = compressedAsset(text, contentType);
+  // The scripts are also made smaller first (minify.js) where the dashboard
+  // really runs (server.js asks for it); tests read them as written.
+  const minify = minifyScripts ? scriptMinifier({ logger }) : null;
+  const serveKept = (path, text, contentType, options) => {
+    const asset = compressedAsset(text, contentType, options);
     app.get(path, (request, reply) => asset.send(request, reply.header("Cache-Control", "public, max-age=0")));
   };
   for (const [path, text] of Object.entries(scripts)) {
-    serveKept(path, text, "text/javascript; charset=utf-8");
+    serveKept(path, text, "text/javascript; charset=utf-8", minify ? { prepare: (source) => minify(source, path) } : undefined);
   }
   serveKept("/style.css", readFileSync(`${PUBLIC_FOLDER}style.css`, "utf8"), "text/css; charset=utf-8");
   for (const name of readdirSync(`${PUBLIC_FOLDER}locales`)) {

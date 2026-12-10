@@ -1,6 +1,6 @@
 {
   "name": "rabble-bot",
-  "version": "3.38.0",
+  "version": "3.38.1",
   "private": true,
   "description": "Rabble, the all-in-one Discord bot by Cedar Tech Solutions.",
   "license": "UNLICENSED",
@@ -28,6 +28,7 @@
     "@fastify/static": "10.1.5",
     "@resvg/resvg-wasm": "2.6.2",
     "discord.js": "14.28.1",
+    "esbuild": "0.28.2",
     "fastify": "5.12.8",
     "ffmpeg-static": "5.2.0",
     "i18n-iso-countries": "7.14.0",
