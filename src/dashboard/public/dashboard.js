@@ -1058,6 +1058,16 @@ function devMaintenanceCard(data, row) {
   if (backup?.lastError) {
     note(t("devBackupFailed", { message: backup.lastError.message }));
   }
+  // The copy kept off this server (storage/offsite.js): null = not set up.
+  const offsite = backup?.offsite;
+  let offsiteText = t("devOffsiteOff");
+  if (offsite) {
+    const sentDay = offsite.day ? new Intl.DateTimeFormat(state.language, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${offsite.day}T00:00:00Z`)) : null;
+    offsiteText = sentDay ? t("devOffsiteLatest", { day: sentDay, size: formatBytes(offsite.bytes ?? 0) }) : t("devOffsiteNone");
+    if (offsite.error) {
+      note(t("devOffsiteFailed", { message: offsite.error }));
+    }
+  }
 
   const counts = commandSync?.counts;
   const syncText = {
@@ -1080,6 +1090,7 @@ function devMaintenanceCard(data, row) {
       { class: "dev-kvs" },
       row(t("devBackups"), backupText),
       backup?.keepDays ? row(t("devBackupKept"), t("devBackupKeptValue", { count: formatNumber(backup.count), days: formatNumber(backup.keepDays), size: formatBytes(backup.totalBytes) })) : null,
+      backup?.keepDays ? row(t("devOffsite"), offsiteText) : null,
       row(t("devCommandSync"), syncText),
       commandSync?.registeredAt ? row(t("devLastRegistered"), formatDate(commandSync.registeredAt)) : null,
       counts

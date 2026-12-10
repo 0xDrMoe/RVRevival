@@ -5,8 +5,8 @@
 // half-written or broken copy never looks like a good one.
 //
 // These copies sit on the same disk as the database: they undo a bad
-// migration or a mistaken delete, not a lost server. Copy them somewhere else
-// too (README, "Backups").
+// migration or a mistaken delete, not a lost server. With the BACKUP_S3_*
+// keys set, each one is also uploaded to storage elsewhere (storage/offsite.js).
 
 import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
@@ -18,6 +18,8 @@ export const DEFAULT_BACKUP_DIR = fileURLToPath(new URL("../../data/backups", im
 export const DEFAULT_KEEP_DAYS = 14;
 // How often the scheduler looks for a missing backup. One is made per UTC day.
 export const BACKUP_CHECK_MS = 60 * 60 * 1000;
+// How long after a failed off-site upload the next try waits.
+export const OFFSITE_RETRY_MS = 3 * 60 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const FILE = /^bot-(\d{4}-\d{2}-\d{2})\.db$/;
@@ -106,11 +108,32 @@ export async function backupDatabase(db, { dir = DEFAULT_BACKUP_DIR, keepDays = 
 
 // Makes today's backup if there isn't one yet: once at start, then every
 // BACKUP_CHECK_MS. Each result (or failure) is saved as a health report for
-// the Developer page. `health` is a BotHealthStore.
-export function createBackupScheduler({ db, health, logger, dir = DEFAULT_BACKUP_DIR, keepDays = DEFAULT_KEEP_DAYS, now = Date.now, backupImpl } = {}) {
+// the Developer page. `health` is a BotHealthStore. `offsite` (an uploader
+// from storage/offsite.js, or null) also sends each day's backup off this
+// server; a failed upload is tried again OFFSITE_RETRY_MS later.
+export function createBackupScheduler({ db, health, logger, dir = DEFAULT_BACKUP_DIR, keepDays = DEFAULT_KEEP_DAYS, now = Date.now, backupImpl, offsite = null } = {}) {
   let timer;
   let running = false;
   let lastError = null;
+  // The last upload: { day, bytes, at } when it worked, { error, at } when not.
+  let sent = health?.readHealth(BACKUP_REPORT)?.report?.offsite ?? null;
+  let triedAt = 0;
+
+  const sendOffsite = async (backup) => {
+    if (!offsite || sent?.day === backup.day || now() - triedAt < OFFSITE_RETRY_MS) {
+      return false;
+    }
+    triedAt = now();
+    try {
+      const { bytes } = await offsite.upload(backup.file, backup.day);
+      sent = { day: backup.day, bytes, at: now() };
+      logger.info("Database backup copied off-site", { day: backup.day, bytes });
+    } catch (error) {
+      sent = { ...(sent?.day ? { day: sent.day, bytes: sent.bytes } : {}), at: now(), error: String(error?.message ?? error).slice(0, 200) };
+      logger.error("Couldn't copy the database backup off-site", { error });
+    }
+    return true;
+  };
 
   const report = async (extra = {}) => {
     try {
@@ -122,6 +145,8 @@ export function createBackupScheduler({ db, health, logger, dir = DEFAULT_BACKUP
           latest: backups[0] ? { day: backups[0].day, bytes: backups[0].bytes } : null,
           totalBytes: backups.reduce((sum, entry) => sum + entry.bytes, 0),
           lastError,
+          // null = off-site copies aren't set up.
+          offsite: offsite ? (sent ?? {}) : null,
           ...extra,
         },
         now(),
@@ -140,12 +165,19 @@ export function createBackupScheduler({ db, health, logger, dir = DEFAULT_BACKUP
     try {
       const today = dayOf(now());
       const existing = await listBackups(dir);
-      if (existing.some((entry) => entry.day === today)) {
+      const made = existing.find((entry) => entry.day === today);
+      if (made) {
+        // Today's is made; its off-site copy may still be owed (a failed
+        // upload, or storage set up since).
+        if (await sendOffsite(made)) {
+          await report();
+        }
         return undefined;
       }
       const result = await backupDatabase(db, { dir, keepDays, now: now(), backupImpl });
       lastError = null;
       logger.info("Database backed up", { file: result.file, bytes: result.bytes, removed: result.removed.length });
+      await sendOffsite(result);
       await report({ lastRunAt: now() });
       return result;
     } catch (error) {
@@ -163,7 +195,7 @@ export function createBackupScheduler({ db, health, logger, dir = DEFAULT_BACKUP
     start() {
       if (keepDays === 0) {
         logger.warn("Database backups are off (BACKUP_KEEP_DAYS=0)");
-        health?.writeHealth({ keepDays: 0, count: 0, latest: null, totalBytes: 0, lastError: null }, now(), BACKUP_REPORT);
+        health?.writeHealth({ keepDays: 0, count: 0, latest: null, totalBytes: 0, lastError: null, offsite: null }, now(), BACKUP_REPORT);
         return;
       }
       clearInterval(timer);
