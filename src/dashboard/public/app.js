@@ -41,6 +41,7 @@ import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedM
 import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
 import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
 import { PARTNERS } from "./partners.js";
+import { TESTIMONIALS } from "./testimonials.js";
 import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
 import { limitFor, Plan, PLAN_LIMITS, PRO_PRICES } from "./planLimits.js";
 import { h, icon, iconChip } from "./ui.js";
@@ -1573,6 +1574,37 @@ function partnerCard(partner, { full = false, style } = {}) {
   );
 }
 
+// The home page's "What servers say" section (testimonials.js). Nothing shows
+// while there are none. Quotes are shown as written, never translated.
+function landingTestimonials(stagger, entries = TESTIMONIALS) {
+  if (!entries.length) {
+    return null;
+  }
+  return landingSection(
+    "voices",
+    t("landingVoicesTitle"),
+    t("landingVoicesIntro"),
+    h(
+      "div",
+      { class: "voice-grid" },
+      entries.map((entry, index) =>
+        h(
+          "figure",
+          { class: `card voice-card tone-${entry.tone} reveal`, style: stagger(index) },
+          h("blockquote", { dir: "auto" }, entry.quote),
+          h(
+            "figcaption",
+            {},
+            h("strong", { dir: "auto" }, entry.name),
+            h("span", { class: "muted", dir: "auto" }, `${entry.role}, ${entry.server}`),
+            entry.members ? h("span", { class: "muted" }, t("landingVoicesMembers", { count: formatNumber(entry.members) })) : null,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 // The home page's partners section. Nothing shows while there are none.
 function landingPartners(stagger) {
   if (!PARTNERS.length) {
@@ -2260,6 +2292,7 @@ function showLanding(failedLogin = false) {
       ),
     ),
     landingPricing(stagger),
+    landingTestimonials(stagger),
     landingPartners(stagger),
     landingSection(
       "faq",

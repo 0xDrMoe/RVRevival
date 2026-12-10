@@ -16,6 +16,7 @@ import { CHANGELOG } from "./public/changelog.js";
 import { FEATURE_PAGES, featurePage, featurePath } from "./public/features.js";
 import { GUIDE } from "./public/guide.js";
 import { PARTNERS } from "./public/partners.js";
+import { TESTIMONIALS } from "./public/testimonials.js";
 import { LIMIT_KEYS, PLAN_LIMITS, PRO_PRICES } from "./public/planLimits.js";
 import { SITE_NAME } from "./public/pageMeta.js";
 import { TRIAL_DAYS } from "../plans/plans.js";
@@ -125,6 +126,11 @@ function landing() {
     tag("p", escapeHtml(text("landingFeaturesIntro"))),
     list(FEATURES.map(([key, topic]) => `${link(`/guide?topic=${topic}`, text(`${key}_title`))}: ${escapeHtml(text(`${key}_text`))}`)),
     tag("p", `${link("/features", text("featuresSeeAll"))}: ${FEATURE_PAGES.map((page) => link(featurePath(page), page.name)).join(", ")}`),
+    // What server owners say (testimonials.js): nothing while there are none.
+    TESTIMONIALS.length
+      ? tag("h2", escapeHtml(text("landingVoicesTitle"))) +
+        TESTIMONIALS.map((entry) => tag("blockquote", `${tag("p", escapeHtml(entry.quote))}${tag("cite", escapeHtml(`${entry.name}, ${entry.role}, ${entry.server}`))}`)).join("")
+      : "",
     tag("h2", escapeHtml(text("landingStepsTitle"))),
     list(STEPS.map((key) => `${tag("strong", escapeHtml(text(`${key}_title`)))}: ${escapeHtml(text(`${key}_text`))}`), true),
     tag("h2", escapeHtml(text("landingPricingTitle"))),
