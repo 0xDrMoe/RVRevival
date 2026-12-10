@@ -3711,5 +3711,16 @@
   "quickLater": "Pas maintenant",
   "quickSaved": "Configuration enregistrée.",
   "quickNothing": "Rien n'a changé.",
-  "api_setupNoChannel": "Rabble n'a pas pu créer le salon. Donnez-lui Gérer les salons ou choisissez un salon existant."
+  "api_setupNoChannel": "Rabble n'a pas pu créer le salon. Donnez-lui Gérer les salons ou choisissez un salon existant.",
+  "page_problems": "Problèmes",
+  "problemsIntro": "Ce que Rabble a dû ignorer sur ce serveur faute d'une permission.",
+  "problemsTitle": "Ignoré faute de permissions",
+  "problemsNone": "Aucun problème. Rabble avait toutes les permissions nécessaires.",
+  "problemsClear": "Vider la liste",
+  "problemsCleared": "Liste vidée.",
+  "problemsNote": "Un problème reste dans la liste tant qu'il s'est produit au cours des {days} derniers jours. Ce qui ne va toujours pas reviendra dès que Rabble le rencontrera.",
+  "problemInChannel": "Il manque {permissions} dans {channel}.",
+  "problemInServer": "Il manque {permissions} sur le serveur.",
+  "problemSeen": "Vu pour la première fois {first} · dernière fois {last}",
+  "problemOpen": "Ouvrir la page"
 }

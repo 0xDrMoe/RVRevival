@@ -100,6 +100,7 @@ const showCustomBot = dashboardPage("showCustomBot");
 const showBranding = dashboardPage("showBranding");
 const showCounters = dashboardPage("showCounters");
 const showActivity = dashboardPage("showActivity");
+const showProblems = dashboardPage("showProblems");
 
 
 const LANGUAGES = { en: "English", es: "Español", de: "Deutsch", fr: "Français", pt: "Português", it: "Italiano", ar: "العربية" };
@@ -159,6 +160,7 @@ const NAV = [
       { id: "overview", icon: "home", tone: "blue" },
       { id: "guide", icon: "book", tone: "green" },
       { id: "activity", icon: "activity", tone: "purple", manage: true },
+      { id: "problems", icon: "alert", tone: "amber", manage: true },
     ],
   },
   {
@@ -3669,6 +3671,7 @@ function updatePageMeta() {
 const SHOW_PAGE = {
   overview: showOverview,
   activity: showActivity,
+  problems: showProblems,
   antinuke: showAntiNuke,
   cases: showCases,
   members: showMembers,

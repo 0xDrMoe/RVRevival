@@ -3711,5 +3711,16 @@
   "quickLater": "Not now",
   "quickSaved": "Setup saved.",
   "quickNothing": "Nothing changed.",
-  "api_setupNoChannel": "Rabble couldn't make the channel. Give it Manage Channels, or pick a channel that exists."
+  "api_setupNoChannel": "Rabble couldn't make the channel. Give it Manage Channels, or pick a channel that exists.",
+  "page_problems": "Problems",
+  "problemsIntro": "What Rabble had to skip in this server because it is missing a permission.",
+  "problemsTitle": "Skipped for missing permissions",
+  "problemsNone": "No problems. Rabble has had every permission it needed.",
+  "problemsClear": "Clear the list",
+  "problemsCleared": "List cleared.",
+  "problemsNote": "A problem is listed until it has not happened for {days} days. Anything still wrong comes back the next time Rabble runs into it.",
+  "problemInChannel": "Missing {permissions} in {channel}.",
+  "problemInServer": "Missing {permissions} in the server.",
+  "problemSeen": "First seen {first} · last seen {last}",
+  "problemOpen": "Open page"
 }

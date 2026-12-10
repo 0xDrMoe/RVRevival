@@ -3711,5 +3711,16 @@
   "quickLater": "ليس الآن",
   "quickSaved": "تم حفظ الإعداد.",
   "quickNothing": "لم يتغير شيء.",
-  "api_setupNoChannel": "تعذّر على Rabble إنشاء القناة. امنحه صلاحية إدارة القنوات أو اختر قناة موجودة."
+  "api_setupNoChannel": "تعذّر على Rabble إنشاء القناة. امنحه صلاحية إدارة القنوات أو اختر قناة موجودة.",
+  "page_problems": "المشكلات",
+  "problemsIntro": "ما اضطر Rabble إلى تخطيه في هذا الخادم لأنه يفتقد صلاحية.",
+  "problemsTitle": "تم تخطيه لنقص الصلاحيات",
+  "problemsNone": "لا توجد مشكلات. كان لدى Rabble كل الصلاحيات التي احتاجها.",
+  "problemsClear": "إفراغ القائمة",
+  "problemsCleared": "تم إفراغ القائمة.",
+  "problemsNote": "تبقى المشكلة في القائمة حتى تمر {days} يومًا دون أن تتكرر. ما زال خاطئًا سيعود في المرة التالية التي يواجهه فيها Rabble.",
+  "problemInChannel": "ينقص {permissions} في {channel}.",
+  "problemInServer": "ينقص {permissions} في الخادم.",
+  "problemSeen": "شوهدت أول مرة {first} · آخر مرة {last}",
+  "problemOpen": "فتح الصفحة"
 }

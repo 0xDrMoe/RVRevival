@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.29.0",
+    date: "2026-12-10",
+    changes: [
+      {
+        title: "Added",
+        items: ["A **Problems** page on the dashboard lists what Rabble had to skip in your server because it is missing a permission, with when it first and last happened and a link to the feature's page."],
+      },
+    ],
+  },
+  {
     version: "3.28.0",
     date: "2026-12-10",
     changes: [

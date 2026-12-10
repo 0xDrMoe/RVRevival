@@ -76,7 +76,8 @@ import { LevelStore } from "./leveling/levelStore.js";
 import { createWeeklyBoard, WeeklyBoardStore } from "./leveling/weeklyBoard.js";
 import { createActionLog } from "./logs/actionLog.js";
 import { createLogChannelPoster } from "./logs/logChannel.js";
-import { REPORT_SETTINGS, setPermissionReportSink } from "./permissions/botAccess.js";
+import { REPORT_SETTINGS, setPermissionReportRecorder, setPermissionReportSink } from "./permissions/botAccess.js";
+import { BotProblemStore } from "./logs/botProblems.js";
 import { RecentIds } from "./logs/recentIds.js";
 import { createServerLog } from "./logs/serverLog.js";
 import { MessageStore, PURGE_EVERY_MS } from "./logs/messageStore.js";
@@ -332,6 +333,7 @@ async function start() {
     }
     optimizeDatabase(db);
     countSafely("command usage cleanup", () => commandUsage.prune());
+    countSafely("problems cleanup", () => botProblems.prune());
   }, 6 * 60 * 60 * 1000);
   dbHousekeeping.unref();
   // A copy of data/bot.db every day, kept 14 days (storage/backups.js).
@@ -363,6 +365,9 @@ async function start() {
   // A feature that skipped something for lack of a permission warns staff in the
   // logs channel (else the mod-log), at most once a day for the same thing.
   setPermissionReportSink((guild, embed) => poster.post(guild, REPORT_SETTINGS, () => ({ embed })), { forcedLanguage });
+  // The same skips, kept for the dashboard's Problems page.
+  const botProblems = new BotProblemStore(db);
+  setPermissionReportRecorder((problem) => botProblems.note(problem));
   // Posts what members do with the bot in each server's logs channel (/settings logs-channel).
   const actionLog = createActionLog({ guildSettings, logger, poster });
   // Posts cases in the mod-log channel, and server events in the server-log channel.

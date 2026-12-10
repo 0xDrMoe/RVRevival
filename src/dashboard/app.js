@@ -198,6 +198,7 @@ import { CUSTOM, InvalidPreset, planPreset } from "../permissions/presets.js";
 import { pageRenderer, publicRobots, publicSitemap } from "./seo.js";
 import { compressedAsset } from "./staticAssets.js";
 import { ServerGrowthStore } from "../stats/serverGrowth.js";
+import { BotProblemStore, KEEP_DAYS as PROBLEM_KEEP_DAYS } from "../logs/botProblems.js";
 import { parseTranscriptData } from "../transcripts/snapshot.js";
 import { ticketTranscriptPage } from "../transcripts/ticketPage.js";
 import { renderNotice } from "../transcripts/render.js";
@@ -513,6 +514,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const commandUsage = new CommandUsageStore(db);
   // Servers added, set up and removed each week, for the Developer page.
   const serverGrowth = new ServerGrowthStore(db);
+  // What the bot couldn't do for lack of a permission, written by the bot.
+  const botProblems = new BotProblemStore(db);
   const savedRoles = new SavedRoleStore(db);
   const tempRoles = new TempRoleStore(db);
   const appeals = new AppealStore(db);
@@ -4389,6 +4392,30 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   });
 
   // --- Activity -------------------------------------------------------------
+
+  // The Problems page: what the bot had to skip in this server because it
+  // lacks a permission (logs/botProblems.js), the latest first.
+  app.get("/api/guilds/:id/problems", async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    return { problems: botProblems.list(access.guildId), keepDays: PROBLEM_KEEP_DAYS };
+  });
+
+  // Empties the list, once things are fixed. Anything still wrong comes back
+  // the next time the bot runs into it.
+  app.delete("/api/guilds/:id/problems", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const cleared = botProblems.clear(access.guildId);
+    if (cleared > 0) {
+      await logAction(access.guildId, access.session, "**Problems list cleared**", [`Cleared ${cleared} ${cleared === 1 ? "problem" : "problems"}`]);
+    }
+    return { problems: [], cleared };
+  });
 
   app.get("/api/guilds/:id/activity", async (request, reply) => {
     const access = await requireGuild(request, reply, { manage: true });
