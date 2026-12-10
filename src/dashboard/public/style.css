@@ -14301,3 +14301,28 @@ dialog.quick-setup {
   gap: 10px;
   align-items: center;
 }
+
+/* The Problems page (dashboard.js showProblems). */
+.problems {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.problem-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--border);
+}
+
+.problem-row:last-child {
+  border-bottom: 0;
+}
+
+.problem-row p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}

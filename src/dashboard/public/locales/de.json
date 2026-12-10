@@ -3711,5 +3711,16 @@
   "quickLater": "Nicht jetzt",
   "quickSaved": "Einrichtung gespeichert.",
   "quickNothing": "Nichts geändert.",
-  "api_setupNoChannel": "Rabble konnte den Kanal nicht anlegen. Gib ihm Kanäle verwalten oder wähle einen vorhandenen Kanal."
+  "api_setupNoChannel": "Rabble konnte den Kanal nicht anlegen. Gib ihm Kanäle verwalten oder wähle einen vorhandenen Kanal.",
+  "page_problems": "Probleme",
+  "problemsIntro": "Was Rabble auf diesem Server auslassen musste, weil eine Berechtigung fehlt.",
+  "problemsTitle": "Wegen fehlender Berechtigungen ausgelassen",
+  "problemsNone": "Keine Probleme. Rabble hatte jede nötige Berechtigung.",
+  "problemsClear": "Liste leeren",
+  "problemsCleared": "Liste geleert.",
+  "problemsNote": "Ein Problem bleibt in der Liste, bis es {days} Tage nicht mehr aufgetreten ist. Was weiter nicht stimmt, erscheint wieder, sobald Rabble erneut darauf stößt.",
+  "problemInChannel": "Es fehlt {permissions} in {channel}.",
+  "problemInServer": "Es fehlt {permissions} auf dem Server.",
+  "problemSeen": "Zuerst gesehen {first} · zuletzt {last}",
+  "problemOpen": "Seite öffnen"
 }

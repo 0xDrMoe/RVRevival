@@ -15955,4 +15955,70 @@ export async function showActivity(guildId) {
   await load({ restart: true });
 }
 
+// What the bot couldn't do here because it lacks a permission: /g/<id>/problems.
+export async function showProblems(guildId) {
+  const data = await loadManagedGuild(guildId);
+  if (!data) {
+    return;
+  }
+  const list = h("ul", { class: "problems" });
+  const empty = h("p", { class: "muted empty", hidden: true }, t("problemsNone"));
+  const note = h("p", { class: "help" });
+  const clear = h("button", { class: "button ghost small", type: "button", hidden: true }, t("problemsClear"));
+  // tempVoice and the like have no page of their own.
+  const featureLabel = (feature) => (Object.hasOwn(state.english, `page_${feature}`) ? t(`page_${feature}`) : Object.hasOwn(state.english, `permFeature_${feature}`) ? t(`permFeature_${feature}`) : feature);
+  const hasPage = (feature) => Object.hasOwn(state.english, `page_${feature}`);
+  const row = (problem) =>
+    h(
+      "li",
+      { class: "problem-row" },
+      iconChip("alert", "amber"),
+      h(
+        "div",
+        { class: "grow" },
+        h("strong", {}, featureLabel(problem.feature)),
+        h(
+          "p",
+          {},
+          t(problem.channelId ? "problemInChannel" : "problemInServer", {
+            permissions: problem.permissions.map(warnPermissionName).join(", "),
+            channel: problem.channelId ? warnChannelName(data, problem.channelId) : "",
+          }),
+        ),
+        h("p", { class: "muted small-text" }, t("problemSeen", { first: formatDate(problem.firstAt), last: formatDate(problem.lastAt) })),
+      ),
+      hasPage(problem.feature) ? h("a", { class: "button ghost small", href: `/g/${guildId}/${problem.feature}` }, t("problemOpen")) : null,
+    );
+  const draw = (result) => {
+    list.replaceChildren(...result.problems.map(row));
+    empty.hidden = result.problems.length > 0;
+    clear.hidden = result.problems.length === 0 || Boolean(data.devView);
+    note.textContent = t("problemsNote", { days: result.keepDays });
+  };
+  clear.addEventListener("click", async () => {
+    setBusy(clear, true);
+    try {
+      draw({ ...(await api(`/api/guilds/${guildId}/problems`, { method: "DELETE" })), keepDays: KEEP_PROBLEM_DAYS.value });
+      toast(t("problemsCleared"));
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(clear, false);
+    }
+  });
+  // The answer's own "kept for N days", remembered for the redraw after a clear.
+  const KEEP_PROBLEM_DAYS = { value: 30 };
+  show(
+    guildLayout(
+      data,
+      "problems",
+      pageHero("problems", t("problemsIntro"), data),
+      h("section", { class: "card" }, h("div", { class: "toolbar" }, h("h2", { class: "card-title grow" }, t("problemsTitle")), clear), empty, list, note),
+    ),
+  );
+  const result = await api(`/api/guilds/${guildId}/problems`);
+  KEEP_PROBLEM_DAYS.value = result.keepDays;
+  draw(result);
+}
+
 // The guide inside a server: /g/<id>/guide.

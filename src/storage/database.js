@@ -1233,6 +1233,20 @@ const MIGRATIONS = [
     set_up_at INTEGER
   ) WITHOUT ROWID;
   `,
+  // 75: what the bot couldn't do for lack of a permission (logs/botProblems.js),
+  // for the dashboard's Problems page. `channel_id` is '' for the whole server;
+  // `permissions` is the missing names, sorted and joined with commas.
+  `
+  CREATE TABLE IF NOT EXISTS bot_problems (
+    guild_id    TEXT    NOT NULL,
+    feature     TEXT    NOT NULL,
+    channel_id  TEXT    NOT NULL DEFAULT '',
+    permissions TEXT    NOT NULL,
+    first_at    INTEGER NOT NULL,
+    last_at     INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, feature, channel_id, permissions)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

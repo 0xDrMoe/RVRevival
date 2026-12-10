@@ -3711,5 +3711,16 @@
   "quickLater": "Agora não",
   "quickSaved": "Configuração guardada.",
   "quickNothing": "Nada mudou.",
-  "api_setupNoChannel": "O Rabble não conseguiu criar o canal. Dá-lhe Gerir canais ou escolhe um canal existente."
+  "api_setupNoChannel": "O Rabble não conseguiu criar o canal. Dá-lhe Gerir canais ou escolhe um canal existente.",
+  "page_problems": "Problemas",
+  "problemsIntro": "O que o Rabble teve de ignorar neste servidor por lhe faltar uma permissão.",
+  "problemsTitle": "Ignorado por falta de permissões",
+  "problemsNone": "Sem problemas. O Rabble teve todas as permissões de que precisou.",
+  "problemsClear": "Limpar a lista",
+  "problemsCleared": "Lista limpa.",
+  "problemsNote": "Um problema fica na lista até passar {days} dias sem acontecer. O que continuar errado volta da próxima vez que o Rabble der com ele.",
+  "problemInChannel": "Falta {permissions} em {channel}.",
+  "problemInServer": "Falta {permissions} no servidor.",
+  "problemSeen": "Visto pela primeira vez {first} · última vez {last}",
+  "problemOpen": "Abrir página"
 }

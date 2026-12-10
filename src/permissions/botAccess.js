@@ -157,6 +157,13 @@ const reported = new Map();
 // Where reports go besides the console (index.js: the logs channel).
 // `post(guild, embed)`; null switches posting off (tests). `forcedLanguage`
 // is BOT_LANGUAGE, else each server's own language is used.
+// Where every skip is also kept, for the dashboard's Problems page
+// (logs/botProblems.js): `note({ guildId, feature, channelId, permissions })`.
+let recorder = null;
+export function setPermissionReportRecorder(note) {
+  recorder = typeof note === "function" ? note : null;
+}
+
 export function setPermissionReportSink(post, { forcedLanguage = null } = {}) {
   sink = typeof post === "function" ? post : null;
   sinkLanguage = forcedLanguage;
@@ -171,6 +178,11 @@ export function reportMissingPermissions(guild, { feature, permissions, channel 
     const names = permissionNames(permissions);
     if (!guild || !feature || names.length === 0) {
       return false;
+    }
+    try {
+      recorder?.({ guildId: guild.id, feature, channelId: channel?.id ?? null, permissions: names });
+    } catch (error) {
+      logger?.debug?.("Couldn't save a missing-permission problem", { guildId: guild.id, error });
     }
     const key = `${guild.id}:${feature}:${channel?.id ?? ""}:${[...names].sort().join(",")}`;
     const last = reported.get(key);
