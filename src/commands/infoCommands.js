@@ -2,6 +2,7 @@
 //
 //   /userinfo [member] [private]   account age, join date, roles, key permissions,
 //                                  and a "Bot owner" section on the bot's owner
+//   /whois [member] [private]      the same as /userinfo, under its other name
 //   /avatar [member] [private]     profile picture, server picture and banner, full size
 //   /roleinfo role [private]       colour, members, position, settings, key permissions
 //
@@ -78,8 +79,12 @@ export function roleList(roles, text, guildId) {
 
 const privateOption = (option) => withDescription(option.setName("private"), "infoPrivateOptionDescription");
 
-export function buildUserInfoCommandData() {
-  return withDescription(new SlashCommandBuilder().setName("userinfo").setContexts(InteractionContextType.Guild), "userInfoCommandDescription")
+// /whois is /userinfo under the name many people try first: same options, same card.
+const WHOIS_COMMAND_NAME = "whois";
+
+export function buildUserInfoCommandData(name = "userinfo") {
+  const descriptionKey = name === WHOIS_COMMAND_NAME ? "whoisAliasCommandDescription" : "userInfoCommandDescription";
+  return withDescription(new SlashCommandBuilder().setName(name).setContexts(InteractionContextType.Guild), descriptionKey)
     .addUserOption((option) => withDescription(option.setName("member"), "infoMemberOptionDescription"))
     .addBooleanOption(privateOption)
     .toJSON();
@@ -293,6 +298,7 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
 
   return [
     { name: "userinfo", data: buildUserInfoCommandData(), execute: userinfo },
+    { name: WHOIS_COMMAND_NAME, data: buildUserInfoCommandData(WHOIS_COMMAND_NAME), execute: userinfo },
     { name: "avatar", data: buildAvatarCommandData(), execute: avatar },
     { name: "roleinfo", data: buildRoleInfoCommandData(), execute: roleinfo },
   ];

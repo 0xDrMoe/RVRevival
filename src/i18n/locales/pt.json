@@ -1513,6 +1513,7 @@
   "infoYes": "Sim",
   "infoNo": "Não",
   "userInfoCommandDescription": "Mostra um cartão de um membro: idade da conta, entrada, cargos e permissões.",
+  "whoisAliasCommandDescription": "Mostra um cartão de um membro: idade da conta, entrada e cargos (igual a /userinfo)",
   "userInfoOwner": "👑 Dono do servidor",
   "userInfoBot": "🤖 Bot",
   "userInfoBotOwner": "🦋 Dono do bot",

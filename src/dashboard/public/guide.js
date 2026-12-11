@@ -102,7 +102,7 @@ const FEATURE_PARTS = [
         table: {
           head: ["Who", "Can use"],
           rows: [
-            ["**Everyone**", "`/guide` (or `/help`), `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` `/avatar` `/roleinfo`, `/botinfo` `/ping` `/vote`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
+            ["**Everyone**", "`/guide` (or `/help`), `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` (or `/whois`) `/avatar` `/roleinfo`, `/botinfo` `/ping` `/vote`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
             ["**Mod role**", "`/warn` `/note` `/timeout` `/untimeout` `/kick` `/softban` `/ban` `/unban` `/purge`, `/massban` `/nuke`, `/modlogs` `/modstats` `/case view` `/case reason`, `/lock` `/unlock` `/slowmode` `/role` `/nick` `/massrole`, `/temprole`, `/quarantine add` `release` `list`, `/tags`, `/giveaway`, `/poll`, `/raid lockdown` `end` `status` `history`."],
             ["**Staff role**", "`/country-staff`."],
             ["**Ticket staff**", "`/tickets close` `add` `remove` `list`. That's the staff roles of the ticket's panel or type, the mod role, or anyone with Manage Threads."],
@@ -1404,7 +1404,7 @@ const FEATURE_PARTS = [
         summary: "Cards about a member, their avatar or a role, the way most bots have them.",
         who: "Everyone.",
         commands: [
-          ["/userinfo [member] [private]", "Account age, when they joined, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out or still to accept the rules. The bot's owner gets a **Bot owner** section."],
+          ["/userinfo [member] [private]", "Also `/whois`. Account age, when they joined, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out or still to accept the rules. The bot's owner gets a **Bot owner** section."],
           ["/avatar [member] [private]", "Their profile picture, server picture and banner, full size, with PNG, JPG, WebP and GIF links."],
           ["/roleinfo role [private]", "The role's colour, members, position, when it was made, whether it shows separately or anyone can mention it, what manages it and its key permissions."],
         ],

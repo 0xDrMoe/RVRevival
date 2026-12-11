@@ -1513,6 +1513,7 @@
   "infoYes": "Sí",
   "infoNo": "No",
   "userInfoCommandDescription": "Muestra una tarjeta de un miembro: antigüedad, fecha de ingreso, roles y permisos.",
+  "whoisAliasCommandDescription": "Muestra una ficha de un miembro: antigüedad, ingreso y roles (igual que /userinfo)",
   "userInfoOwner": "👑 Dueño del servidor",
   "userInfoBot": "🤖 Bot",
   "userInfoBotOwner": "🦋 Dueño del bot",

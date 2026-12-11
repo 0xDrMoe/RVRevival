@@ -1513,6 +1513,7 @@
   "infoYes": "نعم",
   "infoNo": "لا",
   "userInfoCommandDescription": "يعرض بطاقة عن عضو: عمر الحساب وتاريخ الانضمام والأدوار والصلاحيات.",
+  "whoisAliasCommandDescription": "يعرض بطاقة عن عضو: عمر الحساب وتاريخ الانضمام والأدوار (مثل /userinfo)",
   "userInfoOwner": "👑 مالك الخادم",
   "userInfoBot": "🤖 بوت",
   "userInfoBotOwner": "🦋 مالك البوت",

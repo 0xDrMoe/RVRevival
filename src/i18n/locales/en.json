@@ -1513,6 +1513,7 @@
   "infoYes": "Yes",
   "infoNo": "No",
   "userInfoCommandDescription": "Shows a card about a member: account age, join date, roles and key permissions.",
+  "whoisAliasCommandDescription": "Shows a card about a member: account age, join date and roles (same as /userinfo)",
   "userInfoOwner": "👑 Server owner",
   "userInfoBot": "🤖 Bot",
   "userInfoBotOwner": "🦋 Bot owner",

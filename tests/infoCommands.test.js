@@ -127,6 +127,16 @@ describe("/userinfo", () => {
     expect(isBotOwner(undefined, {})).toBe(false);
   });
 
+  it("offers /whois as another name for /userinfo, with the same options and card", async () => {
+    const commands = createInfoCommands({ guildSettings: { get: () => undefined } });
+    const userinfo = commands.find((command) => command.name === "userinfo");
+    const whois = commands.find((command) => command.name === "whois");
+    expect(whois.data.name).toBe("whois");
+    expect(whois.data.options).toEqual(userinfo.data.options);
+    expect(whois.data.description).toContain("/userinfo");
+    expect(whois.execute).toBe(userinfo.execute);
+  });
+
   it("replies without pings, privately when asked", async () => {
     const user = fakeUser();
     const member = fakeMember(user);

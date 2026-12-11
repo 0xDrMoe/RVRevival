@@ -1513,6 +1513,7 @@
   "infoYes": "Sì",
   "infoNo": "No",
   "userInfoCommandDescription": "Mostra una scheda su un membro: età dell'account, ingresso, ruoli e permessi.",
+  "whoisAliasCommandDescription": "Mostra una scheda su un membro: età dell'account, ingresso e ruoli (come /userinfo)",
   "userInfoOwner": "👑 Proprietario del server",
   "userInfoBot": "🤖 Bot",
   "userInfoBotOwner": "🦋 Proprietario del bot",

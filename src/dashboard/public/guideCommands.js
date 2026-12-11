@@ -3205,6 +3205,28 @@ export const COMMAND_PARTS = [
         tips: ["Up to 20 roles are listed, highest first, and the role mentions never ping.", "Before acting on a report, `/modlogs` shows their history next to this."],
       },
       {
+        id: "cmdwhois",
+        command: "/whois",
+        title: "/whois",
+        icon: "user",
+        tone: "blue",
+        related: "cmduserinfo",
+        summary: "The same as `/userinfo`, under the name many people try first.",
+        who: "Everyone.",
+        usages: [
+          {
+            usage: "/whois [member] [private]",
+            what: "Posts the same card as `/userinfo` in the channel.",
+            options: [
+              ["member", "The member, or a user ID for someone who left. Leave it out for yourself."],
+              ["private", "`True` shows the card only to you."],
+            ],
+          },
+        ],
+        example: ["/whois member:@Player", "/whois private:True"],
+        tips: ["Everything on the `/userinfo` page applies here too."],
+      },
+      {
         id: "cmdavatar",
         command: "/avatar",
         title: "/avatar",
