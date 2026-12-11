@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.40.0",
+    date: "2026-12-11",
+    changes: [
+      {
+        title: "Added",
+        items: ["**`/whois`**: another name for `/userinfo`. Both show the same card."],
+      },
+    ],
+  },
+  {
     version: "3.39.0",
     date: "2026-12-11",
     changes: [

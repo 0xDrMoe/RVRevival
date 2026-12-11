@@ -61,6 +61,7 @@ describe("command list", () => {
       "serverinfo",
       "checkup",
       "userinfo",
+      "whois",
       "avatar",
       "roleinfo",
       "botinfo",
