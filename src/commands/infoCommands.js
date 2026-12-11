@@ -1,6 +1,7 @@
 // Cards about a member, their avatar, and a role:
 //
-//   /userinfo [member] [private]   account age, join date, roles, key permissions
+//   /userinfo [member] [private]   account age, join date, roles, key permissions,
+//                                  and a "Bot owner" section on the bot's owner
 //   /avatar [member] [private]     profile picture, server picture and banner, full size
 //   /roleinfo role [private]       colour, members, position, settings, key permissions
 //
@@ -8,6 +9,7 @@
 // in the channel unless `private` is True. Nothing is saved, and mentions in
 // the cards never ping.
 
+import { botOwnerId } from "../members/botOwner.js";
 import { localTime, noTimeZones } from "../members/timeZones.js";
 import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { accentColor } from "../branding/branding.js";
@@ -99,7 +101,8 @@ export function buildRoleInfoCommandData() {
 
 // The user card. `member` is undefined for someone who isn't in the server.
 // `timeZone`: their own time zone (/time set), shown with their local time.
-export function buildUserInfoEmbed({ user, member, guild, language, color, timeZone = null, now = Date.now() }) {
+// `ownerId`: the bot's owner (members/botOwner.js), who gets their own section.
+export function buildUserInfoEmbed({ user, member, guild, language, color, timeZone = null, now = Date.now(), ownerId = botOwnerId() }) {
   const text = (key, values) => translate(language, key, values);
   const embed = new EmbedBuilder()
     .setColor(member?.displayColor || color)
@@ -129,6 +132,9 @@ export function buildUserInfoEmbed({ user, member, guild, language, color, timeZ
   const name = member?.nickname ?? user.globalName;
   embed.setDescription([`<@${user.id}>${name ? ` · ${name}` : ""}`, ...badges].join("\n").slice(0, 4096));
 
+  if (user.id === ownerId) {
+    embed.addFields({ name: text("userInfoBotOwner"), value: text("userInfoBotOwnerAbout") });
+  }
   embed.addFields({ name: text("userInfoCreated"), value: dateLine(user.createdTimestamp), inline: true });
   if (timeZone) {
     embed.addFields({ name: text("userInfoLocalTime"), value: `${localTime(timeZone, now, language)} · ${timeZone}`, inline: true });

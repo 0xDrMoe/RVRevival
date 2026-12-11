@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.39.0",
+    date: "2026-12-11",
+    changes: [
+      {
+        title: "Added",
+        items: ["**Bot owner section**: `/userinfo` and the User info menu now mark the bot's owner."],
+      },
+    ],
+  },
+  {
     version: "3.38.1",
     date: "2026-12-10",
     changes: [
