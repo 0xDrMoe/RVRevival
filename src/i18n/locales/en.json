@@ -1515,6 +1515,8 @@
   "userInfoCommandDescription": "Shows a card about a member: account age, join date, roles and key permissions.",
   "userInfoOwner": "👑 Server owner",
   "userInfoBot": "🤖 Bot",
+  "userInfoBotOwner": "🦋 Bot owner",
+  "userInfoBotOwnerAbout": "Created this bot and runs it.",
   "userInfoBooster": "💎 Boosting since {since}",
   "userInfoTimedOut": "⏳ Timed out, ends {until}",
   "userInfoPending": "📝 Hasn't accepted the rules yet",

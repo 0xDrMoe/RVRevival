@@ -1515,6 +1515,8 @@
   "userInfoCommandDescription": "Mostra una scheda su un membro: età dell'account, ingresso, ruoli e permessi.",
   "userInfoOwner": "👑 Proprietario del server",
   "userInfoBot": "🤖 Bot",
+  "userInfoBotOwner": "🦋 Proprietario del bot",
+  "userInfoBotOwnerAbout": "Ha creato questo bot e lo gestisce.",
   "userInfoBooster": "💎 Potenzia dal {since}",
   "userInfoTimedOut": "⏳ In timeout, finisce {until}",
   "userInfoPending": "📝 Non ha ancora accettato le regole",

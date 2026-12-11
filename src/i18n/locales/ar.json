@@ -1515,6 +1515,8 @@
   "userInfoCommandDescription": "يعرض بطاقة عن عضو: عمر الحساب وتاريخ الانضمام والأدوار والصلاحيات.",
   "userInfoOwner": "👑 مالك الخادم",
   "userInfoBot": "🤖 بوت",
+  "userInfoBotOwner": "🦋 مالك البوت",
+  "userInfoBotOwnerAbout": "أنشأ هذا البوت ويديره.",
   "userInfoBooster": "💎 يعزّز منذ {since}",
   "userInfoTimedOut": "⏳ في مهلة، تنتهي {until}",
   "userInfoPending": "📝 لم يوافق على القواعد بعد",

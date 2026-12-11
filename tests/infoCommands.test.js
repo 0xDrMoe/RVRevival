@@ -10,6 +10,7 @@ import {
   keyPermissionNames,
   roleList,
 } from "../src/commands/infoCommands.js";
+import { DEFAULT_BOT_OWNER_ID, botOwnerId, isBotOwner } from "../src/members/botOwner.js";
 import { createMemberLoader } from "../src/guilds/memberCache.js";
 import { translate } from "../src/i18n/i18n.js";
 
@@ -103,6 +104,27 @@ describe("/userinfo", () => {
     expect(field(gone, "Joined the server")).toBeUndefined();
     const owner = buildUserInfoEmbed({ user: fakeUser({ id: OWNER_ID }), member: fakeMember(fakeUser({ id: OWNER_ID })), guild, language: "en", color: 7 });
     expect(owner.data.description).toContain("👑 Server owner");
+  });
+
+  it("gives the bot's owner a Bot owner section, in or out of the server", () => {
+    const owner = fakeUser({ id: DEFAULT_BOT_OWNER_ID });
+    const inServer = buildUserInfoEmbed({ user: owner, member: fakeMember(owner), guild, language: "en", color: 7 });
+    expect(inServer.data.fields[0]).toEqual({ name: "🦋 Bot owner", value: "Created this bot and runs it." });
+    const gone = buildUserInfoEmbed({ user: owner, member: undefined, guild, language: "en", color: 7 });
+    expect(field(gone, "🦋 Bot owner")).toBeDefined();
+    const someoneElse = buildUserInfoEmbed({ user: fakeUser(), member: undefined, guild, language: "en", color: 7 });
+    expect(field(someoneElse, "🦋 Bot owner")).toBeUndefined();
+    const picked = buildUserInfoEmbed({ user: fakeUser(), member: undefined, guild, language: "en", color: 7, ownerId: USER_ID });
+    expect(field(picked, "🦋 Bot owner")).toBeDefined();
+  });
+
+  it("reads the bot owner from BOT_OWNER_ID, ignoring anything that isn't a user ID", () => {
+    expect(botOwnerId({})).toBe(DEFAULT_BOT_OWNER_ID);
+    expect(botOwnerId({ BOT_OWNER_ID: " 900000000000000003 " })).toBe(USER_ID);
+    expect(botOwnerId({ BOT_OWNER_ID: "not-an-id" })).toBe(DEFAULT_BOT_OWNER_ID);
+    expect(isBotOwner(DEFAULT_BOT_OWNER_ID, {})).toBe(true);
+    expect(isBotOwner(USER_ID, {})).toBe(false);
+    expect(isBotOwner(undefined, {})).toBe(false);
   });
 
   it("replies without pings, privately when asked", async () => {

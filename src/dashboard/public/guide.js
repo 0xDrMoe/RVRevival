@@ -1404,7 +1404,7 @@ const FEATURE_PARTS = [
         summary: "Cards about a member, their avatar or a role, the way most bots have them.",
         who: "Everyone.",
         commands: [
-          ["/userinfo [member] [private]", "Account age, when they joined, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out or still to accept the rules."],
+          ["/userinfo [member] [private]", "Account age, when they joined, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out or still to accept the rules. The bot's owner gets a **Bot owner** section."],
           ["/avatar [member] [private]", "Their profile picture, server picture and banner, full size, with PNG, JPG, WebP and GIF links."],
           ["/roleinfo role [private]", "The role's colour, members, position, when it was made, whether it shows separately or anyone can mention it, what manages it and its key permissions."],
         ],
