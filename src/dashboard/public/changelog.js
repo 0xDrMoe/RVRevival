@@ -17,6 +17,23 @@
 
 export const CHANGELOG = [
   {
+    version: "3.42.0",
+    date: "2026-12-12",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Guide sidebar**: every Guide page now has a sidebar listing all topics and commands, with a filter box and sections that fold. On phones it opens from the menu button.",
+          "**On this page**: topics show their headings beside the page on wide screens, and mark the one you're reading.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["**Guide redesign**: cleaner page headers, topics split into headed sections, and a first page that links straight to every topic and command."],
+      },
+    ],
+  },
+  {
     version: "3.41.0",
     date: "2026-12-12",
     changes: [
