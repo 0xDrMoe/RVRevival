@@ -380,6 +380,9 @@ function show(...children) {
   if (!(children.length === 1 && children[0] === state.shell?.element)) {
     document.body.classList.remove("in-guild");
   }
+  if (!(children.length === 1 && children[0] === guideShell?.element)) {
+    document.body.classList.remove("in-guide");
+  }
   if (children.length === 1 && main.firstChild === children[0] && main.childElementCount === 1) {
     return;
   }
@@ -1827,15 +1830,13 @@ function siteFooter() {
   );
 }
 
-// A small top bar for the public pages that aren't the landing page.
-// `from`: the server whose dashboard the reader came from, for a way back to it.
-function publicBar(from = null) {
+// A small top bar for the public pages that aren't the landing page. (The
+// Guide has these links at the foot of its sidebar instead.)
+function publicBar() {
   return h(
     "div",
     { class: "public-guide-bar" },
-    from
-      ? h("a", { class: "button ghost small", href: `/g/${from.guild.id}/overview` }, icon("chevronLeft", "icon small"), t("guideBackServer", { server: from.guild.name }))
-      : h("a", { class: "button ghost small", href: "/" }, icon("chevronLeft", "icon small"), t("guideBackHome")),
+    h("a", { class: "button ghost small", href: "/" }, icon("chevronLeft", "icon small"), t("guideBackHome")),
     h("a", { class: "button ghost small", href: state.me ? "/servers" : "/auth/login" }, icon("home", "icon small"), t("landingDashboard")),
   );
 }
@@ -3533,23 +3534,6 @@ function guideCrumbs(guildId, part, topic) {
   );
 }
 
-// A topic as a row that opens its page.
-function guideTopicRow(guildId, topic, withPart = false) {
-  return guideEnglish(
-    "a",
-    { class: "card guide-row", href: guideLink(guildId, topic.id) },
-    iconChip(topic.icon, topic.tone),
-    h(
-      "span",
-      { class: "grow" },
-      h("strong", {}, topic.title, topic.comingSoon && !aiReady() ? h("span", { class: "status soon guide-soon" }, t("comingSoon")) : null),
-      h("span", { class: "muted" }, guideText(topic.summary)),
-      withPart ? h("span", { class: "guide-row-part" }, topic.part) : null,
-    ),
-    icon("chevronRight", "icon small"),
-  );
-}
-
 // Previous and next, at the bottom of a part or topic page.
 function guidePager(previous, next) {
   const link = (entry, labelKey, iconName, className) =>
@@ -3579,7 +3563,7 @@ function guideTable({ head, rows }) {
 
 // One way to run a command: its usage line, what it does, and each option.
 // An option in [brackets] in the usage line is optional.
-function guideUsage({ usage, what, options }) {
+function guideUsage({ usage, what, options }, id) {
   const optional = new Set([...usage.matchAll(/\[([^\]]+)\]/g)].map((match) => match[1]));
   const rows = options.map(([name, text]) =>
     h(
@@ -3591,7 +3575,7 @@ function guideUsage({ usage, what, options }) {
   );
   return h(
     "div",
-    { class: "guide-usage" },
+    { class: "guide-usage", id },
     h("h3", {}, h("code", {}, usage)),
     h("p", {}, guideText(what)),
     rows.length > 0
@@ -3614,7 +3598,15 @@ function guideCommandLinks(guildId, topic) {
   );
 }
 
-// Everything one topic says, as a card.
+// One block of a topic page under its own heading. The heading is listed in
+// `headings` for the "On this page" rail.
+function guideSection(headings, id, label, ...content) {
+  headings.push({ id: `guide-${id}`, label });
+  return h("section", { class: "guide-section", id: `guide-${id}` }, h("h2", {}, label), ...content);
+}
+
+// Everything one topic says, as headed sections. Returns the element and the
+// headings in it ([{ id, label, code }]).
 function guideTopicBody(topic, guildId) {
   const related = topic.related && GUIDE_TOPICS.find((entry) => entry.id === topic.related);
   const commands = topic.commands?.length
@@ -3629,116 +3621,170 @@ function guideTopicBody(topic, guildId) {
         ),
       )
     : null;
-  return guideEnglish(
-    "section",
-    { class: "card guide-body" },
-    topic.who ? h("p", { class: "guide-who" }, h("strong", {}, t("guideWho")), " ", guideText(topic.who)) : null,
+  // Headed sections before and after the usages, each list in page order.
+  const first = [];
+  const firstHeadings = [];
+  if (topic.steps?.length) {
+    first.push(guideSection(firstHeadings, "setup", t("guideSetup"), h("ol", { class: "guide-steps" }, topic.steps.map((step) => h("li", {}, guideText(step))))));
+  }
+  if (commands) {
+    first.push(guideSection(firstHeadings, "commands", t("guideCommands"), commands, guideCommandLinks(guildId, topic)));
+  }
+  const usageHeadings = [];
+  const usages = (topic.usages ?? []).map((usage, index) => {
+    const id = `guide-usage-${index + 1}`;
+    usageHeadings.push({ id, label: usage.usage, code: true });
+    return guideUsage(usage, id);
+  });
+  const last = [];
+  const lastHeadings = [];
+  if (topic.example?.length) {
+    last.push(guideSection(lastHeadings, "example", t("guideExample"), h("div", { class: "guide-example" }, h("pre", {}, h("code", {}, topic.example.join("\n"))))));
+  }
+  if (topic.tips?.length) {
+    last.push(guideSection(lastHeadings, "tips", t("guideGoodToKnow"), h("ul", { class: "guide-tips" }, topic.tips.map((tip) => h("li", {}, guideText(tip))))));
+  }
+  const element = guideEnglish(
+    "div",
+    { class: "guide-body" },
+    topic.who ? h("p", { class: "guide-who" }, icon("users"), h("span", {}, h("strong", {}, t("guideWho")), " ", guideText(topic.who))) : null,
     topic.native ? h("p", { class: "tip" }, icon("sparkles"), h("span", {}, h("strong", {}, t("guideNative")), " ", guideText(topic.native))) : null,
     related
       ? h("p", { class: "tip" }, icon("book"), h("span", {}, h("strong", {}, t("guideReadMore")), " ", h("a", { href: guideLink(guildId, related.id) }, related.title)))
       : null,
-    topic.steps?.length ? h("ol", { class: "guide-steps" }, topic.steps.map((step) => h("li", {}, guideText(step)))) : null,
     topic.table ? guideTable(topic.table) : null,
-    commands,
-    guideCommandLinks(guildId, topic),
-    topic.usages?.length ? h("div", { class: "guide-usages" }, topic.usages.map((usage) => guideUsage(usage))) : null,
+    first,
+    usages.length ? h("div", { class: "guide-usages" }, usages) : null,
     topic.legend ? guideTable(topic.legend) : null,
-    topic.example?.length ? h("div", { class: "guide-example" }, h("span", { class: "field-label" }, t("guideExample")), h("pre", {}, h("code", {}, topic.example.join("\n")))) : null,
-    topic.tips?.length
-      ? h("div", {}, h("span", { class: "field-label" }, t("guideGoodToKnow")), h("ul", { class: "guide-tips" }, topic.tips.map((tip) => h("li", {}, guideText(tip)))))
-      : null,
+    last,
   );
+  return { element, headings: [...firstHeadings, ...usageHeadings, ...lastHeadings] };
 }
 
 // A command reference part (guideCommands.js): every topic is one command.
 const isCommandPart = (part) => part.sections.length > 0 && part.sections.every((section) => section.command);
 
-// The guide's first page: one card per part, and a search over every topic.
+// A part's name in the sidebar: the command categories sit under their own
+// heading there, so "Commands: moderation" is just "Moderation".
+function guideNavName(part) {
+  const name = part.group ? part.part.replace(/^Commands:\s*/i, "") : part.part;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+// A page's plain header: where it is, its name and what it's about.
+function guideHeader({ crumbs, iconName, tone, title, intro, extra }) {
+  return h(
+    "header",
+    { class: `guide-head tone-${tone}` },
+    crumbs,
+    h("div", { class: "guide-head-row" }, iconChip(iconName, tone), guideEnglish("h1", {}, title), extra ? h("div", { class: "guide-head-extra" }, extra) : null),
+    intro ? guideEnglish("p", { class: "guide-lead" }, intro) : null,
+  );
+}
+
+// A list of topics, one line each: its name, then what it's about.
+function guideTopicList(guildId, sections) {
+  return guideEnglish(
+    "ul",
+    { class: "guide-topics" },
+    sections.map((section) =>
+      h(
+        "li",
+        {},
+        h(
+          "a",
+          { class: "guide-topic", href: guideLink(guildId, section.id) },
+          h(
+            "span",
+            { class: "guide-topic-name" },
+            section.command ? h("code", {}, section.command) : section.title,
+            section.comingSoon && !aiReady() ? h("span", { class: "status soon guide-soon" }, t("comingSoon")) : null,
+          ),
+          h("span", { class: "guide-topic-about" }, guideText(section.summary)),
+          icon("chevronRight", "icon small"),
+        ),
+      ),
+    ),
+  );
+}
+
+// The guide's first page: a search over every topic, then every part with
+// links to all of its topics, so any page is one click away.
 function guideHome(data) {
   const guildId = data?.guild?.id ?? null;
   const searchTexts = GUIDE_TOPICS.map((topic) => ({ topic, text: guideSearchText(topic) }));
-  const partCard = (part) =>
-    h(
-      "a",
-      { class: "card guide-part-card", href: guidePartLink(guildId, part.id) },
-      iconChip(part.icon, part.tone, "lg"),
-      guideEnglish("strong", {}, part.part),
-      guideEnglish("span", { class: "muted" }, part.about),
-      h("span", { class: "guide-count" }, t("guideTopicCount", { count: part.sections.length })),
-    );
-  // A command category: its name, then every command in it as a link to that
-  // command's page, so the first page shows which category each command is in.
-  const commandCard = (part) =>
-    h(
+  const partBlock = (part) => {
+    const commands = isCommandPart(part);
+    return h(
       "section",
-      { class: `card guide-part-card guide-command-card tone-${part.tone}` },
+      { class: `card guide-home-part tone-${part.tone}` },
       h(
         "a",
-        { class: "guide-command-head", href: guidePartLink(guildId, part.id) },
-        iconChip(part.icon, part.tone, "lg"),
-        h(
-          "span",
-          { class: "grow" },
-          guideEnglish("strong", {}, part.part),
-          h("span", { class: "guide-count" }, t("guideCommandCount", { count: part.sections.length })),
-        ),
-        icon("chevronRight", "icon small"),
+        { class: "guide-home-head", href: guidePartLink(guildId, part.id) },
+        iconChip(part.icon, part.tone),
+        h("span", { class: "grow" }, guideEnglish("strong", {}, part.part), guideEnglish("span", { class: "muted" }, part.about)),
+        h("span", { class: "guide-count" }, t(commands ? "guideCommandCount" : "guideTopicCount", { count: part.sections.length })),
       ),
       guideEnglish(
         "nav",
-        { class: "guide-command-chips", "aria-label": part.part },
-        part.sections.map((section) => h("a", { class: "guide-sibling", href: guideLink(guildId, section.id), title: section.summary }, section.command)),
+        { class: `guide-home-links${commands ? " commands" : ""}`, "aria-label": part.part },
+        part.sections.map((section) => h("a", { href: guideLink(guildId, section.id), title: section.command ? section.summary : undefined }, section.command ?? section.title)),
       ),
     );
+  };
   // The feature parts first, then each group (the command reference) under its heading.
   const groups = [...new Set(GUIDE.map((part) => part.group ?? ""))];
   const parts = h(
     "div",
     { class: "guide-groups" },
-    groups.flatMap((group) => {
-      const inGroup = GUIDE.filter((part) => (part.group ?? "") === group);
-      const commands = inGroup.every(isCommandPart);
-      return [
-        group ? guideEnglish("h2", { class: "guide-group-title" }, group) : null,
-        h("div", { class: `guide-parts${commands ? " guide-command-parts" : ""}` }, inGroup.map(commands ? commandCard : partCard)),
-      ];
-    }),
+    groups.flatMap((group) => [
+      group ? guideEnglish("h2", { class: "guide-group-title" }, group) : null,
+      h("div", { class: "guide-home-parts" }, GUIDE.filter((part) => (part.group ?? "") === group).map(partBlock)),
+    ]),
   );
-  const results = h("div", { class: "guide-list", hidden: true });
+  const results = h("div", { hidden: true });
   const empty = h("p", { class: "muted empty", hidden: true }, t("guideNoMatch"));
   const input = h("input", { type: "search", class: "grow", placeholder: t("guideFilter"), "aria-label": t("guideFilter"), autocomplete: "off" });
   const filter = () => {
     const words = searchWords(input.value);
     const found = words.length > 0 ? searchTexts.filter((entry) => matchesWords(entry.text, words)) : [];
-    results.replaceChildren(...found.map((entry) => guideTopicRow(guildId, entry.topic, true)));
+    results.replaceChildren(guideTopicList(guildId, found.map((entry) => entry.topic)));
     parts.hidden = words.length > 0;
     results.hidden = found.length === 0;
     empty.hidden = words.length === 0 || found.length > 0;
   };
   input.addEventListener("input", filter);
   filterKeys(input, filter);
-  return [pageHero("guide", t("guideIntro"), data), guideEnglishNote(), h("div", { class: "guide-toolbar" }, input), parts, results, empty];
+  return {
+    content: [
+      guideHeader({ iconName: "book", tone: "green", title: t("page_guide"), intro: t("guideIntro") }),
+      guideEnglishNote(),
+      h("div", { class: "guide-toolbar" }, icon("search", "icon small"), input),
+      parts,
+      results,
+      empty,
+    ],
+  };
 }
 
-// One part: its topics, one row each.
+// One part: its topics, one line each.
 function guidePart(data, part) {
   const guildId = data?.guild?.id ?? null;
   const index = GUIDE.indexOf(part);
   const pagerEntry = (entry) => entry && { href: guidePartLink(guildId, entry.id), title: entry.part };
-  return [
-    guideCrumbs(guildId, part),
-    guideEnglish("div", {}, hero(part.part, part.about, part.tone, { iconName: part.icon })),
-    guideEnglishNote(),
-    h(
-      "div",
-      { class: "guide-list" },
-      part.sections.map((section) => guideTopicRow(guildId, GUIDE_TOPICS.find((topic) => topic.id === section.id))),
-    ),
-    guidePager(pagerEntry(GUIDE[index - 1]), pagerEntry(GUIDE[index + 1])),
-  ];
+  return {
+    partId: part.id,
+    content: [
+      guideHeader({ crumbs: guideCrumbs(guildId, part), iconName: part.icon, tone: part.tone, title: part.part, intro: part.about }),
+      guideEnglishNote(),
+      guideTopicList(guildId, part.sections),
+      guidePager(pagerEntry(GUIDE[index - 1]), pagerEntry(GUIDE[index + 1])),
+    ],
+  };
 }
 
-// One topic: the other topics in its part, what it says, and the topics before and after it.
+// One topic: what it says under headings, and the topics before and after it.
+// The other topics of its part are in the sidebar.
 function guideTopicPage(data, topic) {
   const guildId = data?.guild?.id ?? null;
   const part = GUIDE.find((entry) => entry.id === topic.partId);
@@ -3746,34 +3792,29 @@ function guideTopicPage(data, topic) {
   const page = guildId && topic.page && visiblePages(data).find((entry) => entry.id === topic.page);
   const openPage = page ? h("a", { class: "button ghost small", href: `/g/${guildId}/${page.id}` }, icon(page.icon, "icon small"), t("guideOpenPage", { page: t(`page_${page.id}`) })) : null;
   const pagerEntry = (entry) => entry && { href: guideLink(guildId, entry.id), title: entry.title };
-  return [
-    guideCrumbs(guildId, part, topic),
-    guideEnglish(
-      "div",
-      {},
-      hero(topic.title, guideText(topic.summary), topic.tone, {
+  const body = guideTopicBody(topic, guildId);
+  return {
+    partId: part.id,
+    topicId: topic.id,
+    headings: body.headings,
+    content: [
+      guideHeader({
+        crumbs: guideCrumbs(guildId, part, topic),
         iconName: topic.icon,
-        // The category, right above the name: "Commands: moderation" over "/warn".
-        eyebrow: part.part,
+        tone: topic.tone,
+        title: topic.command ? h("code", {}, topic.title) : topic.title,
+        intro: guideText(topic.summary),
         extra: topic.comingSoon && !aiReady() ? [h("span", { class: "status soon" }, t("comingSoon")), openPage] : openPage,
       }),
-    ),
-    guideEnglishNote(),
-    part.sections.length > 1
-      ? guideEnglish(
-          "nav",
-          { class: "guide-siblings", "aria-label": part.part },
-          part.sections.map((section) =>
-            h("a", { class: "guide-sibling", href: guideLink(guildId, section.id), "aria-current": section.id === topic.id ? "page" : undefined }, section.title),
-          ),
-        )
-      : null,
-    guideTopicBody(topic, guildId),
-    guidePager(pagerEntry(GUIDE_TOPICS[index - 1]), pagerEntry(GUIDE_TOPICS[index + 1])),
-  ];
+      guideEnglishNote(),
+      body.element,
+      guidePager(pagerEntry(GUIDE_TOPICS[index - 1]), pagerEntry(GUIDE_TOPICS[index + 1])),
+    ],
+  };
 }
 
 // The page a guide address asks for: ?topic=<id>, ?part=<id>, or the first page.
+// Returns { content, partId, topicId, headings }.
 function guideContent(data) {
   const query = new URLSearchParams(location.search);
   const topic = GUIDE_TOPICS.find((entry) => entry.id === query.get("topic"));
@@ -3786,6 +3827,235 @@ function guideContent(data) {
   return topic ? guideTopicPage(data, topic) : part ? guidePart(data, part) : guideHome(data);
 }
 
+// --- The Guide's frame: sidebar, page, "On this page" ---------------------------
+//
+// Every Guide page sits in the same frame. The sidebar lists every part and
+// topic: parts fold open and shut (remembered on this device), a box at the
+// top filters the links, and the page shown is marked. It stays in place and
+// scrolls by itself on wide screens; on phones it is a drawer the top bar's
+// menu button opens. Moving between Guide pages keeps the frame, so the
+// sidebar doesn't jump back to its top.
+
+// Which parts are folded open in the sidebar: { partId: true | false }. A part
+// never touched is open, except the command categories.
+const GUIDE_NAV_KEY = "rv-guide-nav";
+let guideShell = null;
+
+function guideNavOpen(part) {
+  return recall(GUIDE_NAV_KEY)?.[part.id] ?? !part.group;
+}
+
+function buildGuideShell(from, key) {
+  const guildId = from?.guild?.id ?? null;
+  const closeDrawer = () => document.body.classList.remove("nav-open");
+  const links = [];
+  const groups = [];
+  const homeLink = h("a", { class: "guide-nav-link guide-nav-home", href: guideLink(guildId) }, icon("book", "icon small"), t("guideOverview"));
+  const groupOf = (part) => {
+    const listId = `guide-nav-${part.id}`;
+    const list = guideEnglish(
+      "ul",
+      { class: "guide-nav-list", id: listId },
+      part.sections.map((section) => {
+        const link = h("a", { class: `guide-nav-link${section.command ? " command" : ""}`, href: guideLink(guildId, section.id) }, section.command ?? section.title);
+        links.push({ link, id: section.id, item: null, name: null, text: null, section, part });
+        const item = h("li", {}, link);
+        links.at(-1).item = item;
+        return item;
+      }),
+    );
+    const partLink = guideEnglish("a", { class: "guide-nav-part", href: guidePartLink(guildId, part.id) }, guideNavName(part));
+    const toggle = h("button", { class: "guide-nav-toggle", type: "button", "aria-controls": listId, "aria-label": t("guideToggleGroup", { name: part.part }) }, icon("chevronDown", "icon small"));
+    const element = h("section", { class: "guide-nav-group" }, h("div", { class: "guide-nav-heading" }, partLink, toggle), list);
+    const group = { part, element, list, partLink, toggle, open: true };
+    group.setOpen = (open) => {
+      group.open = open;
+      list.hidden = !open;
+      element.classList.toggle("is-closed", !open);
+      toggle.setAttribute("aria-expanded", String(open));
+    };
+    toggle.addEventListener("click", () => {
+      group.setOpen(!group.open);
+      remember(GUIDE_NAV_KEY, { ...recall(GUIDE_NAV_KEY), [part.id]: group.open });
+    });
+    group.setOpen(guideNavOpen(part));
+    groups.push(group);
+    return element;
+  };
+  const names = [...new Set(GUIDE.map((part) => part.group ?? ""))];
+  const tree = h(
+    "div",
+    { class: "guide-nav-tree" },
+    names.flatMap((name) => [name ? guideEnglish("p", { class: "guide-nav-label" }, name) : null, ...GUIDE.filter((part) => (part.group ?? "") === name).map(groupOf)]),
+  );
+  const empty = h("p", { class: "muted guide-nav-empty", hidden: true }, t("guideNoMatch"));
+  const input = h("input", { type: "search", placeholder: t("guideNavFilter"), "aria-label": t("guideNavFilter"), autocomplete: "off" });
+  // The filter shows the links that match, in whatever part they are, and puts
+  // the parts back as they were when the box is emptied.
+  const filter = () => {
+    const words = searchWords(input.value);
+    let shown = 0;
+    for (const entry of links) {
+      // By name and summary: the sidebar finds pages, the search box on the
+      // first page (and the top bar's) reads everything a page says.
+      entry.name ??= searchable(entry.section.command ?? entry.section.title);
+      entry.text ??= searchable(`${entry.section.title} ${entry.section.summary} ${entry.part.part}`);
+      const match = words.length === 0 || matchesWords(entry.text, words);
+      entry.item.hidden = !match;
+      shown += match ? 1 : 0;
+    }
+    for (const group of groups) {
+      const any = [...group.list.children].some((item) => !item.hidden);
+      group.element.hidden = !any;
+      group.list.hidden = words.length > 0 ? !any : !group.open;
+      group.element.classList.toggle("is-closed", group.list.hidden);
+    }
+    tree.classList.toggle("is-filtered", words.length > 0);
+    empty.hidden = shown > 0;
+  };
+  input.addEventListener("input", filter);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && input.value !== "") {
+      event.preventDefault();
+      input.value = "";
+      filter();
+    } else if (event.key === "Enter") {
+      // Enter opens the first link that matches, one that matches by name before the rest.
+      const words = searchWords(input.value);
+      const shown = words.length > 0 ? links.filter((entry) => !entry.item.hidden) : [];
+      const first = shown.find((entry) => matchesWords(entry.name, words)) ?? shown[0];
+      if (first) {
+        event.preventDefault();
+        navigate(first.link.getAttribute("href"));
+      }
+    }
+  });
+  const nav = h(
+    "nav",
+    { class: "guide-nav", id: "guideNav", "aria-label": t("page_guide") },
+    h("label", { class: "guide-nav-filter" }, icon("search", "icon small"), input),
+    h("div", { class: "guide-nav-scroll" }, homeLink, tree, empty),
+    h(
+      "div",
+      { class: "guide-nav-foot" },
+      from
+        ? h("a", { href: `/g/${from.guild.id}/overview` }, icon("chevronLeft", "icon small"), t("guideBackServer", { server: from.guild.name }))
+        : h("a", { href: "/" }, icon("chevronLeft", "icon small"), t("guideBackHome")),
+      h("a", { href: state.me ? "/servers" : "/auth/login" }, icon("home", "icon small"), t("landingDashboard")),
+    ),
+  );
+  const menuName = h("span", { class: "guide-menu-name" });
+  const menuButton = h(
+    "button",
+    { class: "guide-menu", type: "button", "aria-controls": "guideNav", onclick: () => document.body.classList.toggle("nav-open") },
+    icon("menu", "icon small"),
+    h("span", { class: "guide-menu-label" }, t("guideMenu")),
+    menuName,
+    icon("chevronRight", "icon small"),
+  );
+  const contentArea = h("div", { class: "guide-page" });
+  const toc = h("aside", { class: "guide-toc", "aria-label": t("guideOnThisPage"), hidden: true });
+  const element = h(
+    "div",
+    { class: "guide-shell" },
+    h("button", { class: "guide-scrim", type: "button", "aria-label": t("closeMenu"), onclick: closeDrawer }),
+    nav,
+    h("div", { class: "guide-main" }, menuButton, contentArea, siteFooter()),
+    toc,
+  );
+  // Marks the page shown, unfolds its part and brings its link into view.
+  const mark = ({ partId, topicId }) => {
+    homeLink.toggleAttribute("aria-current", !partId);
+    let active = partId ? null : homeLink;
+    for (const group of groups) {
+      const here = group.part.id === partId;
+      group.partLink.toggleAttribute("aria-current", here && !topicId);
+      if (here) {
+        if (!group.open) {
+          group.setOpen(true);
+        }
+        active = group.partLink;
+        menuName.replaceChildren(guideNavName(group.part));
+      }
+    }
+    if (!partId) {
+      menuName.replaceChildren(t("guideOverview"));
+    }
+    for (const entry of links) {
+      const here = entry.id === topicId;
+      entry.link.toggleAttribute("aria-current", here);
+      if (here) {
+        active = entry.link;
+      }
+    }
+    if (input.value) {
+      input.value = "";
+    }
+    filter();
+    // Only when it's out of sight, and only the sidebar scrolls: the page stays put.
+    const scroller = nav.querySelector(".guide-nav-scroll");
+    const box = scroller.getBoundingClientRect();
+    const spot = active.getBoundingClientRect();
+    if (box.height > 0 && (spot.top < box.top || spot.bottom > box.bottom)) {
+      scroller.scrollTop += spot.top - box.top - box.height / 3;
+    }
+  };
+  return { key, element, contentArea, toc, mark, spy: null };
+}
+
+// "On this page": the headings of the topic shown, beside it on wide screens.
+// The one being read is marked as the page scrolls.
+function drawGuideToc(shell, headings = []) {
+  shell.spy?.disconnect();
+  shell.spy = null;
+  shell.toc.hidden = headings.length < 2;
+  if (shell.toc.hidden) {
+    shell.toc.replaceChildren();
+    return;
+  }
+  const smooth = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const entries = headings.map(({ id, label, code }) => {
+    const link = h("a", { href: `#${id}`, class: code ? "code" : undefined }, label);
+    // A same-page #link would fire popstate and re-render the page, so the
+    // link moves the address and scrolls by itself.
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      history.replaceState(null, "", `${location.pathname}${location.search}#${id}`);
+      state.lastUrl = currentUrl();
+      document.getElementById(id)?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+    });
+    return { id, link };
+  });
+  shell.toc.replaceChildren(h("p", { class: "guide-toc-title" }, t("guideOnThisPage")), guideEnglish("ul", {}, entries.map(({ link }) => h("li", {}, link))));
+  if (typeof IntersectionObserver !== "function") {
+    return;
+  }
+  // The heading nearest the top of the screen that has been reached.
+  const seen = new Set();
+  const update = () => {
+    const current = entries.findLast(({ id }) => seen.has(id)) ?? entries[0];
+    entries.forEach(({ link }) => link.toggleAttribute("aria-current", link === current.link));
+  };
+  shell.spy = new IntersectionObserver(
+    (changes) => {
+      for (const change of changes) {
+        // Reached once its top is above the lower part of the screen.
+        const reached = change.isIntersecting || change.boundingClientRect.top < 0;
+        seen[reached ? "add" : "delete"](change.target.id);
+      }
+      update();
+    },
+    { rootMargin: "0px 0px -65% 0px" },
+  );
+  entries.forEach(({ id }) => {
+    const target = document.getElementById(id);
+    if (target) {
+      shell.spy.observe(target);
+    }
+  });
+  update();
+}
+
 // The public guide: /guide, readable without logging in. Its links stay in
 // the public guide; logged in, the top bar still has the account menu.
 async function showPublicGuide() {
@@ -3795,9 +4065,26 @@ async function showPublicGuide() {
     state.publicAiReady = stats?.aiReady === true;
   }
   // Signed in and come from a server's dashboard: topics keep their button
-  // to that server's matching page, and the bar leads back to it.
+  // to that server's matching page, and the sidebar leads back to it.
   const from = state.me && state.guild ? state.guild : null;
-  show(h("div", { class: "public-guide" }, publicBar(from), guideContent(from), siteFooter()));
+  // The frame is kept between Guide pages, and rebuilt when what it shows
+  // would differ: another language, another server to go back to, signed in or out.
+  const key = [state.language, from?.guild?.id ?? "", state.me ? "in" : "out", aiReady() ? "ai" : ""].join("|");
+  if (guideShell?.key !== key) {
+    guideShell = buildGuideShell(from, key);
+  }
+  const shell = guideShell;
+  const page = guideContent(from);
+  shell.contentArea.replaceChildren(...page.content.flat(Infinity).filter((node) => node !== null && node !== undefined));
+  document.body.classList.add("in-guide");
+  show(shell.element);
+  shell.mark(page);
+  drawGuideToc(shell, page.headings);
+  // An address with a #heading opens at that heading.
+  const linked = location.hash.length > 1 ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+  if (linked && shell.contentArea.contains(linked)) {
+    linked.scrollIntoView({ block: "start" });
+  }
 }
 
 // --- Routing -----------------------------------------------------------------
@@ -3966,6 +4253,10 @@ async function route() {
       link.classList.toggle("active", link.dataset.page === pageId);
       link.toggleAttribute("aria-current", link.dataset.page === pageId);
     });
+    document.body.classList.remove("nav-open");
+  } else if (path === "/guide" && guideShell?.element.isConnected) {
+    // Moving between Guide pages keeps its sidebar too.
+    guideShell.contentArea.replaceChildren(skeleton());
     document.body.classList.remove("nav-open");
   } else {
     show(skeleton());
