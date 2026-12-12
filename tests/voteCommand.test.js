@@ -35,7 +35,7 @@ describe("/vote", () => {
     db = openDatabase();
     votes = new VoteStore(db, { now: () => NOW });
     reminders = new ReminderStore(db);
-    command = createVoteCommand({ votes, reminders, voteLink: VOTE_URL, now: () => NOW });
+    command = createVoteCommand({ votes, reminders, voteLinks: [VOTE_URL], now: () => NOW });
   });
   afterEach(() => closeDatabase(db));
 
@@ -58,6 +58,16 @@ describe("/vote", () => {
     expect(reply.content).not.toContain("<t:");
   });
 
+  it("shows one button per list, named after its site, when the bot is on two", async () => {
+    const dbl = "https://www.discordbotlist.com/bots/rabble/upvote";
+    const both = createVoteCommand({ votes, reminders, voteLinks: [VOTE_URL, dbl], now: () => NOW });
+    const interaction = fakeInteraction();
+    await both.execute(interaction);
+    const buttons = replyOf(interaction).components[0].toJSON().components;
+    expect(buttons.map((button) => button.url ?? "remind")).toEqual([VOTE_URL, dbl, "remind"]);
+    expect(buttons.slice(0, 2).map((button) => button.label)).toEqual(["lists.example.com", "discordbotlist.com"]);
+  });
+
   it("shows the last vote and when the next one is allowed", async () => {
     votes.record({ userId: USER_ID, voteId: "a", at: NOW - HOUR });
     const interaction = fakeInteraction();
@@ -68,7 +78,7 @@ describe("/vote", () => {
   });
 
   it("says so when no voting page is set, and refuses outside a server", async () => {
-    const none = createVoteCommand({ votes, reminders, voteLink: null, now: () => NOW });
+    const none = createVoteCommand({ votes, reminders, voteLinks: [], now: () => NOW });
     const interaction = fakeInteraction();
     expect((await none.execute(interaction)).status).toBe("failed");
     expect(replyOf(interaction).content).toBe(translate("en", "voteNotSetUp"));

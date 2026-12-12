@@ -360,18 +360,49 @@ export function topggWebhookSecret(env = process.env) {
   return secret;
 }
 
-// Where <site>/vote sends people and what /botinfo's Vote button opens:
-// VOTE_URL, the bot's voting page on a bot list (an https:// address). Empty:
-// null, /vote is a 404 and no Vote link shows anywhere.
-export function voteUrl(env = process.env) {
-  const url = env.VOTE_URL?.trim();
-  if (!url) {
+// DBL_WEBHOOK_SECRET: the "Webhook Secret" typed into the bot's listing on
+// discordbotlist.com, which the list sends back with every vote. With it,
+// votes at <site>/hooks/dbl are accepted and voters get a badge on their rank
+// card. You choose it, so it must be long enough not to be guessed. Empty:
+// null, no votes.
+export function dblWebhookSecret(env = process.env) {
+  const secret = env.DBL_WEBHOOK_SECRET?.trim();
+  if (!secret) {
     return null;
   }
-  if (!/^https:\/\/[^\s"'<>]+$/.test(url)) {
-    throw new ConfigError("VOTE_URL should be an https:// address like https://top.gg/bot/<id>/vote (or empty).");
+  if (!/^[\x21-\x7e]{24,200}$/.test(secret)) {
+    throw new ConfigError("DBL_WEBHOOK_SECRET should be 24 or more letters, digits or symbols without spaces, the same value as the listing's Webhook Secret on discordbotlist.com (or empty). `openssl rand -hex 32` makes one.");
   }
-  return url;
+  return secret;
+}
+
+const VOTE_URL_KEYS = ["VOTE_URL", "DBL_VOTE_URL"];
+
+// The bot's voting pages on bot lists, in the order shown: VOTE_URL (the main
+// one), then DBL_VOTE_URL (discordbotlist.com). Each is an https:// address;
+// empty ones are left out and the same address isn't listed twice.
+export function voteUrls(env = process.env) {
+  const urls = [];
+  for (const key of VOTE_URL_KEYS) {
+    const url = env[key]?.trim();
+    if (!url) {
+      continue;
+    }
+    if (!/^https:\/\/[^\s"'<>]+$/.test(url)) {
+      throw new ConfigError(`${key} should be an https:// address like ${key === "VOTE_URL" ? "https://top.gg/bot/<id>/vote" : "https://discordbotlist.com/bots/<name>/upvote"} (or empty).`);
+    }
+    if (!urls.includes(url)) {
+      urls.push(url);
+    }
+  }
+  return urls;
+}
+
+// Where <site>/vote sends people and what /botinfo's Vote button opens: the
+// first of voteUrls(). None set: null, /vote is a 404 and no Vote link shows
+// anywhere.
+export function voteUrl(env = process.env) {
+  return voteUrls(env)[0] ?? null;
 }
 
 // Settings for running the web dashboard (npm run dashboard).
@@ -430,6 +461,8 @@ export function loadDashboardConfig(env = process.env) {
     hstsSubdomains: /^(on|true|1|yes)$/i.test(env.HSTS_SUBDOMAINS?.trim() ?? ""),
     // Signs top.gg's vote webhooks (/hooks/topgg), or null for none.
     topggWebhookSecret: topggWebhookSecret(env),
+    // Checks discordbotlist.com's vote webhooks (/hooks/dbl), or null for none.
+    dblWebhookSecret: dblWebhookSecret(env),
     // Lets the Feeds page add Twitch and Kick channels.
     live: liveCredentials(env),
     // Whether the AI assistant is on for this bot, and its limit, for the AI assistant page.

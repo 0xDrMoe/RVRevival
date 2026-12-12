@@ -680,7 +680,16 @@ Everyone can use these. Each posts a card in the channel, or only to you with `p
 
 ### Bot info
 
-**`/botinfo [private]`** posts the bot's card: servers, members across them, number of commands, online since, gateway ping, memory and versions, with **Dashboard**, **Add to server** and **Privacy** buttons (Dashboard and Privacy only when `DASHBOARD_URL` is set). **`/ping`** replies privately with the round trip and the gateway ping. **`/vote`** (needs `VOTE_URL`) replies privately with the voting page, when the person last voted and can vote again, and a **Remind me** button that sets one private `/remind` reminder; the bot never messages anyone about voting on its own.
+**`/botinfo [private]`** posts the bot's card: servers, members across them, number of commands, online since, gateway ping, memory and versions, with **Dashboard**, **Add to server** and **Privacy** buttons (Dashboard and Privacy only when `DASHBOARD_URL` is set). **`/ping`** replies privately with the round trip and the gateway ping. **`/vote`** (needs `VOTE_URL` or `DBL_VOTE_URL`; with both, one button per list) replies privately with the voting page, when the person last voted and can vote again, and a **Remind me** button that sets one private `/remind` reminder; the bot never messages anyone about voting on its own.
+
+**Bot lists.** All optional, set in `.env` (each is explained in `.env.example`):
+
+| List | Votes give the Voter badge | Server count on the listing | Voting page |
+|------|----------------------------|-----------------------------|-------------|
+| top.gg | `TOPGG_WEBHOOK_SECRET`, webhook address `<DASHBOARD_URL>/hooks/topgg` (signed) | `TOPGG_TOKEN` | `VOTE_URL` |
+| discordbotlist.com | `DBL_WEBHOOK_SECRET`, the same value as the listing's **Webhook Secret**, with **Upvote Webhook** set to `<DASHBOARD_URL>/hooks/dbl` | `DBL_TOKEN` (also sends the slash command list for the listing, each time the bot starts) | `DBL_VOTE_URL` |
+
+A vote on either list gives the same **Voter** badge on rank cards for 7 days (cosmetic only). Only the voter's Discord user ID, the time and a count are kept; lists are sent the server count and nothing else. `<DASHBOARD_URL>/vote` and the Vote button in `/botinfo` open `VOTE_URL`, or `DBL_VOTE_URL` when that is the only one set.
 
 ### Fun commands
 

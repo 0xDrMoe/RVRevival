@@ -177,7 +177,7 @@ import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
-import { registerVoteRoutes, TOPGG_HOOK_PATH } from "./routes/votes.js";
+import { DBL_HOOK_PATH, registerVoteRoutes, TOPGG_HOOK_PATH } from "./routes/votes.js";
 import { VoteStore } from "../stats/votes.js";
 import { registerCounterRoutes } from "./routes/counters.js";
 import { registerScheduledRoutes } from "./routes/scheduled.js";
@@ -732,9 +732,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // these requests, and another site can't fake it.
   app.addHook("onRequest", async (request, reply) => {
     // Form feeds' scripts, Stripe and bot lists aren't browsers: they prove
-    // who they are with the feed's secret (routes/forms.js) or a signature
-    // (routes/billing.js, routes/votes.js) instead, and send no cookies.
-    const hook = request.url.startsWith(FORM_HOOK_PREFIX) || request.url === STRIPE_HOOK_PATH || request.url === TOPGG_HOOK_PATH;
+    // who they are with a secret (routes/forms.js, routes/votes.js) or a
+    // signature (routes/billing.js, routes/votes.js) instead, and send no cookies.
+    const hook = request.url.startsWith(FORM_HOOK_PREFIX) || request.url === STRIPE_HOOK_PATH || request.url === TOPGG_HOOK_PATH || request.url === DBL_HOOK_PATH;
     if (!["GET", "HEAD", "OPTIONS"].includes(request.method) && request.headers.origin !== config.url && !hook) {
       return reply.code(403).send({ error: "bad-origin" });
     }

@@ -9,19 +9,55 @@
 // (TOPGG_WEBHOOK_SECRET). That is the same scheme Stripe uses, so the same
 // check reads it. Without the secret the address is a 404.
 //
+//
+//   POST /hooks/dbl     discordbotlist.com's upvote webhook (secret, no login)
+//
+// discordbotlist.com sends the voter ({ id, username, avatar, admin }) each
+// time someone votes. It doesn't sign the request: it sends the listing's
+// "Webhook Secret" back in the Authorization header, which must equal
+// DBL_WEBHOOK_SECRET. Without the secret the address is a 404. Its votes
+// carry no ID, so one person's second vote within 11 hours is taken as the
+// first one again (the list allows a vote every 12).
+//
 // A vote is saved (stats/votes.js) and thanked with a badge on the voter's
 // rank card. Nothing is sent to the voter.
 
+import { createHash, timingSafeEqual } from "node:crypto";
 import { verifyStripeSignature } from "../../plans/stripe.js";
-import { readTopggEvent } from "../../stats/votes.js";
+import { DBL_SAME_VOTE_MS, DBL_VOTE_ID, readDblVote, readTopggEvent } from "../../stats/votes.js";
 
 export const TOPGG_HOOK_PATH = "/hooks/topgg";
+export const DBL_HOOK_PATH = "/hooks/dbl";
+// Compared as hashes: the same time whatever the guess, and its length too.
+const digest = (value) => createHash("sha256").update(value).digest();
+const sameSecret = (given, secret) => typeof given === "string" && timingSafeEqual(digest(given), digest(secret));
 // A vote is well under 2 KB; anything far bigger isn't from top.gg.
 const BODY_LIMIT = 32 * 1024;
 
-// Options: config (clientId, topggWebhookSecret), votes (VoteStore), logger
+// Options: config (clientId, topggWebhookSecret, dblWebhookSecret), votes (VoteStore), logger
 export function registerVoteRoutes(app, { config, votes, logger }) {
   const secret = config.topggWebhookSecret ?? null;
+  const dblSecret = config.dblWebhookSecret ?? null;
+  // The secret is checked before the body is read; fewer tries a minute than
+  // top.gg's, as each one is a guess at the secret itself.
+  const checkDblSecret = async (request, reply) => {
+    if (!dblSecret) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    if (!sameSecret(request.headers.authorization, dblSecret)) {
+      logger.warn("Refused a bot list webhook with a bad secret", { list: "discordbotlist.com" });
+      return reply.code(401).send({ error: "bad-secret" });
+    }
+  };
+  app.post(DBL_HOOK_PATH, { bodyLimit: BODY_LIMIT, onRequest: checkDblSecret, config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async (request) => {
+    const read = readDblVote(request.body);
+    // Who voted stays out of the log: only that a vote came.
+    if (read && votes.record({ userId: read.userId, voteId: DBL_VOTE_ID, sameWithin: DBL_SAME_VOTE_MS })) {
+      logger.info("A vote for the bot was counted", { list: "discordbotlist.com" });
+    }
+    // A body this bot can't read is accepted too, so it isn't retried.
+    return { received: true };
+  });
   // top.gg signs the exact bytes it sent, so this route keeps the body raw.
   app.register(async (hooks) => {
     hooks.addContentTypeParser("application/json", { parseAs: "buffer", bodyLimit: BODY_LIMIT }, (_request, body, done) => done(null, body));
