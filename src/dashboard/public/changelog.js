@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.41.1",
+    date: "2026-12-12",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["Fixed an issue where the save bar on some dashboard pages stayed after saving."],
+      },
+    ],
+  },
+  {
     version: "3.41.0",
     date: "2026-12-12",
     changes: [
