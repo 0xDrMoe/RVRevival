@@ -11,7 +11,7 @@ import { createCountryChannelGuard } from "./channels/countryChannelGuard.js";
 import { createCommands } from "./commands/index.js";
 import { PlanStore, useLaunchOfferEnd, usePlanStore } from "./plans/plans.js";
 import { createTrialReminders } from "./plans/trialReminders.js";
-import { createBotListPoster, topggToken } from "./stats/botLists.js";
+import { createBotListPoster, dblToken, topggToken } from "./stats/botLists.js";
 import { useVoteStore, VoteStore } from "./stats/votes.js";
 import { createWeeklyReport, WeeklyReportStore } from "./stats/weeklyReport.js";
 import { CardBackgroundStore, useCardBackgrounds } from "./images/cardLook.js";
@@ -119,7 +119,7 @@ import { AiUsageStore } from "./ai/usageStore.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } from "./storage/database.js";
 import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
 import { createOffsiteUploader, offsiteSettings } from "./storage/offsite.js";
-import { autoRegisterOn, registrationPayload, syncCommands } from "./commands/registration.js";
+import { autoRegisterOn, commandPayload, registrationPayload, syncCommands } from "./commands/registration.js";
 import { createDeveloperCommandSync } from "./commands/developerCommands.js";
 import { createDeveloperCheck } from "./dashboard/developer.js";
 import { createDepartedGuildCleanup, DepartedGuilds } from "./guilds/departedGuilds.js";
@@ -672,9 +672,11 @@ async function start() {
   let raidSweep;
   let livePoller;
   let trialReminders;
-  const botLists = createBotListPoster({ token: topggToken(), logger });
-  if (botLists.enabled) {
-    registerSecret(topggToken());
+  const botLists = createBotListPoster({ token: topggToken(), dblToken: dblToken(), logger });
+  for (const listToken of [topggToken(), dblToken()]) {
+    if (listToken) {
+      registerSecret(listToken);
+    }
   }
 
   function connect(intents) {
@@ -819,8 +821,11 @@ async function start() {
         guildListSync = setInterval(() => syncGuildList(readyClient), GUILD_SYNC_MS);
         guildListSync.unref();
         departedGuilds.start(readyClient);
-        // The server count on bot lists (TOPGG_TOKEN); nothing without a token.
-        botLists.start(() => ({ servers: readyClient.guilds.cache.size, shards: readyClient.ws.shards?.size ?? 1 }));
+        // The server count on bot lists (TOPGG_TOKEN, DBL_TOKEN); nothing without a token.
+        // discordbotlist.com also gets the public slash commands for its listing.
+        botLists.start(() => ({ servers: readyClient.guilds.cache.size, shards: readyClient.ws.shards?.size ?? 1, botId: readyClient.user?.id ?? null }), {
+          commands: commandPayload([...commands.values()].filter((command) => !command.devOnly)).filter((command) => (command.type ?? 1) === 1),
+        });
         // Tells a trial's starter when it's about to end and when it has ended.
         trialReminders?.stop();
         trialReminders = createTrialReminders({ client: readyClient, plans, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });

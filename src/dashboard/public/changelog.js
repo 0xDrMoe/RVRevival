@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.41.0",
+    date: "2026-12-12",
+    changes: [
+      {
+        title: "Added",
+        items: ["**Voter badge from more bot lists**: voting for Rabble on discordbotlist.com now gives the Voter badge on your rank card too, and `/vote` shows a button for each list."],
+      },
+    ],
+  },
+  {
     version: "3.40.0",
     date: "2026-12-11",
     changes: [

@@ -3,11 +3,11 @@
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
-import { topggWebhookSecret, ConfigError } from "../src/config.js";
-import { TOPGG_HOOK_PATH } from "../src/dashboard/routes/votes.js";
+import { dblWebhookSecret, topggWebhookSecret, voteUrl, voteUrls, ConfigError } from "../src/config.js";
+import { DBL_HOOK_PATH, TOPGG_HOOK_PATH } from "../src/dashboard/routes/votes.js";
 import { buildRankCardSvg, loadCardFonts } from "../src/images/cards.js";
 import { openDatabase } from "../src/storage/database.js";
-import { readTopggEvent, useVoteStore, VOTER_BADGE, VOTER_BADGE_MS, VoteStore, voterBadgeOf } from "../src/stats/votes.js";
+import { DBL_SAME_VOTE_MS, DBL_VOTE_ID, readDblVote, readTopggEvent, useVoteStore, VOTER_BADGE, VOTER_BADGE_MS, VoteStore, voterBadgeOf } from "../src/stats/votes.js";
 import { proDashboard, USER, OTHER } from "./helpers/proDashboard.js";
 
 const SECRET = "whs_test_secret_1234";
@@ -160,5 +160,104 @@ describe("the badge on a rank card", () => {
     expect(voter).toContain("#5eead4");
     expect(supporter).toContain("#f5b83d");
     expect(supporter).not.toContain("#5eead4");
+  });
+});
+
+const DBL_SECRET = "dbl_test_secret_0123456789abcdef";
+const dblVote = (overrides = {}) => ({ admin: false, avatar: "a1b2c3", username: "moe", id: USER, ...overrides });
+
+describe("discordbotlist.com votes", () => {
+  it("reads the voter's ID and nothing else", () => {
+    expect(readDblVote(dblVote())).toEqual({ kind: "vote", userId: USER });
+    for (const body of [null, {}, [], "x", dblVote({ id: "moe" }), dblVote({ id: null }), dblVote({ id: { $ne: 1 } })]) {
+      expect(readDblVote(body)).toBeNull();
+    }
+  });
+
+  it("counts a repeat within the list's 12 hours once, and the next vote again", () => {
+    let now = 1_000_000_000_000;
+    const votes = new VoteStore(openDatabase(), { now: () => now });
+    const record = () => votes.record({ userId: USER, voteId: DBL_VOTE_ID, sameWithin: DBL_SAME_VOTE_MS });
+    expect(record()).toBe(true);
+    now += DBL_SAME_VOTE_MS - 1;
+    expect(record()).toBe(false);
+    expect(votes.get(USER)).toEqual({ votes: 1, lastVoteAt: 1_000_000_000_000 });
+    now += 3600_000;
+    expect(record()).toBe(true);
+    expect(votes.get(USER)).toEqual({ votes: 2, lastVoteAt: now });
+    // A vote on another list in between is its own vote.
+    expect(votes.record({ userId: USER, voteId: "808499215864008704" })).toBe(true);
+  });
+
+  it("the secret is optional and must be hard to guess", () => {
+    expect(dblWebhookSecret({})).toBeNull();
+    expect(dblWebhookSecret({ DBL_WEBHOOK_SECRET: ` ${DBL_SECRET} ` })).toBe(DBL_SECRET);
+    expect(() => dblWebhookSecret({ DBL_WEBHOOK_SECRET: "hunter2" })).toThrow(ConfigError);
+    expect(() => dblWebhookSecret({ DBL_WEBHOOK_SECRET: "a secret with spaces in it, long enough" })).toThrow(ConfigError);
+    const example = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+    for (const text of ["DBL_WEBHOOK_SECRET=", "DBL_TOKEN=", "DBL_VOTE_URL=", "/hooks/dbl"]) {
+      expect(example).toContain(text);
+    }
+  });
+
+  it("voting pages: the main one first, no doubles, each an https address", () => {
+    const top = "https://top.gg/bot/1/vote";
+    const dbl = "https://discordbotlist.com/bots/rabble/upvote";
+    expect(voteUrls({})).toEqual([]);
+    expect(voteUrl({})).toBeNull();
+    expect(voteUrls({ VOTE_URL: top, DBL_VOTE_URL: dbl })).toEqual([top, dbl]);
+    expect(voteUrl({ VOTE_URL: top, DBL_VOTE_URL: dbl })).toBe(top);
+    expect(voteUrl({ DBL_VOTE_URL: dbl })).toBe(dbl);
+    expect(voteUrls({ VOTE_URL: dbl, DBL_VOTE_URL: dbl })).toEqual([dbl]);
+    expect(() => voteUrls({ DBL_VOTE_URL: "http://discordbotlist.com/bots/rabble" })).toThrow(ConfigError);
+  });
+});
+
+describe(`POST ${DBL_HOOK_PATH}`, () => {
+  let app;
+  afterEach(async () => {
+    await app?.close();
+  });
+  const post = (body, headers = {}) => app.inject({ method: "POST", url: DBL_HOOK_PATH, payload: body, headers: { "content-type": "application/json", ...headers } });
+
+  it("is a 404 until a secret is set", async () => {
+    ({ app } = await proDashboard());
+    expect((await post(JSON.stringify(dblVote()), { authorization: DBL_SECRET })).statusCode).toBe(404);
+  });
+
+  it("counts a vote sent with the secret once, with no login and no Origin", async () => {
+    const dashboard = await proDashboard({ config: { dblWebhookSecret: DBL_SECRET } });
+    app = dashboard.app;
+    const votes = new VoteStore(dashboard.db);
+    const body = JSON.stringify(dblVote());
+    const first = await post(body, { authorization: DBL_SECRET });
+    expect(first.statusCode).toBe(200);
+    expect(first.headers["cache-control"]).toBe("no-store");
+    expect(votes.get(USER).votes).toBe(1);
+    expect((await post(body, { authorization: DBL_SECRET })).statusCode).toBe(200);
+    expect(votes.get(USER).votes).toBe(1);
+    expect(votes.isVoter(USER)).toBe(true);
+    expect(votes.get(OTHER)).toBeNull();
+  });
+
+  it("refuses a missing or wrong secret before reading the body, and saves nothing", async () => {
+    const dashboard = await proDashboard({ config: { dblWebhookSecret: DBL_SECRET, topggWebhookSecret: SECRET } });
+    app = dashboard.app;
+    const votes = new VoteStore(dashboard.db);
+    const body = JSON.stringify(dblVote());
+    for (const headers of [{}, { authorization: "" }, { authorization: `${DBL_SECRET}x` }, { authorization: DBL_SECRET.slice(0, -1) }, { authorization: `Bearer ${DBL_SECRET}` }, { authorization: SECRET }]) {
+      expect((await post(body, headers)).statusCode).toBe(401);
+    }
+    expect((await post("{not json", {})).statusCode).toBe(401);
+    expect(votes.get(USER)).toBeNull();
+  });
+
+  it("accepts a body it can't read without counting anything", async () => {
+    const dashboard = await proDashboard({ config: { dblWebhookSecret: DBL_SECRET } });
+    app = dashboard.app;
+    for (const body of [{}, dblVote({ id: "moe" }), []]) {
+      expect((await post(JSON.stringify(body), { authorization: DBL_SECRET })).statusCode).toBe(200);
+    }
+    expect(new VoteStore(dashboard.db).get(USER)).toBeNull();
   });
 });

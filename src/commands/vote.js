@@ -1,6 +1,8 @@
-// /vote: a private reply with the bot's voting page on a bot list (VOTE_URL),
-// when the person last voted and when they can vote again, and a "Remind me"
-// button.
+// /vote: a private reply with the bot's voting page on each bot list it is on
+// (VOTE_URL, DBL_VOTE_URL), when the person last voted and when they can vote
+// again, and a "Remind me" button. With more than one list, each gets a
+// button named after its site; the times are for the person's last vote on
+// any of them.
 //
 // The reminder is only ever set by the person pressing that button: the bot
 // never messages anyone about voting on its own. It is an ordinary private
@@ -9,7 +11,7 @@
 // Voting stays cosmetic (stats/votes.js): a badge on the rank card.
 
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
-import { voteUrl } from "../config.js";
+import { voteUrls } from "../config.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { limitOf, limitValues } from "../plans/plans.js";
@@ -23,11 +25,20 @@ export const VOTE_EVERY_MS = 12 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const timestamp = (at, style) => `<t:${Math.floor(at / 1000)}:${style}>`;
 
-// A VOTE_URL that isn't an address is reported by the config check at start;
-// here it only means there is nowhere to vote.
-function safeVoteUrl() {
+// A voting page that isn't an address is reported by the config check at
+// start; here it only means there is nowhere to vote.
+function safeVoteUrls() {
   try {
-    return voteUrl();
+    return voteUrls();
+  } catch {
+    return [];
+  }
+}
+
+// A list's name for its button: its site, like "top.gg".
+function siteOf(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "").slice(0, 80);
   } catch {
     return null;
   }
@@ -43,8 +54,12 @@ export function nextVoteAt(vote, now) {
 }
 
 // Options: votes (VoteStore), reminders (ReminderStore), forcedLanguage,
-// voteLink (VOTE_URL), now
-export function createVoteCommand({ votes, reminders, forcedLanguage, voteLink = safeVoteUrl(), now = Date.now }) {
+// voteLinks (the voting pages, main one first), now
+export function createVoteCommand({ votes, reminders, forcedLanguage, voteLinks = safeVoteUrls(), now = Date.now }) {
+  // Discord takes 5 buttons a row, and one is Remind me.
+  const links = voteLinks.filter(Boolean).slice(0, 4);
+  // The one a reminder points at.
+  const voteLink = links[0] ?? null;
   const respond = async (interaction, status, key, values = {}, components = []) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     await interaction.reply({ content: translate(language, key, values), components, allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });
@@ -70,7 +85,13 @@ export function createVoteCommand({ votes, reminders, forcedLanguage, voteLink =
     }
     lines.push(`-# ${text("voteThanks", { days: Math.round(VOTER_BADGE_MS / (24 * HOUR_MS)) })}`);
     const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(voteLink).setLabel(text("voteOpen")).setEmoji("⭐"),
+      ...links.map((link) =>
+        new ButtonBuilder()
+          .setStyle(ButtonStyle.Link)
+          .setURL(link)
+          .setLabel((links.length > 1 && siteOf(link)) || text("voteOpen"))
+          .setEmoji("⭐"),
+      ),
       new ButtonBuilder().setStyle(ButtonStyle.Secondary).setCustomId(`${VOTE_REMIND_PREFIX}:go`).setLabel(text("voteRemindMe")).setEmoji("⏰"),
     );
     await interaction.reply({ content: lines.join("\n"), components: [row], allowedMentions: { parse: [] }, flags: MessageFlags.Ephemeral });

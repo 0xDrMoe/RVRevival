@@ -1,7 +1,8 @@
 // Votes for the bot on a bot list, and the thank-you for them.
 //
-// top.gg tells the dashboard about each vote (POST /hooks/topgg, see
-// dashboard/routes/votes.js). What is kept per person: their Discord user ID,
+// Each list tells the dashboard about each vote (top.gg: POST /hooks/topgg,
+// discordbotlist.com: POST /hooks/dbl, see dashboard/routes/votes.js). A vote
+// on any of them counts the same. What is kept per person: their Discord user ID,
 // when they last voted and how many times. Nothing else about them.
 //
 // The thank-you is cosmetic only: a "Voter" badge on the person's rank card
@@ -37,14 +38,18 @@ export class VoteStore {
   }
 
   // Notes one vote. `voteId` is the list's own ID for it: a vote delivered
-  // twice (the list retries) counts once. Returns whether it was new.
-  record({ userId, voteId = null, at = this.#now() }) {
+  // twice (the list retries) counts once. A list that gives its votes no ID
+  // passes its own name as `voteId` with `sameWithin`: another vote under
+  // that name sooner than that after the last one is the same vote again.
+  // Returns whether it was new.
+  record({ userId, voteId = null, at = this.#now(), sameWithin = Infinity }) {
     const user = String(userId ?? "");
     if (!SNOWFLAKE.test(user)) {
       return false;
     }
     const id = voteId === null || voteId === undefined ? null : String(voteId).slice(0, 64);
-    if (id !== null && this.#statements.get.get(user)?.last_vote_id === id) {
+    const last = id === null ? null : this.#statements.get.get(user);
+    if (last && last.last_vote_id === id && this.#now() - Number(last.last_vote_at) < sameWithin) {
       return false;
     }
     this.#statements.save.run({ userId: user, at: Number.isFinite(at) ? Math.min(at, this.#now()) : this.#now(), voteId: id });
@@ -99,4 +104,18 @@ export function readTopggEvent(event, { clientId = null } = {}) {
   }
   const at = Date.parse(data.created_at ?? "");
   return { kind: "vote", userId, voteId: data.id ? String(data.id) : null, at: Number.isFinite(at) ? at : null, weight: Number.isInteger(data.weight) && data.weight > 0 ? data.weight : 1 };
+}
+
+// discordbotlist.com gives a vote no ID, and lets a person vote once every 12
+// hours: a second one from the same person sooner than this is a repeat of
+// the first (a retry, or a replayed request), not a new vote.
+export const DBL_VOTE_ID = "dbl";
+export const DBL_SAME_VOTE_MS = 11 * 60 * 60 * 1000;
+
+// What discordbotlist.com's vote webhook says, as { kind: "vote", userId }, or
+// null for a malformed body. Its body is the voter: { id, username, avatar,
+// admin }. Only the ID is read; the name and avatar are never kept.
+export function readDblVote(body) {
+  const userId = typeof body?.id === "string" || typeof body?.id === "number" ? String(body.id) : "";
+  return SNOWFLAKE.test(userId) ? { kind: "vote", userId } : null;
 }

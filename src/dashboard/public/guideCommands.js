@@ -3301,7 +3301,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/vote",
-            what: "Replies privately with a **Vote** button, when you last voted and when you can vote again (every 12 hours), and a **Remind me** button.",
+            what: "Replies privately with a **Vote** button (one per bot list when the bot is on several), when you last voted and when you can vote again (every 12 hours), and a **Remind me** button.",
             options: [],
           },
         ],
