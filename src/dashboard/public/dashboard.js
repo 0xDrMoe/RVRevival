@@ -23,6 +23,7 @@ import { contextsUsing, exampleValues, fillVariables, findVariableProblems, vari
 import { h, icon, iconChip, svg } from "./ui.js";
 import { createLayoutBoards } from "./layoutBoard.js";
 import { GRID_COLUMNS } from "./layoutModel.js";
+import { createSaveState } from "./saveState.js";
 import {
   aiReady, api, ApiError, automationOn, AUTOMOD_RULES, canManageGuild, card, CHANNEL, channelLabel, channelPrefix, closeMenus, currentUrl, DAY_MS,
   discordPermissionLabel, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
@@ -1805,19 +1806,6 @@ function checkList({ name, items, checked, filterKey }) {
 
 // --- Settings pages -----------------------------------------------------------
 
-// Compares values the way the server stores them: empty lists are "not set",
-// and neither list order nor key order matters.
-function normalized(value) {
-  if (Array.isArray(value)) {
-    return value.length > 0 ? `[${value.map(normalized).sort().join(",")}]` : "null";
-  }
-  if (value && typeof value === "object") {
-    const keys = Object.keys(value).sort();
-    return `{${keys.map((key) => `${JSON.stringify(key)}:${normalized(value[key])}`).join(",")}}`;
-  }
-  return JSON.stringify(value ?? null);
-}
-
 // --- Basic and Advanced -------------------------------------------------------------
 //
 // Busy pages show the settings most servers need first (Basic) and keep the
@@ -1969,13 +1957,8 @@ function settingsLayoutItems(container) {
 // `heroExtra()` makes what goes on the right of the page title (tabs, say).
 function settingsPage({ data, pageId, intro, cards, fields, after = null, heroExtra = () => undefined, views = null }) {
   const guildId = data.guild.id;
-  const saved = { ...data.settings };
-  const changes = () =>
-    Object.fromEntries(
-      Object.entries(fields)
-        .map(([key, read]) => [key, read(form)])
-        .filter(([key, value]) => normalized(value) !== normalized(saved[key])),
-    );
+  const saveState = createSaveState(fields, data.settings);
+  const changes = () => saveState.changes(form);
 
   const saveButton = h("button", { class: "primary", type: "submit", title: `${t("save")} (${isMac() ? "⌘" : "Ctrl"} S)`, "aria-keyshortcuts": isMac() ? "Meta+S" : "Control+S" }, t("save"));
   const saveBar = h(
@@ -2014,10 +1997,11 @@ function settingsPage({ data, pageId, intro, cards, fields, after = null, heroEx
           return;
         }
         setBusy(saveButton, true);
+        // What is on the page as it's sent is what's saved once the server agrees.
+        const settle = saveState.settle(form);
         try {
           const result = await api(`/api/guilds/${guildId}/settings`, { method: "PUT", body: pending });
-          Object.keys(saved).forEach((key) => delete saved[key]);
-          Object.assign(saved, result.settings);
+          settle(result.settings);
           data.settings = result.settings;
           state.cache = { guildId, data, at: Date.now() };
           toast(t("saved"));
@@ -2045,6 +2029,8 @@ function settingsPage({ data, pageId, intro, cards, fields, after = null, heroEx
     revealInvalid(form, views);
     views.apply();
   }
+  // The page as it opens is the saved state, however the form words it.
+  saveState.settle(form)();
 }
 
 // --- Test messages -------------------------------------------------------------
