@@ -640,11 +640,13 @@ export async function showServers({ refresh = false } = {}) {
 }
 
 export async function showProSignedIn() {
-  const [me, pro] = await Promise.all([api("/api/me"), api("/api/pro")]);
+  const params = new URLSearchParams(location.search);
+  // /pro?back=<id>: a member putting their own Pro on a server they're in.
+  const back = /^\d{17,20}$/.test(params.get("back") ?? "") ? params.get("back") : null;
+  const [me, pro] = await Promise.all([api("/api/me"), api(back ? `/api/pro?back=${back}` : "/api/pro")]);
   state.me = me;
   renderChrome();
-  const params = new URLSearchParams(location.search);
-  const wanted = params.get("server");
+  const wanted = params.get("server") ?? back;
   if (params.get("paid") === "1") {
     toast(t("proPaidThanks"));
     remember("proRef", null);
@@ -9581,6 +9583,29 @@ function planCard(data) {
       plan.canBuy ? null : h("span", { class: "help grow" }, t("planBuySoon")),
     ),
     pro && !data.devView ? supporterRoleField(data) : null,
+    data.settings && !data.devView ? memberBackingField(data) : null,
+  );
+}
+
+// Member backing: whether members who don't manage the server may put their
+// own Pro on it (on by default; routes/billing.js checks it).
+function memberBackingField(data) {
+  const input = h("input", { id: "memberBacking", type: "checkbox", role: "switch", checked: data.settings.memberBacking !== false, "aria-label": t("memberBackingOn") });
+  input.addEventListener("change", async () => {
+    try {
+      await api(`/api/guilds/${data.guild.id}/settings`, { method: "PUT", body: { memberBacking: input.checked } });
+      data.settings.memberBacking = input.checked ? null : false;
+      toast(t("saved"));
+    } catch (error) {
+      input.checked = !input.checked;
+      failed(error);
+    }
+  });
+  return h(
+    "label",
+    { class: "switch-card" },
+    h("span", { class: "switch-text" }, h("strong", {}, t("memberBackingOn")), h("span", { class: "help" }, t("memberBackingHelp"))),
+    h("span", { class: "switch" }, input),
   );
 }
 

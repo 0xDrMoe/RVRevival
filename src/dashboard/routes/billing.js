@@ -3,7 +3,10 @@
 //   GET    /api/pro                  the signed-in person's subscriptions, how
 //                                    many servers they give, the servers they
 //                                    picked, and the ways to buy
-//   POST   /api/guilds/:id/pro       puts their Pro on a server they manage
+//   POST   /api/guilds/:id/pro       puts their Pro on a server they manage,
+//                                    or (member backing) a server they're a
+//                                    member of, unless its managers turned
+//                                    that off (Setting.MEMBER_BACKING)
 //   DELETE /api/pro/servers/:guildId takes it off again
 //   POST   /api/pro/checkout         a Stripe Checkout page to pay by card,
 //                                    { period: "month" | "year" | "lifetime",
@@ -29,6 +32,7 @@ import { ApplicationRefused, APPLICATION_KINDS, MAX_ABOUT, MIN_ABOUT } from "../
 import { TRIAL_DAYS } from "../../plans/plans.js";
 import { BUY_PERIODS, LIFETIME, PLAN_PRICES, PRO_PRICES, Tier, TIERS } from "../public/planLimits.js";
 import { apiMessage } from "../apiMessages.js";
+import { Setting } from "../../settings/guildSettings.js";
 
 export const STRIPE_HOOK_PATH = "/hooks/stripe";
 // Stripe's events are a few KB; anything far bigger isn't from Stripe.
@@ -44,7 +48,9 @@ const PRICES_MS = 6 * 60 * 60 * 1000;
 // withDiscordLogin, logAction, planJson, logger. `stripe` replaces the Stripe
 // client in tests.
 export function registerBillingRoutes(app, options) {
-  const { db, config, discord, plans, applications, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger } = options;
+  const { db, config, discord, plans, applications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger } = options;
+  // Whether members who don't manage the server may put their Pro on it.
+  const backingAllowed = (guildId) => guildSettings?.get(guildId, Setting.MEMBER_BACKING) !== false;
   const subscriptions = plans.subscriptions;
   const gifts = new GiftStore(db, { subscriptions });
   const referrals = new ReferralStore(db, { subscriptions });
@@ -158,12 +164,33 @@ export function registerBillingRoutes(app, options) {
     );
   }
 
-  async function proState(session) {
+  // A server the person is a member of and was sent to back (/pro?back=<id>,
+  // from /pro in Discord): its name, plan and whether they may put Pro on it.
+  // null when they aren't in it or the bot isn't.
+  function backTarget(guildId, byId, botGuilds, userId) {
+    const guild = DISCORD_ID.test(String(guildId ?? "")) ? byId.get(guildId) : undefined;
+    if (!guild || !botGuilds.has(guild.id)) {
+      return null;
+    }
+    const plan = plans.get(guild.id);
+    return {
+      guildId: guild.id,
+      name: guild.name,
+      icon: guild.icon ?? null,
+      manage: Boolean(guild.manage),
+      allowed: Boolean(guild.manage) || backingAllowed(guild.id),
+      plan: plan.plan === "pro" ? (plan.source === "trial" ? "trial" : "pro") : "free",
+      fromYou: plan.subscriber === userId,
+    };
+  }
+
+  async function proState(session, backId = null) {
     await Promise.all([syncDiscord(session.userId), fillIn(session.userId)]);
     const guilds = await knownGuilds(session).catch(() => []);
     const byId = new Map(guilds.map((guild) => [guild.id, guild]));
     const botGuilds = await discord.botGuildIds().catch(() => new Set());
     return {
+      back: backId ? backTarget(backId, byId, botGuilds, session.userId) : null,
       buy: {
         discord: storeUrl,
         card: Boolean(stripe),
@@ -236,15 +263,35 @@ export function registerBillingRoutes(app, options) {
     if (!session) {
       return reply;
     }
-    return withDiscordLogin(session, reply, () => proState(session));
+    const back = typeof request.query?.back === "string" ? request.query.back : null;
+    return withDiscordLogin(session, reply, () => proState(session, back));
   });
 
+  // Managers put their Pro on the server as before. A member who doesn't
+  // manage it may too (member backing), while the bot is there and its
+  // managers haven't turned that off: it's their own subscription, and it
+  // only ever adds Pro.
   app.post("/api/guilds/:id/pro", { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
-    const access = await requireGuild(request, reply, { manage: true });
-    if (!access) {
+    const session = requireSession(request, reply);
+    if (!session) {
       return reply;
     }
-    const { guildId, session } = access;
+    const guildId = request.params.id;
+    if (!DISCORD_ID.test(guildId)) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    const guilds = await withDiscordLogin(session, reply, () => knownGuilds(session));
+    if (reply.sent) {
+      return reply;
+    }
+    const guild = guilds.find((entry) => entry.id === guildId);
+    if (!guild || !(await discord.botGuildIds()).has(guildId)) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    const manager = Boolean(guild.manage);
+    if (!manager && !backingAllowed(guildId)) {
+      return reply.code(403).send({ error: "backing-off", ...apiMessage("proBackingOff") });
+    }
     await syncDiscord(session.userId);
     try {
       subscriptions.pick(session.userId, guildId);
@@ -254,8 +301,8 @@ export function registerBillingRoutes(app, options) {
       }
       throw error;
     }
-    logger.info("Pro put on a server", { guildId, userId: session.userId });
-    await logAction(guildId, session, "**Pro added** with their subscription", []);
+    logger.info("Pro put on a server", { guildId, userId: session.userId, member: !manager });
+    await logAction(guildId, session, manager ? "**Pro added** with their subscription" : "**Pro added** by a member, with their own subscription (member backing)", []);
     return { plan: planJson(guildId) };
   });
 

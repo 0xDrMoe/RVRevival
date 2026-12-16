@@ -3313,6 +3313,29 @@ export const COMMAND_PARTS = [
         ],
       },
       {
+        id: "cmdpro",
+        command: "/pro",
+        title: "/pro",
+        icon: "sparkles",
+        tone: "purple",
+        related: "plans",
+        summary: "Shows the server's plan (Free, a Pro trial or Pro) and the ways to get Pro.",
+        who: "Everyone. Only the server owner sees **Try Pro free**.",
+        usages: [
+          {
+            usage: "/pro",
+            what: "Replies privately with the server's plan, when a trial ends or who gives the server Pro, and buttons: **Try Pro free** (the owner, once per server), **Put my Pro here** (opens the Pro page for this server) and **Compare plans**.",
+            options: [],
+          },
+        ],
+        example: ["/pro"],
+        tips: [
+          "**Try Pro free** starts the server's one 7-day trial straight away. No card is needed, and it ends by itself.",
+          "**Put my Pro here** works for any member, not only managers: it uses a place from your own subscription. Managers can turn that off on the Overview's plan card.",
+          "Every feature stays free. Pro only raises limits and adds extras.",
+        ],
+      },
+      {
         id: "cmdping",
         command: "/ping",
         title: "/ping",

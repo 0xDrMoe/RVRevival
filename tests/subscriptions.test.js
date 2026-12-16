@@ -8,7 +8,7 @@ import { PlanStore, Plan, ProSource } from "../src/plans/plans.js";
 import { createStripe, eventSubscriptionId, handleStripeEvent, STRIPE_API_VERSION, STRIPE_WEBHOOK_EVENTS, stripeForm, stripeSubscription, verifyStripeSignature } from "../src/plans/stripe.js";
 import { MAX_PRO_SERVERS, Provider, ProServerRefused, SERVERS_PER_SUBSCRIPTION, SubscriptionStore } from "../src/plans/subscriptions.js";
 import { CaseStore } from "../src/moderation/caseStore.js";
-import { GuildSettings } from "../src/settings/guildSettings.js";
+import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { closeDatabase, openDatabase } from "../src/storage/database.js";
 import { LevelStore } from "../src/leveling/levelStore.js";
 import { fakeLogger } from "./helpers/fakes.js";
@@ -317,6 +317,7 @@ describe("the dashboard's Pro page", () => {
   let app;
   let stripe;
   let discord;
+  let settings;
 
   async function start({ card = true, sku = SKU, yearly = false } = {}) {
     db = openDatabase();
@@ -358,7 +359,7 @@ describe("the dashboard's Pro page", () => {
       },
       db,
       discord,
-      guildSettings: new GuildSettings(db),
+      guildSettings: (settings = new GuildSettings(db)),
       store: new CaseStore(db),
       logger: fakeLogger(),
       stripe,
@@ -405,10 +406,20 @@ describe("the dashboard's Pro page", () => {
     expect(added.statusCode).toBe(200);
     expect(added.json().plan).toMatchObject({ id: "pro", source: "subscription" });
     expect((await send(cookies, "GET", `/api/guilds/${G1}`)).json().plan).toMatchObject({ id: "pro", fromYou: true, canBuy: true });
-    // Only servers they manage.
-    expect((await send(cookies, "POST", `/api/guilds/${G2}/pro`, {})).statusCode).toBe(403);
+    // Member backing: a server they're only a member of, opened from /pro in Discord.
+    expect((await send(cookies, "GET", `/api/pro?back=${G2}`)).json().back).toEqual({ guildId: G2, name: "Two", icon: null, manage: false, allowed: true, plan: "free", fromYou: false });
+    expect((await send(cookies, "GET", "/api/pro?back=nope")).json().back).toBeNull();
+    expect((await send(cookies, "POST", `/api/guilds/${G2}/pro`, {})).statusCode).toBe(200);
+    expect((await send(cookies, "GET", `/api/pro?back=${G2}`)).json().back).toMatchObject({ plan: "pro", fromYou: true });
+    expect((await send(cookies, "DELETE", `/api/pro/servers/${G2}`)).statusCode).toBe(200);
+    // Its managers can turn that off.
+    await settings.set(G2, Setting.MEMBER_BACKING, false);
+    expect((await send(cookies, "GET", `/api/pro?back=${G2}`)).json().back).toMatchObject({ allowed: false });
+    expect((await send(cookies, "POST", `/api/guilds/${G2}/pro`, {})).json()).toMatchObject({ error: "backing-off", key: "api_proBackingOff" });
+    // Never a server the bot isn't in, or one they aren't in.
+    expect((await send(cookies, "POST", `/api/guilds/${"9".repeat(18)}/pro`, {})).statusCode).toBe(404);
     const state = (await send(cookies, "GET", "/api/pro")).json();
-    expect(state).toMatchObject({ servers: SERVERS_PER_SUBSCRIPTION, billingPortal: true, picks: [{ guildId: G1, name: "One", counted: true, botPresent: true }] });
+    expect(state).toMatchObject({ servers: SERVERS_PER_SUBSCRIPTION, billingPortal: true, back: null, picks: [{ guildId: G1, name: "One", counted: true, botPresent: true }] });
     expect((await send(cookies, "POST", "/api/pro/portal", {})).json()).toEqual({ url: "https://billing.stripe.com/p/1" });
 
     expect((await send(cookies, "DELETE", `/api/pro/servers/${G1}`)).json().picks).toEqual([]);

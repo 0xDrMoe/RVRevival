@@ -89,6 +89,16 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
     }
   }
 
+  // After a refusal for a free plan's limit: /pro's private offer (commands/pro.js
+  // keeps it to now and then). Never throws.
+  async function offerPro(interaction, outcome) {
+    const upsell = commands.get("pro")?.upsell;
+    if (!upsell || outcome?.status !== Status.REFUSED) {
+      return;
+    }
+    await upsell(interaction, outcome).catch((error) => logger.debug("Couldn't offer Pro", { error }));
+  }
+
   async function handleAutocomplete(interaction) {
     const command = commands.get(interaction.commandName);
     try {
@@ -166,6 +176,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
     }
     await actionLog.logCommand(interaction, outcome ?? { status: Status.SUCCESS });
     await warnAboutNewProblems(interaction, before);
+    await offerPro(interaction, outcome);
   }
 
   async function handleComponent(interaction) {
@@ -213,6 +224,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
       await actionLog.logCommand(interaction, { action, ...outcome });
     }
     await warnAboutNewProblems(interaction, before);
+    await offerPro(interaction, outcome);
   }
 
   // Shows the generic "something went wrong" message, never error details.

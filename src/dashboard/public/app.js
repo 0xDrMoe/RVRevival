@@ -2495,10 +2495,13 @@ function proContent(data, wanted, draw) {
   };
   // A referral link's code (/pro?ref=...), remembered until they subscribe.
   // A visitor logs in first and comes back to this page to pay.
+  // A member sent to back a server (/pro?back=<id>) comes back to it after logging in.
+  const backParam = new URLSearchParams(location.search).get("back");
+  const loginNext = encodeURIComponent(backParam && /^\d{17,20}$/.test(backParam) ? `/pro?back=${backParam}` : "/pro");
   const checkout = (period, tier = "pro") =>
     data.visitor
       ? async () => {
-          location.href = "/auth/login?next=%2Fpro";
+          location.href = `/auth/login?next=${loginNext}`;
         }
       : openStripe("/api/pro/checkout", { period, tier, ref: recall("proRef") ?? undefined });
   // Every plan on sale: { pro: { month, year, lifetime }, branding: ... }
@@ -2681,11 +2684,16 @@ function proContent(data, wanted, draw) {
 
   const picked = new Map(data.picks.map((pick) => [pick.guildId, pick]));
   const manageable = (state.me?.guilds ?? []).filter((guild) => guild.botPresent && guild.access === "manage");
+  // Member backing: a server they're only a member of, opened from /pro in
+  // Discord (/pro?back=<id>). Servers they manage are listed already.
+  const back = data.back && !data.back.manage && !manageable.some((guild) => guild.id === data.back.guildId) ? data.back : null;
+  const reload = () => api(back ? `/api/pro?back=${back.guildId}` : "/api/pro");
   const rows = [
+    ...(back && !picked.has(back.guildId) ? [{ guild: { id: back.guildId, name: back.name, icon: back.icon, plan: back.plan }, backing: true }] : []),
     ...manageable.map((guild) => ({ guild, pick: picked.get(guild.id) })),
     ...data.picks.filter((pick) => !manageable.some((guild) => guild.id === pick.guildId)).map((pick) => ({ guild: { id: pick.guildId, name: pick.name ?? pick.guildId, icon: pick.icon }, pick })),
   ];
-  const serverRow = ({ guild, pick }) => {
+  const serverRow = ({ guild, pick, backing = false }) => {
     const status = pick
       ? pick.counted
         ? pick.branding
@@ -2697,13 +2705,15 @@ function proContent(data, wanted, draw) {
         : h("span", { class: "badge plan-free-badge" }, t("planBadgeFree"));
     const action = pick
       ? busyButton(t("proRemove"), null, "ghost small", async () => draw(await api(`/api/pro/servers/${guild.id}`, { method: "DELETE" })))
-      : room > 0 && manageable.some((entry) => entry.id === guild.id)
-        ? busyButton(t("proUseHere"), "sparkles", guild.plan === "pro" ? "ghost small" : "primary small", async () => {
-            await api(`/api/guilds/${guild.id}/pro`, { method: "POST", body: {} });
-            toast(t("proAdded", { name: guild.name }));
-            draw(await api("/api/pro"));
-          })
-        : null;
+      : backing && !back.allowed
+        ? h("span", { class: "help" }, t("proBackingOffShort"))
+        : room > 0 && (backing || manageable.some((entry) => entry.id === guild.id))
+          ? busyButton(t("proUseHere"), "sparkles", guild.plan === "pro" ? "ghost small" : "primary small", async () => {
+              await api(`/api/guilds/${guild.id}/pro`, { method: "POST", body: {} });
+              toast(t("proAdded", { name: guild.name }));
+              draw(await reload());
+            })
+          : null;
     return h(
       "li",
       { class: `pro-server${guild.id === wanted ? " wanted" : ""}` },
@@ -2728,6 +2738,7 @@ function proContent(data, wanted, draw) {
     "accent",
     meter,
     data.servers > 0 ? h("p", { class: "help" }, t("proServersHelp")) : null,
+    back ? h("p", { class: "help pro-back-help" }, t(back.allowed ? (data.servers > 0 ? "proBackHelp" : "proBackHelpNoSub") : "proBackingOffHelp", { name: back.name, count: data.perSubscription })) : null,
     // Some of the servers get custom branding, not all: say which.
     data.brandingServers > 0 && data.brandingServers < data.servers ? h("p", { class: "help" }, t("proBrandingCovers", { count: data.brandingServers })) : null,
     rows.length > 0 ? h("ul", { class: "pro-servers" }, rows.map(serverRow)) : h("p", { class: "muted empty" }, t("proNoServers")),
@@ -2739,6 +2750,7 @@ function proContent(data, wanted, draw) {
   const faq = [
     ["proFaqServers", { count: data.perSubscription }],
     ["proFaqMore", { count: data.perSubscription }],
+    ["proFaqBacking", {}],
     ...(plans.branding ? [["proFaqBranding", {}]] : []),
     ...(tiers.some((tier) => plans[tier].lifetime) ? [["proFaqLifetime", { count: data.perSubscription }]] : []),
     ["proFaqBilling", {}],

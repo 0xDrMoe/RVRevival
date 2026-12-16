@@ -118,6 +118,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.RANK_CARD]: { kind: "onByDefault", label: "Rank card picture" },
   [Setting.CARD_LOOK]: { kind: "cardLook", label: "Card styles" },
   [Setting.PRO_SUPPORTER_ROLE]: { kind: "givableRole", label: "Pro supporter role" },
+  [Setting.MEMBER_BACKING]: { kind: "onByDefault", label: "Members can put their Pro on this server" },
   [Setting.ROLE_CONFIRM]: { kind: "onByDefault", label: "Role pick confirmations" },
   [Setting.ROLE_PERSIST]: { kind: "rolePersist", label: "Roles on rejoin" },
   [Setting.APPEALS]: { kind: "appeals", types: POSTING_CHANNELS, label: "Ban appeals" },
