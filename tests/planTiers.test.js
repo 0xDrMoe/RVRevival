@@ -31,8 +31,8 @@ describe("plan tiers", () => {
   afterEach(() => usePlanStore(null));
 
   it("prices a year at ten months and keeps Pro's prices", () => {
-    expect(PLAN_PRICES.pro).toMatchObject({ month: { amount: 499 }, year: { amount: 4999 }, lifetime: { amount: 12500 } });
-    expect(PLAN_PRICES.branding).toMatchObject({ month: { amount: 999 }, year: { amount: 9999 }, lifetime: { amount: 25000 } });
+    expect(PLAN_PRICES.pro).toMatchObject({ month: { amount: 499 }, year: { amount: 4999 }, lifetime: { amount: 19900 } });
+    expect(PLAN_PRICES.branding).toMatchObject({ month: { amount: 999 }, year: { amount: 9999 }, lifetime: { amount: 39900 } });
   });
 
   it("gives custom branding to the servers picked first, as far as branding plans reach", () => {

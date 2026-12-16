@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.43.0",
+    date: "2026-12-16",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**/pro** shows the server's plan and the ways to get Pro, right in Discord.",
+          "**Try Pro free** in Discord: server owners can start the free 7-day trial from `/pro`.",
+          "**Back a server you're in**: members can put their own Pro on a server they don't manage. Managers can turn this off on the plan card.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["Reaching a free plan's limit in Discord now privately shows the ways to get Pro, at most once every 10 minutes.", "New prices for lifetime plans."],
+      },
+    ],
+  },
+  {
     version: "3.42.0",
     date: "2026-12-12",
     changes: [

@@ -14,6 +14,7 @@ import { createPollCommand } from "./poll.js";
 import { createGuideCommand, createHelpCommand } from "./guide.js";
 import { createDashboardCommand } from "./dashboard.js";
 import { createVoteCommand } from "./vote.js";
+import { createProCommand } from "./pro.js";
 import { createLevelCommands } from "./levels.js";
 import { createMemberToolCommands } from "./memberTools.js";
 import { createModerationCommands } from "./moderation.js";
@@ -88,7 +89,8 @@ import { createServerAuditCommand } from "./serverAudit.js";
 // (sticky/stickies.js) to run /sticky, `highlightStore`
 // (highlights/highlightStore.js) with `highlights` (highlights/highlights.js)
 // to run /highlight, not to register them. `dashboardUrl` adds dashboard links
-// to /guide and /dashboard. `roleConfirmations` (roles/roleConfirmations.js)
+// to /guide and /dashboard. `plans` (plans/plans.js PlanStore) runs /pro's
+// status and its Try Pro free button. `roleConfirmations` (roles/roleConfirmations.js)
 // makes role panels and the country picker ask before changing roles.
 // `sentMessages` (messages/sentMessageStore.js) lists /embed posts on the
 // dashboard's Embed builder page. `reports` (moderation/reports.js) keeps
@@ -116,6 +118,7 @@ export function createCommands({
   botDeletions,
   reminders,
   votes,
+  plans,
   giveaways,
   polls,
   calendars,
@@ -179,6 +182,7 @@ export function createCommands({
     createHelpCommand({ forcedLanguage, dashboardUrl }),
     createDashboardCommand({ forcedLanguage, dashboardUrl }),
     createVoteCommand({ votes, reminders, forcedLanguage }),
+    createProCommand({ plans, guildSettings, forcedLanguage, dashboardUrl, logger }),
     ...createModerationCommands(moderationOptions),
     createPurgeCommand({ guildSettings, forcedLanguage, modLog, botDeletions }),
     ...createCleanupCommands({ guildSettings, moderation, modLog, remapChannel, forcedLanguage }),

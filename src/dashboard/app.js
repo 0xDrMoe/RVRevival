@@ -338,7 +338,7 @@ const NEXT_COOKIE = "rv_next";
 // Discord's page isn't reported as a failed login.
 const INVITE_COOKIE = "rv_invite";
 // Also a server's own page right after the bot was added to it (see /auth/callback).
-export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare)?|\/g\/\d{17,20}\?added=1)$/;
+export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare|\?back=\d{17,20})?|\/g\/\d{17,20}\?added=1)$/;
 const ADDED_NEXT = /^\/g\/\d{17,20}\?added=1$/;
 // Adding the bot can take a while (picking a server, reading the permissions,
 // a captcha), so that trip gets longer than a plain login's 10 minutes.
@@ -1417,7 +1417,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // Buying Pro and picking its servers (routes/billing.js).
   const proApplications = new ProApplicationStore(db);
-  registerBillingRoutes(app, { db, config, discord, plans, applications: proApplications, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
+  registerBillingRoutes(app, { db, config, discord, plans, applications: proApplications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
   registerVoteRoutes(app, { config, votes: new VoteStore(db), logger });
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).

@@ -566,6 +566,7 @@ async function start() {
     botDeletions,
     reminders,
     votes,
+    plans,
     scheduledMessages,
     birthdays: birthdayStore,
     quarantine,
