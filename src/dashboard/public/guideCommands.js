@@ -2504,13 +2504,19 @@ export const COMMAND_PARTS = [
         who: "Everyone.",
         usages: [
           {
-            usage: "/afk [message]",
+            usage: "/afk [message] [welcome-back]",
             what: "Marks you as away. Your next message in the server marks you back.",
-            options: [["message", "Why you're away, up to 200 characters, like *Eating, back in 30*."]],
+            options: [
+              ["message", "Why you're away, up to 200 characters, like *Eating, back in 30*."],
+              ["welcome-back", "`False` stops the bot from saying welcome back when you return, `True` turns it on again. The bot remembers your choice, in every server."],
+            ],
           },
         ],
-        example: ["/afk message:At work until 6pm"],
-        tips: ["While you're away the bot adds \"[AFK] \" to your nickname, if it can."],
+        example: ["/afk message:At work until 6pm", "/afk welcome-back:False"],
+        tips: [
+          "While you're away the bot adds \"[AFK] \" to your nickname, if it can.",
+          "With welcome back turned off you still come back with your next message, and your nickname is put back. The bot just doesn't post about it.",
+        ],
       },
       {
         id: "cmdhighlight",

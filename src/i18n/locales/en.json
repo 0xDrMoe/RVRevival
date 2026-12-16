@@ -1353,6 +1353,9 @@
   "afkBack": "Welcome back {user}! You were AFK since {since}.",
   "afkNotice": "💤 {user} is AFK ({since}): {message}",
   "afkNoticeNoMessage": "💤 {user} is AFK ({since}).",
+  "afkWelcomeBackOptionDescription": "Say welcome back when you return? Your choice is remembered",
+  "afkWelcomeBackOff": "The bot won't say welcome back when you return. Turn it back on with `/afk welcome-back:True`.",
+  "afkWelcomeBackOn": "The bot will say welcome back when you return.",
 
   "stickyCommandDescription": "Keep a message at the bottom of a channel",
   "stickySetDescription": "Set or change a channel's sticky message",
@@ -2183,6 +2186,7 @@
   "myData_reminders": "Reminders waiting",
   "myData_highlights": "Highlight words",
   "myData_afk": "AFK messages",
+  "myData_afkQuiet": "AFK welcome back message turned off",
   "myData_birthdays": "Birthdays",
   "myData_playlists": "Music playlists",
   "myData_rolePicks": "Role pick confirmation choices",

@@ -1,6 +1,7 @@
 // AFK (/afk): members say they're away. When someone mentions them (or
 // replies to them), the bot says so; their next message marks them back.
-// The bot also puts "[AFK] " in front of their nickname when it may.
+// The bot also puts "[AFK] " in front of their nickname when it may. Members
+// can turn off the welcome-back message for themselves (/afk welcome-back).
 
 import { PermissionFlagsBits } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -93,14 +94,17 @@ export function createAfk({ store, logger, forcedLanguage, now = Date.now, setTi
         if (back.nickname !== NicknameChange.NONE && message.member) {
           await dropPrefix(message.member, back.nickname);
         }
-        await message
-          .reply({
-            content: translate(language, "afkBack", { user: `<@${message.author.id}>`, since: `<t:${unix(back.since)}:R>` }),
-            allowedMentions: { parse: [], repliedUser: false },
-            failIfNotExists: false,
-          })
-          .then(removeLater)
-          .catch((error) => logger.debug("Couldn't welcome someone back from AFK", { error }));
+        // Unless they turned the welcome-back message off for themselves.
+        if (store.welcomesBack(message.author.id)) {
+          await message
+            .reply({
+              content: translate(language, "afkBack", { user: `<@${message.author.id}>`, since: `<t:${unix(back.since)}:R>` }),
+              allowedMentions: { parse: [], repliedUser: false },
+              failIfNotExists: false,
+            })
+            .then(removeLater)
+            .catch((error) => logger.debug("Couldn't welcome someone back from AFK", { error }));
+        }
       }
 
       const mentioned = new Set(message.mentions?.users?.keys?.() ?? []);
@@ -129,6 +133,10 @@ export function createAfk({ store, logger, forcedLanguage, now = Date.now, setTi
         .then(removeLater)
         .catch((error) => logger.debug("Couldn't post an AFK notice", { error }));
     },
+
+    // A person's choice to be welcomed back or not, kept for every server.
+    welcomesBack: (userId) => store.welcomesBack(userId),
+    setWelcomeBack: (userId, on) => store.setWelcomeBack(userId, on),
 
     // A member who leaves isn't away any more.
     memberLeft(member) {

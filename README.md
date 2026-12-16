@@ -654,7 +654,9 @@ The DM shows the message and a link to it. It matches whole words only ("cat" do
 
 ### AFK
 
-**`/afk [message]`** says you're away. When someone mentions you or replies to you, the bot answers with your message and how long you've been away (once a minute per channel, and the notice deletes itself after 15 seconds). Your next message in the server marks you back.
+**`/afk [message]`** says you're away. When someone mentions you or replies to you, the bot answers with your message and how long you've been away (once a minute per channel, and the notice deletes itself after 15 seconds). Your next message in the server marks you back, and the bot says welcome back (that message also deletes itself).
+
+**`/afk welcome-back:False`** turns that welcome back message off for you. You still come back with your next message and your nickname is put back, the bot just doesn't post about it. The bot remembers your choice in every server until you use `welcome-back:True`, and `/mydata` deletes it.
 
 If the bot may change your nickname (it has **Manage Nicknames** and a higher role than yours), it adds "[AFK] " in front of it while you're away and takes it off when you're back. Mentions in AFK messages never ping anyone. To turn `/afk` off, hide it in **Server Settings → Integrations**.
 

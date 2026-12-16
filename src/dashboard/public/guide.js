@@ -1354,7 +1354,7 @@ const FEATURE_PARTS = [
         summary: "Two personal tools: an away message, and a DM when someone says a word you care about.",
         who: "Everyone.",
         commands: [
-          ["/afk [message]", "Says you're away. When someone mentions you, the bot answers with your message. Your next message marks you back."],
+          ["/afk [message] [welcome-back]", "Says you're away. When someone mentions you, the bot answers with your message. Your next message marks you back."],
           ["/highlight add word", "DMs you when someone says that word or phrase in a channel you can see."],
           ["/highlight remove word", "Stops one."],
           ["/highlight list", "Shows your words (up to 10)."],
@@ -1363,6 +1363,7 @@ const FEATURE_PARTS = [
         example: ["/afk message:At work until 6pm", "/highlight add word:tournament"],
         tips: [
           "While you're AFK the bot adds \"[AFK] \" to your nickname if it can.",
+          "Don't want the bot to say welcome back when you return? Use `/afk welcome-back:False` once. The bot remembers it until you use `welcome-back:True`.",
           "Highlights match whole words, are private, and send at most one DM per channel every 5 minutes, none while you're chatting there. Your DMs need to be open.",
         ],
       },
@@ -1883,7 +1884,7 @@ const FEATURE_PARTS = [
         tone: "purple",
         summary: "Anyone can see what the bot keeps about them, in every server, and delete it.",
         who: "Everyone.",
-        commands: [["/mydata", "Lists your reminders, highlight words, AFK messages, birthdays, playlists, the site secrets you found, role pick choices, invite records and counting turns, with a **Delete all of it** button."]],
+        commands: [["/mydata", "Lists your reminders, highlight words, AFK messages and welcome back choice, birthdays, playlists, the site secrets you found, role pick choices, invite records and counting turns, with a **Delete all of it** button."]],
         example: ["/mydata"],
         tips: [
           "Deleting asks once more first, and can't be undone.",
