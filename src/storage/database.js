@@ -1273,6 +1273,14 @@ const MIGRATIONS = [
       db.exec("UPDATE custom_bots SET kept = 1");
     }
   },
+  // 78: people who turned off the "Welcome back" message they get when they
+  // return from AFK (/afk welcome-back:False). One row per person, for every
+  // server; /mydata deletes it.
+  `
+  CREATE TABLE IF NOT EXISTS afk_quiet_returns (
+    user_id TEXT PRIMARY KEY
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.44.0",
+    date: "2026-12-16",
+    changes: [
+      {
+        title: "Added",
+        items: ["**Quiet AFK returns**: `/afk welcome-back:False` stops the bot from saying welcome back when you return. Your choice is remembered."],
+      },
+    ],
+  },
+  {
     version: "3.43.0",
     date: "2026-12-16",
     changes: [

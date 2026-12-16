@@ -1353,6 +1353,9 @@
   "afkBack": "Bon retour {user} ! Vous étiez AFK depuis {since}.",
   "afkNotice": "💤 {user} est AFK ({since}) : {message}",
   "afkNoticeNoMessage": "💤 {user} est AFK ({since}).",
+  "afkWelcomeBackOptionDescription": "Te souhaiter bon retour à ton retour ? Ton choix est retenu",
+  "afkWelcomeBackOff": "Le bot ne te souhaitera pas bon retour. Réactive-le avec `/afk welcome-back:True`.",
+  "afkWelcomeBackOn": "Le bot te souhaitera bon retour à ton retour.",
 
   "stickyCommandDescription": "Garder un message en bas d'un salon",
   "stickySetDescription": "Définir ou modifier le message collant d'un salon",
@@ -2183,6 +2186,7 @@
   "myData_reminders": "Rappels en attente",
   "myData_highlights": "Mots surveillés",
   "myData_afk": "Messages AFK",
+  "myData_afkQuiet": "Message de bon retour AFK désactivé",
   "myData_birthdays": "Anniversaires",
   "myData_playlists": "Playlists musicales",
   "myData_rolePicks": "Choix de confirmation des rôles",

@@ -1353,6 +1353,9 @@
   "afkBack": "Bem-vindo de volta {user}! Você estava AFK desde {since}.",
   "afkNotice": "💤 {user} está AFK ({since}): {message}",
   "afkNoticeNoMessage": "💤 {user} está AFK ({since}).",
+  "afkWelcomeBackOptionDescription": "Dar as boas-vindas quando voltares? A tua escolha fica guardada",
+  "afkWelcomeBackOff": "O bot não te dará as boas-vindas quando voltares. Volta a ativar com `/afk welcome-back:True`.",
+  "afkWelcomeBackOn": "O bot vai dar-te as boas-vindas quando voltares.",
 
   "stickyCommandDescription": "Mantenha uma mensagem no fim de um canal",
   "stickySetDescription": "Defina ou mude a mensagem fixa de um canal",
@@ -2183,6 +2186,7 @@
   "myData_reminders": "Lembretes pendentes",
   "myData_highlights": "Palavras de destaque",
   "myData_afk": "Mensagens AFK",
+  "myData_afkQuiet": "Mensagem de boas-vindas do AFK desativada",
   "myData_birthdays": "Aniversários",
   "myData_playlists": "Playlists de música",
   "myData_rolePicks": "Escolhas de confirmação de cargos",

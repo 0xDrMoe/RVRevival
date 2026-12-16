@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createAfk } from "../src/afk/afk.js";
 import { AfkStore, NicknameChange } from "../src/afk/afkStore.js";
 import { buildAfkCommandData, createAfkCommand } from "../src/commands/afk.js";
+import { createPersonalData } from "../src/members/personalData.js";
 import { openDatabase } from "../src/storage/database.js";
 import { fakeLogger } from "./helpers/fakes.js";
 
@@ -130,7 +131,7 @@ describe("AFK", () => {
 
 describe("/afk", () => {
   it("builds the command", () => {
-    expect(buildAfkCommandData()).toMatchObject({ name: "afk", options: [{ name: "message" }] });
+    expect(buildAfkCommandData()).toMatchObject({ name: "afk", options: [{ name: "message" }, { name: "welcome-back", type: 5 }] });
   });
 
   it("marks the member away with a cleaned-up message", async () => {
@@ -142,10 +143,68 @@ describe("/afk", () => {
       locale: "en-US",
       member,
       inCachedGuild: () => true,
-      options: { getString: () => "  back\n soon @everyone " },
+      user: { id: AWAY_ID },
+      options: { getString: () => "  back\n soon @everyone ", getBoolean: () => null },
       reply: vi.fn(async () => {}),
     };
     expect(await command.execute(interaction)).toMatchObject({ key: "afkSet" });
     expect(store.get(GUILD_ID, AWAY_ID).message).toBe("back soon @\u200beveryone");
+    expect(interaction.reply.mock.calls[0][0].content).not.toContain("welcome back");
+  });
+
+  it("turns the welcome-back message off and on, and remembers the choice", async () => {
+    const { store, afk } = setup();
+    const guild = fakeGuild();
+    const member = fakeMember(guild, { nickname: "Champ" });
+    const command = createAfkCommand({ afk });
+    const run = async (welcomeBack) => {
+      const interaction = {
+        locale: "en-US",
+        member,
+        user: { id: AWAY_ID },
+        inCachedGuild: () => true,
+        options: { getString: () => null, getBoolean: () => welcomeBack },
+        reply: vi.fn(async () => {}),
+      };
+      expect(await command.execute(interaction)).toMatchObject({ key: "afkSetNoMessage" });
+      return interaction.reply.mock.calls[0][0].content;
+    };
+    const comeBack = async () => {
+      const message = fakeMessage(guild, AWAY_ID, { member });
+      await afk.messageCreated(message);
+      return message;
+    };
+
+    expect(await run(false)).toContain("won't say welcome back");
+    expect((await comeBack()).reply).not.toHaveBeenCalled();
+    // Still back: no longer away, nickname restored.
+    expect(store.get(GUILD_ID, AWAY_ID)).toBeUndefined();
+    expect(member.nickname).toBe("Champ");
+
+    // Left out, the choice stands, and the answer says so again.
+    expect(await run(null)).toContain("won't say welcome back");
+    expect((await comeBack()).reply).not.toHaveBeenCalled();
+
+    // Others who mention them while away still get the notice.
+    await run(null);
+    const mention = fakeMessage(guild, OTHER_ID, { mentions: [AWAY_ID] });
+    await afk.messageCreated(mention);
+    expect(mention.reply).toHaveBeenCalledTimes(1);
+
+    expect(await run(true)).toContain("will say welcome back");
+    expect((await comeBack()).reply.mock.calls[0][0].content).toContain("Welcome back");
+    expect(await run(null)).not.toContain("welcome back");
+  });
+
+  it("keeps the choice across restarts, and /mydata forgets it", () => {
+    const db = openDatabase();
+    new AfkStore(db).setWelcomeBack(AWAY_ID, false);
+    const restarted = new AfkStore(db);
+    expect(restarted.welcomesBack(AWAY_ID)).toBe(false);
+    expect(restarted.welcomesBack(OTHER_ID)).toBe(true);
+    const data = createPersonalData({ database: db });
+    expect(data.summary(AWAY_ID).find((entry) => entry.key === "afkQuiet").count).toBe(1);
+    data.deleteAll(AWAY_ID);
+    expect(restarted.welcomesBack(AWAY_ID)).toBe(true);
   });
 });

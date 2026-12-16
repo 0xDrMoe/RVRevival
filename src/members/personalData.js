@@ -22,6 +22,8 @@ export const PERSONAL_DATA = [
     guilds: "SELECT DISTINCT guild_id FROM highlights WHERE user_id = ?",
   },
   { key: "afk", count: "SELECT COUNT(*) AS total FROM afk WHERE user_id = ?", remove: ["DELETE FROM afk WHERE user_id = ?"] },
+  // Their choice not to be welcomed back from AFK (afk/afkStore.js).
+  { key: "afkQuiet", count: "SELECT COUNT(*) AS total FROM afk_quiet_returns WHERE user_id = ?", remove: ["DELETE FROM afk_quiet_returns WHERE user_id = ?"] },
   { key: "birthdays", count: "SELECT COUNT(*) AS total FROM birthdays WHERE user_id = ?", remove: ["DELETE FROM birthdays WHERE user_id = ?"] },
   // Their answers to calendar events (events/eventStore.js), in every server.
   // A spot they held on a full event goes to the next person waiting when

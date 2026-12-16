@@ -1353,6 +1353,9 @@
   "afkBack": "Bentornato {user}! Eri AFK da {since}.",
   "afkNotice": "💤 {user} è AFK ({since}): {message}",
   "afkNoticeNoMessage": "💤 {user} è AFK ({since}).",
+  "afkWelcomeBackOptionDescription": "Darti il bentornato al tuo ritorno? La scelta viene ricordata",
+  "afkWelcomeBackOff": "Il bot non ti darà il bentornato al tuo ritorno. Riattivalo con `/afk welcome-back:True`.",
+  "afkWelcomeBackOn": "Il bot ti darà il bentornato al tuo ritorno.",
 
   "stickyCommandDescription": "Tieni un messaggio in fondo a un canale",
   "stickySetDescription": "Imposta o cambia il messaggio fisso di un canale",
@@ -2183,6 +2186,7 @@
   "myData_reminders": "Promemoria in attesa",
   "myData_highlights": "Parole evidenziate",
   "myData_afk": "Messaggi AFK",
+  "myData_afkQuiet": "Messaggio di bentornato AFK disattivato",
   "myData_birthdays": "Compleanni",
   "myData_playlists": "Playlist musicali",
   "myData_rolePicks": "Scelte di conferma ruoli",

@@ -1353,6 +1353,9 @@
   "afkBack": "أهلًا بعودتك {user}! كنت AFK منذ {since}.",
   "afkNotice": "💤 {user} غائب ({since}): {message}",
   "afkNoticeNoMessage": "💤 {user} غائب ({since}).",
+  "afkWelcomeBackOptionDescription": "هل يرحب بك البوت عند عودتك؟ يُحفظ اختيارك",
+  "afkWelcomeBackOff": "لن يرحب بك البوت عند عودتك. أعد تشغيله عبر `/afk welcome-back:True`.",
+  "afkWelcomeBackOn": "سيرحب بك البوت عند عودتك.",
 
   "stickyCommandDescription": "أبقِ رسالة في أسفل قناة",
   "stickySetDescription": "عيّن أو غيّر الرسالة المثبتة في أسفل قناة",
@@ -2183,6 +2186,7 @@
   "myData_reminders": "تذكيرات منتظرة",
   "myData_highlights": "كلمات التنبيه",
   "myData_afk": "رسائل الغياب",
+  "myData_afkQuiet": "رسالة الترحيب بالعودة من AFK متوقفة",
   "myData_birthdays": "أعياد الميلاد",
   "myData_playlists": "قوائم التشغيل",
   "myData_rolePicks": "خيارات تأكيد الأدوار",
