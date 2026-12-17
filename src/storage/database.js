@@ -1281,6 +1281,34 @@ const MIGRATIONS = [
     user_id TEXT PRIMARY KEY
   ) WITHOUT ROWID;
   `,
+  // 79: the claim lock ("Only the claimer can reply", tickets/claimLock.js)
+  // is on unless a server turns it off. It used to be off unless turned on,
+  // and saved panels carry the old "off" whether or not anyone chose it, so
+  // every saved panel is switched on once here.
+  (db) => {
+    const rows = db.prepare("SELECT guild_id, key, value FROM guild_settings WHERE key IN ('ticketPanel', 'ticketPanels')").all();
+    const save = db.prepare("UPDATE guild_settings SET value = ? WHERE guild_id = ? AND key = ?");
+    const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+    for (const row of rows) {
+      let saved;
+      try {
+        saved = JSON.parse(row.value);
+      } catch {
+        continue;
+      }
+      let changed = false;
+      const looks = row.key === "ticketPanel" ? [saved] : Array.isArray(saved) ? saved.map((panel) => panel?.look) : [];
+      for (const look of looks) {
+        if (isObject(look) && look.claimLock === false) {
+          look.claimLock = true;
+          changed = true;
+        }
+      }
+      if (changed) {
+        save.run(JSON.stringify(saved), row.guild_id, row.key);
+      }
+    }
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

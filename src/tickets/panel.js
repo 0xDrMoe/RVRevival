@@ -7,6 +7,9 @@
 //   every new ticket     the intro message, the thread name and whether staff are pinged
 //   replies              whether each side is told when the other writes
 //                        (tickets/replyPing.js)
+//   claimed tickets      whether only the claimer and their sub representatives
+//                        can write in one (tickets/claimLock.js); on unless
+//                        turned off
 //   where tickets go     "thread": a private thread in the panel's channel, or
 //                        "channel": a private channel of its own, in `categoryId`
 //                        (empty: the panel channel's category)
@@ -64,7 +67,7 @@ const DEFAULT_LOOK = Object.freeze({
   nameFormat: null,
   pingStaff: true,
   replyPing: false,
-  claimLock: false,
+  claimLock: true,
   mode: "thread",
   categoryId: null,
   onClose: "delete",
@@ -235,7 +238,7 @@ export function describeLook(saved) {
       look.nameFormat ? `threads "${look.nameFormat}"` : null,
       look.pingStaff ? null : "no staff ping",
       look.replyPing ? "reply pings" : null,
-      look.claimLock ? "claim lock" : null,
+      look.claimLock ? null : "no claim lock",
       look.mode === "channel" ? `channels${look.categoryId ? ` in <#${look.categoryId}>` : ""}` : null,
       look.onClose === "keep" ? `kept when closed${look.mode === "channel" && look.closedCategoryId ? ` in <#${look.closedCategoryId}>` : ""}` : null,
     ]

@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.45.0",
+    date: "2026-12-17",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**Claimed tickets are locked by default**: once a ticket is claimed, only the staff member who claimed it and their sub representatives can write in it. Turn off **Only the claimer can reply** in the panel editor to let all ticket staff write."],
+      },
+    ],
+  },
+  {
     version: "3.44.0",
     date: "2026-12-16",
     changes: [

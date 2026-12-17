@@ -193,6 +193,27 @@ describe("GuildSettings", () => {
 });
 
 describe("openDatabase", () => {
+  it("switches the claim lock on for ticket panels saved before it was on by default", async () => {
+    const folder = await mkdtemp(join(tmpdir(), "rumbleverse-db-"));
+    const file = join(folder, "bot.db");
+    let db = openDatabase(file);
+    const insert = db.prepare("INSERT INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?)");
+    insert.run("1", "ticketPanel", JSON.stringify({ title: "Support", claimLock: false }));
+    insert.run("1", "ticketPanels", JSON.stringify([{ id: "p1", look: { claimLock: false, replyPing: false } }, { id: "p2" }]));
+    insert.run("2", "ticketPanel", "not json");
+    insert.run("2", "tickets", JSON.stringify({ claimLock: false }));
+    db.exec("PRAGMA user_version = 78");
+    closeDatabase(db);
+
+    db = openDatabase(file);
+    const value = (guildId, key) => db.prepare("SELECT value FROM guild_settings WHERE guild_id = ? AND key = ?").get(guildId, key).value;
+    expect(JSON.parse(value("1", "ticketPanel"))).toEqual({ title: "Support", claimLock: true });
+    expect(JSON.parse(value("1", "ticketPanels"))).toEqual([{ id: "p1", look: { claimLock: true, replyPing: false } }, { id: "p2" }]);
+    expect(value("2", "ticketPanel")).toBe("not json");
+    expect(JSON.parse(value("2", "tickets"))).toEqual({ claimLock: false });
+    closeDatabase(db);
+  });
+
   it("upgrades a phase 1 database (cases only) without losing cases", async () => {
     const folder = await mkdtemp(join(tmpdir(), "rumbleverse-db-"));
     const file = join(folder, "bot.db");
