@@ -1,4 +1,5 @@
-// The claim lock: a panel option (look.claimLock). Once a ticket is claimed,
+// The claim lock: a panel option (look.claimLock), on unless a server turns
+// it off. Once a ticket is claimed,
 // only the staff member who claimed it and the sub representatives they added
 // (/tickets subrep-add) can write in it. A message from any other ticket
 // staff is deleted, with a short note telling them why that removes itself.

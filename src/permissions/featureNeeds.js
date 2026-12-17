@@ -209,19 +209,18 @@ export function featureNeeds(settings = {}) {
       ...normalizeExtraPanels(settings[Setting.TICKET_PANELS]),
     ];
     for (const panel of panels) {
-      // The claim lock removes other staff's messages from claimed tickets.
-      if (panel.look?.claimLock) {
-        add("tickets", ["ManageMessages"], panel.look.mode === "channel" && isId(panel.look.categoryId) ? panel.look.categoryId : panel.channelId);
-      }
+      // The claim lock removes other staff's messages from claimed tickets,
+      // so it needs Manage Messages where the tickets are.
+      const withLock = (permissions) => (panel.look?.claimLock ? [...permissions, "ManageMessages"] : permissions);
       if (panel.look?.mode === "channel") {
         add("tickets", POST, panel.channelId);
         if (isId(panel.look.categoryId)) {
-          add("tickets", TICKET_CHANNELS, panel.look.categoryId);
+          add("tickets", withLock(TICKET_CHANNELS), panel.look.categoryId);
         } else {
-          add("tickets", TICKET_CHANNELS);
+          add("tickets", withLock(TICKET_CHANNELS));
         }
       } else {
-        add("tickets", TICKET_THREADS, panel.channelId);
+        add("tickets", withLock(TICKET_THREADS), panel.channelId);
       }
     }
   });

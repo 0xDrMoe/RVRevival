@@ -1236,11 +1236,13 @@ describe("ticket claiming, auto-close and ratings", () => {
     const ticket = () => t.tickets.byThread(thread.id);
 
     await t.command.execute(t.interaction({ subcommand: "claim", userId: CLAIMER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id }));
-    // The lock is a panel option: off, everyone on the staff can write.
+    // The lock is a panel option: turned off, everyone on the staff can write.
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_PANEL, { claimLock: false });
     expect((await write(HELPER_ID)).delete).not.toHaveBeenCalled();
     expect((await t.command.execute(subrep("subrep-add", CLAIMER_ID, HELPER_ID))).key).toBe("ticketSubRepNotNeeded");
 
-    await t.guildSettings.set(GUILD_ID, Setting.TICKET_PANEL, { claimLock: true });
+    // It is on unless turned off, so a panel nobody set up has it too.
+    await t.guildSettings.clear(GUILD_ID, Setting.TICKET_PANEL);
     thread.send.mockClear();
     const notice = { delete: vi.fn(async () => {}) };
     thread.send.mockResolvedValue(notice);
