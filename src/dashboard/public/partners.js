@@ -37,4 +37,16 @@ export const PARTNERS = [
       { kind: "youtube", url: "https://www.youtube.com/@ButterflyAL2" },
     ],
   },
+  {
+    id: "sweetalsmp",
+    name: "Sweet Al's SMP",
+    by: "Sweet Al",
+    tone: "green",
+    logo: "/partner-logos/sweetalsmp.svg",
+    since: "2026-12",
+    links: [
+      { kind: "website", url: "https://sweetal.rabble.bot/minecraft" },
+      { kind: "discord", url: "https://discord.gg/alsbutterflies" },
+    ],
+  },
 ];

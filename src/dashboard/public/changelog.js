@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.46.0",
+    date: "2026-12-18",
+    changes: [
+      {
+        title: "Added",
+        items: ["**New partner**: Sweet Al's SMP, a community Minecraft server, joins the partners on the home page and the Partners page."],
+      },
+    ],
+  },
+  {
     version: "3.45.0",
     date: "2026-12-17",
     changes: [
