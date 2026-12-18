@@ -17,10 +17,10 @@
 //   logo    path of the logo under public/
 //   since   "YYYY-MM", when the partnership started
 //   links   [{ kind, url }], https only, first one is the main button.
-//           kind is website, discord, twitch, youtube or tiktok.
+//           kind is website, discord, minecraft, twitch, youtube or tiktok.
 
 export const PARTNER_TONES = ["pink", "purple", "blue", "cyan", "green", "amber"];
-export const PARTNER_LINK_KINDS = ["website", "discord", "twitch", "youtube", "tiktok"];
+export const PARTNER_LINK_KINDS = ["website", "discord", "minecraft", "twitch", "youtube", "tiktok"];
 
 export const PARTNERS = [
   {
@@ -33,20 +33,9 @@ export const PARTNERS = [
     links: [
       { kind: "website", url: "https://sweetal.rabble.bot" },
       { kind: "discord", url: "https://discord.gg/alsbutterflies" },
+      { kind: "minecraft", url: "https://sweetal.rabble.bot/minecraft" },
       { kind: "twitch", url: "https://twitch.tv/sweet_algc" },
       { kind: "youtube", url: "https://www.youtube.com/@ButterflyAL2" },
-    ],
-  },
-  {
-    id: "sweetalsmp",
-    name: "Sweet Al's SMP",
-    by: "Sweet Al",
-    tone: "green",
-    logo: "/partner-logos/sweetalsmp.svg",
-    since: "2026-12",
-    links: [
-      { kind: "website", url: "https://sweetal.rabble.bot/minecraft" },
-      { kind: "discord", url: "https://discord.gg/alsbutterflies" },
     ],
   },
 ];

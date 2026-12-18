@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.46.1",
+    date: "2026-12-18",
+    changes: [
+      {
+        title: "Changed",
+        items: ["Sweet Al's SMP now shares one partner card with Al's Butterflies, with its own Minecraft server button."],
+      },
+    ],
+  },
+  {
     version: "3.46.0",
     date: "2026-12-18",
     changes: [
