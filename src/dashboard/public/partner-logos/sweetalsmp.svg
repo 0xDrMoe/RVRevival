@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Sweet Al's SMP">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d9f5c9"/>
+      <stop offset="0.55" stop-color="#bfe9d8"/>
+      <stop offset="1" stop-color="#bfe3ff"/>
+    </linearGradient>
+    <linearGradient id="wl" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff8170"/>
+      <stop offset="1" stop-color="#ff9ec7"/>
+    </linearGradient>
+    <linearGradient id="wr" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a996ff"/>
+      <stop offset="1" stop-color="#82c8f5"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <g transform="translate(128 150)">
+    <path d="M0 -52L72 -16L0 20L-72 -16Z" fill="#7fd36b"/>
+    <path d="M-72 -16L0 20V84L-72 48Z" fill="#a9744f"/>
+    <path d="M72 -16L0 20V84L72 48Z" fill="#8a5a3c"/>
+    <path d="M-72 -16L0 20V38L-18 29V37L-36 28V20L-54 11V19L-72 10Z" fill="#5fbf52"/>
+    <path d="M72 -16L0 20V38L18 29V37L36 28V20L54 11V19L72 10Z" fill="#4aa646"/>
+  </g>
+  <g transform="translate(128 82) scale(0.42)">
+    <path d="M-6 -6C-30 -64 -96 -84 -102 -46C-108 -12 -66 8 -10 4Z" fill="url(#wl)"/>
+    <path d="M-8 8C-58 14 -86 48 -64 70C-44 90 -14 60 -6 16Z" fill="url(#wl)" opacity="0.85"/>
+    <path d="M6 -6C30 -64 96 -84 102 -46C108 -12 66 8 10 4Z" fill="url(#wr)"/>
+    <path d="M8 8C58 14 86 48 64 70C44 90 14 60 6 16Z" fill="url(#wr)" opacity="0.85"/>
+    <rect x="-7" y="-34" width="14" height="78" rx="7" fill="#2f2540"/>
+    <path d="M-3 -32C-8 -52 -18 -62 -26 -66M3 -32C8 -52 18 -62 26 -66" stroke="#2f2540" stroke-width="5" stroke-linecap="round" fill="none"/>
+  </g>
+</svg>
