@@ -1549,7 +1549,7 @@ function landingPricing(stagger) {
 // --- Partners: communities that fly with Rabble (partners.js). ------------
 // The home page shows a compact card per partner; /partners shows the full
 // card with every link and how to become one.
-const PARTNER_LINK_ICONS = { website: "globe", discord: "message", twitch: "tv", youtube: "play", tiktok: "music" };
+const PARTNER_LINK_ICONS = { website: "globe", discord: "message", minecraft: "cube", twitch: "tv", youtube: "play", tiktok: "music" };
 
 // "2026-12" as "December 2026" in the reader's language.
 const partnerSince = (since) => {
@@ -1586,7 +1586,7 @@ function partnerCard(partner, { full = false, style } = {}) {
       "div",
       { class: "partner-links" },
       linkButton(main, "button primary small"),
-      ...(full ? more : more.slice(0, 1)).map((link) => linkButton(link, "button ghost small")),
+      ...(full ? more : more.slice(0, 2)).map((link) => linkButton(link, "button ghost small")),
     ),
     full ? h("p", { class: "partner-since muted" }, t("partnerSince", { date: partnerSince(partner.since) })) : null,
   );
