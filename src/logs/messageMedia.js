@@ -10,13 +10,16 @@
 //
 // mediaForEntry() turns that into what a log entry shows: up to 4 pictures in
 // a gallery (the entry's embed plus image-only embeds sharing its URL, which
-// Discord shows side by side), the rest of the saved files attached below, a
-// line per attachment and sticker, and the sticker in the corner.
+// Discord shows side by side), the rest of the saved files attached, a line
+// per attachment and sticker, and the sticker in the corner. A saved video
+// also gets a still frame in the gallery (videoPreview.js), since Discord
+// doesn't always preview the re-uploaded video itself.
 //
-// Nothing is kept: the files only pass through memory on their way to the log
-// channel.
+// Nothing is kept: the files only pass through memory (a video, for a moment,
+// through a temporary file) on their way to the log channel.
 
 import { AttachmentBuilder, EmbedBuilder, StickerFormatType } from "discord.js";
+import { isVideo, makeVideoPreview } from "./videoPreview.js";
 
 // Discord lets a message carry 10 files and 10 embeds, and shows 4 pictures in one gallery.
 export const MAX_FILES = 10;
@@ -111,11 +114,14 @@ async function download(fetchFile, urls, maxBytes) {
 // re-upload them. Images come first, then other files, within the server's
 // upload room and Discord's 10 files (`reserved` files are already taken,
 // like message.txt). Never throws.
-// Returns [{ attachment, image, spoiler, name, data?, reason? }] in the message's order.
-export async function saveAttachments(attachments, { guild, fetchFile = fetch, reserved = 1 } = {}) {
+// A saved video also gets `preview`, one frame of it as a JPEG, while there
+// are files and pictures to spare (a spoiler never does).
+// Returns [{ attachment, image, video, spoiler, name, data?, preview?, reason? }] in the message's order.
+export async function saveAttachments(attachments, { guild, fetchFile = fetch, reserved = 1, makePreview = makeVideoPreview } = {}) {
   const list = [...(attachments ?? [])].map((attachment, index) => ({
     attachment,
     image: isImage(attachment),
+    video: isVideo(attachment),
     spoiler: Boolean(attachment.spoiler) || /^SPOILER_/i.test(String(attachment.name ?? "")),
     name: safeFileName(attachment.name, index),
   }));
@@ -148,14 +154,34 @@ export async function saveAttachments(attachments, { guild, fetchFile = fetch, r
       }
     }),
   );
+  // Each preview is one more file on the entry, and only 4 pictures are shown.
+  let pictures = list.filter((entry) => entry.image && entry.data && !entry.spoiler).length;
+  const previewed = [];
+  for (const entry of list) {
+    if (entry.video && entry.data && !entry.spoiler && slots > 0 && pictures < MAX_GALLERY) {
+      slots -= 1;
+      pictures += 1;
+      previewed.push(entry);
+    }
+  }
+  await Promise.all(
+    previewed.map(async (entry) => {
+      const preview = await Promise.resolve(makePreview(entry.data)).catch(() => null);
+      if (preview?.length > 0 && preview.length <= room) {
+        room -= preview.length;
+        entry.preview = preview;
+      }
+    }),
+  );
   return list;
 }
 
 const fileLine = (entry, { canAttach }) => {
   const { attachment } = entry;
   const size = attachment.size ? ` · ${formatSize(attachment.size)}` : "";
-  const kind = entry.image ? "🖼️" : "📎";
-  const status = entry.data && canAttach ? (entry.shown ? "shown below" : "attached below") : (entry.reason ?? (canAttach ? "not kept" : "can't attach files here"));
+  const kind = entry.image ? "🖼️" : entry.video ? "🎞️" : "📎";
+  const attached = entry.previewShown ? "attached, preview below" : "attached";
+  const status = entry.data && canAttach ? (entry.shown ? "shown below" : attached) : (entry.reason ?? (canAttach ? "not kept" : "can't attach files here"));
   return `${kind} ${escapeName(attachment.name ?? "file")}${size} · ${entry.spoiler ? "spoiler · " : ""}${status}`;
 };
 
@@ -186,6 +212,7 @@ export function mediaForEntry({ saved = [], stickers = [], pictures = [], canAtt
   const gallery = [];
   for (const entry of saved) {
     entry.shown = false;
+    entry.previewShown = false;
     if (!entry.data || !canAttach) {
       continue;
     }
@@ -195,6 +222,13 @@ export function mediaForEntry({ saved = [], stickers = [], pictures = [], canAtt
     if (entry.image && !entry.spoiler && gallery.length < MAX_GALLERY) {
       entry.shown = true;
       gallery.push(`attachment://${name}`);
+    }
+    // A video's still frame, shown as a picture. The video itself stays attached.
+    if (entry.preview && !entry.spoiler && gallery.length < MAX_GALLERY && files.length < MAX_FILES) {
+      const previewName = `preview-${entry.name.replace(/\.[^.]*$/, "")}.jpg`;
+      files.push(new AttachmentBuilder(entry.preview, { name: previewName, description: `A frame from ${entry.attachment.name ?? "the video"}` }));
+      entry.previewShown = true;
+      gallery.push(`attachment://${previewName}`);
     }
   }
   // Pictures that couldn't be re-uploaded are still shown by link while it lasts.

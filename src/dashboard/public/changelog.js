@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.46.2",
+    date: "2026-12-19",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["Fixed an issue with video previews in the server log: a deleted video now shows a still picture in its log entry."],
+      },
+    ],
+  },
+  {
     version: "3.46.1",
     date: "2026-12-18",
     changes: [

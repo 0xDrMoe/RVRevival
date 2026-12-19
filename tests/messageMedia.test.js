@@ -132,7 +132,7 @@ describe("message media helpers", () => {
     expect(media.extraEmbeds).toHaveLength(3);
     expect(media.extraEmbeds.map((embed) => embed.toJSON().url)).toEqual(Array(3).fill("https://discord.com/channels/1/2/3"));
     expect(media.lines.filter((line) => line.includes("shown below"))).toHaveLength(4);
-    expect(media.lines.filter((line) => line.includes("attached below"))).toHaveLength(2);
+    expect(media.lines.filter((line) => line.endsWith("· attached"))).toHaveLength(2);
   });
 
   it("keeps spoilers hidden: attached as spoilers, never in the embed", async () => {
