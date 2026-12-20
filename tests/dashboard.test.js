@@ -1124,9 +1124,19 @@ describe("dashboard", () => {
     expect(voiceOff.voiceTime).toEqual({ on: false, members: 0, totalMs: 0 });
     expect(voiceOff.entries.every((entry) => entry.voiceMs === 0)).toBe(true);
     expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/members/${IN_ID}`, cookies })).json().voiceTime).toBeNull();
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/voice-time`, cookies })).json()).toMatchObject({ on: false, members: 0, entries: [], you: null });
     // Switching it back on saves no value, and what was counted is still there.
     await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { voiceTime: true });
     expect(guildSettings.get(GUILD_ID, Setting.VOICE_TIME)).toBeUndefined();
+
+    // The Voice time page: totals, the board a page at a time, and where the viewer stands.
+    new VoiceTimeStore(db).add({ guildId: GUILD_ID, userId: USER_ID, ms: 30 * 60_000 });
+    const board = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/voice-time`, cookies })).json();
+    expect(board).toMatchObject({ on: true, members: 3, totalMs: 120 * 60_000 + 1, longestMs: 90 * 60_000, page: 1, pages: 1, you: { totalMs: 30 * 60_000, rank: 2 } });
+    expect(board.entries.map((entry) => [entry.rank, entry.userId, entry.totalMs])).toEqual([[1, IN_ID, 90 * 60_000], [2, USER_ID, 30 * 60_000], [3, BOT_ID, 1]]);
+    // A page past the end shows the last one.
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/voice-time?page=99`, cookies })).json().page).toBe(1);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/voice-time` })).statusCode).toBe(401);
 
     discord.user.mockResolvedValue({ id: GONE_ID, username: "gone", global_name: "Gone", avatar: null });
     const left = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?show=left`, cookies })).json();

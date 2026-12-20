@@ -4898,6 +4898,14 @@ a.member-row:focus-visible {
   background: var(--border);
 }
 
+/* Voice time: the total sits at the end of each row, lined up. */
+.voice-board-time {
+  min-width: 6.5em;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .leaderboard .badge {
   min-width: 5.5em;
   text-align: center;

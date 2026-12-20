@@ -47,7 +47,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Dashboard link](#guide) | `/dashboard` | Everyone |
 | [Ban appeals](#ban-appeals) | The dashboard's Ban appeals page | Manage Server or a dashboard role that can change settings (banned members fill in the form) |
 | [Join-to-create voice](#join-to-create-voice) | `/voice` | Manage Server (`setup`, `off`), the channel's owner (`lock`, `unlock`), anyone in the channel (`claim`) |
-| [Voice time](#voice-time) | `/voicetime`, `/userinfo`, or the dashboard's Members page | Everyone (`member`, `top`), Manage Server (`tracking`) |
+| [Voice time](#voice-time) | `/voicetime`, `/userinfo`, or the dashboard's Voice time page | Everyone (`member`, `top`), Manage Server (`tracking`) |
 | [Leveling](#leveling) | `/rank`, `/leaderboard`, `/levels`, or the dashboard's Leveling page | Everyone (`/rank`, `/leaderboard`), Manage Server (`/levels`) |
 | [Country roles](#country-roles) | `/country`, `/country-staff`, `/country-help` | Everyone (`/country`), the staff role (`/country-staff`), Manage Server (`/country-help`) |
 | [Permissions](#permissions) | The dashboard's Permissions page | The server owner or whoever added the bot |
@@ -450,7 +450,8 @@ The bot counts how long each member spends in voice channels, per server, whethe
 
 - `/voicetime member [member]` shows someone's total and their place in the server. `/voicetime top [page]` lists the members with the most time, 10 per page.
 - `/userinfo` (and the *User info* app) shows the total too, and the dashboard's Members page has a **Voice** column and a **Time in voice** tile; clicking either sorts the list by it.
-- `/voicetime tracking enabled:False` (Manage Server), or the switch at the bottom of the Members page, turns counting off. What was saved stays.
+- The dashboard's **Voice time** page (in the Fun group) shows the server's total, how many members were counted, the average and your own place, with the full leaderboard 25 per page. Anyone who can see the Members page can see it.
+- `/voicetime tracking enabled:False` (Manage Server), or the switch on the Voice time page, turns counting off. What was saved stays.
 - What counts: being connected to a voice or stage channel, alone or not, muted or deafened or not. The server's AFK channel doesn't count, and bots aren't counted. Counting starts when this version is installed.
 
 A member's stay is kept in memory and written to `data/bot.db` (table `voice_time`, migration 80) when they leave or move, and once a minute for everyone still connected, so a restart loses a minute at most (`src/voice/voiceTime.js`). People already in voice when the bot starts are picked up by the same minute check. One running total per member and server is all that's saved. Members delete their own totals with `/mydata`. It needs no permission beyond seeing the voice channels, and uses the Guild Voice States intent.

@@ -3238,7 +3238,7 @@ export const COMMAND_PARTS = [
         title: "/voicetime",
         icon: "volume",
         tone: "cyan",
-        page: "members",
+        page: "voicetime",
         related: "voicetime",
         summary: "How long members have spent in voice channels, and who has spent the most.",
         who: "Everyone. `tracking`: **Manage Server**.",
@@ -3262,7 +3262,7 @@ export const COMMAND_PARTS = [
         example: ["/voicetime member member:@Player", "/voicetime top page:2"],
         tips: [
           "The AFK channel and bots aren't counted. Time from before this was added isn't known.",
-          "`/userinfo` and the dashboard's Members page show the same totals.",
+          "`/userinfo`, the dashboard's Voice time page and its Members page show the same totals.",
         ],
       },
       {
