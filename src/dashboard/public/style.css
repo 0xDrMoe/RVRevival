@@ -4348,6 +4348,20 @@ input.has-variable-problem {
   grid-template-columns: minmax(200px, 2.4fr) minmax(90px, 1fr) minmax(90px, 1fr) minmax(110px, 1.2fr);
 }
 
+/* With time in voice channels counted, one more column at the end. */
+.member-table.voice .member-row {
+  grid-template-columns: minmax(200px, 2.4fr) minmax(90px, 1fr) minmax(90px, 1fr) minmax(140px, 2fr) minmax(110px, 1.2fr) minmax(80px, 0.8fr);
+}
+
+.member-table.voice.left .member-row {
+  grid-template-columns: minmax(200px, 2.4fr) minmax(90px, 1fr) minmax(90px, 1fr) minmax(110px, 1.2fr) minmax(80px, 0.8fr);
+}
+
+.member-voice {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .member-head {
   padding-block: 10px;
   border-bottom: 1px solid var(--border);
@@ -4511,7 +4525,9 @@ a.member-row:focus-visible {
   }
 
   .member-row,
-  .member-table.left .member-row {
+  .member-table.left .member-row,
+  .member-table.voice .member-row,
+  .member-table.voice.left .member-row {
     grid-template-columns: 1fr 1fr;
     gap: 8px 12px;
     padding: 12px 14px;
@@ -4551,7 +4567,8 @@ a.member-row:focus-visible {
     display: none;
   }
 
-  .member-cases.muted {
+  .member-cases.muted,
+  .member-voice.muted {
     display: none;
   }
 }

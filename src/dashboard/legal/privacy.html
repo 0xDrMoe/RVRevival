@@ -28,7 +28,7 @@
     <main class="main">
       <article class="legal">
         <h1>Privacy Policy</h1>
-        <p class="legal-updated">Last updated: 16 December 2026</p>
+        <p class="legal-updated">Last updated: 20 December 2026</p>
 
         <p>
           This policy explains what the Rabble Discord bot (“the bot”) and its web dashboard at
@@ -113,6 +113,7 @@
         <h3>Community features</h3>
         <ul>
           <li><strong>Leveling</strong> (if a server turns it on): your XP, message count and username, and XP per day for the weekly and monthly boards. If the server posts a weekly leaderboard, which week was last posted and who holds the top member role.</li>
+          <li><strong>Voice time</strong> (unless a server turns it off): the total time you have been connected to that server’s voice channels, your username and when the total last changed. It is one running total per server: not which channels, when, or with whom. The server’s AFK channel is not counted. Other members can see it with <code>/voicetime</code> and <code>/userinfo</code>, and the server’s staff on the dashboard. <code>/mydata</code> deletes your totals.</li>
           <li><strong>Birthdays</strong>: month and day only, never the year.</li>
           <li><strong>Event answers</strong>: for an event on a server’s calendar, whether you said you’re going, might go or can’t go, when you answered, and whether you asked for a reminder by DM. Other members can see who is going. Answers are deleted with the event, and within 30 days after it ends.</li>
           <li><strong>Reminders</strong>: the text you asked to be reminded of, and when. A reminder made with the <em>Remind me</em> app holds a link to the message, not its text. Sent reminders are kept for one more day so their Snooze buttons work.</li>
@@ -315,6 +316,7 @@
               <tr><td>Dashboard logins</td><td>Up to 7 days, or until you log out</td></tr>
               <tr><td>Recent messages for the server log</td><td>Up to 7 days (at most 25,000 per server), and deleted once the message’s deletion is logged</td></tr>
               <tr><td>Daily XP (weekly, monthly and 90-day boards)</td><td>30 days, or 90 days on servers with Pro</td></tr>
+              <tr><td>Voice time totals</td><td>Until you delete them with <code>/mydata</code>, or 30 days after the bot is removed from the server</td></tr>
               <tr><td>Daily command counts</td><td>35 days</td></tr>
               <tr><td>Ended giveaways and their entries</td><td>30 days, so they can be rerolled</td></tr>
               <tr><td>Ended polls and their votes</td><td>30 days, so they can be reopened</td></tr>
@@ -343,7 +345,7 @@
 
         <h2 id="choices">7. Your choices</h2>
         <ul>
-          <li>See and delete what the bot keeps about you, in every server at once, with <code>/mydata</code>: reminders, highlight words, AFK messages and your welcome back choice, birthdays, event answers, poll votes, your time zone, playlists, quotes of you, the site secrets you found, role pick choices, invite records and counting turns. You can also remove things one at a time with <code>/birthday remove</code>, <code>/highlight clear</code> and <code>/remind cancel</code>. Sending a message ends your AFK status.</li>
+          <li>See and delete what the bot keeps about you, in every server at once, with <code>/mydata</code>: reminders, highlight words, AFK messages and your welcome back choice, birthdays, event answers, poll votes, your time zone, playlists, quotes of you, the site secrets you found, role pick choices, invite records, voice time totals and counting turns. You can also remove things one at a time with <code>/birthday remove</code>, <code>/highlight clear</code> and <code>/remind cancel</code>. Sending a message ends your AFK status.</li>
           <li>Log out of the dashboard at any time; this deletes your login.</li>
           <li>Server staff can delete cases, reset levels and clear settings for their server.</li>
           <li>

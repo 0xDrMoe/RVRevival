@@ -47,6 +47,7 @@ import { createTestCommand } from "./test.js";
 import { createServerInfoCommand } from "./serverInfo.js";
 import { createCheckupCommand } from "./checkup.js";
 import { createInfoCommands } from "./infoCommands.js";
+import { createVoiceTimeCommand } from "./voiceTime.js";
 import { createBotInfoCommands } from "./botInfo.js";
 import { createFunCommands } from "./fun.js";
 import { createEmbedCommand } from "./embed.js";
@@ -97,6 +98,8 @@ import { createServerAuditCommand } from "./serverAudit.js";
 // messages reported with the Report message app. `music` (music/player.js)
 // plays music for /play, /radio and /music (made on first use when left out).
 // `automation` (channels/automation.js) gives /automate show the counting score.
+// `voiceTime` (voice/voiceTime.js) with `voiceTimeStore` (voice/voiceTimeStore.js)
+// runs /voicetime and the time in voice on /userinfo.
 // `growth` (members/growthStore.js) with `inviteTracker` (logs/inviteTracker.js)
 // runs /invites, `dehoist` (moderation/dehoist.js) /dehoist run, and
 // `personalData` (members/personalData.js) /mydata. `colors`
@@ -128,6 +131,8 @@ export function createCommands({
   levels,
   leveling,
   tempVoice,
+  voiceTime,
+  voiceTimeStore,
   scheduledMessages,
   birthdays,
   quarantine,
@@ -171,7 +176,7 @@ export function createCommands({
   // /massrole also runs /role in, so both share the one job per server.
   const massRole = createMassRoleCommand({ guildSettings, modLog, forcedLanguage, memberLoader });
   // /role info shows /roleinfo's card.
-  const infoCommands = createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones });
+  const infoCommands = createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones, voiceTime });
   const roleInfo = infoCommands.find((command) => command.name === "roleinfo")?.execute;
   const commands = [
     createCountryCommand({ logger, guildSettings, forcedLanguage, roleService, confirmations: roleConfirmations }),
@@ -224,6 +229,7 @@ export function createCommands({
     createMediaOnlyCommand({ guildSettings, forcedLanguage }),
     createAutomateCommand({ guildSettings, forcedLanguage, automation }),
     createInvitesCommand({ guildSettings, growth, inviteTracker, forcedLanguage }),
+    createVoiceTimeCommand({ guildSettings, store: voiceTimeStore, voiceTime, forcedLanguage }),
     createDehoistCommand({ guildSettings, logger, dehoist, forcedLanguage }),
     createTimestampCommand({ forcedLanguage, timeZones }),
     createTimeCommand({ timeZones, forcedLanguage }),
@@ -232,7 +238,7 @@ export function createCommands({
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
     // Right-click apps: Report message, User info, Moderation history.
-    ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, dashboardUrl }),
+    ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl }),
     createRemindMeMenu({ reminders, forcedLanguage }),
     // /quote and the Make it a quote app.
     ...createQuoteCommands({ quotes }),

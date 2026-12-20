@@ -10516,8 +10516,9 @@ const MEMBER_SHOWS = ["all", "people", "bots", "left"];
 const MEMBER_JOINED = ["1d", "7d", "30d", "90d", "1y+"];
 const MEMBER_FLAGS = ["cases", "warnings", "timedout", "newaccount", "boosting", "pending", "noroles"];
 const LEFT_FLAGS = ["cases", "warnings", "newaccount"];
-const MEMBER_SORTS = ["joined-desc", "joined-asc", "name-asc", "name-desc", "created-desc", "created-asc", "roles-desc", "roles-asc", "cases-desc", "cases-asc"];
-const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc", "cases-asc"];
+const MEMBER_SORTS = ["joined-desc", "joined-asc", "name-asc", "name-desc", "created-desc", "created-asc", "roles-desc", "roles-asc", "cases-desc", "cases-asc", "voice-desc", "voice-asc"];
+const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc", "cases-asc", "voice-desc", "voice-asc"];
+const VOICE_SORTS = ["voice-desc", "voice-asc"];
 // The list's column headings sort it: each column's first click, then the
 // other way round. Same sort names as the "Sort by" menu, so the two agree.
 const MEMBER_COLUMN_SORTS = {
@@ -10527,7 +10528,20 @@ const MEMBER_COLUMN_SORTS = {
   memberColAccount: ["created-desc", "created-asc"],
   memberColRoles: ["roles-desc", "roles-asc"],
   memberColCases: ["cases-desc", "cases-asc"],
+  memberColVoice: VOICE_SORTS,
 };
+
+// "3d 4h 12m" for time in voice channels: days, hours and minutes, like the
+// bot's /voicetime (voice/voiceTime.js formatVoiceTime).
+function formatVoiceTime(ms) {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  const parts = [
+    [Math.floor(minutes / 1440), "d"],
+    [Math.floor((minutes % 1440) / 60), "h"],
+    [minutes % 60, "m"],
+  ].filter(([amount]) => amount > 0);
+  return parts.map(([amount, unit]) => `${formatNumber(amount)}${unit}`).join(" ") || "0m";
+}
 const MEMBER_PAGE_SIZES = [25, 50, 100];
 const MEMBER_FLAG_TONES = { cases: "pink", warnings: "amber", timedout: "red", newaccount: "cyan", boosting: "purple", pending: "blue", noroles: "green" };
 
@@ -10582,6 +10596,8 @@ export async function showMembers(guildId) {
     api(`/api/guilds/${guildId}/member-list?${memberListParams(options)}`),
   ]);
   let roles = first.roles;
+  // Whether the server counts time in voice channels: its column, sorts and tile show only then.
+  let voiceOn = first.voiceTime.on;
 
   const statsRow = h("div", { class: "stats member-stats" });
   const notice = h("div");
@@ -10676,7 +10692,11 @@ export async function showMembers(guildId) {
     joinedSelect.value = options.joined ?? "";
     roleField.hidden = left;
     joinedField.hidden = left;
-    sortSelect.replaceChildren(...(left ? LEFT_SORTS : MEMBER_SORTS).map((sort) => h("option", { value: sort }, t(`memberSort_${sort}`))));
+    sortSelect.replaceChildren(
+      ...(left ? LEFT_SORTS : MEMBER_SORTS)
+        .filter((sort) => voiceOn || !VOICE_SORTS.includes(sort))
+        .map((sort) => h("option", { value: sort }, t(`memberSort_${sort}`))),
+    );
     sortSelect.value = options.sort;
     sizeSelect.value = String(options.size);
     for (const chip of flagChips) {
@@ -10707,13 +10727,17 @@ export async function showMembers(guildId) {
     h("div", { class: "filter-grid" }, roleField, joinedField, field("memberSortLabel", null, sortSelect), field("memberPageSize", null, sizeSelect)),
   );
 
-  function renderStats(summary) {
+  function renderStats(summary, voiceTime) {
     const to = (change) => `/g/${guildId}/members?${memberListParams({ show: "all", flags: [], size: options.size, ...change })}`;
-    statsRow.replaceChildren(
+    replaceWith(
+      statsRow,
       tile("users", "purple", formatNumber(summary.members), t("statMembers"), t("memberStatsSplit", { people: formatNumber(summary.people), bots: formatNumber(summary.bots) })),
       tile("userPlus", "green", formatNumber(summary.joinedWeek), t("memberStatJoinedWeek"), null, to({ joined: "7d" })),
       tile("userX", "amber", formatNumber(summary.left), t("memberStatLeft"), t("memberStatLeftWeek", { count: formatNumber(summary.leftWeek) }), to({ show: "left" })),
       tile("folder", "pink", formatNumber(summary.withCases), t("memberStatWithCases"), null, to({ flags: ["cases"], sort: "cases-desc" })),
+      voiceTime.on
+        ? tile("volume", "cyan", formatVoiceTime(voiceTime.totalMs), t("memberStatVoice"), t("memberStatVoiceSub", { count: formatNumber(voiceTime.members) }), to({ sort: "voice-desc" }))
+        : null,
     );
   }
 
@@ -10780,13 +10804,16 @@ export async function showMembers(guildId) {
       );
       return;
     }
-    const columns = left
-      ? ["memberColMember", "memberColLeft", "memberColAccount", "memberColCases"]
-      : ["memberColMember", "memberColJoined", "memberColAccount", "memberColRoles", "memberColCases"];
+    const columns = [
+      ...(left ? ["memberColMember", "memberColLeft", "memberColAccount"] : ["memberColMember", "memberColJoined", "memberColAccount", "memberColRoles"]),
+      "memberColCases",
+      ...(voiceOn ? ["memberColVoice"] : []),
+    ];
     list.classList.toggle("left", left);
+    list.classList.toggle("voice", voiceOn);
     list.replaceChildren(
       h("div", { class: "member-row member-head" }, columns.map(sortHeading)),
-      h("ul", { class: "member-rows" }, page.entries.map((entry) => h("li", {}, memberRow(guildId, entry, left)))),
+      h("ul", { class: "member-rows" }, page.entries.map((entry) => h("li", {}, memberRow(guildId, entry, left, voiceOn)))),
     );
   }
 
@@ -10823,7 +10850,11 @@ export async function showMembers(guildId) {
       fillRoles();
       roleSelect.value = options.role ?? "";
     }
-    renderStats(page.summary);
+    if (page.voiceTime.on !== voiceOn) {
+      voiceOn = page.voiceTime.on;
+      syncControls();
+    }
+    renderStats(page.summary, page.voiceTime);
     renderNotice(page);
     renderActive(page);
     renderList(page);
@@ -10845,9 +10876,12 @@ export async function showMembers(guildId) {
     }
   }
 
+  // Counting time in voice channels: on by default, saved the moment it's switched.
+  const voiceSwitch = canManageGuild(data) && data.settings && !data.devView ? voiceTimeField(data, () => load()) : null;
+
   syncControls();
   render(first);
-  show(guildLayout(data, "members", pageHero("members", t("membersIntro"), data), statsRow, filterForm, notice, active, list, pager));
+  show(guildLayout(data, "members", pageHero("members", t("membersIntro"), data), statsRow, filterForm, notice, active, list, pager, voiceSwitch));
 }
 
 const DISCORD_ID_PATTERN = /^\d{17,20}$/;
@@ -10863,8 +10897,35 @@ function pageNumbers(current, total) {
   return sorted.flatMap((number, index) => (index > 0 && number - sorted[index - 1] > 1 ? [null, number] : [number]));
 }
 
+// The switch for counting members' time in voice channels (voice/voiceTime.js).
+// `changed()` runs after a save, so the list shows or hides the column.
+function voiceTimeField(data, changed) {
+  const input = h("input", { id: "voiceTime", type: "checkbox", role: "switch", checked: data.settings.voiceTime !== false, "aria-label": t("voiceTimeOn") });
+  input.addEventListener("change", async () => {
+    try {
+      await api(`/api/guilds/${data.guild.id}/settings`, { method: "PUT", body: { voiceTime: input.checked } });
+      data.settings.voiceTime = input.checked ? null : false;
+      toast(t("saved"));
+      await changed();
+    } catch (error) {
+      input.checked = data.settings.voiceTime !== false;
+      failed(error);
+    }
+  });
+  return h(
+    "div",
+    { class: "member-voice-switch" },
+    h(
+      "label",
+      { class: "switch-card" },
+      h("span", { class: "switch-text" }, h("strong", {}, t("voiceTimeOn")), h("span", { class: "help" }, t("voiceTimeHelp"))),
+      h("span", { class: "switch" }, input),
+    ),
+  );
+}
+
 // One person in the member list, linking to their history.
-function memberRow(guildId, entry, left) {
+function memberRow(guildId, entry, left, voiceOn = false) {
   const name = entry.displayName ?? entry.username ?? entry.id;
   const badges = [
     entry.bot ? h("span", { class: "badge badge-accent" }, t("memberBot")) : null,
@@ -10888,6 +10949,12 @@ function memberRow(guildId, entry, left) {
           entry.warns > 0 ? h("span", { class: "badge badge-amber" }, t("memberWarnCount", { count: formatNumber(entry.warns) })) : null,
         )
       : h("span", { class: "member-cell member-cases muted", "data-label": t("memberColCases") }, t("memberNoCasesShort"));
+  // Time in voice channels, from a minute up.
+  const voice = !voiceOn
+    ? null
+    : entry.voiceMs >= 60_000
+      ? h("span", { class: "member-cell member-voice", "data-label": t("memberColVoice") }, formatVoiceTime(entry.voiceMs))
+      : h("span", { class: "member-cell member-voice muted", "data-label": t("memberColVoice") }, "—");
   const roles = left
     ? null
     : h(
@@ -10918,6 +10985,7 @@ function memberRow(guildId, entry, left) {
     when(entry.createdAt, t("memberColAccount")),
     roles,
     cases,
+    voice,
   );
 }
 
@@ -11008,6 +11076,16 @@ async function showMemberHistory(guildId, userId) {
           t("memberLevel"),
           t("memberLevelSub", { rank: formatNumber(history.level.rank), xp: formatNumber(history.level.xp) }),
           canManageGuild(data) ? `/g/${guildId}/levels` : undefined,
+        )
+      : null,
+    history.voiceTime
+      ? tile(
+          "volume",
+          "cyan",
+          formatVoiceTime(history.voiceTime.totalMs),
+          t("memberVoiceTime"),
+          t("memberVoiceTimeSub", { rank: formatNumber(history.voiceTime.rank) }),
+          `/g/${guildId}/members?sort=voice-desc`,
         )
       : null,
   );

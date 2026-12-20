@@ -3821,5 +3821,14 @@
   "problemInChannel": "ينقص {permissions} في {channel}.",
   "problemInServer": "ينقص {permissions} في الخادم.",
   "problemSeen": "شوهدت أول مرة {first} · آخر مرة {last}",
-  "problemOpen": "فتح الصفحة"
+  "problemOpen": "فتح الصفحة",
+  "memberSort_voice-desc": "الأطول وقتًا في الصوت",
+  "memberSort_voice-asc": "الأقل وقتًا في الصوت",
+  "memberColVoice": "الصوت",
+  "memberStatVoice": "الوقت في الصوت",
+  "memberStatVoiceSub": "{count} عضوًا، منذ البداية",
+  "memberVoiceTime": "الوقت في الصوت",
+  "memberVoiceTimeSub": "#{rank} في هذا الخادم",
+  "voiceTimeOn": "احتساب الوقت في القنوات الصوتية",
+  "voiceTimeHelp": "يحفظ إجمالي وقت كل عضو في القنوات الصوتية، لأجل /voicetime و/userinfo وهذه الصفحة. لا تُحتسب قناة AFK ولا البوتات. إيقافه يُبقي ما حُفظ."
 }

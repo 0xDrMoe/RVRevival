@@ -141,9 +141,12 @@ describe("listing members", () => {
     const caseCounts = new Map([[OLD(51), { total: 1, warns: 1 }]]);
     const result = run({ show: "left" }, { left, caseCounts });
     expect(result.entries).toEqual([
-      { id: OLD(50), leftAt: NOW - DAY, createdAt: expect.any(Number), cases: 0, warns: 0 },
-      { id: OLD(51), leftAt: NOW - 5 * DAY, createdAt: expect.any(Number), cases: 1, warns: 1 },
+      { id: OLD(50), leftAt: NOW - DAY, createdAt: expect.any(Number), cases: 0, warns: 0, voiceMs: 0 },
+      { id: OLD(51), leftAt: NOW - 5 * DAY, createdAt: expect.any(Number), cases: 1, warns: 1, voiceMs: 0 },
     ]);
+    // People who left keep their time in voice, and sort by it.
+    const voiceTimes = new Map([[OLD(51), 90 * 60_000]]);
+    expect(ids(run({ show: "left", sort: "voice-desc" }, { left, voiceTimes }))).toEqual([OLD(51), OLD(50)]);
     expect(ids(run({ show: "left", sort: "left-asc" }, { left }))).toEqual([OLD(51), OLD(50)]);
     expect(ids(run({ show: "left", flags: "warnings" }, { left, caseCounts }))).toEqual([OLD(51)]);
   });

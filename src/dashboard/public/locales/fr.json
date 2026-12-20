@@ -3821,5 +3821,14 @@
   "problemInChannel": "Il manque {permissions} dans {channel}.",
   "problemInServer": "Il manque {permissions} sur le serveur.",
   "problemSeen": "Vu pour la première fois {first} · dernière fois {last}",
-  "problemOpen": "Ouvrir la page"
+  "problemOpen": "Ouvrir la page",
+  "memberSort_voice-desc": "Le plus de temps en vocal",
+  "memberSort_voice-asc": "Le moins de temps en vocal",
+  "memberColVoice": "Vocal",
+  "memberStatVoice": "Temps en vocal",
+  "memberStatVoiceSub": "{count} membres, depuis toujours",
+  "memberVoiceTime": "Temps en vocal",
+  "memberVoiceTimeSub": "#{rank} sur ce serveur",
+  "voiceTimeOn": "Compter le temps en salons vocaux",
+  "voiceTimeHelp": "Enregistre le temps total de chaque membre en salons vocaux, pour /voicetime, /userinfo et cette page. Le salon AFK et les bots ne sont pas comptés. Le désactiver garde ce qui est enregistré."
 }
