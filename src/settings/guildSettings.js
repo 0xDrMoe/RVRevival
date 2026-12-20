@@ -57,6 +57,7 @@ export const Setting = Object.freeze({
   MEMBER_BACKING: "memberBacking", // false: only people who manage the server can put their Pro on it; on by default, members may too (see dashboard/routes/billing.js)
   PRO_SUPPORTER_ROLE: "proSupporterRoleId", // the bot gives this role to whoever gives the server Pro (see plans/supporterRoles.js)
   CARD_LOOK: "cardLook", // the rank and welcome cards' styles, { rank: { style }, welcome: { style } } (see images/cardLook.js)
+  VOICE_TIME: "voiceTime", // false: don't count members' time in voice channels; counted by default (see voice/voiceTime.js)
   RANK_CARD: "rankCard", // false: /rank answers with an embed instead of a picture card (see images/cards.js)
   LINK_PREVIEWS: "linkPreviews", // true: preview links to messages in this server (see community/linkPreviews.js)
   DEHOIST: "dehoist", // true: rename members whose names start with symbols to sort above others (see moderation/dehoist.js)

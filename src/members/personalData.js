@@ -1,6 +1,6 @@
 // A member's own data, for /mydata: what the bot keeps about them that they
 // chose to give it (reminders, highlight words, AFK, birthdays, event answers, poll votes, playlists, time zone,
-// role pick preferences, quotes of them) or that's about them personally (who invited them,
+// role pick preferences, quotes of them, time in voice) or that's about them personally (who invited them,
 // being the last to count), in every server, and deleting all of it.
 //
 // Server records (moderation cases, tickets, XP, logs) belong to the server's
@@ -46,6 +46,8 @@ export const PERSONAL_DATA = [
     // The people they invited stay counted, with no known inviter.
     remove: ["DELETE FROM invite_joins WHERE user_id = ?", "UPDATE invite_joins SET inviter_id = NULL WHERE inviter_id = ?"],
   },
+  // Their time in voice channels (voice/voiceTimeStore.js), in every server.
+  { key: "voiceTime", count: "SELECT COUNT(*) AS total FROM voice_time WHERE user_id = ?", remove: ["DELETE FROM voice_time WHERE user_id = ?"] },
   {
     key: "counting",
     count: "SELECT COUNT(*) AS total FROM counting_state WHERE last_user_id = ?",

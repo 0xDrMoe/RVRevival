@@ -76,6 +76,7 @@ describe("command list", () => {
       "mediaonly",
       "automate",
       "invites",
+      "voicetime",
       "dehoist",
       "timestamp",
       "time",

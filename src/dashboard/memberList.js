@@ -22,8 +22,10 @@ export const MEMBER_SORTS = [
   "roles-asc",
   "cases-desc",
   "cases-asc",
+  "voice-desc",
+  "voice-asc",
 ];
-export const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc", "cases-asc"];
+export const LEFT_SORTS = ["left-desc", "left-asc", "created-desc", "created-asc", "cases-desc", "cases-asc", "voice-desc", "voice-asc"];
 // Flags that make sense for people who left (the rest need them in the server).
 const LEFT_FLAGS = new Set(["cases", "warnings", "newaccount"]);
 export const MEMBER_PAGE_SIZES = [25, 50, 100];
@@ -146,6 +148,11 @@ function sorter(sort) {
       return (a, b) => b.cases - a.cases || b.warns - a.warns || byNumber("joinedAt", -1)(a, b);
     case "cases-asc":
       return (a, b) => a.cases - b.cases || a.warns - b.warns || byNumber("joinedAt", -1)(a, b);
+    // Most (or least) time in voice channels; ties by name, so the order is steady.
+    case "voice-desc":
+      return (a, b) => b.voiceMs - a.voiceMs || byName(a, b);
+    case "voice-asc":
+      return (a, b) => a.voiceMs - b.voiceMs || byName(a, b);
     case "left-desc":
       return byNumber("leftAt", -1);
     case "left-asc":
@@ -158,20 +165,22 @@ function sorter(sort) {
 // One page of the list. `members` is the slimmed member list; `left` the
 // people who left ([{ userId, leftAt }]); `caseCounts` a Map of user ID ->
 // { total, warns }; `rolePositions` a Map of role ID -> position, for sorting
-// by roles. Returns { entries, total, page, pages } where page is clamped to
+// by roles; `voiceTimes` a Map of user ID -> milliseconds in voice channels
+// (voice/voiceTimeStore.js totals). Returns { entries, total, page, pages } where page is clamped to
 // the last page.
 export function listMembers({
   members = [],
   left = [],
   caseCounts = new Map(),
   rolePositions = new Map(),
+  voiceTimes = new Map(),
   options,
   now = Date.now(),
 }) {
   const byRoleSort = options.sort.startsWith("roles-");
   const decorate = (entry) => {
     const counts = caseCounts.get(entry.id);
-    const decorated = { ...entry, createdAt: idCreatedAt(entry.id), cases: counts?.total ?? 0, warns: counts?.warns ?? 0 };
+    const decorated = { ...entry, createdAt: idCreatedAt(entry.id), cases: counts?.total ?? 0, warns: counts?.warns ?? 0, voiceMs: voiceTimes.get(entry.id) ?? 0 };
     if (byRoleSort) {
       decorated.topRole = (entry.roles ?? []).reduce((top, id) => Math.max(top, rolePositions.get(id) ?? 0), -1);
     }

@@ -3821,5 +3821,14 @@
   "problemInChannel": "Es fehlt {permissions} in {channel}.",
   "problemInServer": "Es fehlt {permissions} auf dem Server.",
   "problemSeen": "Zuerst gesehen {first} · zuletzt {last}",
-  "problemOpen": "Seite öffnen"
+  "problemOpen": "Seite öffnen",
+  "memberSort_voice-desc": "Meiste Zeit im Sprachchat",
+  "memberSort_voice-asc": "Wenigste Zeit im Sprachchat",
+  "memberColVoice": "Sprachchat",
+  "memberStatVoice": "Zeit im Sprachchat",
+  "memberStatVoiceSub": "{count} Mitglieder, insgesamt",
+  "memberVoiceTime": "Zeit im Sprachchat",
+  "memberVoiceTimeSub": "#{rank} auf diesem Server",
+  "voiceTimeOn": "Zeit in Sprachkanälen zählen",
+  "voiceTimeHelp": "Speichert die gesamte Zeit jedes Mitglieds in Sprachkanälen, für /voicetime, /userinfo und diese Seite. Der AFK-Kanal und Bots zählen nicht. Beim Ausschalten bleibt Gespeichertes erhalten."
 }

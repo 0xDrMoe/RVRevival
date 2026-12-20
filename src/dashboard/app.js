@@ -189,6 +189,8 @@ import { serverCheckup } from "./checkup.js";
 import { CommandUsageStore } from "../stats/commandUsage.js";
 import { canManage, createDiscordApi, DiscordApiError } from "./discordApi.js";
 import { listMembers, memberSummary, parseListQuery } from "./memberList.js";
+import { voiceTimeOn } from "../voice/voiceTime.js";
+import { VoiceTimeStore } from "../voice/voiceTimeStore.js";
 import { SESSION_DAYS, SessionStore } from "./sessions.js";
 import { buildDashboardLogEmbed } from "./logEmbed.js";
 import { checkSettingChanges, describeChange, InvalidSetting, SETTING_RULES } from "./settingsRules.js";
@@ -515,6 +517,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const tickets = new TicketStore(db);
   const staffStats = new StaffStatsStore(db);
   const levels = new LevelStore(db);
+  // Time in voice channels (voice/voiceTime.js). The bot writes it once a minute.
+  const voiceTimes = new VoiceTimeStore(db);
   const scheduledMessages = new ScheduledMessageStore(db);
   const activity = new ActivityStore(db);
   const commandUsage = new CommandUsageStore(db);
@@ -1801,7 +1805,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const now = Date.now();
     const rolesById = new Map(guild.roles.filter((role) => role.id !== guildId).map((role) => [role.id, role]));
     const rolePositions = new Map([...rolesById.values()].map((role) => [role.id, role.position ?? 0]));
-    const found = listMembers({ members, left, caseCounts, rolePositions, options, now });
+    // Time in voice channels, unless the server switched counting off.
+    const voiceOn = voiceTimeOn(guildSettings, guildId);
+    const voiceTotals = voiceOn ? voiceTimes.totals(guildId) : new Map();
+    const found = listMembers({ members, left, caseCounts, rolePositions, voiceTimes: voiceTotals, options, now });
     // People who left aren't in the list, so their names come from Discord (cached).
     const people = options.show === "left" ? await peopleUsers(found.entries.map((entry) => entry.id)) : {};
     return {
@@ -1812,6 +1819,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       page: found.page,
       pages: found.pages,
       summary: memberSummary({ members, left, caseCounts, now }),
+      // `totalMs` is everyone's time together, people who left included.
+      voiceTime: { on: voiceOn, ...(voiceOn ? voiceTimes.summary(guildId) : { members: 0, totalMs: 0 }) },
       roles: [...rolesById.values()].sort(byRolePosition).map(({ id, name, color }) => ({ id, name, color })),
       entries: found.entries.map((entry) => {
         if (options.show === "left") {
@@ -1826,6 +1835,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
             leftAt: entry.leftAt,
             cases: entry.cases,
             warns: entry.warns,
+            voiceMs: entry.voiceMs,
           };
         }
         const roles = entry.roles.map((roleId) => rolesById.get(roleId)).filter(Boolean).sort(byRolePosition);
@@ -1844,6 +1854,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
           roleCount: roles.length,
           cases: entry.cases,
           warns: entry.warns,
+          voiceMs: entry.voiceMs,
         };
       }),
     };
@@ -1922,6 +1933,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         hasTranscript: ticket.hasTranscript,
       })),
       level: levelJson(guildId, userId),
+      voiceTime: voiceTimeJson(guildId, userId),
     };
   });
 
@@ -2295,6 +2307,13 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       })),
     };
   });
+
+  // A member's time in voice channels and their place, or null with none
+  // (or where the server switched counting off).
+  const voiceTimeJson = (guildId, userId) => {
+    const totalMs = voiceTimeOn(guildSettings, guildId) ? voiceTimes.totalFor(guildId, userId) : 0;
+    return totalMs > 0 ? { totalMs, rank: voiceTimes.rank(guildId, userId) } : null;
+  };
 
   // --- Leveling ------------------------------------------------------------
 

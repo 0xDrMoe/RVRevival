@@ -116,6 +116,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.LINK_PREVIEWS]: { kind: "flag", label: "Message link previews" },
   [Setting.WELCOME_CARD]: { kind: "flag", label: "Welcome card picture" },
   [Setting.RANK_CARD]: { kind: "onByDefault", label: "Rank card picture" },
+  [Setting.VOICE_TIME]: { kind: "onByDefault", label: "Voice time tracking" },
   [Setting.CARD_LOOK]: { kind: "cardLook", label: "Card styles" },
   [Setting.PRO_SUPPORTER_ROLE]: { kind: "givableRole", label: "Pro supporter role" },
   [Setting.MEMBER_BACKING]: { kind: "onByDefault", label: "Members can put their Pro on this server" },

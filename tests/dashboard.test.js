@@ -20,6 +20,7 @@ import { SavedRoles, SavedRoleStore } from "../src/members/savedRoleStore.js";
 import { CaseAction, CaseStore } from "../src/moderation/caseStore.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { closeDatabase, openDatabase } from "../src/storage/database.js";
+import { VoiceTimeStore } from "../src/voice/voiceTimeStore.js";
 import { fakeLogger } from "./helpers/fakes.js";
 
 const URL_ORIGIN = "https://dash.example.com";
@@ -1109,10 +1110,28 @@ describe("dashboard", () => {
     const warned = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?flags=warnings`, cookies })).json();
     expect(warned.entries.map((entry) => entry.id)).toEqual([IN_ID]);
 
+    // Time in voice channels: on each row, sortable, and hidden once the server switches counting off.
+    new VoiceTimeStore(db).add({ guildId: GUILD_ID, userId: BOT_ID, ms: 1 });
+    new VoiceTimeStore(db).add({ guildId: GUILD_ID, userId: IN_ID, ms: 90 * 60_000 });
+    const byVoice = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?sort=voice-asc`, cookies })).json();
+    expect(byVoice.voiceTime).toEqual({ on: true, members: 2, totalMs: 90 * 60_000 + 1 });
+    expect(byVoice.entries.map((entry) => [entry.id, entry.voiceMs])).toEqual([[BOT_ID, 1], [IN_ID, 90 * 60_000]]);
+    const profile = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/members/${IN_ID}`, cookies })).json();
+    expect(profile.voiceTime).toEqual({ totalMs: 90 * 60_000, rank: 1 });
+    expect((await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { voiceTime: false })).statusCode).toBe(200);
+    expect(guildSettings.get(GUILD_ID, Setting.VOICE_TIME)).toBe(false);
+    const voiceOff = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?sort=voice-desc`, cookies })).json();
+    expect(voiceOff.voiceTime).toEqual({ on: false, members: 0, totalMs: 0 });
+    expect(voiceOff.entries.every((entry) => entry.voiceMs === 0)).toBe(true);
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/members/${IN_ID}`, cookies })).json().voiceTime).toBeNull();
+    // Switching it back on saves no value, and what was counted is still there.
+    await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/settings`, { voiceTime: true });
+    expect(guildSettings.get(GUILD_ID, Setting.VOICE_TIME)).toBeUndefined();
+
     discord.user.mockResolvedValue({ id: GONE_ID, username: "gone", global_name: "Gone", avatar: null });
     const left = (await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/member-list?show=left`, cookies })).json();
     expect(left.entries).toEqual([
-      { id: GONE_ID, username: "gone", displayName: "Gone", avatar: null, bot: false, createdAt: idCreatedAt(GONE_ID), leftAt: 5000, cases: 0, warns: 0 },
+      { id: GONE_ID, username: "gone", displayName: "Gone", avatar: null, bot: false, createdAt: idCreatedAt(GONE_ID), leftAt: 5000, cases: 0, warns: 0, voiceMs: 0 },
     ]);
 
     // Without the Server Members intent the page still works, with a note.

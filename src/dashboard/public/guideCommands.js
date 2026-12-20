@@ -3195,7 +3195,7 @@ export const COMMAND_PARTS = [
         icon: "user",
         tone: "blue",
         related: "lookup",
-        summary: "Shows a card about a member: account age, join date, nickname, roles and key permissions.",
+        summary: "Shows a card about a member: account age, join date, time in voice channels, nickname, roles and key permissions.",
         who: "Everyone.",
         usages: [
           {
@@ -3231,6 +3231,39 @@ export const COMMAND_PARTS = [
         ],
         example: ["/whois member:@Player", "/whois private:True"],
         tips: ["Everything on the `/userinfo` page applies here too."],
+      },
+      {
+        id: "cmdvoicetime",
+        command: "/voicetime",
+        title: "/voicetime",
+        icon: "volume",
+        tone: "cyan",
+        page: "members",
+        related: "voicetime",
+        summary: "How long members have spent in voice channels, and who has spent the most.",
+        who: "Everyone. `tracking`: **Manage Server**.",
+        usages: [
+          {
+            usage: "/voicetime member [member]",
+            what: "Shows someone's total time in this server's voice channels, and their place.",
+            options: [["member", "Who to look up. Leave it out for yourself."]],
+          },
+          {
+            usage: "/voicetime top [page]",
+            what: "The members with the most time in voice, 10 per page, with your own place underneath.",
+            options: [["page", "Which page to show. Leave it out for the first."]],
+          },
+          {
+            usage: "/voicetime tracking enabled",
+            what: "Switches counting on or off for this server. It's on by default.",
+            options: [["enabled", "`True` for on, `False` for off. Turning it off keeps what was saved."]],
+          },
+        ],
+        example: ["/voicetime member member:@Player", "/voicetime top page:2"],
+        tips: [
+          "The AFK channel and bots aren't counted. Time from before this was added isn't known.",
+          "`/userinfo` and the dashboard's Members page show the same totals.",
+        ],
       },
       {
         id: "cmdavatar",

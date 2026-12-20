@@ -47,6 +47,7 @@ Rabble is an all-in-one Discord bot and web dashboard by Cedar Tech Solutions, m
 | [Dashboard link](#guide) | `/dashboard` | Everyone |
 | [Ban appeals](#ban-appeals) | The dashboard's Ban appeals page | Manage Server or a dashboard role that can change settings (banned members fill in the form) |
 | [Join-to-create voice](#join-to-create-voice) | `/voice` | Manage Server (`setup`, `off`), the channel's owner (`lock`, `unlock`), anyone in the channel (`claim`) |
+| [Voice time](#voice-time) | `/voicetime`, `/userinfo`, or the dashboard's Members page | Everyone (`member`, `top`), Manage Server (`tracking`) |
 | [Leveling](#leveling) | `/rank`, `/leaderboard`, `/levels`, or the dashboard's Leveling page | Everyone (`/rank`, `/leaderboard`), Manage Server (`/levels`) |
 | [Country roles](#country-roles) | `/country`, `/country-staff`, `/country-help` | Everyone (`/country`), the staff role (`/country-staff`), Manage Server (`/country-help`) |
 | [Permissions](#permissions) | The dashboard's Permissions page | The server owner or whoever added the bot |
@@ -442,6 +443,17 @@ Discord has no built-in way to give each group its own voice channel, so the bot
 - Someone who already has a channel and joins the hub again is moved back into theirs. At most 50 channels per server. Empty channels left over from a restart are deleted when the bot starts.
 
 The bot needs **View Channel**, **Manage Channels**, **Manage Roles**, **Move Members** and **Connect** in the category. It uses the Guild Voice States intent, which isn't privileged.
+
+### Voice time
+
+The bot counts how long each member spends in voice channels, per server, whether or not leveling is on. It's on by default.
+
+- `/voicetime member [member]` shows someone's total and their place in the server. `/voicetime top [page]` lists the members with the most time, 10 per page.
+- `/userinfo` (and the *User info* app) shows the total too, and the dashboard's Members page has a **Voice** column and a **Time in voice** tile; clicking either sorts the list by it.
+- `/voicetime tracking enabled:False` (Manage Server), or the switch at the bottom of the Members page, turns counting off. What was saved stays.
+- What counts: being connected to a voice or stage channel, alone or not, muted or deafened or not. The server's AFK channel doesn't count, and bots aren't counted. Counting starts when this version is installed.
+
+A member's stay is kept in memory and written to `data/bot.db` (table `voice_time`, migration 80) when they leave or move, and once a minute for everyone still connected, so a restart loses a minute at most (`src/voice/voiceTime.js`). People already in voice when the bot starts are picked up by the same minute check. One running total per member and server is all that's saved. Members delete their own totals with `/mydata`. It needs no permission beyond seeing the voice channels, and uses the Guild Voice States intent.
 
 ### Music
 
@@ -1021,6 +1033,7 @@ src/
     quarantine.js        Quarantine: /quarantine
     tempRole.js          Temporary roles: /temprole
     voice.js             Join-to-create voice: /voice
+    voiceTime.js         Voice time: /voicetime
     feed.js              Feeds: /feed
     stats.js             Server stats: /stats
     afk.js               AFK: /afk
@@ -1055,7 +1068,7 @@ src/
   afk/                   AFK: saved in SQLite (afkStore.js), notices and welcome-backs (afk.js)
   appeals/               Ban appeals: settings (config.js), saved in SQLite (appealStore.js), the staff message and deciding (appealMessage.js, shared with the dashboard), its Accept/Deny buttons (appealButtons.js); the form lives in the dashboard
   music/                 Music: settings (config.js), links and search (sources.js, soundcloud.js, bandcamp.js, catalogs.js for Spotify, Apple Music and Deezer, match.js, radio.js), safe downloads (net.js), HLS (hls.js), ffmpeg (stream.js), players and queues (player.js), the Now playing message (nowPlaying.js)
-  voice/                 Join-to-create voice: making and deleting channels (tempVoice.js), saved in SQLite (tempVoiceStore.js)
+  voice/                 Join-to-create voice: making and deleting channels (tempVoice.js), saved in SQLite (tempVoiceStore.js); time in voice channels (voiceTime.js, voiceTimeStore.js)
   leveling/              Leveling: settings and level math (config.js), XP in SQLite (levelStore.js), earning XP and rewards (leveling.js)
   members/               Member history (memberEventStore.js), saved roles for quarantine and role persistence (savedRoleStore.js, rolePersistence.js)
   birthdays/             Birthdays: saved in SQLite (birthdayStore.js), greetings and the role each day (birthdays.js)

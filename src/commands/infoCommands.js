@@ -10,6 +10,7 @@
 // in the channel unless `private` is True. Nothing is saved, and mentions in
 // the cards never ping.
 
+import { formatVoiceTime, voiceTimeOn } from "../voice/voiceTime.js";
 import { botOwnerId } from "../members/botOwner.js";
 import { localTime, noTimeZones } from "../members/timeZones.js";
 import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
@@ -107,7 +108,9 @@ export function buildRoleInfoCommandData() {
 // The user card. `member` is undefined for someone who isn't in the server.
 // `timeZone`: their own time zone (/time set), shown with their local time.
 // `ownerId`: the bot's owner (members/botOwner.js), who gets their own section.
-export function buildUserInfoEmbed({ user, member, guild, language, color, timeZone = null, now = Date.now(), ownerId = botOwnerId() }) {
+// `voiceMs`: their time in this server's voice channels (voice/voiceTime.js),
+// shown from one minute up.
+export function buildUserInfoEmbed({ user, member, guild, language, color, timeZone = null, voiceMs = 0, now = Date.now(), ownerId = botOwnerId() }) {
   const text = (key, values) => translate(language, key, values);
   const embed = new EmbedBuilder()
     .setColor(member?.displayColor || color)
@@ -148,6 +151,11 @@ export function buildUserInfoEmbed({ user, member, guild, language, color, timeZ
     if (member.joinedTimestamp) {
       embed.addFields({ name: text("userInfoJoined"), value: dateLine(member.joinedTimestamp), inline: true });
     }
+  }
+  if (voiceMs >= 60_000) {
+    embed.addFields({ name: text("userInfoVoiceTime"), value: formatVoiceTime(voiceMs), inline: true });
+  }
+  if (member) {
     const roles = [...(member.roles?.cache?.values?.() ?? [])];
     const counted = roles.filter((role) => role.id !== guild.id).length;
     embed.addFields({ name: text("userInfoRoles", { count: counted }), value: roleList(roles, text, guild.id) });
@@ -230,9 +238,16 @@ export function buildRoleInfoEmbed({ role, guild, language, memberCount, complet
   return embed;
 }
 
+// A person's time in a server's voice channels for their card: 0 for bots,
+// and where the server switched counting off.
+export function voiceMsOf(voiceTime, guildSettings, guildId, user) {
+  return voiceTime && !user.bot && voiceTimeOn(guildSettings, guildId) ? voiceTime.totalFor(guildId, user.id) : 0;
+}
+
 // Options: guildSettings (for the Branding colour), forcedLanguage,
-// memberLoader (guilds/memberCache.js; one is made if left out)
-export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader = createMemberLoader(), timeZones = noTimeZones }) {
+// memberLoader (guilds/memberCache.js; one is made if left out),
+// voiceTime (voice/voiceTime.js, for the time in voice on /userinfo)
+export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader = createMemberLoader(), timeZones = noTimeZones, voiceTime }) {
   // Checks the server and works out the reply's language and visibility.
   const begin = (interaction) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
@@ -252,7 +267,7 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
     }
     const user = interaction.options.getUser("member") ?? interaction.user;
     const member = interaction.options.getMember("member") ?? (user.id === interaction.user.id ? interaction.member : undefined);
-    const embed = buildUserInfoEmbed({ user, member: member ?? undefined, guild: interaction.guild, language, color: colorOf(interaction.guild), timeZone: timeZones.get(user.id) });
+    const embed = buildUserInfoEmbed({ user, member: member ?? undefined, guild: interaction.guild, language, color: colorOf(interaction.guild), timeZone: timeZones.get(user.id), voiceMs: voiceMsOf(voiceTime, guildSettings, interaction.guildId, user) });
     await interaction.reply({ embeds: [embed], allowedMentions: { parse: [] }, flags });
     return result(Status.SUCCESS);
   }

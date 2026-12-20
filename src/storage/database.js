@@ -1309,6 +1309,21 @@ const MIGRATIONS = [
       }
     }
   },
+  // 80: how long each member has spent in voice channels, per server
+  // (voice/voiceTime.js). Counted whether or not leveling is on; /mydata
+  // deletes a person's own rows.
+  `
+  CREATE TABLE IF NOT EXISTS voice_time (
+    guild_id   TEXT    NOT NULL,
+    user_id    TEXT    NOT NULL,
+    user_tag   TEXT,
+    total_ms   INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS voice_time_top ON voice_time (guild_id, total_ms DESC, user_id);
+  CREATE INDEX IF NOT EXISTS voice_time_by_user ON voice_time (user_id);
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

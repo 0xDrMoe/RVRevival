@@ -71,6 +71,8 @@ import { checkFfmpeg } from "./music/stream.js";
 import { PlaylistStore } from "./music/playlistStore.js";
 import { createAutoResponder } from "./community/autoResponders.js";
 import { TempVoiceStore } from "./voice/tempVoiceStore.js";
+import { createVoiceTime } from "./voice/voiceTime.js";
+import { VoiceTimeStore } from "./voice/voiceTimeStore.js";
 import { createLeveling } from "./leveling/leveling.js";
 import { LevelStore } from "./leveling/levelStore.js";
 import { createWeeklyBoard, WeeklyBoardStore } from "./leveling/weeklyBoard.js";
@@ -346,6 +348,9 @@ async function start() {
   // Join-to-create voice channels (/voice).
   const tempVoiceChannels = new TempVoiceStore(db);
   const tempVoice = createTempVoice({ guildSettings, store: tempVoiceChannels, logger });
+  // Each member's total time in voice channels (/voicetime, /userinfo, the Members page).
+  const voiceTimeStore = new VoiceTimeStore(db);
+  const voiceTime = createVoiceTime({ guildSettings, store: voiceTimeStore, logger });
   // Answers messages that match a trigger (/autoresponder).
   const autoResponder = createAutoResponder({ guildSettings, logger });
   // Pick up settings changed on the web dashboard (another process).
@@ -590,6 +595,8 @@ async function start() {
     levels,
     leveling,
     tempVoice: tempVoiceChannels,
+    voiceTime,
+    voiceTimeStore,
     sentMessages: new SentMessageStore(db),
     reports: new ReportStore(db),
     music,
@@ -740,6 +747,7 @@ async function start() {
       birthdays = createBirthdays({ client: readyClient, guildSettings, store: birthdayStore, logger, forcedLanguage });
       birthdays.start();
       leveling.startVoiceXp(readyClient);
+      voiceTime.start(readyClient);
       loadCommandMentions(readyClient, logger);
       weeklyBoard?.stop();
       weeklyBoard = createWeeklyBoard({ client: readyClient, guildSettings, levels, store: weeklyBoards, logger, forcedLanguage });
@@ -1067,6 +1075,7 @@ async function start() {
       safely("people joining or leaving a thread", (added, removed, thread) => commands.get("tickets").threadMembersUpdated(added, removed, thread)),
     );
     client.on(Events.VoiceStateUpdate, safely("join-to-create voice", (before, after) => tempVoice.voiceStateUpdate(before, after)));
+    client.on(Events.VoiceStateUpdate, safely("voice time", (before, after) => voiceTime.voiceStateUpdate(before, after)));
     client.on(Events.VoiceStateUpdate, safely("music listeners", (before, after) => music.voiceStateUpdate(before, after)));
     client.on(Events.GuildDelete, (guild) => music.guildDeleted(guild.id));
 
@@ -1203,6 +1212,7 @@ async function start() {
       clearInterval(ticketSweep);
       statsUpdater.stop();
       leveling.stopVoiceXp();
+      voiceTime.stop();
       automod.stop();
       automation.stop();
       music.stopAll();

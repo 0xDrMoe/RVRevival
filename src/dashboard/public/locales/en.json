@@ -3821,5 +3821,14 @@
   "problemInChannel": "Missing {permissions} in {channel}.",
   "problemInServer": "Missing {permissions} in the server.",
   "problemSeen": "First seen {first} · last seen {last}",
-  "problemOpen": "Open page"
+  "problemOpen": "Open page",
+  "memberSort_voice-desc": "Most time in voice",
+  "memberSort_voice-asc": "Least time in voice",
+  "memberColVoice": "Voice",
+  "memberStatVoice": "Time in voice",
+  "memberStatVoiceSub": "{count} members, all time",
+  "memberVoiceTime": "Time in voice",
+  "memberVoiceTimeSub": "#{rank} in this server",
+  "voiceTimeOn": "Count time in voice channels",
+  "voiceTimeHelp": "Saves each member's total time in voice channels, for /voicetime, /userinfo and this page. The AFK channel and bots aren't counted. Turning it off keeps what was saved."
 }

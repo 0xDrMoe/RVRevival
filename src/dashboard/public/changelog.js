@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.47.0",
+    date: "2026-12-20",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Voice time**: the bot counts how long each member spends in voice channels, whether or not leveling is on. `/voicetime member` shows someone's total and place, and `/voicetime top` lists the members with the most time.",
+          "`/userinfo` shows a member's time in voice, and the dashboard's Members page has a Voice column you can sort by.",
+          "Admins can switch counting off with `/voicetime tracking` or on the Members page, and members can delete their own totals with `/mydata`.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.46.1",
     date: "2026-12-18",
     changes: [
