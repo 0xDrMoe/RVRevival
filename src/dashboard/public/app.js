@@ -82,6 +82,7 @@ const showTags = dashboardPage("showTags");
 const showResponders = dashboardPage("showResponders");
 const showScheduled = dashboardPage("showScheduled");
 const showLevels = dashboardPage("showLevels");
+const showVoiceTime = dashboardPage("showVoiceTime");
 const showCountry = dashboardPage("showCountry");
 const showAccess = dashboardPage("showAccess");
 const showOverview = dashboardPage("showOverview");
@@ -208,6 +209,7 @@ const NAV = [
       { id: "starboard", icon: "star", tone: "amber", manage: true, on: (s) => Boolean(s.starboard?.channelId) },
       { id: "quotes", icon: "message", tone: "blue", manage: true, on: (s) => s.quotes?.enabled !== false },
       { id: "counters", icon: "chart", tone: "blue", manage: true },
+      { id: "voicetime", icon: "volume", tone: "cyan", on: (s) => s.voiceTime !== false },
       { id: "events", icon: "calendar", tone: "purple", manage: true, on: (s) => (s.eventCalendars?.calendars ?? []).length > 0 },
     ],
   },
@@ -507,6 +509,7 @@ const PAGE_FACTS = {
     { icon: "gift", label: t("factLevelRewards"), ...factCount((s.leveling?.rewards ?? []).length, planLimit("levelRewards")) },
     { icon: "zap", label: t("factXpBoosts"), ...factCount((s.leveling?.roleMultipliers ?? []).length, MAX_ROLE_MULTIPLIERS) },
   ],
+  voicetime: (s) => [{ icon: "volume", label: t("factVoiceTime"), ...factOnOff(s.voiceTime !== false) }],
   counters: (s) => [{ icon: "chart", label: t("factCounters"), ...factCount((s.statsCounters ?? []).length) }],
   tags: (s) => [{ icon: "tag", label: t("factSavedAnswers"), ...factCount((s.tags ?? []).length, planLimit("tags")) }],
   responders: (s) => [{ icon: "repeat", label: t("factResponders"), ...factCount((s.autoResponders ?? []).length, planLimit("autoResponders")) }],
@@ -4161,6 +4164,7 @@ const SHOW_PAGE = {
   birthdays: showBirthdays,
   music: showMusic,
   levels: showLevels,
+  voicetime: showVoiceTime,
   country: showCountry,
   tags: showTags,
   responders: showResponders,

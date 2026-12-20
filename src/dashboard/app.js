@@ -19,6 +19,7 @@
 //   DELETE /api/guilds/:id/cases/:number  delete a case
 //   GET  /api/guilds/:id/members          find members by name, or a user by ID (?q=)
 //   GET  /api/guilds/:id/member-list      everyone in the server (or who left), filtered, sorted and paged
+//   GET  /api/guilds/:id/voice-time       time in voice channels: totals and the leaderboard (?page=)
 //                                         (?show=all|people|bots|left&q=&role=&joined=&flags=&sort=&size=&page=)
 //   GET  /api/guilds/:id/members/:user    one person's history: cases, tickets, joins, leaves, roles, level
 //   GET  /api/guilds/:id/levels           the XP leaderboard (?page=&period=all|week|month)
@@ -2314,6 +2315,38 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const totalMs = voiceTimeOn(guildSettings, guildId) ? voiceTimes.totalFor(guildId, userId) : 0;
     return totalMs > 0 ? { totalMs, rank: voiceTimes.rank(guildId, userId) } : null;
   };
+
+  // The Voice time page: the server's totals and the leaderboard, a page at a
+  // time. Same access as the Members page. Nothing is listed while counting is
+  // off, though what was saved is kept.
+  app.get("/api/guilds/:id/voice-time", async (request, reply) => {
+    const access = await requireGuild(request, reply);
+    if (!access) {
+      return reply;
+    }
+    const { guildId } = access;
+    const on = voiceTimeOn(guildSettings, guildId);
+    const { members, totalMs } = on ? voiceTimes.summary(guildId) : { members: 0, totalMs: 0 };
+    const pages = Math.max(1, Math.ceil(members / LEADERBOARD_PAGE));
+    const requested = Number.parseInt(request.query?.page ?? "1", 10);
+    const page = Number.isInteger(requested) ? Math.min(Math.max(requested, 1), pages, MAX_LEADERBOARD_PAGE) : 1;
+    const offset = (page - 1) * LEADERBOARD_PAGE;
+    const entries = on ? voiceTimes.top(guildId, { limit: LEADERBOARD_PAGE, offset }) : [];
+    // The longest total, so each row's bar can show how close it comes.
+    const longestMs = on ? (voiceTimes.top(guildId, { limit: 1 })[0]?.totalMs ?? 0) : 0;
+    return {
+      on,
+      members,
+      totalMs,
+      longestMs,
+      page,
+      pages,
+      pageSize: LEADERBOARD_PAGE,
+      entries: entries.map((entry, index) => ({ rank: offset + index + 1, userId: entry.userId, userTag: entry.userTag, totalMs: entry.totalMs })),
+      // Where the person looking stands, unless they're on this page already.
+      you: on ? voiceTimeJson(guildId, access.session.userId) : null,
+    };
+  });
 
   // --- Leveling ------------------------------------------------------------
 

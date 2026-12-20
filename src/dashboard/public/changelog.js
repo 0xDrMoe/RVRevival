@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.48.0",
+    date: "2026-12-20",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Voice time page** on the dashboard: the server's total time in voice, members counted, the average and your own place, with the full leaderboard and the switch to turn counting on or off.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.47.0",
     date: "2026-12-20",
     changes: [

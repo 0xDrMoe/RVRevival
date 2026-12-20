@@ -10534,6 +10534,10 @@ const MEMBER_COLUMN_SORTS = {
 // "3d 4h 12m" for time in voice channels: days, hours and minutes, like the
 // bot's /voicetime (voice/voiceTime.js formatVoiceTime).
 function formatVoiceTime(ms) {
+  // A few seconds isn't "0m": it's there, just under a minute.
+  if (ms > 0 && ms < 60_000) {
+    return "<1m";
+  }
   const minutes = Math.floor(Math.max(0, ms) / 60_000);
   const parts = [
     [Math.floor(minutes / 1440), "d"],
@@ -10736,7 +10740,7 @@ export async function showMembers(guildId) {
       tile("userX", "amber", formatNumber(summary.left), t("memberStatLeft"), t("memberStatLeftWeek", { count: formatNumber(summary.leftWeek) }), to({ show: "left" })),
       tile("folder", "pink", formatNumber(summary.withCases), t("memberStatWithCases"), null, to({ flags: ["cases"], sort: "cases-desc" })),
       voiceTime.on
-        ? tile("volume", "cyan", formatVoiceTime(voiceTime.totalMs), t("memberStatVoice"), t("memberStatVoiceSub", { count: formatNumber(voiceTime.members) }), to({ sort: "voice-desc" }))
+        ? tile("volume", "cyan", formatVoiceTime(voiceTime.totalMs), t("memberStatVoice"), t("memberStatVoiceSub", { count: formatNumber(voiceTime.members) }), `/g/${guildId}/voicetime`)
         : null,
     );
   }
@@ -10876,12 +10880,9 @@ export async function showMembers(guildId) {
     }
   }
 
-  // Counting time in voice channels: on by default, saved the moment it's switched.
-  const voiceSwitch = canManageGuild(data) && data.settings && !data.devView ? voiceTimeField(data, () => load()) : null;
-
   syncControls();
   render(first);
-  show(guildLayout(data, "members", pageHero("members", t("membersIntro"), data), statsRow, filterForm, notice, active, list, pager, voiceSwitch));
+  show(guildLayout(data, "members", pageHero("members", t("membersIntro"), data), statsRow, filterForm, notice, active, list, pager));
 }
 
 const DISCORD_ID_PATTERN = /^\d{17,20}$/;
@@ -10913,13 +10914,111 @@ function voiceTimeField(data, changed) {
     }
   });
   return h(
+    "label",
+    { class: "switch-card" },
+    h("span", { class: "switch-text" }, h("strong", {}, t("voiceTimeOn")), h("span", { class: "help" }, t("voiceTimeHelp"))),
+    h("span", { class: "switch" }, input),
+  );
+}
+
+// --- Voice time ------------------------------------------------------------------
+
+// Someone's share of the server's time in voice, to one decimal: "<0.1"
+// rather than "0" for a little time.
+function voiceShare(part, whole) {
+  const share = whole > 0 ? Math.round((part / whole) * 1000) / 10 : 0;
+  return share === 0 && part > 0 ? `<${formatNumber(0.1)}` : formatNumber(share);
+}
+
+// The Voice time page: how long members have spent in voice channels, with
+// the server's totals and the leaderboard, a page at a time (?page=). Anyone
+// who can see the Members page can see it; the switch is for managers.
+export async function showVoiceTime(guildId) {
+  const requested = Number.parseInt(new URLSearchParams(location.search).get("page") ?? "1", 10);
+  const [data, board] = await Promise.all([
+    loadGuild(guildId),
+    api(`/api/guilds/${guildId}/voice-time?page=${Number.isInteger(requested) && requested > 0 ? requested : 1}`),
+  ]);
+  const manager = canManageGuild(data) && data.settings && !data.devView;
+  const pageLink = (number) => `/g/${guildId}/voicetime${number > 1 ? `?page=${number}` : ""}`;
+  const average = board.members > 0 ? board.totalMs / board.members : 0;
+
+  const stats = h(
     "div",
-    { class: "member-voice-switch" },
+    { class: "stats" },
+    tile("volume", "cyan", formatVoiceTime(board.totalMs), t("voiceStatTotal"), t("voiceStatTotalSub")),
+    tile("users", "purple", formatNumber(board.members), t("voiceStatMembers"), t("voiceStatMembersSub")),
+    tile("clock", "green", formatVoiceTime(average), t("voiceStatAverage"), t("voiceStatAverageSub")),
+    tile(
+      "trophy",
+      "amber",
+      board.you ? formatVoiceTime(board.you.totalMs) : "—",
+      t("voiceStatYou"),
+      board.you ? t("voiceStatYouRank", { rank: formatNumber(board.you.rank) }) : t("voiceStatYouNone"),
+    ),
+  );
+
+  const rows =
+    board.entries.length === 0
+      ? h("p", { class: "muted empty" }, t(board.on ? "voiceBoardEmpty" : "voiceBoardOff"))
+      : h(
+          "ol",
+          { class: "leaderboard voice-board" },
+          board.entries.map((entry) =>
+            h(
+              "li",
+              {},
+              h("span", { class: `rank rank-${entry.rank}` }, formatNumber(entry.rank)),
+              h(
+                "a",
+                { class: "board-name grow", href: memberLink(guildId, entry.userId) },
+                h("strong", {}, entry.userTag ?? entry.userId),
+                h("span", { class: "muted" }, t("voiceBoardShare", { share: voiceShare(entry.totalMs, board.totalMs) })),
+              ),
+              h(
+                "span",
+                { class: "progress board-progress", title: t("voiceBoardOfTop", { share: formatNumber(board.longestMs > 0 ? Math.round((entry.totalMs / board.longestMs) * 100) : 0) }) },
+                fillBar("progress-fill", board.longestMs > 0 ? entry.totalMs / board.longestMs : 0),
+              ),
+              h("span", { class: "badge badge-cyan voice-board-time" }, formatVoiceTime(entry.totalMs)),
+            ),
+          ),
+        );
+  const pager =
+    board.pages > 1
+      ? h(
+          "div",
+          { class: "toolbar pager" },
+          board.page > 1 ? h("a", { class: "button ghost small", href: pageLink(board.page - 1) }, icon("chevronLeft", "icon small"), t("levelsPrev")) : null,
+          h("span", { class: "muted grow center" }, t("levelsPageOf", { page: board.page, pages: board.pages })),
+          board.page < board.pages ? h("a", { class: "button ghost small", href: pageLink(board.page + 1) }, t("levelsNext"), icon("chevronRight", "icon small")) : null,
+        )
+      : null;
+
+  const boardCard = card(
+    t("voiceBoard"),
+    "trophy",
+    "amber",
     h(
-      "label",
-      { class: "switch-card" },
-      h("span", { class: "switch-text" }, h("strong", {}, t("voiceTimeOn")), h("span", { class: "help" }, t("voiceTimeHelp"))),
-      h("span", { class: "switch" }, input),
+      "div",
+      { class: "toolbar board-head" },
+      h("p", { class: "help grow" }, t("voiceBoardHelp", { count: formatNumber(board.members) })),
+      h("a", { class: "button ghost small", href: `/g/${guildId}/members?sort=voice-desc` }, icon("users", "icon small"), t("voiceBoardMembers")),
+    ),
+    rows,
+    pager,
+  );
+  // Reloads the page, so the numbers and the board follow the switch.
+  const settingsCard = manager ? card(t("voiceSettings"), "sliders", "cyan", voiceTimeField(data, () => navigate(location.pathname + location.search))) : null;
+
+  show(
+    guildLayout(
+      data,
+      "voicetime",
+      pageHero("voicetime", t("voicetimeIntro"), data),
+      board.on ? null : h("p", { class: "tip" }, icon("alert"), h("span", {}, t(manager ? "voiceOffManager" : "voiceOffViewer"))),
+      stats,
+      withGuide("voicetime", data, boardCard, settingsCard),
     ),
   );
 }
@@ -11085,7 +11184,7 @@ async function showMemberHistory(guildId, userId) {
           formatVoiceTime(history.voiceTime.totalMs),
           t("memberVoiceTime"),
           t("memberVoiceTimeSub", { rank: formatNumber(history.voiceTime.rank) }),
-          `/g/${guildId}/members?sort=voice-desc`,
+          `/g/${guildId}/voicetime`,
         )
       : null,
   );
