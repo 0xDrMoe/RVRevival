@@ -952,7 +952,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets close [reason]",
-            what: "Closes the ticket you're in: saves a transcript to the ticket log, then deletes the thread or channel 5 seconds later (or keeps it for staff, if the panel says so). The 🔒 button in the ticket does the same.",
+            what: "Closes the ticket you're in: saves a transcript to the ticket log, then deletes the thread or channel 5 seconds later (or keeps it for staff, if the panel says so). The 🔒 button in the ticket does the same. On panels with **Only the claimer can reply or close** on, a claimed ticket can only be closed by the staff member who claimed it.",
             options: [["reason", "Why it's closed, up to 300 characters. Shown in the ticket and the log."]],
           },
           {
@@ -985,7 +985,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets subrep-add member",
-            what: "Lets another staff member write in the claimed ticket you're in, as a sub representative. It matters on panels with **Only the claimer can reply** on, where a claimed ticket only takes messages from the person who claimed it. Up to 10 per ticket; letting go of the ticket clears them. **The staff member who claimed the ticket, or Manage Server.**",
+            what: "Lets another staff member write in the claimed ticket you're in, as a sub representative. It matters on panels with **Only the claimer can reply or close** on, where a claimed ticket only takes messages from the person who claimed it. Up to 10 per ticket; letting go of the ticket clears them. **The staff member who claimed the ticket, or Manage Server.**",
             options: [["member", "The staff member to let in. They must be staff for this ticket: not a bot, and not the member who opened it."]],
           },
           {
@@ -1000,7 +1000,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets close-request [reason]",
-            what: "Posts a message in the ticket asking the member whether it can be closed, pinging them, with ✅ **Close ticket** and 💬 **Keep it open** buttons. Close works like `/tickets close`; Keep it open just says so. **Ticket staff.**",
+            what: "Posts a message in the ticket asking the member whether it can be closed, pinging them, with ✅ **Close ticket** and 💬 **Keep it open** buttons. Close works like `/tickets close`; Keep it open just says so. In a claimed ticket on a panel with **Only the claimer can reply or close** on, only the claimer can ask, and the member's Close then counts. **Ticket staff.**",
             options: [["reason", "Why you think it's done, like `Refund sent`, up to 300 characters."]],
           },
           {

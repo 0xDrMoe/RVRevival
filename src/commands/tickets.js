@@ -111,7 +111,7 @@ import { normalizeLook } from "../tickets/panel.js";
 import { idleStep, MAX_AUTO_CLOSE_HOURS, normalizeTicketSupport, warningHours } from "../tickets/support.js";
 import { findCategory, subjectFromAnswers } from "../tickets/categories.js";
 import { createReplyPinger } from "../tickets/replyPing.js";
-import { createClaimLock, lockedOut, MAX_SUB_REPS } from "../tickets/claimLock.js";
+import { closeLockedOut, createClaimLock, lockedOut, MAX_SUB_REPS } from "../tickets/claimLock.js";
 import { buildTicketTranscript, fetchThreadMessages } from "../tickets/transcript.js";
 import { buildTranscriptData } from "../transcripts/snapshot.js";
 import { noTicketLog, TICKET_EVENTS, TicketEvent } from "../tickets/ticketLog.js";
@@ -258,7 +258,8 @@ export function buildTicketsCommandData() {
 const timestamp = (ms, style) => `<t:${Math.floor(ms / 1000)}:${style}>`;
 // Thread and channel names: Discord allows 100 characters.
 const MAX_TICKET_NAME_LENGTH = 100;
-// Close request buttons: tcr:<close|keep>:<ticket id>.
+// Close request buttons: tcr:<close|keep>:<ticket id>[:<who asked>]. Buttons
+// from before the asker was added have no fourth part.
 export const CLOSE_REQUEST_PREFIX = "tcr:";
 
 // The form a ticket opens with: the category's questions, or "What do you
@@ -564,6 +565,16 @@ export function createTicketsCommand({
     }
   }
 
+  // The claim lock on closing (tickets/claimLock.js): a refusal naming the
+  // claimer when `interaction.user` may not close this claimed ticket, else null.
+  function closeRefusal(interaction, ticket, { memberAccepting = false } = {}) {
+    const locked = findPanel(guildSettings, ticket.guildId, ticket.panelId)?.look?.claimLock === true;
+    if (!closeLockedOut({ ticket, userId: interaction.user.id, locked, memberAccepting })) {
+      return null;
+    }
+    return answerer(interaction).answer(Status.REFUSED, "ticketCloseClaimedOnly", { user: `<@${ticket.claimedBy}>` });
+  }
+
   // Marks the ticket closed, says so in the ticket, saves the transcript, then
   // deletes the thread or channel, or keeps it for staff (finishClosed).
   // Each step carries on when the one before failed, so a closed ticket is
@@ -781,12 +792,16 @@ export function createTicketsCommand({
   // /tickets close-request: asks the member, in the ticket, whether it can be
   // closed. They (or staff) press Close or Keep open.
   async function requestClose(interaction, ticket) {
+    const refusal = closeRefusal(interaction, ticket);
+    if (refusal) {
+      return refusal;
+    }
     const language = serverLanguage(interaction.guild, forcedLanguage);
     const reason = interaction.options.getString("reason")?.trim() || null;
     const values = { member: `<@${ticket.userId}>`, staff: `<@${interaction.user.id}>`, reason };
     const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId(`${CLOSE_REQUEST_PREFIX}close:${ticket.id}`).setStyle(ButtonStyle.Success).setEmoji("✅").setLabel(translate(language, "ticketCloseRequestClose")),
-      new ButtonBuilder().setCustomId(`${CLOSE_REQUEST_PREFIX}keep:${ticket.id}`).setStyle(ButtonStyle.Secondary).setEmoji("💬").setLabel(translate(language, "ticketCloseRequestKeep")),
+      new ButtonBuilder().setCustomId(`${CLOSE_REQUEST_PREFIX}close:${ticket.id}:${interaction.user.id}`).setStyle(ButtonStyle.Success).setEmoji("✅").setLabel(translate(language, "ticketCloseRequestClose")),
+      new ButtonBuilder().setCustomId(`${CLOSE_REQUEST_PREFIX}keep:${ticket.id}:${interaction.user.id}`).setStyle(ButtonStyle.Secondary).setEmoji("💬").setLabel(translate(language, "ticketCloseRequestKeep")),
     );
     await interaction.reply({
       content: translate(language, reason ? "ticketCloseRequestReason" : "ticketCloseRequestMessage", values),
@@ -799,7 +814,7 @@ export function createTicketsCommand({
   // Close or Keep open under a close request: the member or staff.
   async function handleCloseRequest(interaction) {
     const { answer } = answerer(interaction);
-    const [, choice, id] = interaction.customId.split(":");
+    const [, choice, id, askedBy] = interaction.customId.split(":");
     const ticket = tickets.byThread(interaction.channelId);
     if (!interaction.inCachedGuild() || !ticket || ticket.guildId !== interaction.guildId || String(ticket.id) !== id) {
       return answer(Status.REFUSED, "ticketNotATicket");
@@ -814,6 +829,12 @@ export function createTicketsCommand({
     if (choice === "keep") {
       await interaction.update({ content: translate(language, "ticketCloseRequestKept", { user: `<@${interaction.user.id}>` }), components: [], allowedMentions: { parse: [] } });
       return result(Status.SUCCESS, "ticketCloseRequestKeptLog", { number: ticket.number });
+    }
+    // A claimed ticket closes only by its claimer, or by the member accepting
+    // the claimer's own request.
+    const refusal = closeRefusal(interaction, ticket, { memberAccepting: Boolean(askedBy) && askedBy === ticket.claimedBy });
+    if (refusal) {
+      return refusal;
     }
     // The buttons go first, so nobody presses Close twice.
     await interaction.message?.edit({ components: [] }).catch(() => {});
@@ -1054,6 +1075,10 @@ export function createTicketsCommand({
     if (subcommand === "close") {
       if (ticket.userId !== interaction.user.id && !isTicketStaff(interaction, guildSettings, ticket)) {
         return answer(Status.REFUSED, "ticketCloseNoPermission");
+      }
+      const refusal = closeRefusal(interaction, ticket);
+      if (refusal) {
+        return refusal;
       }
       return closeTicket(interaction, ticket, interaction.options.getString("reason")?.trim() || null);
     }
@@ -1421,6 +1446,10 @@ export function createTicketsCommand({
     }
     if (ticket.userId !== interaction.user.id && !isTicketStaff(interaction, guildSettings, ticket)) {
       return answer(Status.REFUSED, "ticketCloseNoPermission");
+    }
+    const refusal = closeRefusal(interaction, ticket);
+    if (refusal) {
+      return refusal;
     }
     return closeTicket(interaction, ticket, null);
   }

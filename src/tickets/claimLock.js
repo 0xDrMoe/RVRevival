@@ -9,6 +9,14 @@
 // Discord can't stop one person typing in a thread, so the bot removes the
 // message instead; it does the same in ticket channels, so both work alike.
 // It needs Manage Messages for that.
+//
+// Closing follows the same switch: once a ticket is claimed, only its claimer
+// can close it (the Close button, /tickets close, /tickets close-request).
+// Nobody else, not the member, sub representatives or Manage Server: a
+// server manager takes the claim over first (Claim, /tickets transfer). The
+// one way round it is the claimer's own close request, which the member who
+// opened the ticket may accept. Closes the bot makes itself (auto-close, a
+// deleted or archived thread) aren't limited.
 
 import { PermissionFlagsBits } from "discord.js";
 
@@ -30,6 +38,16 @@ export function lockedOut({ message, ticket, isStaff }) {
     return false;
   }
   return Boolean(isStaff);
+}
+
+// Whether the claim lock stops `userId` closing this ticket. `locked` is the
+// panel's claim lock switch. `memberAccepting` is the member who opened the
+// ticket pressing Close under the claimer's close request.
+export function closeLockedOut({ ticket, userId, locked, memberAccepting = false }) {
+  if (!locked || !ticket.claimedBy || userId === ticket.claimedBy) {
+    return false;
+  }
+  return !(memberAccepting && userId === ticket.userId);
 }
 
 export function createClaimLock({ logger, now = Date.now, sleep }) {

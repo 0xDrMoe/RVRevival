@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.49.0",
+    date: "2026-12-21",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Only the claimer can reply or close**: once a ticket is claimed, only the staff member who claimed it can close it. The member can still accept the claimer's close request, and admins take over the claim first. The switch in the ticket panel editor turns both off.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.48.0",
     date: "2026-12-20",
     changes: [

@@ -845,6 +845,7 @@
   "ticketsListLine": "#{number} {thread} · {user} · فُتحت {when}",
   "ticketNotATicket": "استخدم هذا داخل تذكرة.",
   "ticketCloseNoPermission": "لا يمكن إغلاق هذه التذكرة إلا لمن فتحها أو لفريق الإدارة.",
+  "ticketCloseClaimedOnly": "فقط {user} يمكنه إغلاق هذه التذكرة لأنه استلمها. يمكن لمدير الخادم أن يستلمها أولًا.",
   "ticketCannotAdd": "لم أستطع إضافة {member}. يجب أن يتمكن من رؤية قناة التذاكر.",
   "ticketAdded": "أُضيف {member} إلى التذكرة رقم {number}.",
   "ticketCannotRemoveOwner": "لا يمكنك إزالة من فتح التذكرة. أغلقها بدلًا من ذلك.",

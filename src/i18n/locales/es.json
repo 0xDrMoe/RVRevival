@@ -845,6 +845,7 @@
   "ticketsListLine": "#{number} {thread} · {user} · abierto {when}",
   "ticketNotATicket": "Usa esto dentro de un ticket.",
   "ticketCloseNoPermission": "Solo quien abrió este ticket, o el staff, puede cerrarlo.",
+  "ticketCloseClaimedOnly": "Solo {user} puede cerrar este ticket, porque lo reclamó. Un administrador del servidor puede quedarse antes con el reclamo.",
   "ticketCannotAdd": "No pude añadir a {member}. Tiene que poder ver el canal de tickets.",
   "ticketAdded": "{member} fue añadido al ticket #{number}.",
   "ticketCannotRemoveOwner": "No puedes sacar a quien abrió el ticket. Ciérralo en su lugar.",

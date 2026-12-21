@@ -2189,7 +2189,7 @@ describe("ticket rename and close requests", () => {
     expect(posted.content).toContain("Refund sent");
     expect(posted.allowedMentions).toEqual({ users: [MEMBER_ID] });
     const ids = posted.components[0].toJSON().components.map((button) => button.custom_id);
-    expect(ids).toEqual([`tcr:close:${ticket.id}`, `tcr:keep:${ticket.id}`]);
+    expect(ids).toEqual([`tcr:close:${ticket.id}:${STRANGER_ID}`, `tcr:keep:${ticket.id}:${STRANGER_ID}`]);
 
     const handle = t.command.componentPrefixes[CLOSE_REQUEST_PREFIX].handle;
     const stranger = t.interaction({ customId: ids[0], userId: "300000000000000099", channelId: thread.id });
@@ -2204,5 +2204,66 @@ describe("ticket rename and close requests", () => {
     close.message = { edit: vi.fn(async () => {}) };
     expect(await handle(close)).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
     expect(close.message.edit).toHaveBeenCalledWith({ components: [] });
+  });
+
+  it("with the claim lock on, only the claimer can close a claimed ticket", async () => {
+    const CLAIMER_ID = "300000000000000004";
+    const t = setup();
+    await t.postPanel({ "staff-role": { id: STAFF_ROLE_ID } });
+    await t.openTicket();
+    const thread = t.threads[0];
+    const ticket = () => t.tickets.byThread(thread.id);
+    const staff = (userId, extra = {}) => ({ userId, roleIds: [STAFF_ROLE_ID], channelId: thread.id, ...extra });
+    const adminPerms = { memberPermissions: { has: (bit) => bit === PermissionFlagsBits.ManageGuild } };
+    await t.command.execute(t.interaction({ subcommand: "claim", ...staff(CLAIMER_ID) }));
+    expect(ticket().claimedBy).toBe(CLAIMER_ID);
+
+    // Other staff, the member and even a server manager are refused, by name.
+    for (const who of [staff(STRANGER_ID), { userId: MEMBER_ID, channelId: thread.id }, staff(ADMIN_ID, adminPerms)]) {
+      const button = t.interaction({ customId: CLOSE_BUTTON, ...who });
+      expect((await t.command.components[CLOSE_BUTTON].handle(button)).key).toBe("ticketCloseClaimedOnly");
+      const slash = t.interaction({ subcommand: "close", ...who });
+      const refused = await t.command.execute(slash);
+      expect(refused).toMatchObject({ status: Status.REFUSED, key: "ticketCloseClaimedOnly" });
+      expect(slash.reply.mock.calls[0][0].content).toContain(`<@${CLAIMER_ID}>`);
+    }
+    expect(ticket().closedAt).toBeNull();
+
+    // Only the claimer may ask the member; a request from anyone else is refused.
+    const otherAsk = t.interaction({ subcommand: "close-request", ...staff(STRANGER_ID) });
+    expect((await t.command.execute(otherAsk)).key).toBe("ticketCloseClaimedOnly");
+    const handle = t.command.componentPrefixes[CLOSE_REQUEST_PREFIX].handle;
+    // An old request (no asker) or someone else's can't be accepted by the member.
+    for (const customId of [`tcr:close:${ticket().id}`, `tcr:close:${ticket().id}:${STRANGER_ID}`]) {
+      const accept = t.interaction({ customId, userId: MEMBER_ID, channelId: thread.id });
+      expect((await handle(accept)).key).toBe("ticketCloseClaimedOnly");
+    }
+    const ask = t.interaction({ subcommand: "close-request", ...staff(CLAIMER_ID) });
+    expect(await t.command.execute(ask)).toMatchObject({ status: Status.SUCCESS });
+    const closeId = ask.reply.mock.calls[0][0].components[0].toJSON().components[0].custom_id;
+    // Other staff still can't press Close on the claimer's request.
+    expect((await handle(t.interaction({ customId: closeId, ...staff(STRANGER_ID) }))).key).toBe("ticketCloseClaimedOnly");
+    const accept = t.interaction({ customId: closeId, userId: MEMBER_ID, channelId: thread.id });
+    accept.message = { edit: vi.fn(async () => {}) };
+    expect(await handle(accept)).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
+  });
+
+  it("lets the claimer close, and anyone allowed once the claim lock is off or the ticket is unclaimed", async () => {
+    const CLAIMER_ID = "300000000000000004";
+    const t = setup();
+    await t.postPanel({ "staff-role": { id: STAFF_ROLE_ID } });
+    await t.openTicket();
+    const thread = t.threads[0];
+    await t.command.execute(t.interaction({ subcommand: "claim", userId: CLAIMER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id }));
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_PANEL, { claimLock: false });
+    const other = t.interaction({ subcommand: "close", userId: STRANGER_ID, roleIds: [STAFF_ROLE_ID], channelId: thread.id });
+    expect(await t.command.execute(other)).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
+
+    await t.guildSettings.clear(GUILD_ID, Setting.TICKET_PANEL);
+    await t.openTicket();
+    const second = t.threads[1];
+    await t.command.execute(t.interaction({ subcommand: "claim", userId: CLAIMER_ID, roleIds: [STAFF_ROLE_ID], channelId: second.id }));
+    const claimer = t.interaction({ customId: CLOSE_BUTTON, userId: CLAIMER_ID, roleIds: [STAFF_ROLE_ID], channelId: second.id });
+    expect(await t.command.components[CLOSE_BUTTON].handle(claimer)).toMatchObject({ status: Status.SUCCESS, key: "ticketClosedLog" });
   });
 });
