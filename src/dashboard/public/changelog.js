@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.50.0",
+    date: "2026-12-22",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Several embeds in one message**: the Embed builder now takes up to 10 embeds per message. Add, duplicate, reorder and remove them, with the whole message in the preview.",
+          "Importing and exporting JSON, and editing a message the bot already posted, work with all of its embeds.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.49.0",
     date: "2026-12-21",
     changes: [

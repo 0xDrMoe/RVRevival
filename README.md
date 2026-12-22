@@ -525,12 +525,12 @@ Who did what comes from the audit log, so the bot needs **View Audit Log**. Its 
 
 The dashboard's **Embed builder** page writes announcements, rules and info posts as the bot, with a live preview that looks like Discord.
 
-- Pick a channel, write the text above the embed, and fill in any of: color bar, author (with icon), title (with link), description, up to 25 fields (side by side or full width), image, thumbnail and footer. The preview updates as you type, including **bold**, *italic*, links and mentions shown as names.
+- Pick a channel, write the text above the embeds, and add up to **10 embeds** to the message. Each one is a card you can fold, move up or down, duplicate or remove, with any of: color bar, author (with icon), title (with link), description, up to 25 fields (side by side or full width), image, thumbnail and footer. The preview updates as you type, including **bold**, *italic*, links and mentions shown as names.
 - **Send** posts it. Mentions never ping anyone, including @everyone.
-- To edit a message the bot already posted (from here or anywhere else), paste its link (right-click → Copy Message Link) and press **Load**. Only the bot's own messages can be edited. Messages with several embeds load the first one; saving keeps only that one.
+- To edit a message the bot already posted (from here or anywhere else), paste its link (right-click → Copy Message Link) and press **Load**. Only the bot's own messages can be edited. All of the message's embeds load.
 - The newest messages posted from the dashboard are listed under the editor with an Edit button. Every post and edit shows on the Activity page.
 
-Discord's limits are checked before sending: 2,000 characters of text, 6,000 in the embed. The bot needs View Channel, Send Messages and Embed Links in the channel.
+Discord's limits are checked before sending: 2,000 characters of text, 10 embeds, and 6,000 characters in all the embeds together. The bot needs View Channel, Send Messages and Embed Links in the channel.
 
 From Discord, **`/embed post [channel]`** opens a quick form (title, description, colour, image link, footer; the colour starts as the server's Branding colour) and posts the embed, and **`/embed edit message`** opens the same form filled in with an embed the bot posted (paste its message link, or just its ID in the current channel) and saves the changes, keeping the fields, author, thumbnail and text the form doesn't show. It needs **Manage Messages** or the mod role, and the member must be able to post in that channel themselves. Embeds posted this way are added to the dashboard's list of sent messages.
 

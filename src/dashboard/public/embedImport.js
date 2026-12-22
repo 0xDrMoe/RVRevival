@@ -1,5 +1,5 @@
 // Reads JSON pasted into the embed builder's import box and turns it into the
-// builder's own message ({ content, embed }). The text is only ever parsed with
+// builder's own message ({ content, embeds }). The text is only ever parsed with
 // JSON.parse and read as plain data: nothing in it is run, and only the parts
 // named below are copied out, each checked for its type and Discord's limits.
 //
@@ -7,13 +7,13 @@
 //   one embed            { "title": "…", "description": "…" }
 //   a message            { "content": "…", "embeds": [ { … } ] }
 //   a list of embeds     [ { … } ]
-//   the builder's own    { "content": "…", "embed": { … } }
+//   a message, one embed { "content": "…", "embed": { … } }
 //   a tool's export      { "messages": [ { "data": { "content": "…", "embeds": [ … ] } } ] }
 //
-// The builder holds one message with one embed, so anything else that is valid
-// in Discord (more embeds, a timestamp, a footer icon…) is left out and listed
-// in `notes`, and anything that isn't part of a Discord message at all is
-// listed as not recognised.
+// The builder holds one message with up to ten embeds (Discord's limit), so
+// anything else that is valid in Discord (more messages, a timestamp, a footer
+// icon…) is left out and listed in `notes`, and anything that isn't part of a
+// Discord message at all is listed as not recognised.
 
 // The same numbers as LIMITS in src/messages/embedMessage.js, which checks the
 // message again when it is sent (tests/embedImport.test.js keeps them equal).
@@ -26,6 +26,7 @@ export const IMPORT_LIMITS = Object.freeze({
   fields: 25,
   fieldName: 256,
   fieldValue: 1024,
+  embeds: 10,
   total: 6000,
   url: 2000,
 });
@@ -66,6 +67,11 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 const has = (object, key) => Object.hasOwn(object, key) && object[key] !== null && object[key] !== undefined;
 const join = (path, key) => (path ? `${path}.${key}` : key);
 const clean = (value) => value.replace(/\r\n?/g, "\n").trim();
+// Whether Discord would show anything for an embed; a color alone shows nothing.
+const shows = (embed) =>
+  Boolean(embed.title || embed.description || embed.author.name || embed.footer.text || embed.image.url || embed.thumbnail.url || embed.fields.length > 0);
+const textLength = (embed) =>
+  [embed.title, embed.description, embed.author.name, embed.footer.text, ...embed.fields.flatMap((entry) => [entry.name, entry.value])].reduce((sum, part) => sum + part.length, 0);
 
 // Where JSON.parse gave up, as a line and column, when the browser says.
 function parsePosition(text, error) {
@@ -84,7 +90,7 @@ function parsePosition(text, error) {
 }
 
 // Checks pasted JSON. Returns { errors, notes, message }: `message` is the
-// builder's { content, embed } when there are no errors, else null. Errors and
+// builder's { content, embeds } when there are no errors, else null. Errors and
 // notes are { code, ...values } for the page to put into words.
 export function readEmbedJson(source) {
   const errors = [];
@@ -121,7 +127,7 @@ export function readEmbedJson(source) {
     }
   };
 
-  // --- Find the message and its embed, whatever the shape. ---
+  // --- Find the message and its embeds, whatever the shape. ---
   let message = parsed;
   let path = "";
   if (isObject(message) && has(message, "messages")) {
@@ -143,18 +149,20 @@ export function readEmbedJson(source) {
   }
 
   let content = "";
-  let embedSource = null;
-  let embedPath = path;
+  // The embeds to read, each with where it is in the JSON.
+  let sources = [];
+  const takeList = (list, where) => {
+    if (list.length > IMPORT_LIMITS.embeds) {
+      notes.push({ code: "extraEmbeds", count: list.length - IMPORT_LIMITS.embeds, max: IMPORT_LIMITS.embeds });
+    }
+    sources = list.slice(0, IMPORT_LIMITS.embeds).map((source, index) => ({ source, path: `${where}[${index}]` }));
+  };
   if (Array.isArray(message)) {
     // A bare list of embeds.
     if (message.length === 0) {
       return fail("nothing");
     }
-    if (message.length > 1) {
-      notes.push({ code: "extraEmbeds", count: message.length - 1 });
-    }
-    embedSource = message[0];
-    embedPath = `${path}[0]`;
+    takeList(message, path);
   } else if (!isObject(message)) {
     return path ? fail("type", { path, expected: "object" }) : fail("shape");
   } else if (MESSAGE_KEYS.some((key) => Object.hasOwn(message, key))) {
@@ -174,26 +182,18 @@ export function readEmbedJson(source) {
       const where = join(path, "embeds");
       if (!Array.isArray(message.embeds)) {
         errors.push({ code: "type", path: where, expected: "list" });
-      } else if (message.embeds.length > 0) {
-        if (message.embeds.length > 1) {
-          notes.push({ code: "extraEmbeds", count: message.embeds.length - 1 });
-        }
-        embedSource = message.embeds[0];
-        embedPath = `${where}[0]`;
+      } else {
+        takeList(message.embeds, where);
       }
     } else if (has(message, "embed")) {
-      embedSource = message.embed;
-      embedPath = join(path, "embed");
+      sources = [{ source: message.embed, path: join(path, "embed") }];
     }
   } else {
     // One embed on its own.
-    embedSource = message;
+    sources = [{ source: message, path }];
   }
 
-  // --- Check the embed. ---
-  const embed = { title: "", url: "", description: "", color: null, author: { name: "", icon_url: "" }, footer: { text: "" }, image: { url: "" }, thumbnail: { url: "" }, fields: [] };
-  const at = (key) => join(embedPath, key);
-
+  // --- Check the embeds. ---
   const readText = (object, key, where, max) => {
     if (!has(object, key)) {
       return "";
@@ -237,31 +237,35 @@ export function readEmbedJson(source) {
     }
     return value;
   };
-  const readPart = (key) => {
-    if (!has(embedSource, key)) {
-      return null;
+  const readEmbed = ({ source, path: embedPath }) => {
+    const embed = { title: "", url: "", description: "", color: null, author: { name: "", icon_url: "" }, footer: { text: "" }, image: { url: "" }, thumbnail: { url: "" }, fields: [] };
+    if (!isObject(source)) {
+      errors.push({ code: "type", path: embedPath, expected: "object" });
+      return embed;
     }
-    if (!isObject(embedSource[key])) {
-      errors.push({ code: "type", path: at(key), expected: "object" });
-      return null;
-    }
-    leftOut(embedSource[key], at(key), PART_KNOWN[key], PART_UNSUPPORTED[key]);
-    return embedSource[key];
-  };
+    const at = (key) => join(embedPath, key);
+    const readPart = (key) => {
+      if (!has(source, key)) {
+        return null;
+      }
+      if (!isObject(source[key])) {
+        errors.push({ code: "type", path: at(key), expected: "object" });
+        return null;
+      }
+      leftOut(source[key], at(key), PART_KNOWN[key], PART_UNSUPPORTED[key]);
+      return source[key];
+    };
 
-  if (embedSource !== null && !isObject(embedSource)) {
-    errors.push({ code: "type", path: embedPath || "embed", expected: "object" });
-  } else if (embedSource) {
-    leftOut(embedSource, embedPath, EMBED_KNOWN, EMBED_UNSUPPORTED);
-    embed.title = readText(embedSource, "title", at("title"), IMPORT_LIMITS.title);
-    embed.url = readUrl(embedSource, "url", at("url"));
+    leftOut(source, embedPath, EMBED_KNOWN, EMBED_UNSUPPORTED);
+    embed.title = readText(source, "title", at("title"), IMPORT_LIMITS.title);
+    embed.url = readUrl(source, "url", at("url"));
     if (embed.url && !embed.title) {
       errors.push({ code: "urlNeedsTitle", path: at("url") });
     }
-    embed.description = readText(embedSource, "description", at("description"), IMPORT_LIMITS.description);
+    embed.description = readText(source, "description", at("description"), IMPORT_LIMITS.description);
 
-    if (has(embedSource, "color")) {
-      const color = embedSource.color;
+    if (has(source, "color")) {
+      const color = source.color;
       const hex = typeof color === "string" ? color.trim().match(/^#?([0-9a-f]{6})$/i) : null;
       if (hex) {
         embed.color = Number.parseInt(hex[1], 16);
@@ -290,8 +294,8 @@ export function readEmbedJson(source) {
       embed.thumbnail.url = readUrl(thumbnail, "url", at("thumbnail.url"));
     }
 
-    if (has(embedSource, "fields")) {
-      const list = embedSource.fields;
+    if (has(source, "fields")) {
+      const list = source.fields;
       if (!Array.isArray(list)) {
         errors.push({ code: "type", path: at("fields"), expected: "list" });
       } else if (list.length > IMPORT_LIMITS.fields) {
@@ -317,11 +321,14 @@ export function readEmbedJson(source) {
         });
       }
     }
+    return embed;
+  };
 
-    const total = [embed.title, embed.description, embed.author.name, embed.footer.text, ...embed.fields.flatMap((entry) => [entry.name, entry.value])].reduce((sum, part) => sum + part.length, 0);
-    if (total > IMPORT_LIMITS.total) {
-      errors.push({ code: "total", max: IMPORT_LIMITS.total, total });
-    }
+  const embeds = sources.map(readEmbed);
+  // Discord counts the text of all the message's embeds together.
+  const total = embeds.reduce((sum, embed) => sum + textLength(embed), 0);
+  if (total > IMPORT_LIMITS.total) {
+    errors.push({ code: "total", max: IMPORT_LIMITS.total, total });
   }
 
   const list = (keys) => {
@@ -338,20 +345,17 @@ export function readEmbedJson(source) {
     return { errors, notes, message: null };
   }
 
-  const shows = Boolean(embed.title || embed.description || embed.author.name || embed.footer.text || embed.image.url || embed.thumbnail.url || embed.fields.length > 0);
-  if (!content && !shows) {
+  const shown = embeds.filter(shows);
+  if (!content && shown.length === 0) {
     return { errors: [{ code: "nothing" }], notes, message: null };
   }
-  return { errors, notes, message: { content, embed } };
+  return { errors, notes, message: { content, embeds: shown } };
 }
 
-// The builder's message ({ content, embed }) as the JSON Discord and other
-// embed tools use: { "content": "…", "embeds": [ { … } ] }. Only what is
-// filled in is written, so readEmbedJson gives the same message back. Returns
-// null when there is nothing to export.
-export function writeEmbedJson(message) {
+// One of the builder's embeds with only what is filled in, or null when it
+// would show nothing in Discord.
+function writeEmbed(source) {
   const text = (value) => (typeof value === "string" ? clean(value) : "");
-  const source = isObject(message?.embed) ? message.embed : {};
   const embed = {};
   const put = (key, value) => {
     if (value) {
@@ -380,20 +384,28 @@ export function writeEmbedJson(message) {
   if (fields.length > 0) {
     embed.fields = fields;
   }
-
-  const content = text(message?.content);
-  // A color alone shows nothing in Discord.
-  const shows = Object.keys(embed).some((key) => key !== "color");
-  if (!content && !shows) {
-    return null;
-  }
-  return JSON.stringify({ ...(content ? { content } : {}), ...(shows ? { embeds: [embed] } : {}) }, null, 2);
+  return Object.keys(embed).some((key) => key !== "color") ? embed : null;
 }
 
-// A file name for the export, from the embed's title when it has one:
+const embedsOf = (message) => (Array.isArray(message?.embeds) ? message.embeds.filter(isObject) : []);
+
+// The builder's message ({ content, embeds }) as the JSON Discord and other
+// embed tools use: { "content": "…", "embeds": [ { … } ] }. Only what is
+// filled in is written, so readEmbedJson gives the same message back. Returns
+// null when there is nothing to export.
+export function writeEmbedJson(message) {
+  const content = typeof message?.content === "string" ? clean(message.content) : "";
+  const embeds = embedsOf(message).map(writeEmbed).filter(Boolean);
+  if (!content && embeds.length === 0) {
+    return null;
+  }
+  return JSON.stringify({ ...(content ? { content } : {}), ...(embeds.length > 0 ? { embeds } : {}) }, null, 2);
+}
+
+// A file name for the export, from the first embed title there is:
 // "Server rules!" → "embed-server-rules.json".
 export function exportFileName(message) {
-  const title = typeof message?.embed?.title === "string" ? message.embed.title : "";
+  const title = embedsOf(message).find((embed) => typeof embed.title === "string" && embed.title.trim())?.title ?? "";
   const slug = title
     .normalize("NFKD")
     .replace(/\p{M}+/gu, "")

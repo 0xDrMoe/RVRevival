@@ -19,21 +19,21 @@ describe("shapes it accepts", () => {
     expect(result.notes).toEqual([]);
     expect(result.message).toEqual({
       content: "",
-      embed: { title: "Hello", url: "", description: "World", color: 5793266, author: { name: "", icon_url: "" }, footer: { text: "" }, image: { url: "" }, thumbnail: { url: "" }, fields: [] },
+      embeds: [{ title: "Hello", url: "", description: "World", color: 5793266, author: { name: "", icon_url: "" }, footer: { text: "" }, image: { url: "" }, thumbnail: { url: "" }, fields: [] }],
     });
   });
 
   it("a message with content and embeds", () => {
     const result = read({ content: " Hey ", embeds: [embed] });
     expect(result.message.content).toBe("Hey");
-    expect(result.message.embed.title).toBe("Hello");
+    expect(result.message.embeds[0].title).toBe("Hello");
   });
 
-  it("a list of embeds, the builder's own shape and a tool's export", () => {
-    expect(read([embed]).message.embed.title).toBe("Hello");
-    expect(read({ content: "Hi", embed }).message.embed.description).toBe("World");
+  it("a list of embeds, a single `embed` and a tool's export", () => {
+    expect(read([embed]).message.embeds[0].title).toBe("Hello");
+    expect(read({ content: "Hi", embed }).message.embeds[0].description).toBe("World");
     const exported = read({ messages: [{ data: { content: null, embeds: [embed], attachments: [] } }, { data: { content: "second" } }] });
-    expect(exported.message.embed.title).toBe("Hello");
+    expect(exported.message.embeds[0].title).toBe("Hello");
     expect(exported.notes).toEqual([
       { code: "extraMessages", count: 1 },
       { code: "unsupported", keys: "messages[0].data.attachments" },
@@ -54,7 +54,7 @@ describe("shapes it accepts", () => {
       fields: [{ name: "N", value: "V", inline: true }, { name: "N2", value: "V2" }],
     });
     expect(full.errors).toEqual([]);
-    expect(full.message.embed).toEqual({
+    expect(full.message.embeds[0]).toEqual({
       title: "T",
       url: "https://example.com/a",
       description: "D",
@@ -65,6 +65,23 @@ describe("shapes it accepts", () => {
       thumbnail: { url: "http://example.com/t.png" },
       fields: [{ name: "N", value: "V", inline: true }, { name: "N2", value: "V2", inline: false }],
     });
+  });
+
+  it("several embeds, in order, from a message and from a list", () => {
+    const embeds = [{ title: "Garden Rules", description: "Be kind" }, { title: "Voice Channel Rules", color: 11114239 }, { image: { url: "https://example.com/a.png" } }];
+    for (const source of [{ embeds }, embeds]) {
+      const result = read(source);
+      expect(result.errors).toEqual([]);
+      expect(result.notes).toEqual([]);
+      expect(result.message.embeds.map((entry) => entry.title)).toEqual(["Garden Rules", "Voice Channel Rules", ""]);
+      expect(result.message.embeds[1].color).toBe(11114239);
+      expect(checkMessage(result.message).embeds).toEqual(embeds);
+    }
+  });
+
+  it("skips embeds that would show nothing", () => {
+    expect(read({ embeds: [{}, { color: 5 }, { title: "T" }] }).message.embeds.map((entry) => entry.title)).toEqual(["T"]);
+    expect(read({ content: "Hi", embeds: [{}] }).message).toEqual({ content: "Hi", embeds: [] });
   });
 
   it("gives a message the server accepts when it is sent", () => {
@@ -128,6 +145,14 @@ describe("mistakes it reports", () => {
     expect(read({ fields: fields(25) }).errors).toEqual([]);
     const total = read({ description: long(4096), footer: { text: long(1900) }, fields: [{ name: "N", value: long(4) }] });
     expect(total.errors).toEqual([{ code: "total", max: 6000, total: 6001 }]);
+    // Counted over all the embeds together, as Discord does.
+    expect(read([{ description: long(3000) }, { description: long(3000) }]).errors).toEqual([]);
+    expect(read([{ description: long(3000) }, { description: long(3000) }, { title: "T" }]).errors).toEqual([{ code: "total", max: 6000, total: 6001 }]);
+  });
+
+  it("mistakes in any of the embeds, with which one", () => {
+    expect(paths(read({ embeds: [{ title: "ok" }, { title: 5 }, { description: "D", image: { url: "nope" } }] }))).toEqual(["embeds[1].title", "embeds[2].image.url"]);
+    expect(paths(read([{ title: "ok" }, "nope"]))).toEqual(["[1]"]);
   });
 
   it("fields without a name or a value", () => {
@@ -139,9 +164,9 @@ describe("mistakes it reports", () => {
     for (const color of [-1, 0x1000000, 1.5, "red", "#fff", true]) {
       expect(read({ title: "T", color }).errors, String(color)).toEqual([{ code: "color", path: "color" }]);
     }
-    expect(read({ title: "T", color: 0 }).message.embed.color).toBe(0);
-    expect(read({ title: "T", color: "5865f2" }).message.embed.color).toBe(0x5865f2);
-    expect(read({ title: "T", color: null }).message.embed.color).toBeNull();
+    expect(read({ title: "T", color: 0 }).message.embeds[0].color).toBe(0);
+    expect(read({ title: "T", color: "5865f2" }).message.embeds[0].color).toBe(0x5865f2);
+    expect(read({ title: "T", color: null }).message.embeds[0].color).toBeNull();
     for (const url of ["javascript:alert(1)", "data:text/html,<script>alert(1)</script>", "example.com/a.png", "ftp://example.com/a", "https://exa mple.com", "//example.com"]) {
       expect(read({ title: "T", image: { url } }).errors, url).toEqual([{ code: "url", path: "image.url" }]);
     }
@@ -158,14 +183,14 @@ describe("what it leaves out, and says so", () => {
       wat: 1,
       embeds: [
         { title: "T", timestamp: "2026-01-01T00:00:00.000Z", footer: { text: "F", icon_url: "https://example.com/f.png" }, author: { name: "A", url: "https://example.com" }, extra: true, fields: [{ name: "N", value: "V", bold: true }] },
-        { title: "Second" },
-        { title: "Third" },
+        ...Array.from({ length: 11 }, (_, index) => ({ title: `#${index + 2}` })),
       ],
     });
     expect(result.errors).toEqual([]);
-    expect(result.message.embed.title).toBe("T");
+    expect(result.message.embeds).toHaveLength(10);
+    expect(result.message.embeds[0].title).toBe("T");
     expect(result.notes).toEqual([
-      { code: "extraEmbeds", count: 2 },
+      { code: "extraEmbeds", count: 2, max: 10 },
       { code: "unsupported", keys: "username, components, embeds[0].timestamp, embeds[0].author.url, embeds[0].footer.icon_url" },
       { code: "unknown", keys: "wat, embeds[0].extra, embeds[0].fields[0].bold" },
     ]);
@@ -191,15 +216,15 @@ describe("pasted text is only ever data", () => {
   it("takes nothing from __proto__ or constructor and changes no prototype", () => {
     const result = read('{"__proto__": {"title": "Polluted", "polluted": true}, "constructor": {"prototype": {"polluted": true}}, "description": "D"}');
     expect(result.errors).toEqual([]);
-    expect(result.message.embed.title).toBe("");
-    expect(result.message.embed.description).toBe("D");
+    expect(result.message.embeds[0].title).toBe("");
+    expect(result.message.embeds[0].description).toBe("D");
     expect({}.polluted).toBeUndefined();
     expect(result.notes).toEqual([{ code: "unknown", keys: "__proto__, constructor" }]);
   });
 
   it("keeps markup as plain text", () => {
     const title = '<img src=x onerror="alert(1)">';
-    expect(read({ title }).message.embed.title).toBe(title);
+    expect(read({ title }).message.embeds[0].title).toBe(title);
   });
 
   it("the page and the reader never run text as code", () => {
@@ -233,7 +258,7 @@ describe("in step with the rest", () => {
 
   it("the page has the box, Validate and Import", () => {
     const page = dashboardSource();
-    expect(page).toContain('import { exportFileName, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";');
+    expect(page).toContain('import { exportFileName, IMPORT_LIMITS, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";');
     expect(page).toMatch(/id: "embedJson"/);
     expect(page).toContain('t("embedJsonValidate")');
     expect(page).toContain('t("embedJsonImport")');
@@ -244,7 +269,7 @@ describe("export as JSON", () => {
   const blank = { title: "", url: "", description: "", color: null, author: { name: "", icon_url: "" }, footer: { text: "" }, image: { url: "" }, thumbnail: { url: "" }, fields: [] };
   const full = {
     content: "Hey @everyone\nsecond line",
-    embed: {
+    embeds: [{
       title: "Server rules",
       url: "https://example.com/rules",
       description: 'Be kind. "Quotes", <b>markup</b> and emoji 🦋 stay as they are.',
@@ -257,24 +282,25 @@ describe("export as JSON", () => {
         { name: "One", value: "First", inline: true },
         { name: "Two", value: "Second", inline: false },
       ],
-    },
+    }],
   };
 
   it("writes a Discord message: content and embeds", () => {
     const json = JSON.parse(writeEmbedJson(full));
     expect(Object.keys(json)).toEqual(["content", "embeds"]);
     expect(json.embeds).toHaveLength(1);
-    expect(json.embeds[0]).toEqual(full.embed);
+    expect(json.embeds[0]).toEqual(full.embeds[0]);
   });
 
   it("an export imports back as the same message, with nothing left out", () => {
     const cases = [
       full,
-      { content: "Only text", embed: blank },
-      { content: "", embed: { ...blank, description: "Only a description" } },
-      { content: "", embed: { ...blank, title: "Colored", color: 0xff73fa } },
-      { content: "", embed: { ...blank, image: { url: "https://example.com/a.png" } } },
-      { content: "", embed: { ...blank, fields: [{ name: "A", value: "B", inline: false }] } },
+      { content: "Only text", embeds: [] },
+      { content: "", embeds: [full.embeds[0], { ...blank, title: "Second" }, { ...blank, description: "Third", color: 1 }] },
+      { content: "", embeds: [{ ...blank, description: "Only a description" }] },
+      { content: "", embeds: [{ ...blank, title: "Colored", color: 0xff73fa }] },
+      { content: "", embeds: [{ ...blank, image: { url: "https://example.com/a.png" } }] },
+      { content: "", embeds: [{ ...blank, fields: [{ name: "A", value: "B", inline: false }] }] },
     ];
     for (const message of cases) {
       const result = readEmbedJson(writeEmbedJson(message));
@@ -286,23 +312,28 @@ describe("export as JSON", () => {
   });
 
   it("writes only what is filled in", () => {
-    expect(JSON.parse(writeEmbedJson({ content: " Hi ", embed: blank }))).toEqual({ content: "Hi" });
-    expect(JSON.parse(writeEmbedJson({ content: "", embed: { ...blank, title: "T", fields: [{ name: "", value: "", inline: false }] } }))).toEqual({ embeds: [{ title: "T" }] });
+    expect(JSON.parse(writeEmbedJson({ content: " Hi ", embeds: [blank] }))).toEqual({ content: "Hi" });
+    expect(JSON.parse(writeEmbedJson({ content: "", embeds: [{ ...blank, title: "T", fields: [{ name: "", value: "", inline: false }] }] }))).toEqual({ embeds: [{ title: "T" }] });
     // A color with nothing to show is not an embed.
-    expect(JSON.parse(writeEmbedJson({ content: "Hi", embed: { ...blank, color: 255 } }))).toEqual({ content: "Hi" });
+    expect(JSON.parse(writeEmbedJson({ content: "Hi", embeds: [{ ...blank, color: 255 }] }))).toEqual({ content: "Hi" });
+  });
+
+  it("leaves out embeds that show nothing", () => {
+    expect(JSON.parse(writeEmbedJson({ content: "", embeds: [blank, { ...blank, title: "T" }, { ...blank, color: 255 }] }))).toEqual({ embeds: [{ title: "T" }] });
   });
 
   it("gives nothing for an empty builder", () => {
-    expect(writeEmbedJson({ content: "", embed: blank })).toBeNull();
-    expect(writeEmbedJson({ content: "  ", embed: { ...blank, color: 255 } })).toBeNull();
+    expect(writeEmbedJson({ content: "", embeds: [blank] })).toBeNull();
+    expect(writeEmbedJson({ content: "  ", embeds: [{ ...blank, color: 255 }] })).toBeNull();
     expect(writeEmbedJson(null)).toBeNull();
   });
 
   it("names the file after the title", () => {
     expect(exportFileName(full)).toBe("embed-server-rules.json");
-    expect(exportFileName({ embed: { title: "Événement: ../../etc/passwd <x>" } })).toBe("embed-evenement-etc-passwd-x.json");
-    expect(exportFileName({ embed: { title: "🦋🦋" } })).toBe("embed.json");
-    expect(exportFileName({ embed: { title: "a".repeat(200) } })).toBe(`embed-${"a".repeat(40)}.json`);
+    expect(exportFileName({ embeds: [{ title: "Événement: ../../etc/passwd <x>" }] })).toBe("embed-evenement-etc-passwd-x.json");
+    expect(exportFileName({ embeds: [{ title: "🦋🦋" }] })).toBe("embed.json");
+    expect(exportFileName({ embeds: [{ title: "a".repeat(200) }] })).toBe(`embed-${"a".repeat(40)}.json`);
+    expect(exportFileName({ embeds: [{ title: "" }, { title: "Voice rules" }] })).toBe("embed-voice-rules.json");
     expect(exportFileName(null)).toBe("embed.json");
   });
 

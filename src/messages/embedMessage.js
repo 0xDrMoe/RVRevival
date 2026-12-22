@@ -1,5 +1,5 @@
-// Messages written in the dashboard's embed builder: some text and one embed,
-// checked against Discord's limits before the bot posts or edits them.
+// Messages written in the dashboard's embed builder: some text and up to ten
+// embeds, checked against Discord's limits before the bot posts or edits them.
 
 export const LIMITS = Object.freeze({
   content: 2000,
@@ -10,7 +10,9 @@ export const LIMITS = Object.freeze({
   fields: 25,
   fieldName: 256,
   fieldValue: 1024,
-  // All the embed's text together.
+  // Embeds in one message.
+  embeds: 10,
+  // The text of all the message's embeds together.
   total: 6000,
   url: 2000,
 });
@@ -49,24 +51,68 @@ function limited(value, max, what) {
   return trimmed;
 }
 
-// Checks { content, embed } from the dashboard. Returns the Discord message
-// body ({ content, embeds }) with empty parts left out.
+// How many characters of an embed count towards Discord's total.
+const embedLength = (embed) =>
+  [embed.title, embed.description, embed.author?.name, embed.footer?.text, ...(embed.fields ?? []).flatMap((field) => [field.name, field.value])]
+    .filter(Boolean)
+    .reduce((sum, part) => sum + part.length, 0);
+
+// Refuses embeds whose text together is more than one message may hold.
+export function checkEmbedsTotal(embeds) {
+  const total = embeds.reduce((sum, embed) => sum + embedLength(embed), 0);
+  if (total > LIMITS.total) {
+    const whose = embeds.length > 1 ? "the embeds'" : "the embed's";
+    throw new InvalidMessage(`All ${whose} text together is at most ${LIMITS.total} characters (now ${total}).`);
+  }
+}
+
+// The message's embeds as sent: a list, or the single `embed` that /embed and
+// dashboard pages opened before the builder held several still send.
+function embedList(value) {
+  if (value.embeds === undefined || value.embeds === null) {
+    return value.embed ? [value.embed] : [];
+  }
+  if (!Array.isArray(value.embeds)) {
+    throw new InvalidMessage("The embeds must be a list.");
+  }
+  return value.embeds;
+}
+
+// Checks { content, embeds } from the dashboard. Returns the Discord message
+// body with empty parts, and embeds with nothing in them, left out.
 export function checkMessage(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new InvalidMessage("Send the message as an object.");
   }
   const content = limited(value.content, LIMITS.content, "message text");
-  const embed = value.embed ? checkEmbed(value.embed) : null;
-  if (!content && !embed) {
-    throw new InvalidMessage("Write some text or fill in the embed.");
+  const list = embedList(value);
+  const embeds = list
+    .map((embed, index) => {
+      try {
+        return checkEmbed(embed);
+      } catch (error) {
+        // Say which one, by its number in the builder.
+        if (error instanceof InvalidMessage && list.length > 1) {
+          throw new InvalidMessage(`Embed ${index + 1}: ${error.message}`);
+        }
+        throw error;
+      }
+    })
+    .filter(Boolean);
+  if (!content && embeds.length === 0) {
+    throw new InvalidMessage("Write some text or fill in an embed.");
   }
-  return { content, embeds: embed ? [embed] : [] };
+  if (embeds.length > LIMITS.embeds) {
+    throw new InvalidMessage(`A message has at most ${LIMITS.embeds} embeds.`);
+  }
+  checkEmbedsTotal(embeds);
+  return { content, embeds };
 }
 
 // Checks one embed. Returns it in Discord's shape, or null when nothing in it
 // would show.
 export function checkEmbed(value) {
-  if (typeof value !== "object" || Array.isArray(value)) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new InvalidMessage("The embed must be an object.");
   }
   const embed = {};
@@ -128,44 +174,39 @@ export function checkEmbed(value) {
   if (checkedFields.length > 0) {
     embed.fields = checkedFields;
   }
-  const total = [embed.title, embed.description, embed.author?.name, embed.footer?.text, ...checkedFields.flatMap((field) => [field.name, field.value])]
-    .filter(Boolean)
-    .reduce((sum, part) => sum + part.length, 0);
-  if (total > LIMITS.total) {
-    throw new InvalidMessage(`All the embed's text together is at most ${LIMITS.total} characters (now ${total}).`);
-  }
+  checkEmbedsTotal([embed]);
   // Only a color, or nothing, isn't an embed Discord will show.
   const visible = ["title", "description", "author", "footer", "image", "thumbnail", "fields"].some((key) => key in embed);
   return visible ? embed : null;
 }
 
-// What the editor shows for a message the bot posted: its text and first embed.
+// One posted embed with every part the editor has a box for.
+const editableEmbed = (embed) => ({
+  title: embed.title ?? "",
+  url: embed.url ?? "",
+  description: embed.description ?? "",
+  color: Number.isInteger(embed.color) ? embed.color : null,
+  author: { name: embed.author?.name ?? "", icon_url: embed.author?.icon_url ?? "" },
+  footer: { text: embed.footer?.text ?? "" },
+  image: { url: embed.image?.url ?? "" },
+  thumbnail: { url: embed.thumbnail?.url ?? "" },
+  fields: (embed.fields ?? []).map((field) => ({ name: field.name, value: field.value, inline: Boolean(field.inline) })),
+});
+
+// What the editor shows for a message the bot posted: its text and embeds.
+// Previews Discord added for links in the text aren't the bot's own embeds
+// (those are "rich"), and Discord adds them again by itself.
 export function editableMessage(message) {
-  const embed = message.embeds?.[0];
   return {
     content: message.content ?? "",
-    embed: embed
-      ? {
-          title: embed.title ?? "",
-          url: embed.url ?? "",
-          description: embed.description ?? "",
-          color: Number.isInteger(embed.color) ? embed.color : null,
-          author: { name: embed.author?.name ?? "", icon_url: embed.author?.icon_url ?? "" },
-          footer: { text: embed.footer?.text ?? "" },
-          image: { url: embed.image?.url ?? "" },
-          thumbnail: { url: embed.thumbnail?.url ?? "" },
-          fields: (embed.fields ?? []).map((field) => ({ name: field.name, value: field.value, inline: Boolean(field.inline) })),
-        }
-      : null,
-    // Only the first embed can be edited here; editing keeps the others out.
-    extraEmbeds: Math.max(0, (message.embeds?.length ?? 0) - 1),
+    embeds: (message.embeds ?? []).filter((embed) => (embed.type ?? "rich") === "rich").map(editableEmbed),
   };
 }
 
 // A short label for the list of sent messages.
 export function messageSummary(body) {
-  const embed = body.embeds[0];
-  const label = embed?.title || embed?.author?.name || body.content || embed?.description || "Embed";
+  const first = (pick) => body.embeds.map(pick).find(Boolean);
+  const label = first((embed) => embed.title || embed.author?.name) || body.content || first((embed) => embed.description) || "Embed";
   return label.replace(/\s+/g, " ").slice(0, 100);
 }
 

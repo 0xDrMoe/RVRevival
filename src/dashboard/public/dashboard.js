@@ -15,7 +15,7 @@ import {
   RECOMMENDED_PRESET as RECOMMENDED_AUTOMOD,
 } from "./automodPresets.js";
 import { butterfly } from "./fun.js";
-import { exportFileName, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";
+import { exportFileName, IMPORT_LIMITS, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";
 import { Plan, PLAN_LIMITS, PRO_PRICES, proRaises } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
@@ -13476,6 +13476,7 @@ export async function showAppealForm(guildId) {
 // --- Embed builder ---------------------------------------------------------------
 
 const MAX_EMBED_FIELDS = 25;
+const MAX_EMBEDS = IMPORT_LIMITS.embeds;
 const EMBED_DEFAULT_COLOR = "#5865f2";
 const EMBED_SWATCHES = ["#5865f2", "#57f287", "#fee75c", "#eb459e", "#ed4245", "#f0b232", "#00a8fc", "#99aab5"];
 
@@ -13540,37 +13541,169 @@ function embedFieldRow(field, onRemove) {
   return row;
 }
 
-// The editor's message, in the shape the server checks ({ content, embed }).
-function readEmbedForm(form) {
-  const value = (selector) => form.querySelector(selector).value.trim();
-  return {
-    content: value("#embedContent"),
-    embed: {
-      title: value("#embedTitle"),
-      url: value("#embedUrl"),
-      description: value("#embedDescription"),
-      color: form.querySelector("#embedUseColor").checked ? colorNumber(form.querySelector("#embedColor").value) : null,
-      author: { name: value("#embedAuthor"), icon_url: value("#embedAuthorIcon") },
-      footer: { text: value("#embedFooter") },
-      image: { url: value("#embedImage") },
-      thumbnail: { url: value("#embedThumbnail") },
-      fields: [...form.querySelectorAll(".embed-field-row")].map((row) => ({
-        name: row.querySelector(".embed-field-name").value.trim(),
-        value: row.querySelector(".embed-field-value").value.trim(),
-        inline: row.querySelector(".embed-field-inline").checked,
-      })),
+const blankEmbed = () => ({
+  title: "",
+  url: "",
+  description: "",
+  color: colorNumber(EMBED_DEFAULT_COLOR),
+  author: { name: "", icon_url: "" },
+  footer: { text: "" },
+  image: { url: "" },
+  thumbnail: { url: "" },
+  fields: [],
+});
+
+// The text Discord counts, over all of a message's embeds together.
+const embedsLength = (embeds) =>
+  embeds.flatMap((embed) => [embed.title, embed.description, embed.author.name, embed.footer.text, ...embed.fields.flatMap((entry) => [entry.name, entry.value])]).join("").length;
+
+// Whether Discord would show anything for an embed (a color alone shows nothing).
+const embedShows = (embed) =>
+  Boolean(embed.title || embed.description || embed.author.name || embed.footer.text || httpUrl(embed.image.url) || httpUrl(embed.thumbnail.url) || embed.fields.some((entry) => entry.name || entry.value));
+
+// One embed of the message being written: a card that folds, with its own
+// boxes and buttons to move, copy and remove it. `onMove(editor, by)`,
+// `onDuplicate(editor)` and `onRemove(editor)` act on the list it is in.
+function embedEditor(embed, { open = true, onMove, onDuplicate, onRemove }) {
+  const input = (value, attributes = {}) => h("input", { type: "text", value: value ?? "", ...attributes });
+  const link = (value) => input(value, { placeholder: "https://…" });
+  const author = input(embed.author.name, { maxLength: 256 });
+  const authorIcon = link(embed.author.icon_url);
+  const title = input(embed.title, { maxLength: 256 });
+  const url = link(embed.url);
+  const description = h("textarea", { rows: 5, maxLength: 4096 }, embed.description ?? "");
+  const image = link(embed.image.url);
+  const thumbnail = link(embed.thumbnail.url);
+  const footer = input(embed.footer.text, { maxLength: 2048 });
+  const fields = editableList({ items: embed.fields, max: MAX_EMBED_FIELDS, makeRow: embedFieldRow, focus: ".embed-field-name", emptyKey: "embedNoFields", addKey: "embedAddField" });
+  const colorInput = h("input", { type: "color", value: embed.color === null ? EMBED_DEFAULT_COLOR : hexColor(embed.color), "aria-label": t("embedColor") });
+  const useColor = h("input", { type: "checkbox", checked: embed.color !== null });
+  const swatches = EMBED_SWATCHES.map((swatch) => {
+    const button = h("button", {
+      type: "button",
+      class: "swatch",
+      title: swatch,
+      "aria-label": swatch,
+      onclick: () => {
+        colorInput.value = swatch;
+        useColor.checked = true;
+        colorInput.dispatchEvent(new Event("input", { bubbles: true }));
+      },
+    });
+    button.style.setProperty("--swatch", swatch);
+    return button;
+  });
+
+  const read = () => ({
+    title: title.value.trim(),
+    url: url.value.trim(),
+    description: description.value.trim(),
+    color: useColor.checked ? colorNumber(colorInput.value) : null,
+    author: { name: author.value.trim(), icon_url: authorIcon.value.trim() },
+    footer: { text: footer.value.trim() },
+    image: { url: image.value.trim() },
+    thumbnail: { url: thumbnail.value.trim() },
+    fields: [...fields.list.querySelectorAll(".embed-field-row")].map((row) => ({
+      name: row.querySelector(".embed-field-name").value.trim(),
+      value: row.querySelector(".embed-field-value").value.trim(),
+      inline: row.querySelector(".embed-field-inline").checked,
+    })),
+  });
+
+  const body = h(
+    "div",
+    { class: "embed-item-body", hidden: !open },
+    h("div", { class: "embed-color-row" }, h("label", { class: "switch" }, useColor, h("span", {}, t("embedUseColor"))), colorInput, h("div", { class: "swatches" }, swatches)),
+    h("div", { class: "embed-grid" }, field("embedAuthor", null, author), field("embedAuthorIcon", null, authorIcon)),
+    h("div", { class: "embed-grid" }, field("embedTitle", null, title), field("embedUrl", null, url)),
+    field("embedDescription", "embedDescriptionHelp", description),
+    h("div", { class: "toolbar" }, h("strong", { class: "grow" }, t("embedFields")), fields.count, fields.addButton),
+    fields.empty,
+    fields.list,
+    h("div", { class: "embed-grid" }, field("embedImage", null, image), field("embedThumbnail", null, thumbnail)),
+    field("embedFooter", null, footer),
+  );
+
+  const name = h("strong", {});
+  const label = h("span", { class: "embed-item-label" });
+  const toggle = h(
+    "button",
+    { class: "embed-item-toggle", type: "button", "aria-expanded": String(open), onclick: () => editor.setOpen(body.hidden) },
+    iconChip("image", "purple"),
+    h("span", { class: "embed-item-name" }, name, label),
+    icon("chevronDown", "icon small embed-item-chevron"),
+  );
+  const action = (labelKey, onclick, content) => h("button", { class: "ghost small", type: "button", onclick, "aria-label": t(labelKey), title: t(labelKey) }, content);
+  const up = action("rolePanelMoveUp", () => onMove(editor, -1), "↑");
+  const down = action("rolePanelMoveDown", () => onMove(editor, 1), "↓");
+  const duplicate = action("embedDuplicate", () => onDuplicate(editor), icon("copy", "icon small"));
+  const remove = action("tagRemove", () => onRemove(editor), icon("x", "icon small"));
+  const element = h("section", { class: "card toned tone-purple embed-item" }, h("div", { class: "embed-item-head" }, toggle, h("div", { class: "embed-item-actions" }, up, down, duplicate, remove)), body);
+
+  const editor = {
+    element,
+    read,
+    setOpen(next) {
+      body.hidden = !next;
+      toggle.setAttribute("aria-expanded", String(next));
     },
+    // Says which embed this is: its number once there are several, and what it's about.
+    setPlace(index, total) {
+      const now = read();
+      name.textContent = total > 1 ? t("embedNumber", { number: index + 1 }) : t("embedEmbed");
+      label.textContent = total > 1 ? now.title || now.author.name || now.description.split("\n")[0].slice(0, 80) : "";
+      if (now.color === null) {
+        element.style.removeProperty("--embed-color");
+      } else {
+        element.style.setProperty("--embed-color", hexColor(now.color));
+      }
+      up.hidden = down.hidden = remove.hidden = total < 2;
+      up.disabled = index === 0;
+      down.disabled = index === total - 1;
+      duplicate.disabled = total >= MAX_EMBEDS;
+    },
+    focus: () => title.focus(),
+    // After a move, back to the button that was pressed (or the other one at the end of the list).
+    focusMove: (by) => (by < 0 ? [up, down] : [down, up]).find((button) => !button.disabled)?.focus(),
   };
+  return editor;
 }
 
-// The message as Discord would show it.
-function embedPreview(message, data) {
-  const md = (text) => discordMarkdown(text, data);
-  const embed = message.embed;
+// One embed as Discord would show it.
+function discordEmbed(embed, md) {
   const fields = embed.fields.filter((field) => field.name || field.value);
-  const hasEmbed = Boolean(embed.title || embed.description || embed.author.name || embed.footer.text || httpUrl(embed.image.url) || httpUrl(embed.thumbnail.url) || fields.length > 0);
   const bar = embed.color === null ? null : hexColor(embed.color);
   const thumbnail = httpUrl(embed.thumbnail.url);
+  return h(
+    "div",
+    { class: `discord-embed${bar ? "" : " no-color"}`, "data-color": bar ?? "" },
+    h(
+      "div",
+      { class: "discord-embed-main" },
+      embed.author.name ? h("div", { class: "discord-embed-author" }, httpUrl(embed.author.icon_url) ? h("img", { src: embed.author.icon_url, alt: "" }) : null, embed.author.name) : null,
+      embed.title
+        ? h("div", { class: "discord-embed-title" }, httpUrl(embed.url) ? h("a", { href: embed.url, target: "_blank", rel: "noopener noreferrer" }, md(embed.title)) : md(embed.title))
+        : null,
+      embed.description ? h("div", { class: "discord-embed-description" }, md(embed.description)) : null,
+      fields.length > 0
+        ? h(
+            "div",
+            { class: "discord-embed-fields" },
+            fields.map((field) => h("div", { class: `discord-embed-field${field.inline ? " inline" : ""}` }, h("strong", {}, md(field.name)), h("div", {}, md(field.value)))),
+          )
+        : null,
+      httpUrl(embed.image.url) ? h("img", { class: "discord-embed-image", src: embed.image.url, alt: "" }) : null,
+      embed.footer.text ? h("div", { class: "discord-embed-footer" }, embed.footer.text) : null,
+    ),
+    thumbnail ? h("img", { class: "discord-embed-thumbnail", src: thumbnail, alt: "" }) : null,
+  );
+}
+
+// The message as Discord would show it: { content, embeds }, or `embed` for
+// the features whose messages always have one.
+function embedPreview(message, data) {
+  const md = (text) => discordMarkdown(text, data);
+  const embeds = (message.embeds ?? [message.embed]).filter(embedShows);
   return h(
     "div",
     { class: "discord-message" },
@@ -13580,34 +13713,8 @@ function embedPreview(message, data) {
       { class: "discord-body" },
       h("div", { class: "discord-head" }, h("strong", {}, t("embedBotName")), h("span", { class: "discord-bot-tag" }, t("embedBotTag")), h("span", { class: "muted" }, t("embedToday"))),
       message.content ? h("div", { class: "discord-content" }, md(message.content)) : null,
-      hasEmbed
-        ? h(
-            "div",
-            { class: `discord-embed${bar ? "" : " no-color"}`, "data-color": bar ?? "" },
-            h(
-              "div",
-              { class: "discord-embed-main" },
-              embed.author.name
-                ? h("div", { class: "discord-embed-author" }, httpUrl(embed.author.icon_url) ? h("img", { src: embed.author.icon_url, alt: "" }) : null, embed.author.name)
-                : null,
-              embed.title
-                ? h("div", { class: "discord-embed-title" }, httpUrl(embed.url) ? h("a", { href: embed.url, target: "_blank", rel: "noopener noreferrer" }, md(embed.title)) : md(embed.title))
-                : null,
-              embed.description ? h("div", { class: "discord-embed-description" }, md(embed.description)) : null,
-              fields.length > 0
-                ? h(
-                    "div",
-                    { class: "discord-embed-fields" },
-                    fields.map((field) => h("div", { class: `discord-embed-field${field.inline ? " inline" : ""}` }, h("strong", {}, md(field.name)), h("div", {}, md(field.value)))),
-                  )
-                : null,
-              httpUrl(embed.image.url) ? h("img", { class: "discord-embed-image", src: embed.image.url, alt: "" }) : null,
-              embed.footer.text ? h("div", { class: "discord-embed-footer" }, embed.footer.text) : null,
-            ),
-            thumbnail ? h("img", { class: "discord-embed-thumbnail", src: thumbnail, alt: "" }) : null,
-          )
-        : null,
-      !message.content && !hasEmbed ? h("p", { class: "muted" }, t("embedEmpty")) : null,
+      embeds.map((embed) => discordEmbed(embed, md)),
+      !message.content && embeds.length === 0 ? h("p", { class: "muted" }, t("embedEmpty")) : null,
     ),
   );
 }
@@ -13640,30 +13747,13 @@ export async function showEmbeds(guildId) {
   }
   // Editing an existing message: { channelId, messageId }.
   let editing = null;
-  // How many more embeds that message has; saving removes them.
-  let extraEmbeds = 0;
-  const blank = { content: "", embed: { title: "", url: "", description: "", color: colorNumber(EMBED_DEFAULT_COLOR), author: { name: "", icon_url: "" }, footer: { text: "" }, image: { url: "" }, thumbnail: { url: "" }, fields: [] } };
+  // The message's embeds, top to bottom (embedEditor); always at least one.
+  let editors = [];
 
-  const input = (id, attributes = {}) => h("input", { id, type: "text", ...attributes });
-  const fields = editableList({ items: [], max: MAX_EMBED_FIELDS, makeRow: embedFieldRow, focus: ".embed-field-name", emptyKey: "embedNoFields", addKey: "embedAddField" });
-  const colorInput = h("input", { id: "embedColor", type: "color", value: EMBED_DEFAULT_COLOR, "aria-label": t("embedColor") });
-  const useColor = h("input", { id: "embedUseColor", type: "checkbox", checked: true });
-  const swatches = EMBED_SWATCHES.map((swatch) => {
-    const button = h("button", {
-      type: "button",
-      class: "swatch",
-      "data-swatch": swatch,
-      title: swatch,
-      "aria-label": swatch,
-      onclick: () => {
-        colorInput.value = swatch;
-        useColor.checked = true;
-        refresh();
-      },
-    });
-    button.style.setProperty("--swatch", swatch);
-    return button;
-  });
+  const content = h("textarea", { id: "embedContent", rows: 3, maxLength: IMPORT_LIMITS.content, placeholder: t("embedContentPlaceholder") });
+  const embedCards = h("div", { class: "embed-items" });
+  const embedCount = h("span", { class: "count-pill" });
+  const addEmbed = h("button", { class: "ghost", type: "button", onclick: () => insertEmbed(editors.length, blankEmbed()) }, icon("plus", "icon small"), h("span", {}, t("embedAdd")));
   const channelSelect = picker({ id: "embedChannel", options: postableChannels(data), value: null, emptyLabel: t("embedPickChannel") });
   const modeLine = h("p", { class: "help" });
   const send = h("button", { class: "primary", type: "submit" }, icon("upload", "icon small"), h("span", {}, t("embedSend")));
@@ -13676,6 +13766,7 @@ export async function showEmbeds(guildId) {
       class: "embed-form",
       oninput: () => refresh(),
       onchange: () => refresh(),
+      onfocusin: (event) => showInPreview(event.target),
       onsubmit: async (event) => {
         event.preventDefault();
         await submit();
@@ -13687,28 +13778,14 @@ export async function showEmbeds(guildId) {
       "blue",
       modeLine,
       field("embedChannel", null, channelSelect),
-      field("embedContent", "embedContentHelp", h("textarea", { id: "embedContent", rows: 3, maxLength: 2000, placeholder: t("embedContentPlaceholder") })),
+      field("embedContent", "embedContentHelp", content),
     ),
-    card(
-      t("embedEmbed"),
-      "image",
-      "purple",
-      h(
-        "div",
-        { class: "embed-color-row" },
-        h("label", { class: "switch" }, useColor, h("span", {}, t("embedUseColor"))),
-        colorInput,
-        h("div", { class: "swatches" }, swatches),
-      ),
-      h("div", { class: "embed-grid" }, field("embedAuthor", null, input("embedAuthor", { maxLength: 256 })), field("embedAuthorIcon", null, input("embedAuthorIcon", { placeholder: "https://…" }))),
-      h("div", { class: "embed-grid" }, field("embedTitle", null, input("embedTitle", { maxLength: 256 })), field("embedUrl", null, input("embedUrl", { placeholder: "https://…" }))),
-      field("embedDescription", "embedDescriptionHelp", h("textarea", { id: "embedDescription", rows: 5, maxLength: 4096 })),
-      h("div", { class: "toolbar" }, h("strong", { class: "grow" }, t("embedFields")), fields.count, fields.addButton),
-      fields.empty,
-      fields.list,
-      h("div", { class: "embed-grid" }, field("embedImage", null, input("embedImage", { placeholder: "https://…" })), field("embedThumbnail", null, input("embedThumbnail", { placeholder: "https://…" }))),
-      field("embedFooter", null, input("embedFooter", { maxLength: 2048 })),
-      h("div", { class: "toolbar" }, count),
+    embedCards,
+    h(
+      "div",
+      { class: "embed-add" },
+      h("div", { class: "toolbar" }, addEmbed, embedCount, h("span", { class: "grow" }), count),
+      h("p", { class: "help" }, t("embedAddHelp", { max: MAX_EMBEDS, total: formatNumber(IMPORT_LIMITS.total) })),
     ),
     h(
       "div",
@@ -13719,49 +13796,99 @@ export async function showEmbeds(guildId) {
     ),
   );
 
+  // The message as written, in the shape the server checks. Empty embeds stay
+  // in, so a mistake the server names by number is the same number here.
+  const readMessage = () => ({ content: content.value.trim(), embeds: editors.map((editor) => editor.read()) });
+
   function refresh() {
-    const message = readEmbedForm(form);
+    const message = readMessage();
     preview.replaceChildren(embedPreview(message, data));
     preview.querySelectorAll("[data-color]").forEach((element) => element.style.setProperty("--embed-color", element.dataset.color || "transparent"));
-    const embed = message.embed;
-    const total = [embed.title, embed.description, embed.author.name, embed.footer.text, ...embed.fields.flatMap((entry) => [entry.name, entry.value])].join("").length;
-    count.textContent = t("embedTotal", { count: formatNumber(total), max: "6,000" });
-    count.classList.toggle("danger-text", total > 6000);
+    editors.forEach((editor, index) => editor.setPlace(index, editors.length));
+    embedCount.textContent = t("tagsCount", { count: editors.length, max: MAX_EMBEDS });
+    addEmbed.disabled = editors.length >= MAX_EMBEDS;
+    const total = embedsLength(message.embeds);
+    count.textContent = t("embedTotal", { count: formatNumber(total), max: formatNumber(IMPORT_LIMITS.total) });
+    count.classList.toggle("danger-text", total > IMPORT_LIMITS.total);
     state.unsaved = true;
   }
 
-  // Fills the editor with a message (or empties it) and says what Send does.
-  function load(target) {
+  // Scrolls the preview to the embed being written.
+  function showInPreview(target) {
+    const index = editors.findIndex((editor) => editor.element.contains(target));
+    if (index < 0 || !embedShows(editors[index].read())) {
+      return;
+    }
+    const above = editors.slice(0, index).filter((editor) => embedShows(editor.read())).length;
+    const shown = preview.querySelectorAll(".discord-embed")[above];
+    if (shown) {
+      preview.scrollTop += shown.getBoundingClientRect().top - preview.getBoundingClientRect().top - 12;
+    }
+  }
+
+  const makeEditor = (embed, open) =>
+    embedEditor(embed, {
+      open,
+      onMove(editor, by) {
+        const index = editors.indexOf(editor);
+        editors.splice(index, 1);
+        editors.splice(index + by, 0, editor);
+        embedCards.insertBefore(editor.element, editors[index + by + 1]?.element ?? null);
+        refresh();
+        editor.focusMove(by);
+      },
+      onDuplicate: (editor) => insertEmbed(editors.indexOf(editor) + 1, editor.read()),
+      onRemove(editor) {
+        if (embedShows(editor.read()) && !confirm(t("embedRemoveConfirm"))) {
+          return;
+        }
+        const index = editors.indexOf(editor);
+        editors.splice(index, 1);
+        editor.element.remove();
+        if (editors.length === 1) {
+          editors[0].setOpen(true);
+        }
+        refresh();
+        addEmbed.focus();
+      },
+    });
+
+  // Adds an embed to the message, open and ready to type in.
+  function insertEmbed(index, embed) {
+    if (editors.length >= MAX_EMBEDS) {
+      return;
+    }
+    const editor = makeEditor(embed, true);
+    embedCards.insertBefore(editor.element, editors[index]?.element ?? null);
+    editors.splice(index, 0, editor);
+    refresh();
+    editor.focus();
+  }
+
+  // Says what Send does: post a new message, or save the one being edited.
+  function setTarget(target) {
     editing = target?.messageId ? { channelId: target.channelId, messageId: target.messageId } : null;
-    extraEmbeds = editing ? (target.message.extraEmbeds ?? 0) : 0;
-    const message = target?.message ?? blank;
-    const embed = message.embed ?? blank.embed;
-    const set = (id, value) => (form.querySelector(`#${id}`).value = value ?? "");
-    set("embedContent", message.content);
-    set("embedTitle", embed.title);
-    set("embedUrl", embed.url);
-    set("embedDescription", embed.description);
-    set("embedAuthor", embed.author.name);
-    set("embedAuthorIcon", embed.author.icon_url);
-    set("embedFooter", embed.footer.text);
-    set("embedImage", embed.image.url);
-    set("embedThumbnail", embed.thumbnail.url);
-    useColor.checked = embed.color !== null;
-    colorInput.value = embed.color === null ? EMBED_DEFAULT_COLOR : hexColor(embed.color);
-    fields.set(embed.fields);
     channelSelect.value = editing?.channelId ?? "";
     channelSelect.disabled = Boolean(editing);
     const channel = editing && data.channels.find((item) => item.id === editing.channelId);
-    modeLine.textContent = editing
-      ? t(extraEmbeds > 0 ? "embedEditingExtra" : "embedEditing", { channel: channel ? `#${channel.name}` : editing.channelId, count: extraEmbeds })
-      : t("embedNew");
+    modeLine.textContent = editing ? t("embedEditing", { channel: channel ? `#${channel.name}` : editing.channelId }) : t("embedNew");
     send.lastChild.textContent = t(editing ? "embedSave" : "embedSend");
+  }
+
+  // Fills the editor with a message, or empties it. With several embeds only
+  // the first is unfolded, so they all fit on the page.
+  function load(target) {
+    setTarget(target);
+    content.value = target?.message.content ?? "";
+    const embeds = target?.message.embeds ?? [];
+    editors = (embeds.length > 0 ? embeds : [blankEmbed()]).map((embed, index) => makeEditor(embed, index === 0));
+    embedCards.replaceChildren(...editors.map((editor) => editor.element));
     refresh();
     state.unsaved = false;
   }
 
   async function submit() {
-    const message = readEmbedForm(form);
+    const message = readMessage();
     setBusy(send, true);
     try {
       if (editing) {
@@ -13774,7 +13901,7 @@ export async function showEmbeds(guildId) {
         }
         const result = await api(`/api/guilds/${guildId}/messages`, { method: "POST", body: { channelId: channelSelect.value, message } });
         toast(t("embedSent"));
-        load({ channelId: result.message.channelId, messageId: result.message.messageId, message: { ...message, extraEmbeds: 0, embed: { ...message.embed } } });
+        setTarget(result.message);
       }
       state.unsaved = false;
       await loadSent();
@@ -13868,7 +13995,7 @@ export async function showEmbeds(guildId) {
       return;
     }
     // Keeps the message being edited, if any: Save changes then replaces it with the import.
-    load({ ...(editing ?? {}), message: { ...message, extraEmbeds } });
+    load({ ...(editing ?? {}), message });
     state.unsaved = true;
     toast(t("embedJsonImported"));
     form.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -13886,7 +14013,7 @@ export async function showEmbeds(guildId) {
   // Export as JSON: the builder as it is now, in the format Import reads back.
   // null (with a message) when the builder is empty.
   function exportJson() {
-    const message = readEmbedForm(form);
+    const message = readMessage();
     const json = writeEmbedJson(message);
     if (json === null) {
       toast(t("embedExportEmpty"), "error");

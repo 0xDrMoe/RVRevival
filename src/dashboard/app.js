@@ -2947,7 +2947,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // --- Embed builder ------------------------------------------------------------
 
-  // Posts and edits the bot's own messages: some text and one embed.
+  // Posts and edits the bot's own messages: some text and up to ten embeds.
   const POSTABLE = new Set([0, 5]); // text and announcement channels
 
   // The checked message body, or undefined after replying 400.
