@@ -1915,7 +1915,7 @@ describe("dashboard", () => {
 
     const link = `https://discord.com/channels/${GUILD_ID}/${TEXT_ID}/810000000000000001`;
     const found = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/messages/lookup?link=${encodeURIComponent(link)}`, cookies });
-    expect(found.json()).toMatchObject({ channelId: TEXT_ID, messageId: "810000000000000001", message: { content: "Hello", embed: { title: "Patch notes" } } });
+    expect(found.json()).toMatchObject({ channelId: TEXT_ID, messageId: "810000000000000001", message: { content: "Hello", embeds: [{ title: "Patch notes" }] } });
     const otherServer = `https://discord.com/channels/${OTHER_GUILD_ID}/${TEXT_ID}/810000000000000001`;
     expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/messages/lookup?link=${encodeURIComponent(otherServer)}`, cookies })).statusCode).toBe(400);
 
@@ -1923,6 +1923,16 @@ describe("dashboard", () => {
     expect(edited.statusCode).toBe(200);
     expect(discord.editMessage).toHaveBeenCalledWith(TEXT_ID, "810000000000000001", { content: "", embeds: [{ title: "Patch notes v2" }] });
     expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/messages`, cookies })).json().messages[0]).toMatchObject({ summary: "Patch notes v2", editedBy: USER_ID });
+
+    // Several embeds in one message: saved in order and loaded back.
+    const several = { content: "Rules", embeds: [{ title: "Garden" }, { title: "Voice", color: 0 }] };
+    expect((await write(cookies, "PUT", `/api/guilds/${GUILD_ID}/messages/${TEXT_ID}/810000000000000001`, { message: several })).statusCode).toBe(200);
+    expect(discord.editMessage).toHaveBeenLastCalledWith(TEXT_ID, "810000000000000001", several);
+    const again = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/messages/lookup?link=${encodeURIComponent(link)}`, cookies });
+    expect(again.json().message.embeds.map((embed) => embed.title)).toEqual(["Garden", "Voice"]);
+    const wrong = await write(cookies, "POST", `/api/guilds/${GUILD_ID}/messages`, { channelId: TEXT_ID, message: { embeds: [{ title: "ok" }, { url: "https://example.com", description: "no title" }] } });
+    expect(wrong.statusCode).toBe(400);
+    expect(wrong.json().message).toMatch(/^Embed 2: /);
 
     // Someone else's message can't be edited.
     posted.set("810000000000000002", { id: "810000000000000002", author: { id: USER_ID }, content: "mine" });

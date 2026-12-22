@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkMessage, editableMessage, InvalidMessage, messageSummary, parseMessageLink } from "../src/messages/embedMessage.js";
+import { checkMessage, editableMessage, InvalidMessage, LIMITS, messageSummary, parseMessageLink } from "../src/messages/embedMessage.js";
 import { SentMessageStore, SENT_KEEP } from "../src/messages/sentMessageStore.js";
 
 const GUILD_ID = "900000000000000001";
@@ -32,10 +32,42 @@ describe("embed builder messages", () => {
     }
   });
 
-  it("loads a posted message back into the editor", () => {
-    const loaded = editableMessage({ content: "Hi", embeds: [{ title: "T", fields: [{ name: "a", value: "b" }] }, { title: "second" }] });
-    expect(loaded).toMatchObject({ content: "Hi", embed: { title: "T", color: null, author: { name: "" }, fields: [{ name: "a", value: "b", inline: false }] }, extraEmbeds: 1 });
-    expect(editableMessage({ content: "Plain" })).toEqual({ content: "Plain", embed: null, extraEmbeds: 0 });
+  it("takes up to ten embeds, in order, and drops the empty ones", () => {
+    const body = checkMessage({ content: "", embeds: [{ title: "One" }, { title: "", color: 5 }, { description: "Two", color: 0 }] });
+    expect(body).toEqual({ content: "", embeds: [{ title: "One" }, { description: "Two", color: 0 }] });
+    const many = (count) => Array.from({ length: count }, (_, index) => ({ title: `#${index}` }));
+    expect(checkMessage({ embeds: many(LIMITS.embeds) }).embeds).toHaveLength(10);
+    expect(() => checkMessage({ embeds: many(LIMITS.embeds + 1) })).toThrow("A message has at most 10 embeds.");
+    expect(checkMessage({ content: "Just text", embeds: [] })).toEqual({ content: "Just text", embeds: [] });
+    // The list wins over the single `embed` older pages send.
+    expect(checkMessage({ embeds: [{ title: "list" }], embed: { title: "single" } }).embeds).toEqual([{ title: "list" }]);
+  });
+
+  it("says which embed has the mistake", () => {
+    expect(() => checkMessage({ embeds: [{ title: "ok" }, { title: "x".repeat(257) }] })).toThrow("Embed 2: The title is at most 256 characters.");
+    expect(() => checkMessage({ embeds: [{ title: "x".repeat(257) }] })).toThrow(/^The title/);
+    for (const embeds of ["no", {}, 5, [null], ["text"], [[]]]) {
+      expect(() => checkMessage({ content: "Hi", embeds }), JSON.stringify(embeds)).toThrow(InvalidMessage);
+    }
+  });
+
+  it("counts the text of all the embeds together", () => {
+    const half = { description: "x".repeat(3000) };
+    expect(checkMessage({ embeds: [half, half] }).embeds).toHaveLength(2);
+    expect(() => checkMessage({ embeds: [half, half, { title: "x" }] })).toThrow("All the embeds' text together is at most 6000 characters (now 6001).");
+  });
+
+  it("loads a posted message back into the editor, with every embed", () => {
+    const loaded = editableMessage({ content: "Hi", embeds: [{ type: "rich", title: "T", fields: [{ name: "a", value: "b" }] }, { title: "second" }] });
+    expect(loaded.embeds).toHaveLength(2);
+    expect(loaded).toMatchObject({ content: "Hi", embeds: [{ title: "T", color: null, author: { name: "" }, fields: [{ name: "a", value: "b", inline: false }] }, { title: "second" }] });
+    expect(checkMessage(loaded)).toEqual({ content: "Hi", embeds: [{ title: "T", fields: [{ name: "a", value: "b", inline: false }] }, { title: "second" }] });
+    expect(editableMessage({ content: "Plain" })).toEqual({ content: "Plain", embeds: [] });
+  });
+
+  it("leaves out the previews Discord makes for links", () => {
+    const loaded = editableMessage({ content: "https://example.com", embeds: [{ type: "link", title: "Example" }, { type: "rich", title: "Ours" }, { type: "video", title: "Clip" }] });
+    expect(loaded.embeds.map((embed) => embed.title)).toEqual(["Ours"]);
   });
 
   it("reads message links and names messages", () => {
@@ -47,6 +79,8 @@ describe("embed builder messages", () => {
     expect(parseMessageLink("https://ptb.discord.com/channels/900000000000000001/800000000000000001/810000000000000001")).not.toBeNull();
     expect(parseMessageLink("https://evil.com/channels/1/2/3")).toBeNull();
     expect(messageSummary({ content: "", embeds: [{ description: "Line one\nline two" }] })).toBe("Line one line two");
+    // A banner without text first: named after the embed under it.
+    expect(messageSummary({ content: "", embeds: [{ image: { url: "https://example.com/a.png" } }, { title: "Rules" }] })).toBe("Rules");
   });
 
   it("remembers the newest sent messages", () => {

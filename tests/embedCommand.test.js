@@ -162,6 +162,14 @@ describe("/embed", () => {
     });
   });
 
+  it("refuses an edit that makes the message's embeds too long together", async () => {
+    const message = { id: MESSAGE_ID, author: { id: BOT_ID }, content: "", embeds: [{ toJSON: () => ({ title: "Old" }) }, { toJSON: () => ({ description: "x".repeat(4000) }) }], edit: vi.fn() };
+    const command = createEmbedCommand({ guildSettings: settings });
+    const save = fakeInteraction({ channel: fakeChannel({ message }), customId: `embedform:edit:${CHANNEL_ID}:${MESSAGE_ID}`, fields: { description: "y".repeat(2001) } });
+    expect((await formHandler(command)(save)).key).toBe("embedInvalid");
+    expect(message.edit).not.toHaveBeenCalled();
+  });
+
   it("only edits the bot's own messages", async () => {
     const message = { id: MESSAGE_ID, author: { id: "1" }, embeds: [{}] };
     const command = createEmbedCommand({ guildSettings: settings });

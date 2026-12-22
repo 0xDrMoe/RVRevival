@@ -25,7 +25,7 @@ import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
-import { checkMessage, InvalidMessage, LIMITS, messageSummary, parseMessageLink } from "../messages/embedMessage.js";
+import { checkEmbedsTotal, checkMessage, InvalidMessage, LIMITS, messageSummary, parseMessageLink } from "../messages/embedMessage.js";
 import { isModerator } from "../moderation/checks.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { withDescription } from "./moderation.js";
@@ -257,6 +257,11 @@ export function createEmbedCommand({ guildSettings, forcedLanguage, sentMessages
           footer: { text: values.footer, icon_url: before.footer?.icon_url },
         },
       });
+      if (existing && body.embeds.length > 0) {
+        // Any other embeds on the message stay after the edited one.
+        body.embeds.push(...existing.embeds.slice(1).map((other) => other.toJSON?.() ?? other.data));
+        checkEmbedsTotal(body.embeds);
+      }
     } catch (error) {
       if (error instanceof InvalidMessage) {
         return answer(Status.REFUSED, "embedInvalid", { problem: error.message });
@@ -265,10 +270,6 @@ export function createEmbedCommand({ guildSettings, forcedLanguage, sentMessages
     }
     if (body.embeds.length === 0) {
       return answer(Status.REFUSED, "embedEmpty");
-    }
-    if (existing) {
-      // Any other embeds on the message stay after the edited one.
-      body.embeds.push(...existing.embeds.slice(1).map((other) => other.toJSON?.() ?? other.data));
     }
 
     let message;

@@ -6167,6 +6167,110 @@ a.tk-row:hover {
   }
 }
 
+/* Embed builder: the message's embeds, each a card that folds. The bar at the
+   side is the embed's own color, as in Discord. */
+.embed-items {
+  display: grid;
+  gap: 12px;
+}
+
+.embed-items > .card.embed-item,
+.embed-items > .card.embed-item:hover,
+.embed-items > .card.embed-item:focus-within {
+  border-inline-start: 4px solid var(--embed-color, var(--border));
+}
+
+.embed-item-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: calc(var(--pad) * -1);
+  padding: 8px var(--pad) 8px 8px;
+}
+
+[dir="rtl"] .embed-item-head {
+  padding: 8px 8px 8px var(--pad);
+}
+
+.embed-item-toggle {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.embed-item-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 8px;
+}
+
+.embed-item-label {
+  min-width: 0;
+  color: var(--muted);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.embed-item-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.embed-item-toggle[aria-expanded="true"] .embed-item-chevron {
+  transform: rotate(180deg);
+}
+
+.embed-item-actions {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+
+.embed-item-body {
+  margin: var(--pad) calc(var(--pad) * -1) 0;
+  padding: 16px var(--pad) 0;
+  border-top: 1px solid var(--border);
+}
+
+.embed-add .help {
+  margin: 8px 0 0;
+}
+
+/* A long message scrolls inside its preview, so the end of it and the buttons
+   under it stay in reach. */
+.embed-side:has(.embed-export) .embed-preview {
+  max-height: max(240px, calc(100vh - 260px));
+  overflow-y: auto;
+}
+
+@media (max-width: 640px) {
+  .embed-item-head {
+    flex-wrap: wrap;
+  }
+
+  .embed-item-toggle {
+    flex-basis: 100%;
+  }
+
+  .embed-item-actions {
+    margin-inline-start: auto;
+  }
+}
+
 /* Embed builder: export as JSON, under the preview. */
 .embed-export {
   margin: 12px 0 0;

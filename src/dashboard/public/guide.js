@@ -1591,7 +1591,8 @@ const FEATURE_PARTS = [
         summary: "Write announcements, rules and info posts as the bot, with a live preview that looks like Discord.",
         who: "Admins, on the **Embed builder** page.",
         steps: [
-          "Pick the channel, then fill in the text above the embed, author, title, description, colour, fields, image, thumbnail and footer.",
+          "Pick the channel, then fill in the text above the embeds, and the embed's author, title, description, colour, fields, image, thumbnail and footer.",
+          "Press **Add an embed** to put more in the same message, up to 10. The buttons on each one move it up or down, duplicate it or remove it.",
           "Check the preview and press **Send**.",
           "To change a post later, paste its message link and press **Load**, edit it, then press **Save changes**.",
           "Already have the embed as JSON? Open **Import from JSON**, paste it, press **Validate**, then **Import into the builder**.",
@@ -1604,11 +1605,12 @@ const FEATURE_PARTS = [
         example: ["/embed post channel:#announcements", "/embed edit message:https://discord.com/channels/…"],
         tips: [
           "Mentions in embeds never ping.",
+          "Discord allows 6,000 characters in all of a message's embeds together. The count under the embeds shows how much is used.",
           "Only messages the bot posted can be edited.",
-          "**Import from JSON** takes one embed, a whole message (`content` and `embeds`) or a list of embeds. It lists every mistake with where it is, such as a title over 256 characters or a link that doesn't start with `https://`. The builder holds one embed, so more embeds, timestamps, footer icons and buttons are left out, and the page says so.",
+          "**Import from JSON** takes one embed, a whole message (`content` and `embeds`) or a list of embeds. It lists every mistake with where it is, such as a title over 256 characters or a link that doesn't start with `https://`. Up to 10 embeds are imported. Timestamps, footer icons and buttons are left out, and the page says so.",
           "**Copy JSON** and **Download .json** give the message as Discord message JSON (`content` and `embeds`), the same format **Import from JSON** reads, so an export can be imported again here or in another server.",
           "`/embed` needs **Manage Messages** or the mod role, and you must be able to post in the channel yourself.",
-          "Embeds posted with `/embed` show up in this page's list of sent messages, so you can add fields, an author or a thumbnail here later. Editing with `/embed edit` keeps those parts.",
+          "Embeds posted with `/embed` show up in this page's list of sent messages, so you can add fields, an author, a thumbnail or more embeds here later. Editing with `/embed edit` changes the first embed and keeps the rest.",
         ],
       },
       {
