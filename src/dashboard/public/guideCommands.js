@@ -241,7 +241,7 @@ export const COMMAND_PARTS = [
         tone: "red",
         page: "cases",
         related: "moderation",
-        summary: "Deletes recent messages in the channel you're in, the way Dyno and other big bots do: the last few, one member's, one kind (bots, links, images…), by their text, around a message, or repeats. `/purge reactions` clears reactions instead.",
+        summary: "Deletes recent messages in the channel you're in, the way Dyno and other big bots do: the last few, one member's, one kind (bots, links, images…), by their text, around a message, or repeats. `/purge reactions` clears reactions instead, and `/purge everywhere` deletes one member's newest messages in every channel.",
         who: "The mod role, or **Manage Messages**. The bot needs Manage Messages and Read Message History in the channel.",
         usages: [
           {
@@ -344,13 +344,19 @@ export const COMMAND_PARTS = [
             what: "Removes every reaction from recent messages. Nothing is deleted.",
             options: [["amount", "How many recent messages to clear, 1 to 100. Leave it empty for 25."], ["member", "Only this member's messages."]],
           },
+          {
+            usage: "/purge everywhere member [amount]",
+            what: "Deletes one member's newest messages in every channel at once, found with Discord's message search. For cleaning up after a hacked account or a spammer you aren't banning.",
+            options: [["member", "Whose messages to delete."], ["amount", "How many of their newest messages to delete, 1 to 500. Leave it empty for 100."]],
+          },
         ],
-        example: ["/purge any amount:50", "/purge user member:@SpamBot", "/purge invites", "/purge match text:free nitro", "/purge after message:https://discord.com/channels/…", "/purge duplicates amount:200"],
+        example: ["/purge any amount:50", "/purge user member:@SpamBot", "/purge invites", "/purge match text:free nitro", "/purge after message:https://discord.com/channels/…", "/purge duplicates amount:200", "/purge everywhere member:@HackedAccount"],
         tips: [
           "Every kind but `any` takes a `member` too: `/purge links member:@Player` deletes only their links.",
           "Filtered purges look through up to the last 1,000 messages. Pinned messages are always kept.",
           "Discord can't bulk-delete messages older than 14 days, so those are skipped and you may get fewer than asked.",
           "During a raid, `/softban` each account to clean up across every channel at once.",
+          "`/purge everywhere` cleans up without removing the member. It only touches channels you can see and where the bot has Manage Messages and Read Message History, and the mod log gets a transcript for each channel.",
         ],
       },
       {
@@ -2253,7 +2259,7 @@ export const COMMAND_PARTS = [
           { usage: "/queue leavecleanup", what: "Removes songs added by people who are no longer in the voice channel.", options: [] },
         ],
         example: ["/queue view page:2", "/queue move from:5 to:1", "/queue skipto position:3"],
-        tips: ["The **Queue** button under **Now playing** shows the same list."],
+        tips: ["The **Queue** button on the **Now playing** card shows the same list, and its **Up next** fold shows the next few songs."],
       },
       {
         id: "cmdmusic",
@@ -2637,7 +2643,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/embed post [channel]",
-            what: "Opens a form with title, description, colour, image link and footer, then posts the embed. The colour starts as the server's Branding colour.",
+            what: "Opens a form with title, description, a colour picker, image link and footer, then posts the embed. The colour starts as the server's Branding colour.",
             options: [["channel", "A text or announcement channel. Leave it out for the channel you're in."]],
           },
           {
@@ -2648,7 +2654,7 @@ export const COMMAND_PARTS = [
         ],
         example: ["/embed post channel:#rules", "/embed edit message:https://discord.com/channels/…"],
         tips: [
-          "Fill in at least a title, a description or an image. Colours are hex codes like `#7c5cff`.",
+          "Fill in at least a title, a description or an image. Pick the colour with the colour picker; where Discord doesn't show one yet, the form has a box for a hex code like `#7c5cff`.",
           "Need fields, an author or text above the embed? Post it here, then finish it on the dashboard's **Embed builder** page, where it's listed under sent messages.",
         ],
       },
@@ -3196,7 +3202,7 @@ export const COMMAND_PARTS = [
         icon: "user",
         tone: "blue",
         related: "lookup",
-        summary: "Shows a card about a member: account age, join date, time in voice channels, nickname, roles and key permissions.",
+        summary: "Shows a card about a member: account age, join date, time in voice channels, messages sent, nickname, roles and key permissions.",
         who: "Everyone.",
         usages: [
           {
@@ -3209,7 +3215,11 @@ export const COMMAND_PARTS = [
           },
         ],
         example: ["/userinfo member:@Player", "/userinfo private:True"],
-        tips: ["Up to 20 roles are listed, highest first, and the role mentions never ping.", "Before acting on a report, `/modlogs` shows their history next to this."],
+        tips: [
+          "Up to 60 roles are listed, highest first, and the role mentions never ping.",
+          "**Messages** is how many messages they've sent in the server, counted by Discord's own search. Staff with Manage Messages also see when the last one was.",
+          "Before acting on a report, `/modlogs` shows their history next to this.",
+        ],
       },
       {
         id: "cmdwhois",

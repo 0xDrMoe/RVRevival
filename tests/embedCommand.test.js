@@ -1,6 +1,6 @@
-import { ChannelType, MessageFlags, PermissionFlagsBits } from "discord.js";
+import { ChannelType, ComponentType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { buildEmbedForm, createEmbedCommand, findMessage, parseColor, parseFormId } from "../src/commands/embed.js";
+import { buildEmbedForm, createEmbedCommand, findMessage, parseColor, parseFormId, readFormColor } from "../src/commands/embed.js";
 import { SentMessageStore } from "../src/messages/sentMessageStore.js";
 import { openDatabase } from "../src/storage/database.js";
 
@@ -81,6 +81,32 @@ describe("embed helpers", () => {
     expect(form.title).toBe("Edit embed");
     expect(form.components).toHaveLength(5);
     expect(form.components[0].component.value).toBe("Rules");
+    expect(form.components.map((field) => field.component.custom_id)).toEqual(["title", "description", "color", "image", "footer"]);
+  });
+
+  it("asks for the colour with a colour picker, set to the embed's colour", () => {
+    const id = `embedform:post:${CHANNEL_ID}`;
+    const picker = buildEmbedForm("en", id, { color: "#ff8800" }).toJSON().components[2];
+    expect(picker.label).toBe("Colour");
+    expect(picker.component).toEqual({ type: ComponentType.ColorPicker, custom_id: "color", required: false, default: 0xff8800 });
+    // An embed without a colour starts the picker with none chosen.
+    expect(buildEmbedForm("en", id, {}).toJSON().components[2].component.default).toBeUndefined();
+
+    // The plain form has a box to type the hex code in.
+    const typed = buildEmbedForm("en", id, { color: "#ff8800" }, { plain: true }).toJSON().components[2];
+    expect(typed.label).toBe("Colour, like #7c5cff");
+    expect(typed.component).toMatchObject({ type: ComponentType.TextInput, custom_id: "color", value: "#ff8800", max_length: 7 });
+  });
+
+  it("reads the colour from the picker or from what was typed", () => {
+    const picked = (value) => ({ fields: new Map([["color", { type: ComponentType.ColorPicker, value }]]), getPickedColor: () => value });
+    expect(readFormColor(picked(0x00ff00))).toEqual({ color: 0x00ff00, typed: "" });
+    expect(readFormColor(picked(0))).toEqual({ color: 0, typed: "" });
+    expect(readFormColor(picked(null))).toEqual({ color: null, typed: "" });
+    const typed = (value) => ({ fields: new Map([["color", { type: ComponentType.TextInput, value }]]), getTextInputValue: () => value });
+    expect(readFormColor(typed(" #00ff00 "))).toEqual({ color: 0x00ff00, typed: "#00ff00" });
+    expect(readFormColor(typed(""))).toEqual({ color: null, typed: "" });
+    expect(readFormColor(typed("green"))).toEqual({ color: undefined, typed: "green" });
   });
 });
 
@@ -91,7 +117,38 @@ describe("/embed", () => {
     expect(await command.execute(interaction)).toBeNull();
     const form = interaction.showModal.mock.calls[0][0].toJSON();
     expect(form.custom_id).toBe(`embedform:post:${CHANNEL_ID}`);
-    expect(form.components[2].component.value).toBe("#7c5cff");
+    expect(form.components[2].component).toMatchObject({ type: ComponentType.ColorPicker, default: 0x7c5cff });
+  });
+
+  it("opens the form with a box for the colour when Discord turns the picker down", async () => {
+    const command = createEmbedCommand({ guildSettings: settings });
+    const refusedOnce = fakeInteraction();
+    refusedOnce.showModal.mockImplementationOnce(async () => Promise.reject(Object.assign(new Error("Invalid Form Body"), { code: 50035 })));
+    expect(await command.execute(refusedOnce)).toBeNull();
+    expect(refusedOnce.showModal).toHaveBeenCalledTimes(2);
+    expect(refusedOnce.showModal.mock.calls[0][0].toJSON().components[2].component.type).toBe(ComponentType.ColorPicker);
+    expect(refusedOnce.showModal.mock.calls[1][0].toJSON().components[2].component).toMatchObject({ type: ComponentType.TextInput, value: "#7c5cff" });
+
+    // For a while after that, forms open plain at once: there's no time to try twice on every click.
+    const next = fakeInteraction();
+    await command.execute(next);
+    expect(next.showModal).toHaveBeenCalledTimes(1);
+    expect(next.showModal.mock.calls[0][0].toJSON().components[2].component.type).toBe(ComponentType.TextInput);
+
+    // Any other failure is passed on as it is.
+    const broken = fakeInteraction();
+    broken.showModal.mockImplementation(async () => Promise.reject(Object.assign(new Error("Unknown interaction"), { code: 10062 })));
+    await expect(command.execute(broken)).rejects.toThrow("Unknown interaction");
+  });
+
+  it("posts the colour picked in the form", async () => {
+    const command = createEmbedCommand({ guildSettings: settings });
+    const channel = fakeChannel();
+    const interaction = fakeInteraction({ channel, customId: `embedform:post:${CHANNEL_ID}`, fields: { title: "Rules" } });
+    interaction.fields.fields = new Map([["color", { type: ComponentType.ColorPicker, value: 0x00ff00 }]]);
+    interaction.fields.getPickedColor = () => 0x00ff00;
+    expect((await formHandler(command)(interaction)).key).toBe("embedPosted");
+    expect(channel.send.mock.calls[0][0].embeds).toEqual([{ title: "Rules", color: 0x00ff00 }]);
   });
 
   it("refuses members without Manage Messages, and channels they can't post in", async () => {

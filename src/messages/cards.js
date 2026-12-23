@@ -55,6 +55,8 @@ export const MAX_FOLDS = 10;
 export const MAX_FOLD_LABEL = 100;
 export const MAX_MENU_CHOICES = 8;
 export const MAX_MENU_LABEL = 80;
+// The longest address a link button or a link in a menu can open.
+export const MAX_LINK_URL = 512;
 const MAX_ROW_BUTTONS = 5;
 // A picture or button sits beside at most three blocks of text.
 const MAX_BESIDE = 3;
@@ -313,7 +315,7 @@ export function resetCardFallback() {
 // and takes the plain one, the plain layout is used for the next cards too
 // (for PLAIN_LAYOUT_FOR_MS), and the bot's console says so once.
 export async function sendCard(send, message, { logger = defaultLogger, now = Date.now() } = {}) {
-  const newParts = usesNewParts(message.components);
+  const newParts = usesNewParts(message.components ?? []);
   if (newParts && now < plainUntil) {
     return send(plainLayout(message));
   }

@@ -218,6 +218,45 @@ describe("/userinfo", () => {
     expect(open.reply.mock.calls[0][0].flags).toBe(CARD_FLAG);
   });
 
+  it("shows how many messages the member has sent, and to staff when the last one was", async () => {
+    const user = fakeUser();
+    const cardFor = (messages) => buildUserInfoCard({ user, member: fakeMember(user), guild, language: "en", color: 1, messages });
+    expect(factOf(cardFor({ total: 12_345, lastAt: 1_720_000_000_000 }), "Messages")).toBe("12,345 · last one <t:1720000000:R>");
+    expect(factOf(cardFor({ total: 3, lastAt: null }), "Messages")).toBe("3");
+    // Nothing is shown when it isn't known, or the member never wrote.
+    expect(factOf(cardFor(null), "Messages")).toBeUndefined();
+    expect(factOf(cardFor({ total: 0, lastAt: null }), "Messages")).toBeUndefined();
+    expect(factOf(buildUserInfoCard({ user, member: fakeMember(user), guild, language: "de", color: 1, messages: { total: 12_345, lastAt: null } }), "Nachrichten")).toBe("12.345");
+
+    const messageSearch = { activityOf: vi.fn(async () => ({ total: 40, lastAt: 1_720_000_000_000 })) };
+    const [command] = createInfoCommands({ guildSettings: { get: () => undefined }, messageSearch });
+    const ask = async (permissions) => {
+      const interaction = {
+        locale: "en-US",
+        guild: { ...guild, id: GUILD_ID },
+        user,
+        member: fakeMember(user),
+        memberPermissions: new PermissionsBitField(permissions),
+        inCachedGuild: () => true,
+        options: { getUser: () => null, getMember: () => null, getBoolean: () => true },
+        reply: vi.fn(async () => {}),
+      };
+      await command.execute(interaction);
+      return interaction.reply.mock.calls[0][0];
+    };
+    expect(factOf(await ask([PermissionFlagsBits.ManageMessages]), "Messages")).toBe("40 · last one <t:1720000000:R>");
+    // When the last one was says something about channels a member may not see.
+    expect(factOf(await ask([]), "Messages")).toBe("40");
+    expect(messageSearch.activityOf).toHaveBeenCalledWith(expect.objectContaining({ id: GUILD_ID }), user.id);
+
+    // A search that can't answer leaves the line out and the card still goes out.
+    const [quiet] = createInfoCommands({ guildSettings: { get: () => undefined }, messageSearch: { activityOf: async () => null } });
+    const interaction = { locale: "en-US", guild: { ...guild, id: GUILD_ID }, user, member: fakeMember(user), inCachedGuild: () => true, options: { getUser: () => null, getMember: () => null, getBoolean: () => null }, reply: vi.fn(async () => {}) };
+    await quiet.execute(interaction);
+    expect(factOf(interaction.reply.mock.calls[0][0], "Messages")).toBeUndefined();
+    expect(textOf(interaction.reply.mock.calls[0][0])).toContain("Captain");
+  });
+
   it("sends the card without folds when Discord refuses the new layout", async () => {
     const user = fakeUser();
     const [command] = createInfoCommands({ guildSettings: { get: () => undefined } });

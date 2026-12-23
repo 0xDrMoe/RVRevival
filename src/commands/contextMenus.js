@@ -31,7 +31,7 @@ import { ReportStatus } from "../moderation/reports.js";
 import { limitOf } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import { createModlogsView } from "./modlogs.js";
-import { buildUserInfoCard, voiceMsOf } from "./infoCommands.js";
+import { buildUserInfoCard, memberActivity, voiceMsOf } from "./infoCommands.js";
 
 export const REPORT_COMMAND = "Report message";
 export const USER_INFO_COMMAND = "User info";
@@ -102,7 +102,7 @@ export function buildReportMessage({ report, message, reporter, timesReported, h
 // moderation (moderation/moderationService.js), forcedLanguage, logger, now.
 // Without `reports` and `moderation` (registering) only the data is used.
 // `dashboardUrl` (may be unset) adds the dashboard link to case details.
-export function createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl, now = Date.now }) {
+export function createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl, messageSearch = null, now = Date.now }) {
   // The same pages and case details as /modlogs, whose buttons it answers.
   const modlogsView = moderation ? createModlogsView({ store: moderation.store, dashboardUrl, now }) : null;
   const replyPrivately = async (interaction, key, values = {}, status = Status.REFUSED) => {
@@ -277,6 +277,7 @@ export function createContextMenus({ guildSettings, reports, moderation, forcedL
       color: accentColor(guildSettings, interaction.guildId, BRAND_COLOR),
       timeZone: timeZones?.get(interaction.targetUser.id) ?? null,
       voiceMs: voiceMsOf(voiceTime, guildSettings, interaction.guildId, interaction.targetUser),
+      messages: await memberActivity(messageSearch, interaction, interaction.targetUser.id),
     });
     await sendCard((layout) => interaction.reply(withFlags(layout, MessageFlags.Ephemeral)), message);
     return result(Status.SUCCESS);

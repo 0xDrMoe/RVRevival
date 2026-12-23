@@ -139,7 +139,9 @@ export function buildRoleInfoCommandData() {
 // `ownerId`: the bot's owner (members/botOwner.js), who gets their own line.
 // `voiceMs`: their time in this server's voice channels (voice/voiceTime.js),
 // shown from one minute up.
-export function buildUserInfoCard({ user, member, guild, language, color, timeZone = null, voiceMs = 0, now = Date.now(), ownerId = botOwnerId() }) {
+// `messages` is { total, lastAt } from Discord's message search, or null
+// when it isn't known. `lastAt` is only passed for staff (see memberActivity).
+export function buildUserInfoCard({ user, member, guild, language, color, timeZone = null, voiceMs = 0, messages = null, now = Date.now(), ownerId = botOwnerId() }) {
   const text = (key, values) => translate(language, key, values);
 
   const badges = [];
@@ -185,6 +187,11 @@ export function buildUserInfoCard({ user, member, guild, language, color, timeZo
   }
   if (voiceMs >= 60_000) {
     facts.push(["🔊", text("userInfoVoiceTime"), formatVoiceTime(voiceMs)]);
+  }
+  if (messages?.total > 0) {
+    const sent = new Intl.NumberFormat(language).format(messages.total);
+    const last = messages.lastAt ? text("userInfoLastMessage", { when: `<t:${seconds(messages.lastAt)}:R>` }) : null;
+    facts.push(["💬", text("userInfoMessages"), [sent, last].filter(Boolean).join(" · ")]);
   }
 
   const roles = member ? [...(member.roles?.cache?.values?.() ?? [])] : [];
@@ -298,10 +305,24 @@ export function voiceMsOf(voiceTime, guildSettings, guildId, user) {
   return voiceTime && !user.bot && voiceTimeOn(guildSettings, guildId) ? voiceTime.totalFor(guildId, user.id) : 0;
 }
 
+// How many messages a member has sent in the server, for the user info card.
+// Everyone sees the count. When the last one was sent says something about
+// channels the person asking may not see, so only staff (Manage Messages) get
+// that. Null when there is no search or it can't answer quickly.
+export async function memberActivity(messageSearch, interaction, userId) {
+  const activity = await messageSearch?.activityOf(interaction.guild, userId);
+  if (!activity) {
+    return null;
+  }
+  const staff = Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages));
+  return { total: activity.total, lastAt: staff ? activity.lastAt : null };
+}
+
 // Options: guildSettings (for the Branding colour), forcedLanguage,
 // memberLoader (guilds/memberCache.js; one is made if left out),
-// voiceTime (voice/voiceTime.js, for the time in voice on /userinfo)
-export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader = createMemberLoader(), timeZones = noTimeZones, voiceTime }) {
+// voiceTime (voice/voiceTime.js, for the time in voice on /userinfo),
+// messageSearch (moderation/messageSearch.js, for the messages sent on /userinfo)
+export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader = createMemberLoader(), timeZones = noTimeZones, voiceTime, messageSearch = null }) {
   // Checks the server and works out the reply's language and visibility.
   const begin = (interaction) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
@@ -321,7 +342,16 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
     }
     const user = interaction.options.getUser("member") ?? interaction.user;
     const member = interaction.options.getMember("member") ?? (user.id === interaction.user.id ? interaction.member : undefined);
-    const message = buildUserInfoCard({ user, member: member ?? undefined, guild: interaction.guild, language, color: colorOf(interaction.guild), timeZone: timeZones.get(user.id), voiceMs: voiceMsOf(voiceTime, guildSettings, interaction.guildId, user) });
+    const message = buildUserInfoCard({
+      user,
+      member: member ?? undefined,
+      guild: interaction.guild,
+      language,
+      color: colorOf(interaction.guild),
+      timeZone: timeZones.get(user.id),
+      voiceMs: voiceMsOf(voiceTime, guildSettings, interaction.guildId, user),
+      messages: await memberActivity(messageSearch, interaction, user.id),
+    });
     await sendCard((layout) => interaction.reply(withFlags(layout, flags)), message);
     return result(Status.SUCCESS);
   }

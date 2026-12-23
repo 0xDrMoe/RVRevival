@@ -1,7 +1,7 @@
 // Quick embeds from Discord, for when the dashboard's Embed builder is too far:
 //
-//   /embed post [channel]   opens a form (title, description, colour, image,
-//                           footer) and posts the embed as the bot
+//   /embed post [channel]   opens a form (title, description, a colour picker,
+//                           image, footer) and posts the embed as the bot
 //   /embed edit message     opens the same form filled in with an embed the bot
 //                           posted (paste its link or ID) and saves the changes
 //
@@ -12,6 +12,8 @@
 
 import {
   ChannelType,
+  ColorPickerBuilder,
+  ComponentType,
   InteractionContextType,
   LabelBuilder,
   MessageFlags,
@@ -25,13 +27,14 @@ import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { showForm } from "../messages/forms.js";
 import { checkEmbedsTotal, checkMessage, InvalidMessage, LIMITS, messageSummary, parseMessageLink } from "../messages/embedMessage.js";
 import { isModerator } from "../moderation/checks.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { withDescription } from "./moderation.js";
 
 const FORM_PREFIX = "embedform:";
-const FIELDS = ["title", "description", "color", "image", "footer"];
+const TEXT_FIELDS = ["title", "description", "image", "footer"];
 const POST_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks];
 const MEMBER_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
 // Discord refuses longer text inputs.
@@ -74,7 +77,8 @@ export function parseColor(value) {
 export const colorText = (color) => (Number.isInteger(color) ? `#${color.toString(16).padStart(6, "0")}` : "");
 
 // The form. `values` fills it in: { title, description, color, image, footer }.
-export function buildEmbedForm(language, customId, values = {}) {
+// The colour is a colour picker, or with `plain` a box to type a hex code in.
+export function buildEmbedForm(language, customId, values = {}, { plain = false } = {}) {
   const text = (key) => translate(language, key);
   const input = (id, style, max, labelKey) => {
     const field = new TextInputBuilder().setCustomId(id).setStyle(style).setRequired(false).setMaxLength(max);
@@ -83,16 +87,35 @@ export function buildEmbedForm(language, customId, values = {}) {
     }
     return new LabelBuilder().setLabel(text(labelKey)).setTextInputComponent(field);
   };
+  const colorPicker = () => {
+    const picker = new ColorPickerBuilder().setCustomId("color").setRequired(false);
+    const chosen = parseColor(values.color);
+    if (Number.isInteger(chosen)) {
+      picker.setDefaultColor(chosen);
+    }
+    return new LabelBuilder().setLabel(text("embedFormColorPick")).setColorPickerComponent(picker);
+  };
   return new ModalBuilder()
     .setCustomId(customId)
     .setTitle(text(customId.includes(":edit:") ? "embedFormEditTitle" : "embedFormPostTitle").slice(0, 45))
     .addLabelComponents(
       input("title", TextInputStyle.Short, LIMITS.title, "embedFormTitle"),
       input("description", TextInputStyle.Paragraph, Math.min(LIMITS.description, TEXT_INPUT_MAX), "embedFormDescription"),
-      input("color", TextInputStyle.Short, 7, "embedFormColor"),
+      plain ? input("color", TextInputStyle.Short, 7, "embedFormColor") : colorPicker(),
       input("image", TextInputStyle.Short, LIMITS.url, "embedFormImage"),
       input("footer", TextInputStyle.Short, Math.min(LIMITS.footerText, TEXT_INPUT_MAX), "embedFormFooter"),
     );
+}
+
+// The colour a sent form holds, as { color, typed }: picked with the colour
+// picker, or typed as a hex code on a form without one. `color` is a number,
+// null for none, or undefined when what was typed isn't a colour.
+export function readFormColor(fields) {
+  if (fields.fields?.get("color")?.type === ComponentType.ColorPicker) {
+    return { color: fields.getPickedColor("color"), typed: "" };
+  }
+  const typed = fields.getTextInputValue("color")?.trim() ?? "";
+  return { color: parseColor(typed), typed };
 }
 
 // "embedform:post:<channel>" or "embedform:edit:<channel>:<message>".
@@ -175,7 +198,7 @@ export function createEmbedCommand({ guildSettings, forcedLanguage, sentMessages
         return answer(Status.REFUSED, problem, { channel: `<#${channel?.id ?? interaction.channelId}>` });
       }
       const color = colorText(accentColor(guildSettings, interaction.guildId, BRAND_COLOR));
-      await interaction.showModal(buildEmbedForm(language, `${FORM_PREFIX}post:${channel.id}`, { color }));
+      await showForm(interaction, (options) => buildEmbedForm(language, `${FORM_PREFIX}post:${channel.id}`, { color }, options));
       return null;
     }
 
@@ -193,15 +216,8 @@ export function createEmbedCommand({ guildSettings, forcedLanguage, sentMessages
       return answer(Status.REFUSED, found.problem);
     }
     const embed = found.message.embeds[0];
-    await interaction.showModal(
-      buildEmbedForm(language, `${FORM_PREFIX}edit:${channel.id}:${found.message.id}`, {
-        title: embed.title,
-        description: embed.description,
-        color: colorText(embed.color),
-        image: embed.image?.url,
-        footer: embed.footer?.text,
-      }),
-    );
+    const values = { title: embed.title, description: embed.description, color: colorText(embed.color), image: embed.image?.url, footer: embed.footer?.text };
+    await showForm(interaction, (options) => buildEmbedForm(language, `${FORM_PREFIX}edit:${channel.id}:${found.message.id}`, values, options));
     return null;
   }
 
@@ -222,10 +238,10 @@ export function createEmbedCommand({ guildSettings, forcedLanguage, sentMessages
       return answer(Status.REFUSED, problem, { channel: `<#${target.channelId}>` });
     }
 
-    const values = Object.fromEntries(FIELDS.map((id) => [id, interaction.fields.getTextInputValue(id)?.trim() ?? ""]));
-    const color = parseColor(values.color);
+    const values = Object.fromEntries(TEXT_FIELDS.map((id) => [id, interaction.fields.getTextInputValue(id)?.trim() ?? ""]));
+    const { color, typed } = readFormColor(interaction.fields);
     if (color === undefined) {
-      return answer(Status.REFUSED, "embedBadColor", { color: values.color.slice(0, 20) });
+      return answer(Status.REFUSED, "embedBadColor", { color: typed.slice(0, 20) });
     }
     if (!values.title && !values.description && !values.image) {
       return answer(Status.REFUSED, "embedEmpty");

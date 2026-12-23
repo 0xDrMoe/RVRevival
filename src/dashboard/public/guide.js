@@ -285,7 +285,7 @@ const FEATURE_PARTS = [
           ["/softban member [reason] [delete-messages]", "Bans and unbans at once, to wipe their recent messages. Good for spam bots and hacked accounts. (Ban Members)"],
           ["/ban user [reason] [duration] [delete-messages]", "Bans anyone, by mention or ID. Add `duration` (up to `365d`) and the bot lifts it by itself. (Ban Members)"],
           ["/unban user [reason]", "Lifts a ban. Paste the user ID. (Ban Members)"],
-          ["/purge any amount", "Deletes up to 500 recent messages here. Other subcommands keep to one member (`user`), one kind (`bots`, `humans`, `links`, `invites`, `images`, `files`, `embeds`, `mentions`, `text`), their text (`match`, `not`, `startswith`, `endswith`), a range (`after`, `before`, `between`) or repeats (`duplicates`); `reactions` clears reactions. (Manage Messages)"],
+          ["/purge any amount", "Deletes up to 500 recent messages here. Other subcommands keep to one member (`user`), one kind (`bots`, `humans`, `links`, `invites`, `images`, `files`, `embeds`, `mentions`, `text`), their text (`match`, `not`, `startswith`, `endswith`), a range (`after`, `before`, `between`) or repeats (`duplicates`); `reactions` clears reactions, and `everywhere` deletes one member's newest messages in every channel at once. (Manage Messages)"],
           ["/massban users [reason] [delete-messages]", "Bans up to 200 user IDs or mentions at once, after you confirm. One case each, one summary in the mod log. Good after a raid. (Ban Members)"],
           ["/nuke [channel] [reason]", "Resets a channel: makes a fresh copy with the same settings and deletes the old one, after you confirm. The bot's own settings move to the copy. (Manage Channels)"],
         ],
@@ -1262,7 +1262,7 @@ const FEATURE_PARTS = [
         example: ["/play query:never gonna give you up", "/play query:https://open.spotify.com/album/…", "/search query:lofi beats", "/radio station:Radio Paradise", "/music filter name:Nightcore", "/playlist play name:Road trip shuffle:True"],
         tips: [
           "Join a voice channel first; the bot joins yours. While it's playing, you need to be in its channel to control it.",
-          "The **Now playing** message shows how far the song is and has Pause, Skip, Stop, Loop, Queue, Back and Shuffle buttons. Turn these messages off on the **Music** page or with `/music settings announce:False`.",
+          "The **Now playing** card shows the song with its artwork, how far it is, and what's up next under a fold. It has Pause, Skip, Stop and Queue buttons, and a **⋯** menu with Back, Shuffle, Loop, Lyrics, sending the song to your DMs and opening it. Turn these messages off on the **Music** page or with `/music settings announce:False`.",
           "The voice channel's status (the line under its name) shows the song playing, and is cleared when the music stops. A status a member wrote is left alone. Turn it off on the **Music** page or with `/music settings channel-status:False`.",
           "With a DJ role, anyone can still add songs and skip or remove their own, and someone alone with the bot can do anything. Others' skips are votes: by default half the listeners must vote (`vote-skip`, 0 turns votes off). `dj-only` lets only DJs add songs, and `max-length` refuses songs longer than you allow.",
           "The bot leaves 3 minutes after the queue ends or everyone leaves (change it with `leave-after`, 0 to 60, or keep it in 24/7 with `stay`). While nobody is listening, the song pauses and picks up again if someone comes back.",
@@ -1429,7 +1429,7 @@ const FEATURE_PARTS = [
         summary: "Cards about a member, their avatar or a role, the way most bots have them.",
         who: "Everyone.",
         commands: [
-          ["/userinfo [member] [private]", "Also `/whois`. Account age, when they joined, time in voice channels, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out, server muted or deafened in voice, or still to accept the rules. The bot's owner gets a **Bot owner** line."],
+          ["/userinfo [member] [private]", "Also `/whois`. Account age, when they joined, time in voice channels, messages sent, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out, server muted or deafened in voice, or still to accept the rules. The bot's owner gets a **Bot owner** line."],
           ["/avatar [member] [private]", "Their profile picture, server picture and banner, full size, with PNG, JPG, WebP and GIF links."],
           ["/roleinfo role [private]", "The role's colour, members, position, when it was made, whether it shows separately or anyone can mention it, what manages it and its key permissions."],
         ],
@@ -1601,7 +1601,7 @@ const FEATURE_PARTS = [
           "To keep a copy or reuse a message elsewhere, press **Copy JSON** or **Download .json** under the preview.",
         ],
         commands: [
-          ["/embed post [channel]", "Opens a quick form in Discord (title, description, colour, image, footer) and posts the embed."],
+          ["/embed post [channel]", "Opens a quick form in Discord (title, description, a colour picker, image, footer) and posts the embed."],
           ["/embed edit message", "Opens the same form filled in with a bot embed (paste its message link) and saves your changes."],
         ],
         example: ["/embed post channel:#announcements", "/embed edit message:https://discord.com/channels/…"],
