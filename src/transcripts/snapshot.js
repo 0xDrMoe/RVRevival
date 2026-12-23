@@ -8,12 +8,16 @@
 //     users: { id: { name, username, avatar, bot, color } },
 //     channels: { id: name }, roles: { id: { name, color } }, truncated }
 
+import { isCardMessage, readCard } from "../messages/cardText.js";
+
 export const TRANSCRIPT_VERSION = 1;
 // Most the saved data may take; older messages are dropped to fit.
 export const MAX_TRANSCRIPT_DATA = 2_000_000;
 
 const MAX_CONTENT = 4000;
 const MAX_EMBED_TEXT = 2000;
+// A card holds up to 4,000 characters of text.
+const MAX_CARD_TEXT = 4000;
 const MAX_EMBEDS = 5;
 const MAX_ATTACHMENTS = 10;
 
@@ -36,23 +40,50 @@ function snapshotEmbed(embed) {
   };
 }
 
+// A card message (see messages/cardText.js) has no content or embeds. It is
+// saved in the shape of an embed, so the page draws it like one: its text, its
+// stripe colour and its first picture.
+function snapshotCard(card) {
+  return {
+    title: null,
+    url: null,
+    description: clip(card.text, MAX_CARD_TEXT),
+    color: colorHex(card.color),
+    author: null,
+    fields: [],
+    image: clip(card.pictures[0] ?? null, 512),
+    thumbnail: null,
+    footer: null,
+    timestamp: null,
+  };
+}
+
 // One message, from discord.js. Never throws on missing parts.
 export function snapshotMessage(message) {
+  const card = isCardMessage(message) ? readCard(message.components) : null;
+  const attachments = [...(message.attachments?.values?.() ?? [])].map((attachment) => ({
+    name: clip(attachment.name ?? "file", 200),
+    url: clip(attachment.url, 1024),
+    size: attachment.size ?? null,
+    contentType: clip(attachment.contentType, 100),
+    width: attachment.width ?? null,
+    height: attachment.height ?? null,
+  }));
+  // A card's files, with the name and size Discord gives for them, and its
+  // other pictures. Uploads the card shows are attachments already.
+  const attached = new Set(attachments.map((attachment) => attachment.url));
+  const fromCard = [
+    ...(card?.files ?? []).map((file) => ({ name: clip(file.name, 200), url: clip(file.url, 1024), size: file.size, contentType: null, width: null, height: null })),
+    ...(card?.pictures ?? []).slice(1).map((url) => ({ name: "image", url: clip(url, 1024), size: null, contentType: "image/*", width: null, height: null })),
+  ].filter((entry) => entry.url && !attached.has(entry.url));
   return {
     id: message.id,
     authorId: message.author?.id ?? null,
     createdAt: message.createdTimestamp ?? null,
     editedAt: message.editedTimestamp ?? null,
     content: clip(message.content ?? "", MAX_CONTENT) ?? "",
-    embeds: (message.embeds ?? []).slice(0, MAX_EMBEDS).map(snapshotEmbed),
-    attachments: [...(message.attachments?.values?.() ?? [])].slice(0, MAX_ATTACHMENTS).map((attachment) => ({
-      name: clip(attachment.name ?? "file", 200),
-      url: clip(attachment.url, 1024),
-      size: attachment.size ?? null,
-      contentType: clip(attachment.contentType, 100),
-      width: attachment.width ?? null,
-      height: attachment.height ?? null,
-    })),
+    embeds: card ? [snapshotCard(card)] : (message.embeds ?? []).slice(0, MAX_EMBEDS).map(snapshotEmbed),
+    attachments: [...attachments, ...fromCard].slice(0, MAX_ATTACHMENTS),
     stickers: [...(message.stickers?.values?.() ?? [])].map((sticker) => clip(sticker.name, 60)),
     replyTo: message.reference?.messageId ?? null,
     // Joins, pins, thread renames…: shown as a small grey line.
@@ -87,7 +118,8 @@ function mentionNames(messages, guild) {
     for (const user of message.mentions?.users?.values?.() ?? []) {
       users[user.id] = { name: clip(user.globalName ?? user.username ?? "Unknown", 100), username: clip(user.username ?? null, 100), avatar: null, bot: Boolean(user.bot), color: null };
     }
-    for (const id of (message.content ?? "").matchAll(/<#(\d{17,20})>/g)) {
+    const text = isCardMessage(message) ? readCard(message.components).text : (message.content ?? "");
+    for (const id of text.matchAll(/<#(\d{17,20})>/g)) {
       const channel = guild?.channels?.cache?.get(id[1]);
       if (channel && !channels[id[1]]) {
         channels[id[1]] = clip(channel.name, 100);

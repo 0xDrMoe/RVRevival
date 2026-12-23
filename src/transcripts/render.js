@@ -99,8 +99,11 @@ function inline(text, names) {
     const safe = safeUrl(url.replace(/&amp;/g, "&"));
     return safe ? hold(`<a href="${escapeHtml(safe)}" rel="noopener noreferrer nofollow" target="_blank">${label}</a>`) : null;
   };
-  // Masked links [text](url), then bare links.
-  html = html.replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)/g, (match, label, url) => link(url, label) ?? match);
+  // Masked links [text](url), links in <…> (how Discord hides a link's
+  // preview, also inside a masked link), then bare links. "<" and ">" are
+  // "&lt;" and "&gt;" by now.
+  html = html.replace(/\[([^\]\n]{1,200})\]\((?:&lt;)?(https?:\/\/[^\s)]+?)(?:&gt;)?\)/g, (match, label, url) => link(url, label) ?? match);
+  html = html.replace(/&lt;(https?:\/\/[^\s<>\u0001]+?)&gt;/g, (match, url) => link(url, url) ?? match);
   html = html.replace(/(^|[\s(])(https?:\/\/[^\s<\u0001]+[^\s<.,:;"')\]\u0001])/g, (match, before, url) => {
     const linked = link(url, url);
     return linked ? `${before}${linked}` : match;

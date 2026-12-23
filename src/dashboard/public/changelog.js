@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.53.1",
+    date: "2026-12-23",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["Fixed an issue where card messages showed as empty in ticket and purge transcripts.", "Fixed an issue with some links in transcripts."],
+      },
+    ],
+  },
+  {
     version: "3.53.0",
     date: "2026-12-23",
     changes: [
