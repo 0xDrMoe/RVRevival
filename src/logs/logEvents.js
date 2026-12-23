@@ -24,6 +24,7 @@ export const LogEvent = Object.freeze({
   VOICE_LEAVE: "voiceLeave",
   VOICE_MOVE: "voiceMove",
   VOICE_MODERATION: "voiceModeration", // server mute and deafen
+  VOICE_STATUS: "voiceStatus", // a voice channel's status line set, changed or cleared
   // Server changes (from the audit log, with who made them)
   CHANNEL_CREATE: "channelCreate",
   CHANNEL_UPDATE: "channelUpdate", // including permission overwrites
@@ -55,7 +56,7 @@ export const LOG_EVENT_GROUPS = Object.freeze([
   },
   {
     id: "serverVoice",
-    events: [LogEvent.VOICE_JOIN, LogEvent.VOICE_LEAVE, LogEvent.VOICE_MOVE, LogEvent.VOICE_MODERATION],
+    events: [LogEvent.VOICE_JOIN, LogEvent.VOICE_LEAVE, LogEvent.VOICE_MOVE, LogEvent.VOICE_MODERATION, LogEvent.VOICE_STATUS],
   },
   {
     id: "serverChanges",

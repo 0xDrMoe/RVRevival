@@ -9,7 +9,7 @@ import { LOG_ROUTES, ROUTE_DEFAULTS, routeChain } from "../src/logs/logRoutes.js
 import { buildServerChangeEmbed, eventOfAuditEntry, permissionNames } from "../src/logs/serverChanges.js";
 import { buildMessageEditedEmbed, createServerLog, LogEvent } from "../src/logs/serverLog.js";
 import { describeEdit, diffWords } from "../src/logs/textDiff.js";
-import { RecentIds } from "../src/logs/recentIds.js";
+import { markOwnVoiceStatus, RecentIds } from "../src/logs/recentIds.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { fakeLogger } from "./helpers/fakes.js";
 
@@ -348,6 +348,73 @@ describe("server log details", () => {
     await settings.set(GUILD_ID, Setting.LOG_OPTIONS, { logBots: true });
     await serverLog.voiceStateUpdated(voice(null, { member: member({ user: bot }) }), voice(VOICE_ID, { member: member({ user: bot }) }));
     expect(posted()).toHaveLength(2);
+  });
+
+  describe("voice channel statuses", () => {
+    const channel = (status) => ({ id: VOICE_ID, guild, status });
+    const whoSet = (executor = { id: MOD_ID, bot: false }) =>
+      auditTrail.find.mockImplementation(async (_guild, match) => {
+        const entries = [AuditLogEvent.VoiceChannelStatusCreate, AuditLogEvent.VoiceChannelStatusDelete].map((action) => ({ action, targetId: VOICE_ID, executorId: executor.id, executor }));
+        return entries.find(match);
+      });
+
+    it("logs a status being set, changed and cleared, with who did it", async () => {
+      whoSet();
+      await serverLog.voiceStatusUpdated(channel(null), channel("Movie night"));
+      await serverLog.voiceStatusUpdated(channel("Movie night"), channel("Movie `night` 2"));
+      await serverLog.voiceStatusUpdated(channel("Movie `night` 2"), channel(null));
+      const [set, changed, cleared] = posted();
+      expect(set.description).toBe(`**Voice status set** · <#${VOICE_ID}>\n\`Movie night\`\n**By:** <@${MOD_ID}>`);
+      expect(set.footer.text).toBe(`Channel ID ${VOICE_ID} · User ID ${MOD_ID}`);
+      // Typed text can't add formatting of its own.
+      expect(changed.description).toContain("**Voice status changed**");
+      expect(changed.description).toContain("`Movie night` → `Movie 'night' 2`");
+      expect(cleared.description).toContain("**Voice status cleared**");
+      expect(cleared.description).toContain("`Movie 'night' 2`");
+      // Set looks in the audit log for a status being added, cleared for one being removed.
+      expect(auditTrail.find).toHaveBeenCalledTimes(3);
+    });
+
+    it("still logs the change when nobody can say who made it", async () => {
+      await serverLog.voiceStatusUpdated(channel(null), channel("Movie night"));
+      expect(posted()[0].description).toBe(`**Voice status set** · <#${VOICE_ID}>\n\`Movie night\``);
+      // Nothing changed (Discord repeats itself): nothing posted.
+      await serverLog.voiceStatusUpdated(channel("Movie night"), channel("Movie night"));
+      await serverLog.voiceStatusUpdated(channel(null), channel(""));
+      expect(posted()).toHaveLength(1);
+    });
+
+    it("leaves out the song statuses the bot sets itself", async () => {
+      markOwnVoiceStatus(VOICE_ID, "🎵 Song · Band");
+      await serverLog.voiceStatusUpdated(channel(null), channel("🎵 Song · Band"));
+      markOwnVoiceStatus(VOICE_ID, null);
+      await serverLog.voiceStatusUpdated(channel("🎵 Song · Band"), channel(null));
+      // And anything the audit log puts down to the bot.
+      whoSet({ id: BOT_ID, bot: true });
+      await serverLog.voiceStatusUpdated(channel(null), channel("Set some other way"));
+      expect(logChannel.send).not.toHaveBeenCalled();
+    });
+
+    it("skips other bots unless asked, ignored channels, ignored roles and the switched-off event", async () => {
+      whoSet({ id: "300000000000000077", bot: true });
+      await serverLog.voiceStatusUpdated(channel(null), channel("By a bot"));
+      expect(posted()).toHaveLength(0);
+      await settings.set(GUILD_ID, Setting.LOG_OPTIONS, { logBots: true });
+      await serverLog.voiceStatusUpdated(channel(null), channel("By a bot"));
+      expect(posted()).toHaveLength(1);
+
+      whoSet();
+      guild.members.cache.set(MOD_ID, member({ id: MOD_ID, roles: roles(ROLE_ID) }));
+      await settings.set(GUILD_ID, Setting.LOG_IGNORED_ROLES, [ROLE_ID]);
+      await serverLog.voiceStatusUpdated(channel(null), channel("By an ignored role"));
+      await settings.clear(GUILD_ID, Setting.LOG_IGNORED_ROLES);
+      await settings.set(GUILD_ID, Setting.LOG_IGNORED_CHANNELS, [VOICE_ID]);
+      await serverLog.voiceStatusUpdated(channel(null), channel("In an ignored channel"));
+      await settings.clear(GUILD_ID, Setting.LOG_IGNORED_CHANNELS);
+      await settings.set(GUILD_ID, Setting.DISABLED_LOG_EVENTS, [LogEvent.VOICE_STATUS]);
+      await serverLog.voiceStatusUpdated(channel(null), channel("Switched off"));
+      expect(posted()).toHaveLength(1);
+    });
   });
 
   it("skips voice in ignored channels and members with ignored roles", async () => {

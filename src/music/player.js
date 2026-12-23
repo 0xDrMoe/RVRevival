@@ -22,11 +22,13 @@ import {
   StreamType,
   VoiceConnectionStatus,
 } from "@discordjs/voice";
-import { ChannelType } from "discord.js";
+import { ChannelType, GatewayRequestChannelInfoField } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
+import { markOwnVoiceStatus } from "../logs/recentIds.js";
 import { limitOf } from "../plans/plans.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
 import { canPost, deleteMessage } from "../utils/rateLimits.js";
+import { canSetStatus, statusLine } from "./channelStatus.js";
 import { normalizeMusic } from "./config.js";
 import { filterSpeed } from "./filters.js";
 import { MusicError } from "./net.js";
@@ -50,6 +52,8 @@ const SKIP_NOTE_MS = 2 * 60_000;
 const SKIP_NOTE_LINES = 10;
 // Songs kept for /music back.
 const MAX_HISTORY = 20;
+// How long to wait for Discord to say which voice channels have a status.
+const CHANNEL_INFO_MS = 5_000;
 export const DEFAULT_MAX_PLAYERS = 25;
 
 // The voice functions, swappable in tests.
@@ -106,6 +110,11 @@ export function createMusic({
     #forced = null;
     // The last "Couldn't play" message, added to while songs keep failing.
     #skipNote = null;
+    // The status the bot gave the voice channel (music/channelStatus.js), or
+    // null. A status someone wrote themselves is never replaced or cleared.
+    #status = null;
+    // Discord refused a status: not tried again this session.
+    #statusRefused = false;
 
     constructor({ guild, channel, textChannel }) {
       this.guild = guild;
@@ -196,6 +205,7 @@ export function createMusic({
         }
       });
       this.connection.subscribe(this.audioPlayer);
+      this.#learnStatuses();
       try {
         await voice.entersState(this.connection, VoiceConnectionStatus.Ready, JOIN_TIMEOUT_MS);
       } catch {
@@ -260,6 +270,7 @@ export function createMusic({
       this.paused = false;
       this.#offsetMs = forced?.startMs ?? 0;
       if (!next) {
+        this.#showStatus(null);
         await this.#clearNowPlaying();
         this.#scheduleLeave("done");
         return;
@@ -285,6 +296,7 @@ export function createMusic({
         this.#applyBitrate();
         this.audioPlayer.play(this.#resource);
         this.#startedAt = Date.now();
+        this.#showStatus(this.current);
         if (forced?.refresh && this.#nowPlaying) {
           this.#refreshNowPlaying();
         } else {
@@ -412,6 +424,53 @@ export function createMusic({
       if (message) {
         await deleteMessage(message).catch(() => message.edit({ components: [] }).catch(() => {}));
       }
+    }
+
+    // Asks Discord which voice channels have a status already, so the first
+    // song doesn't replace one a member wrote (discord.js only learns of a
+    // status when it changes, or when asked).
+    #learnStatuses() {
+      if (!this.settings.channelStatus || typeof this.guild.requestChannelInfo !== "function") {
+        return;
+      }
+      this.guild.requestChannelInfo({ fields: [GatewayRequestChannelInfoField.Status], time: CHANNEL_INFO_MS }).catch(() => {});
+    }
+
+    // Shows `track` as the voice channel's status, or (null) takes the bot's
+    // status away again. Never throws, and nothing has to wait for it: the
+    // promise it returns is only for a shutdown, which lets the request finish.
+    #showStatus(track) {
+      const channel = this.voiceChannel;
+      const text = track && this.settings.channelStatus ? statusLine(track) : null;
+      const mine = this.#status;
+      // Nothing of the bot's to take away, or the same song again (loop).
+      if (text === mine || this.#statusRefused || !canSetStatus(channel)) {
+        return Promise.resolve();
+      }
+      // Someone wrote a status of their own: it stays.
+      if (channel.status && channel.status !== mine) {
+        this.#status = null;
+        return Promise.resolve();
+      }
+      this.#status = text;
+      markOwnVoiceStatus(channel.id, text);
+      return channel.setStatus(text).catch((error) => {
+        this.#status = null;
+        this.#statusRefused = true;
+        logger.warn("Couldn't set the voice channel's status", { guildId: this.guildId, error: error?.message });
+      });
+    }
+
+    // The bot was moved to another voice channel: its status moves with it.
+    moved(channelId) {
+      if (channelId === this.channelId) {
+        return;
+      }
+      this.#showStatus(null);
+      // Whatever became of it there, the new channel has none of the bot's yet.
+      this.#status = null;
+      this.channelId = channelId;
+      this.#showStatus(this.current);
     }
 
     #remember(track) {
@@ -685,13 +744,17 @@ export function createMusic({
       }
     }
 
-    // Stops everything and leaves the channel.
+    // Stops everything and leaves the channel. Returns a promise that
+    // settles once the voice channel's status is cleared (for a shutdown;
+    // nothing else needs to wait).
     destroy() {
       if (this.#destroyed) {
-        return;
+        return Promise.resolve();
       }
       this.#destroyed = true;
       this.#cancelLeave();
+      // Before leaving: afterwards Discord wants Manage Channels for it too.
+      const statusCleared = this.#showStatus(null);
       this.queue = [];
       this.current = null;
       this.#audio?.stop();
@@ -708,6 +771,7 @@ export function createMusic({
       if (players.get(this.guildId) === this) {
         players.delete(this.guildId);
       }
+      return statusCleared;
     }
   }
 
@@ -757,7 +821,7 @@ export function createMusic({
           player.destroy();
           return;
         }
-        player.channelId = after.channelId;
+        player.moved(after.channelId);
         player.listenersChanged();
         return;
       }
@@ -771,10 +835,10 @@ export function createMusic({
       this.get(guildId)?.destroy();
     },
 
-    stopAll() {
-      for (const player of [...players.values()]) {
-        player.destroy();
-      }
+    // Ends every session (the bot is shutting down). The promise settles
+    // once the voice channels' statuses are cleared.
+    async stopAll() {
+      await Promise.allSettled([...players.values()].map((player) => player.destroy()));
     },
   };
 }

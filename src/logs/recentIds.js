@@ -55,3 +55,14 @@ export const memberChangeKey = (guildId, userId) => `${guildId}:${userId}`;
 export function markLoggedMemberChange(guildId, ...userIds) {
   loggedMemberChanges.add(userIds.flat().map((userId) => memberChangeKey(guildId, userId)));
 }
+
+// Voice channel statuses the bot just set or cleared itself (the song playing,
+// music/player.js), so the server log only reports the ones people write.
+export const ownVoiceStatuses = new RecentIds({ ttlMs: 60_000 });
+
+export const voiceStatusKey = (channelId, status) => `${channelId}:${status ?? ""}`;
+
+// Call right before setting (or, with null, clearing) the status.
+export function markOwnVoiceStatus(channelId, status) {
+  ownVoiceStatuses.add(voiceStatusKey(channelId, status));
+}

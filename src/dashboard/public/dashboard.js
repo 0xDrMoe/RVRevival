@@ -38,7 +38,7 @@ import {
 const LOG_EVENT_GROUPS = [
   { id: "serverMessages", events: ["messageEdit", "messageDelete", "bulkDelete", "messagePin"] },
   { id: "serverMembers", events: ["memberJoin", "memberLeave", "memberUpdate", "memberProfile", "memberBoost"] },
-  { id: "serverVoice", events: ["voiceJoin", "voiceLeave", "voiceMove", "voiceModeration"] },
+  { id: "serverVoice", events: ["voiceJoin", "voiceLeave", "voiceMove", "voiceModeration", "voiceStatus"] },
   {
     id: "serverChanges",
     events: [
@@ -6152,7 +6152,7 @@ export async function showBirthdays(guildId) {
 // --- Music ---------------------------------------------------------------------
 
 // As in music/config.js.
-const MUSIC_DEFAULTS = { djRoleId: null, djOnly: false, voteSkipPercent: 50, maxSongMinutes: 0, stay247: false, defaultVolume: 80, maxQueue: 200, announce: true, leaveAfterMinutes: 3 };
+const MUSIC_DEFAULTS = { djRoleId: null, djOnly: false, voteSkipPercent: 50, maxSongMinutes: 0, stay247: false, defaultVolume: 80, maxQueue: 200, announce: true, leaveAfterMinutes: 3, channelStatus: true };
 const MUSIC_LIMITS = { volume: [1, 150], queue: [10, 500], leave: [0, 60], voteSkip: [0, 100], maxLength: [0, 720] };
 
 function readMusic(form) {
@@ -6172,6 +6172,7 @@ function readMusic(form) {
     maxQueue: whole("#musicQueue", MUSIC_DEFAULTS.maxQueue),
     announce: form.querySelector("#musicAnnounce").checked,
     leaveAfterMinutes: whole("#musicLeave", MUSIC_DEFAULTS.leaveAfterMinutes),
+    channelStatus: form.querySelector("#musicChannelStatus").checked,
   };
 }
 
@@ -6203,6 +6204,7 @@ export async function showMusic(guildId) {
         toggle("musicDjOnly", "musicDjOnly", "musicDjOnlyHelp", music.djOnly),
         h("div", { class: "rule-body" }, field("musicVoteSkip", "musicVoteSkipHelp", number("musicVoteSkip", music.voteSkipPercent, MUSIC_LIMITS.voteSkip))),
         toggle("musicAnnounce", "musicAnnounce", "musicAnnounceHelp", music.announce),
+        toggle("musicChannelStatus", "musicChannelStatus", "musicChannelStatusHelp", music.channelStatus),
       ),
       card(
         t("musicSectionPlayback"),

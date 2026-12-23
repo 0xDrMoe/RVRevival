@@ -224,10 +224,17 @@ describe("/music", () => {
       maxQueue: 200,
       announce: true,
       leaveAfterMinutes: 3,
+      channelStatus: true,
     });
     expect(lastText(admin)).toContain(`DJ role: <@&${DJ}>`);
+    expect(lastText(admin)).toContain("Channel status: on");
 
-    const reset = fakeInteraction({ sub: "settings", options: { "no-dj-role": true, volume: 80 }, permissions: [PermissionFlagsBits.ManageGuild] });
+    const status = fakeInteraction({ sub: "settings", options: { "channel-status": false }, permissions: [PermissionFlagsBits.ManageGuild] });
+    await commands.get("music").execute(status);
+    expect(guildSettings.set).toHaveBeenLastCalledWith(GUILD, Setting.MUSIC, expect.objectContaining({ channelStatus: false }));
+    expect(lastText(status)).toContain("Channel status: off");
+
+    const reset = fakeInteraction({ sub: "settings", options: { "no-dj-role": true, volume: 80, "channel-status": true }, permissions: [PermissionFlagsBits.ManageGuild] });
     await commands.get("music").execute(reset);
     expect(guildSettings.set).toHaveBeenLastCalledWith(GUILD, Setting.MUSIC, null);
   });

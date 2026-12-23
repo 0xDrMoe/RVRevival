@@ -6,7 +6,8 @@
 //   Members    joins (account age, the invite used), leaves (time in the
 //              server, roles), nickname, role and timeout changes (and who made
 //              them), name and avatar changes, boosts
-//   Voice      joins, leaves (time spent), moves, server mutes and deafens
+//   Voice      joins, leaves (time spent), moves, server mutes and deafens,
+//              a voice channel's status set, changed or cleared (and by whom)
 //   Server     channels, permissions, roles, server settings, emojis and
 //              stickers, invites, webhooks, threads, events, bots and apps,
 //              AutoMod rules: what changed and who changed it (serverChanges.js)
@@ -34,7 +35,7 @@ import { noAuditTrail } from "./auditTrail.js";
 import { buildLogEntry, byLine, capList, formatDuration, LogColor } from "./logEntry.js";
 import { DEFAULT_LOG_OPTIONS, LogEvent, logOptionsOf } from "./logEvents.js";
 import { noInviteTracker } from "./inviteTracker.js";
-import { loggedMemberChanges as defaultLoggedMemberChanges, memberChangeKey } from "./recentIds.js";
+import { loggedMemberChanges as defaultLoggedMemberChanges, memberChangeKey, ownVoiceStatuses, voiceStatusKey } from "./recentIds.js";
 import { normalizeLogRoutes } from "./logRoutes.js";
 import { buildServerChangeEmbed, channelOfAuditEntry, eventOfAuditEntry } from "./serverChanges.js";
 import { applyMedia, embedPicturesOf, isImage, mediaForEntry, safeFileName, saveAttachments, stickersOf } from "./messageMedia.js";
@@ -433,6 +434,32 @@ export function buildVoiceEmbed(kind, oldState, newState, options = DEFAULT_LOG_
   );
 }
 
+// A voice channel's status (the line under its name) was set, changed or
+// cleared. `before` is null when it had none, or the bot doesn't know what it
+// was. `by` is the audit log entry saying who did it, if known.
+export function buildVoiceStatusEmbed(channel, before, after, options = DEFAULT_LOG_OPTIONS, { by } = {}) {
+  const kind = !after ? "cleared" : before ? "changed" : "set";
+  const lines = [];
+  if (before && after) {
+    lines.push(`${quote(before)} → ${quote(after)}`);
+  } else if (before || after) {
+    lines.push(quote(before ?? after));
+  }
+  if (by) {
+    lines.push(byLine(by));
+  }
+  return buildLogEntry(
+    {
+      color: kind === "cleared" ? LogColor.left : kind === "changed" ? LogColor.changed : LogColor.voice,
+      title: `**Voice status ${kind}** · <#${channel.id}>`,
+      lines,
+      user: by?.executor,
+      ids: [`Channel ID ${channel.id}`, ...(by?.executorId ? [`User ID ${by.executorId}`] : [])],
+    },
+    options,
+  );
+}
+
 // --- The log ----------------------------------------------------------------------
 
 // Options:
@@ -790,6 +817,31 @@ export function createServerLog({
       }
     },
 
+    // A voice channel's status changed. The bot's own (the song playing,
+    // music/player.js) isn't news.
+    async voiceStatusUpdated(oldChannel, newChannel) {
+      const guild = newChannel?.guild;
+      const before = oldChannel?.status || null;
+      const after = newChannel?.status || null;
+      if (!guild || before === after || ownVoiceStatuses.has(voiceStatusKey(newChannel.id, after))) {
+        return;
+      }
+      if (!wants(guild, LogEvent.VOICE_STATUS, { channel: newChannel })) {
+        return;
+      }
+      const action = after ? AuditLogEvent.VoiceChannelStatusCreate : AuditLogEvent.VoiceChannelStatusDelete;
+      const by = await findWho(guild, (entry) => entry.action === action && entry.targetId === newChannel.id);
+      if (by?.executorId) {
+        const skipped =
+          isMe(guild, by.executorId) || (by.executor?.bot && skipsBots(guild)) || !wants(guild, LogEvent.VOICE_STATUS, { channel: newChannel, userId: by.executorId });
+        if (skipped) {
+          return;
+        }
+      }
+      const embed = buildVoiceStatusEmbed(newChannel, before, after, optionsOf(guild), { by });
+      await post(guild, LogEvent.VOICE_STATUS, () => ({ embed }));
+    },
+
     // A new audit log entry: server changes (channels, roles, settings…).
     async auditLogEntry(entry, guild) {
       const event = eventOfAuditEntry(entry);
@@ -824,5 +876,6 @@ export const noServerLog = Object.freeze({
   memberUpdated: async () => {},
   userUpdated: async () => {},
   voiceStateUpdated: async () => {},
+  voiceStatusUpdated: async () => {},
   auditLogEntry: async () => {},
 });

@@ -124,7 +124,8 @@ export function buildMusicCommandData() {
         .addIntegerOption((option) => withDescription(option.setName("volume"), "musicDefaultVolumeOptionDescription").setMinValue(MIN_VOLUME).setMaxValue(MAX_VOLUME))
         .addIntegerOption((option) => withDescription(option.setName("queue-size"), "musicQueueSizeOptionDescription").setMinValue(MIN_QUEUE).setMaxValue(MAX_QUEUE))
         .addBooleanOption((option) => withDescription(option.setName("announce"), "musicAnnounceOptionDescription"))
-        .addIntegerOption((option) => withDescription(option.setName("leave-after"), "musicLeaveAfterOptionDescription").setMinValue(0).setMaxValue(MAX_LEAVE_MINUTES)),
+        .addIntegerOption((option) => withDescription(option.setName("leave-after"), "musicLeaveAfterOptionDescription").setMinValue(0).setMaxValue(MAX_LEAVE_MINUTES))
+        .addBooleanOption((option) => withDescription(option.setName("channel-status"), "musicChannelStatusOptionDescription")),
     )
     .toJSON();
 }
@@ -468,6 +469,7 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
       ...given(options.getInteger("queue-size"), "maxQueue"),
       ...given(options.getBoolean("announce"), "announce"),
       ...given(options.getInteger("leave-after"), "leaveAfterMinutes"),
+      ...given(options.getBoolean("channel-status"), "channelStatus"),
     };
     const onOff = (on) => text(on ? "musicOn" : "musicOff");
     const show = (config, key) =>
@@ -481,6 +483,7 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
         queue: config.maxQueue,
         announce: onOff(config.announce),
         leave: config.leaveAfterMinutes,
+        status: onOff(config.channelStatus),
       });
     if (Object.keys(changes).length === 0) {
       return show(saved, "musicSettingsShow");

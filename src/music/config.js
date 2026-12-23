@@ -19,6 +19,8 @@
 //   announce           post a "Now playing" message for every song.
 //   leaveAfterMinutes  how long the bot stays when the queue is done or
 //                      nobody is listening, 0 to 60 (unless stay247).
+//   channelStatus      show the song playing as the voice channel's status,
+//                      the line under its name (music/channelStatus.js).
 
 import { ceilingFor } from "../dashboard/public/planLimits.js";
 
@@ -40,6 +42,7 @@ export const DEFAULT_MUSIC = Object.freeze({
   maxQueue: 200,
   announce: true,
   leaveAfterMinutes: 3,
+  channelStatus: true,
 });
 
 const SNOWFLAKE = /^\d{17,20}$/;
@@ -65,6 +68,7 @@ export function normalizeMusic(saved) {
     maxQueue: wholeIn(value.maxQueue, MIN_QUEUE, MAX_QUEUE) ? value.maxQueue : DEFAULT_MUSIC.maxQueue,
     announce: value.announce !== false,
     leaveAfterMinutes: wholeIn(value.leaveAfterMinutes, 0, MAX_LEAVE_MINUTES) ? value.leaveAfterMinutes : DEFAULT_MUSIC.leaveAfterMinutes,
+    channelStatus: value.channelStatus !== false,
   };
 }
 
@@ -110,6 +114,9 @@ export function checkMusic(value, { isRole }) {
   if (!wholeIn(merged.leaveAfterMinutes, 0, MAX_LEAVE_MINUTES)) {
     throw new InvalidMusic(`The bot waits 0 to ${MAX_LEAVE_MINUTES} minutes before leaving.`);
   }
+  if (typeof merged.channelStatus !== "boolean") {
+    throw new InvalidMusic("The voice channel status is on or off.");
+  }
   const clean = Object.fromEntries(KEYS.map((key) => [key, merged[key]]));
   return KEYS.every((key) => clean[key] === DEFAULT_MUSIC[key]) ? null : clean;
 }
@@ -125,6 +132,7 @@ export function describeMusic(value) {
     `volume ${config.defaultVolume}%`,
     `queue ${config.maxQueue}`,
     `now playing ${config.announce ? "on" : "off"}`,
+    `channel status ${config.channelStatus ? "on" : "off"}`,
     config.stay247 ? "24/7" : config.leaveAfterMinutes === 0 ? "leaves right away" : `leaves after ${config.leaveAfterMinutes} min`,
   ].join(" · ");
 }
