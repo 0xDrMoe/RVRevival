@@ -54,6 +54,14 @@ describe("featureNeeds", () => {
     expect(needs.filter((need) => need.optional).flatMap((need) => need.permissions).sort()).toEqual(["ManageWebhooks", "ViewAuditLog"]);
   });
 
+  it("asks for the voice status permission as an extra for music, unless that's switched off", () => {
+    expect(featureNeeds({ [Setting.MUSIC]: { defaultVolume: 50 } })).toEqual([
+      { feature: "music", permissions: ["Connect", "Speak"], channelId: null, optional: false },
+      { feature: "music", permissions: ["SetVoiceChannelStatus"], channelId: null, optional: true },
+    ]);
+    expect(featureNeeds({ [Setting.MUSIC]: { channelStatus: false } })).toEqual([{ feature: "music", permissions: ["Connect", "Speak"], channelId: null, optional: false }]);
+  });
+
   it("checks ticket channels in their category, and thread panels in the panel channel", () => {
     const threads = featureNeeds({ [Setting.TICKETS]: { channelId: TICKETS } });
     expect(threads).toEqual([expect.objectContaining({ feature: "tickets", channelId: TICKETS, permissions: expect.arrayContaining(["CreatePrivateThreads"]) })]);

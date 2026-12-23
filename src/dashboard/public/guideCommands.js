@@ -2287,7 +2287,7 @@ export const COMMAND_PARTS = [
           { usage: "/music lyrics [query]", what: "Shows the song's lyrics, from LRCLIB. Only you see them.", options: [["query", "Another song to look up instead, like `Artist - Title`."]] },
           { usage: "/music grab", what: "Sends you the song playing in a DM, with its link, so you can find it later.", options: [] },
           {
-            usage: "/music settings [dj-role] [no-dj-role] [dj-only] [vote-skip] [max-length] [stay] [volume] [queue-size] [announce] [leave-after]",
+            usage: "/music settings [dj-role] [no-dj-role] [dj-only] [vote-skip] [max-length] [stay] [volume] [queue-size] [announce] [leave-after] [channel-status]",
             what: "With no options, shows the music settings; with some, changes them. **Admins.**",
             options: [
               ["dj-role", "Only this role (and **Manage Server**) can skip, stop or change the queue while others are listening."],
@@ -2300,6 +2300,7 @@ export const COMMAND_PARTS = [
               ["queue-size", "How many songs the queue holds, 10 to 500. 200 by default."],
               ["announce", "`False` stops the **Now playing** message for every song."],
               ["leave-after", "Minutes the bot stays when the queue is done or nobody is listening, 0 to 60. 3 by default."],
+              ["channel-status", "`False` stops the bot showing the song playing as the voice channel's status."],
             ],
           },
         ],

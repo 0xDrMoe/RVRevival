@@ -1050,6 +1050,7 @@ async function start() {
     client.on(Events.GuildDelete, (guild) => storeSafely("forgetting a server's messages", () => serverLog.guildDeleted(guild.id)));
     client.on(Events.ThreadDelete, (thread) => storeSafely("forgetting a thread's messages", () => serverLog.channelDeleted(thread.id)));
     client.on(Events.VoiceStateUpdate, safely("the voice log", (before, after) => serverLog.voiceStateUpdated(before, after)));
+    client.on(Events.VoiceChannelStatusUpdate, safely("the voice status log", (before, after) => serverLog.voiceStatusUpdated(before, after)));
     client.on(
       Events.UserUpdate,
       safely("a profile change", (before, after) =>
@@ -1215,7 +1216,7 @@ async function start() {
       voiceTime.stop();
       automod.stop();
       automation.stop();
-      music.stopAll();
+      const musicStopped = music.stopAll();
       clearInterval(heartbeat);
       clearInterval(guildListSync);
       clearInterval(dbHousekeeping);
@@ -1230,6 +1231,8 @@ async function start() {
       }
       // A shutdown that hangs (Discord not answering) still ends.
       setTimeout(() => process.exit(0), SHUTDOWN_GRACE_MS).unref();
+      // Lets the voice channels' song statuses be cleared before the connection goes.
+      await musicStopped;
       await client?.destroy().catch(() => {});
       errorTracker.stop();
       closeDatabase(db);

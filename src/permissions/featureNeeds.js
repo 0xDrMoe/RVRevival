@@ -24,6 +24,7 @@ import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeStarboard } from "../community/starboard.js";
 import { Announce, normalizeLeveling } from "../leveling/config.js";
 import { normalizeRolePersist } from "../members/rolePersistence.js";
+import { normalizeMusic } from "../music/config.js";
 import { normalizeWarnThresholds } from "../moderation/warnThresholds.js";
 import { normalizeQuoteOptions } from "../quotes/options.js";
 import { normalizeAntiNuke, Punishment } from "../raid/antiNuke.js";
@@ -296,6 +297,10 @@ export function featureNeeds(settings = {}) {
   safely(() => {
     if (settings[Setting.MUSIC] && typeof settings[Setting.MUSIC] === "object") {
       add("music", ["Connect", "Speak"]);
+      // The song as the voice channel's status: music plays without it.
+      if (normalizeMusic(settings[Setting.MUSIC]).channelStatus) {
+        add("music", ["SetVoiceChannelStatus"], SERVER, true);
+      }
     }
   });
 

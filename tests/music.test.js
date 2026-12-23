@@ -2,6 +2,9 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { AudioPlayerStatus, VoiceConnectionStatus } from "@discordjs/voice";
+import { ChannelType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { ownVoiceStatuses, voiceStatusKey } from "../src/logs/recentIds.js";
+import { canSetStatus, MAX_STATUS, statusLine } from "../src/music/channelStatus.js";
 import { createBandcamp, readSearchResults, readTralbum } from "../src/music/bandcamp.js";
 import { createCatalogs, parseCatalogLink, readSpotifyEmbed } from "../src/music/catalogs.js";
 import { checkMusic, DEFAULT_MUSIC, describeMusic, InvalidMusic, normalizeMusic } from "../src/music/config.js";
@@ -58,6 +61,9 @@ describe("music settings", () => {
     expect(normalizeMusic(undefined)).toEqual(DEFAULT_MUSIC);
     expect(normalizeMusic({ djRoleId: "nope", defaultVolume: 999, maxQueue: 3, announce: "yes", leaveAfterMinutes: -1 })).toEqual(DEFAULT_MUSIC);
     expect(normalizeMusic({ djRoleId: "123456789012345678", defaultVolume: 50, announce: false })).toMatchObject({ djRoleId: "123456789012345678", defaultVolume: 50, announce: false });
+    // The channel status is on unless it was switched off.
+    expect(normalizeMusic({ channelStatus: "no" }).channelStatus).toBe(true);
+    expect(normalizeMusic({ channelStatus: false }).channelStatus).toBe(false);
   });
 
   it("checks input and saves nothing for the defaults", () => {
@@ -70,17 +76,19 @@ describe("music settings", () => {
     expect(() => checkMusic({ maxQueue: 9 }, { isRole })).toThrow(InvalidMusic);
     expect(() => checkMusic({ leaveAfterMinutes: 61 }, { isRole })).toThrow(InvalidMusic);
     expect(() => checkMusic({ announce: 1 }, { isRole })).toThrow(InvalidMusic);
+    expect(() => checkMusic({ channelStatus: "off" }, { isRole })).toThrow(InvalidMusic);
+    expect(checkMusic({ channelStatus: false }, { isRole })).toEqual({ ...DEFAULT_MUSIC, channelStatus: false });
     expect(() => checkMusic({ extra: true }, { isRole })).toThrow(InvalidMusic);
     expect(() => checkMusic([], { isRole })).toThrow(InvalidMusic);
   });
 
   it("describes them for the logs", () => {
-    expect(describeMusic(null)).toBe("no DJ role · vote skip 50% · any length · volume 80% · queue 200 · now playing on · leaves after 3 min");
+    expect(describeMusic(null)).toBe("no DJ role · vote skip 50% · any length · volume 80% · queue 200 · now playing on · channel status on · leaves after 3 min");
     expect(describeMusic({ djRoleId: "123456789012345678", announce: false, leaveAfterMinutes: 0 })).toBe(
-      "DJ <@&123456789012345678> · vote skip 50% · any length · volume 80% · queue 200 · now playing off · leaves right away",
+      "DJ <@&123456789012345678> · vote skip 50% · any length · volume 80% · queue 200 · now playing off · channel status on · leaves right away",
     );
-    expect(describeMusic({ djRoleId: "123456789012345678", djOnly: true, voteSkipPercent: 0, maxSongMinutes: 10, stay247: true })).toBe(
-      "DJ <@&123456789012345678> · DJ only · vote skip off · songs up to 10 min · volume 80% · queue 200 · now playing on · 24/7",
+    expect(describeMusic({ djRoleId: "123456789012345678", djOnly: true, voteSkipPercent: 0, maxSongMinutes: 10, stay247: true, channelStatus: false })).toBe(
+      "DJ <@&123456789012345678> · DJ only · vote skip off · songs up to 10 min · volume 80% · queue 200 · now playing on · channel status off · 24/7",
     );
   });
 });
@@ -1178,5 +1186,160 @@ describe("sound quality", () => {
     voice.players[0].finish();
     await flush();
     expect(setBitrate).toHaveBeenLastCalledWith(104_000);
+  });
+});
+
+// --- The voice channel's status ------------------------------------------------------
+
+describe("the song as the voice channel's status", () => {
+  const SET_STATUS = PermissionFlagsBits.SetVoiceChannelStatus;
+  const MANAGE = PermissionFlagsBits.ManageChannels;
+
+  // A server whose voice channel has a status the bot can set. `allowed` is
+  // what the bot may do there; Discord's answer is `setStatus`.
+  function statusSetup({ music = null, allowed = [SET_STATUS], type = ChannelType.GuildVoice } = {}) {
+    const all = setup({ music });
+    const { guild, voiceChannel } = all;
+    const me = { id: "bot", voice: { channelId: voiceChannel.id } };
+    guild.members.me = me;
+    guild.requestChannelInfo = vi.fn(async () => new Map());
+    const withStatus = (channel) =>
+      Object.assign(channel, {
+        guild,
+        type,
+        status: null,
+        permissionsFor: () => new PermissionsBitField(allowed),
+        // Discord tells the bot about the change, as it does for anyone's.
+        setStatus: vi.fn(async (status) => {
+          channel.status = status;
+        }),
+      });
+    withStatus(voiceChannel);
+    const other = withStatus({ id: "vc2", members: new Map(voiceChannel.members) });
+    guild.channels.cache.set(other.id, other);
+    return { ...all, me, other };
+  }
+
+  const playing = async (context, ...titles) => {
+    const player = await context.manager.join({ guild: context.guild, channel: context.voiceChannel, textChannel: context.textChannel });
+    player.add(titles.map((title) => makeTrack({ title, artist: "Band", source: Source.SOUNDCLOUD, stream: { id: title } })), { requestedBy: "u0" });
+    await flush();
+    return player;
+  };
+  const next = async (context) => {
+    context.voice.players[0].finish();
+    await flush();
+  };
+
+  it("writes the status line for songs and for radio", () => {
+    expect(statusLine(makeTrack({ title: "One More Time", artist: "Daft Punk" }))).toBe("🎵 One More Time · Daft Punk");
+    expect(statusLine(makeTrack({ title: "Untitled upload" }))).toBe("🎵 Untitled upload");
+    expect(statusLine(makeTrack({ title: "Radio Paradise", live: true }))).toBe("📻 Radio Paradise");
+    expect(statusLine({ title: "x".repeat(600), artist: "" }).length).toBe(MAX_STATUS);
+  });
+
+  it("shows each song as it starts and clears the status when the queue is done", async () => {
+    const context = statusSetup();
+    await playing(context, "First", "Second");
+    expect(context.guild.requestChannelInfo).toHaveBeenCalledWith(expect.objectContaining({ fields: ["status"] }));
+    expect(context.voiceChannel.setStatus).toHaveBeenLastCalledWith("🎵 First · Band");
+    await next(context);
+    expect(context.voiceChannel.setStatus).toHaveBeenLastCalledWith("🎵 Second · Band");
+    await next(context);
+    expect(context.voiceChannel.setStatus).toHaveBeenLastCalledWith(null);
+    expect(context.voiceChannel.setStatus).toHaveBeenCalledTimes(3);
+    // Each one was noted, so the server log leaves the bot's own out.
+    expect(ownVoiceStatuses.has(voiceStatusKey("vc", "🎵 Second · Band"))).toBe(true);
+    expect(ownVoiceStatuses.has(voiceStatusKey("vc", null))).toBe(true);
+  });
+
+  it("clears its status when the music is stopped", async () => {
+    const context = statusSetup();
+    const player = await playing(context, "First");
+    player.destroy();
+    expect(context.voiceChannel.setStatus).toHaveBeenLastCalledWith(null);
+    expect(context.voice.connection.destroy).toHaveBeenCalled();
+  });
+
+  it("waits for the status to be cleared when the bot shuts down", async () => {
+    const context = statusSetup();
+    await playing(context, "First");
+    let cleared = false;
+    context.voiceChannel.setStatus.mockImplementation(async () => {
+      await flush();
+      cleared = true;
+    });
+    await context.manager.stopAll();
+    expect(cleared).toBe(true);
+    expect(context.manager.count).toBe(0);
+    // Nothing to wait for without players.
+    await expect(context.manager.stopAll()).resolves.toBeUndefined();
+  });
+
+  it("never replaces or clears a status a member wrote", async () => {
+    const context = statusSetup();
+    context.voiceChannel.status = "Movie night";
+    const player = await playing(context, "First", "Second", "Third");
+    expect(context.voiceChannel.setStatus).not.toHaveBeenCalled();
+    // They cleared theirs: the next song shows.
+    context.voiceChannel.status = null;
+    await next(context);
+    expect(context.voiceChannel.setStatus).toHaveBeenLastCalledWith("🎵 Second · Band");
+    // Someone wrote over the bot's: it stays, also when the bot leaves.
+    context.voiceChannel.status = "Quiet please";
+    await next(context);
+    player.destroy();
+    expect(context.voiceChannel.setStatus).toHaveBeenCalledTimes(1);
+    expect(context.voiceChannel.status).toBe("Quiet please");
+  });
+
+  it("sets nothing when switched off, without the permission, or in a Stage", async () => {
+    const off = statusSetup({ music: { channelStatus: false } });
+    await playing(off, "First");
+    expect(off.voiceChannel.setStatus).not.toHaveBeenCalled();
+    expect(off.guild.requestChannelInfo).not.toHaveBeenCalled();
+
+    const refused = statusSetup({ allowed: [] });
+    await playing(refused, "First");
+    expect(refused.voiceChannel.setStatus).not.toHaveBeenCalled();
+
+    const stage = statusSetup({ type: ChannelType.GuildStageVoice });
+    stage.me.voice = { channelId: "vc", setSuppressed: vi.fn(async () => {}) };
+    await playing(stage, "First");
+    expect(stage.voiceChannel.setStatus).not.toHaveBeenCalled();
+  });
+
+  it("stops asking for the rest of the session once Discord refuses", async () => {
+    const context = statusSetup();
+    context.voiceChannel.setStatus.mockRejectedValue(new Error("Missing Permissions"));
+    await playing(context, "First", "Second");
+    await next(context);
+    expect(context.voiceChannel.setStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes its status along when the bot is moved to another channel", async () => {
+    const context = statusSetup({ allowed: [SET_STATUS, MANAGE] });
+    await playing(context, "First");
+    context.me.voice.channelId = "vc2";
+    context.manager.voiceStateUpdate({ id: "bot", guild: context.guild, channelId: "vc" }, { id: "bot", guild: context.guild, channelId: "vc2" });
+    expect(context.voiceChannel.setStatus).toHaveBeenLastCalledWith(null);
+    expect(context.other.setStatus).toHaveBeenLastCalledWith("🎵 First · Band");
+
+    // Without Manage Channels the bot can't change the channel it left; the new one still shows the song.
+    const limited = statusSetup();
+    await playing(limited, "First");
+    limited.me.voice.channelId = "vc2";
+    limited.manager.voiceStateUpdate({ id: "bot", guild: limited.guild, channelId: "vc" }, { id: "bot", guild: limited.guild, channelId: "vc2" });
+    expect(limited.voiceChannel.setStatus).toHaveBeenCalledTimes(1);
+    expect(limited.other.setStatus).toHaveBeenLastCalledWith("🎵 First · Band");
+  });
+
+  it("needs Manage Channels as well from outside the channel", () => {
+    const context = statusSetup();
+    expect(canSetStatus(context.voiceChannel)).toBe(true);
+    context.me.voice.channelId = null;
+    expect(canSetStatus(context.voiceChannel)).toBe(false);
+    expect(canSetStatus(null)).toBe(false);
+    expect(canSetStatus({ ...context.voiceChannel, setStatus: undefined })).toBe(false);
   });
 });

@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.52.0",
+    date: "2026-12-23",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Song as the voice channel's status**: while music plays, the line under the voice channel's name shows the song. A status a member wrote is left alone. Turn it off on the Music page or with `/music settings channel-status`.",
+          "**Voice status log**: the server log can post when a voice channel's status is set, changed or cleared, and who did it.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.51.0",
     date: "2026-12-23",
     changes: [
