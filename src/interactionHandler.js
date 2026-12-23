@@ -255,7 +255,9 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
       }
     } else if (interaction.isModalSubmit?.()) {
       await handleComponent(interaction);
-    } else if (interaction.isButton() || interaction.isAnySelectMenu()) {
+    } else if (interaction.isButton() || interaction.isAnySelectMenu() || interaction.isMenuActionItem?.()) {
+      // A choice picked from a card's "more" menu (messages/cards.js moreMenu)
+      // arrives with its custom ID, like a button press.
       if (!(await tooFast(interaction))) {
         await handleComponent(interaction);
       }

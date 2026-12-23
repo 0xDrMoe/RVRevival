@@ -22,8 +22,15 @@ import { MessageFlags } from "discord.js";
 
 export const ACK_AFTER_MS = 2000;
 
-const isEphemeral = (options) =>
-  typeof options === "object" && options !== null && (BigInt(options.flags ?? 0) & BigInt(MessageFlags.Ephemeral)) !== 0n;
+const flagsOf = (options) => (typeof options === "object" && options !== null ? Number(BigInt(options.flags ?? 0)) : 0);
+const isEphemeral = (options) => (flagsOf(options) & MessageFlags.Ephemeral) !== 0;
+// The message with these flags: private or not is decided here, and what
+// else it had (a card's layout flag, messages/cards.js) is kept.
+function withFlagsFor(options, { ephemeral }) {
+  const { flags: _flags, ...rest } = options;
+  const flags = ephemeral ? flagsOf(options) | MessageFlags.Ephemeral : flagsOf(options) & ~MessageFlags.Ephemeral;
+  return flags ? { ...rest, flags } : rest;
+}
 
 // Options: after (ms), setTimer, clearTimer (tests), logger
 // Returns stop(), to call when the handler is done.
@@ -75,11 +82,11 @@ export function guardAcknowledgement(interaction, { after = ACK_AFTER_MS, setTim
   wrap("reply", async (options) => {
     if (component) {
       redirected = true;
-      return sendSeparately({ ...asOptions(options), flags: MessageFlags.Ephemeral });
+      return sendSeparately(withFlagsFor(asOptions(options), { ephemeral: true }));
     }
     if (typeof options === "string" || isEphemeral(options)) {
-      const { flags: _flags, ...rest } = asOptions(options);
-      return original.editReply(rest);
+      // The placeholder is private already; an edit can't say so again.
+      return original.editReply(withFlagsFor(asOptions(options), { ephemeral: false }));
     }
     // A public answer: post it, then remove the private placeholder.
     redirected = true;
@@ -104,7 +111,7 @@ export function guardAcknowledgement(interaction, { after = ACK_AFTER_MS, setTim
         return original.editReply(options);
       }
       if (!target) {
-        return sendSeparately({ ...asOptions(options), flags: MessageFlags.Ephemeral });
+        return sendSeparately(withFlagsFor(asOptions(options), { ephemeral: true }));
       }
       return original.editReply({ ...asOptions(options), message: target });
     };

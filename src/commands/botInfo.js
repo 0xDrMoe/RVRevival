@@ -1,29 +1,30 @@
 // About the bot itself:
 //
-//   /botinfo [private]   servers, members, commands, uptime, ping, memory and
-//                        versions, with Dashboard, Add to server and Privacy buttons
+//   /botinfo [private]   a card with the bot's servers, members and commands,
+//                        what is new in the latest version, its status (uptime,
+//                        ping, memory, versions) under a fold, and Dashboard,
+//                        Add to server, Vote and Privacy buttons
 //   /ping                how quickly Discord and the bot answer (only you see it)
 //
 // Everyone can use them. Nothing is saved.
 
 import { readFileSync } from "node:fs";
-import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  EmbedBuilder,
-  InteractionContextType,
-  MessageFlags,
-  SlashCommandBuilder,
-  version as discordJsVersion,
-} from "discord.js";
+import { InteractionContextType, MessageFlags, SlashCommandBuilder, version as discordJsVersion } from "discord.js";
 import { accentColor } from "../branding/branding.js";
+import { CHANGELOG } from "../dashboard/public/changelog.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { voteUrl } from "../config.js";
 import { inviteLink } from "../guilds/invite.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { beside, block, buttonRow, card, clip, divider, fold, folds, linkButton, sendCard, thumbnail, withFlags } from "../messages/cards.js";
 import { withDescription } from "./moderation.js";
+
+// How many of the latest version's changes show without opening the fold, and
+// how much text the rest may take.
+const HIGHLIGHTS = 3;
+const CHANGE_LIMIT = 300;
+const MORE_CHANGES_LIMIT = 1500;
 
 const BOT_VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 
@@ -57,30 +58,6 @@ export function botStats(client, { memoryBytes = process.memoryUsage().rss } = {
   };
 }
 
-export function buildBotInfoEmbed({ client, language, color, commandCount, stats = botStats(client) }) {
-  const text = (key, values) => translate(language, key, values);
-  const number = (value) => new Intl.NumberFormat(language).format(value);
-  const name = client.user?.username ?? "Rabble";
-  const embed = new EmbedBuilder()
-    .setColor(color)
-    .setAuthor({ name, iconURL: client.user?.displayAvatarURL?.({ size: 64 }) })
-    .setDescription(text("botInfoAbout", { name }))
-    .setFooter({ text: text("botInfoFooter", { version: BOT_VERSION, node: process.versions.node, discordjs: discordJsVersion }) });
-  const avatar = client.user?.displayAvatarURL?.({ size: 256 });
-  if (avatar) {
-    embed.setThumbnail(avatar);
-  }
-  embed.addFields(
-    { name: text("botInfoServers"), value: number(stats.servers), inline: true },
-    { name: text("botInfoMembers"), value: number(stats.members), inline: true },
-    { name: text("botInfoCommands"), value: number(commandCount), inline: true },
-    { name: text("botInfoOnlineSince"), value: stats.readyAt ? `<t:${Math.floor(stats.readyAt / 1000)}:R>` : "?", inline: true },
-    { name: text("botInfoPing"), value: stats.pingMs === null ? "?" : text("pingMs", { ms: number(stats.pingMs) }), inline: true },
-    { name: text("botInfoMemory"), value: text("botInfoMemoryValue", { mb: number(stats.memoryMb) }), inline: true },
-  );
-  return embed;
-}
-
 // Link buttons: the dashboard and Privacy Policy (when DASHBOARD_URL is set)
 // and the invite link. With a dashboard, the invite goes through its /invite
 // address, which brings the person to their new server's dashboard afterwards.
@@ -96,20 +73,90 @@ function safeVoteUrl() {
 
 export function botInfoButtons({ clientId, dashboardUrl, language, voteLink = null }) {
   const text = (key) => translate(language, key);
-  const buttons = [];
-  if (dashboardUrl) {
-    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(dashboardUrl).setLabel(text("botInfoDashboard")).setEmoji("🦋"));
+  return [
+    dashboardUrl ? linkButton(text("botInfoDashboard"), dashboardUrl, "🦋") : null,
+    clientId ? linkButton(text("botInfoInvite"), dashboardUrl ? `${dashboardUrl}/invite` : inviteLink(clientId)) : null,
+    voteLink ? linkButton(text("botInfoVote"), voteLink, "⭐") : null,
+    dashboardUrl ? linkButton(text("botInfoPrivacy"), `${dashboardUrl}/privacy`) : null,
+  ].filter(Boolean);
+}
+
+// A release's changes as one list, the way the changelog page orders them.
+const changesOf = (release) => (release?.changes ?? []).flatMap((group) => group.items).map((item) => `- ${clip(item, CHANGE_LIMIT)}`);
+
+// As many of `lines` as fit in `limit` characters.
+function fitLines(lines, limit) {
+  const kept = [];
+  let size = 0;
+  for (const line of lines) {
+    if (size + line.length + 1 > limit) {
+      break;
+    }
+    kept.push(line);
+    size += line.length + 1;
   }
-  if (clientId) {
-    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(dashboardUrl ? `${dashboardUrl}/invite` : inviteLink(clientId)).setLabel(text("botInfoInvite")));
-  }
-  if (voteLink) {
-    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(voteLink).setLabel(text("botInfoVote")).setEmoji("⭐"));
-  }
-  if (dashboardUrl) {
-    buttons.push(new ButtonBuilder().setStyle(ButtonStyle.Link).setURL(`${dashboardUrl}/privacy`).setLabel(text("botInfoPrivacy")));
-  }
-  return buttons.length > 0 ? [new ActionRowBuilder().addComponents(buttons)] : [];
+  return kept;
+}
+
+// The card:
+//
+//   Rabble                                        [avatar]
+//   What the bot is.
+//   12 servers · 3,456 members · 96 commands
+//   ─────────────────────────────────────────
+//   What's new in 3.51.0                     [Changelog ↗]
+//   - the first changes of the latest version
+//   ▸ Other changes     4 more in this release
+//   ▸ Status            Ping 42 ms · Memory 120 MB
+//   ─────────────────────────────────────────
+//   [Dashboard ↗] [Add to server ↗] [Vote ↗] [Privacy ↗]
+//
+// `release` is the changelog's newest version; its text is English, like the
+// changelog page. `buttons` is botInfoButtons().
+export function buildBotInfoCard({ client, language, color, commandCount, stats = botStats(client), dashboardUrl, buttons = [], release = CHANGELOG[0] }) {
+  const text = (key, values) => translate(language, key, values);
+  const number = (value) => new Intl.NumberFormat(language).format(value);
+  const name = client.user?.username ?? "Rabble";
+  const avatar = client.user?.displayAvatarURL?.({ size: 256 });
+  const ping = stats.pingMs === null ? "?" : text("pingMs", { ms: number(stats.pingMs) });
+  const memory = text("botInfoMemoryValue", { mb: number(stats.memoryMb) });
+
+  const changes = changesOf(release);
+  const more = fitLines(changes.slice(HIGHLIGHTS), MORE_CHANGES_LIMIT);
+  const whatsNew =
+    changes.length > 0
+      ? beside(
+          `### ${text("botInfoWhatsNew", { version: release.version })}\n${changes.slice(0, HIGHLIGHTS).join("\n")}`,
+          dashboardUrl ? linkButton(text("botInfoChangelog"), `${dashboardUrl}/changelog#v${release.version}`) : null,
+        )
+      : null;
+
+  return card({
+    color,
+    parts: [
+      beside(`## ${name}\n${text("botInfoAbout", { name })}`, avatar ? thumbnail(avatar, { alt: name }) : null),
+      `-# 🖥️ **${number(stats.servers)}** ${text("botInfoServers")} · 👥 **${number(stats.members)}** ${text("botInfoMembers")} · ⌨️ **${number(commandCount)}** ${text("botInfoCommands")}`,
+      divider(),
+      whatsNew,
+      folds(
+        more.length > 0
+          ? fold({ label: text("botInfoMoreChanges"), description: text("botInfoMoreChangesCount", { count: number(changes.length - HIGHLIGHTS) }) }, block(more.join("\n")))
+          : null,
+        fold(
+          { label: text("botInfoStatus"), description: `${text("botInfoPing")} ${ping} · ${text("botInfoMemory")} ${memory}` },
+          block(
+            [
+              `**${text("botInfoOnlineSince")}** ${stats.readyAt ? `<t:${Math.floor(stats.readyAt / 1000)}:R>` : "?"}`,
+              `**${text("botInfoPing")}** ${ping}`,
+              `**${text("botInfoMemory")}** ${memory}`,
+              `-# ${text("botInfoFooter", { version: BOT_VERSION, node: process.versions.node, discordjs: discordJsVersion })}`,
+            ].join("\n"),
+          ),
+        ),
+      ),
+      buttons.length > 0 ? [divider(), buttonRow(buttons)] : null,
+    ],
+  });
 }
 
 // Options: guildSettings (for the Branding colour), forcedLanguage,
@@ -119,13 +166,16 @@ export function createBotInfoCommands({ guildSettings, forcedLanguage, dashboard
   async function botinfo(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const color = interaction.guildId ? accentColor(guildSettings, interaction.guildId, BRAND_COLOR) : BRAND_COLOR;
-    const embed = buildBotInfoEmbed({ client: interaction.client, language, color, commandCount: commandCount() });
-    await interaction.reply({
-      embeds: [embed],
-      components: botInfoButtons({ clientId: interaction.client.user?.id ?? interaction.applicationId, dashboardUrl, language, voteLink }),
-      allowedMentions: { parse: [] },
-      ...(interaction.options.getBoolean("private") ? { flags: MessageFlags.Ephemeral } : {}),
+    const message = buildBotInfoCard({
+      client: interaction.client,
+      language,
+      color,
+      commandCount: commandCount(),
+      dashboardUrl,
+      buttons: botInfoButtons({ clientId: interaction.client.user?.id ?? interaction.applicationId, dashboardUrl, language, voteLink }),
     });
+    const flags = interaction.options.getBoolean("private") ? MessageFlags.Ephemeral : null;
+    await sendCard((layout) => interaction.reply(withFlags(layout, flags)), message);
     return result(Status.SUCCESS);
   }
 

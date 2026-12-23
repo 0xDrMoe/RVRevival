@@ -1,6 +1,6 @@
 import { PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { buildUserInfoEmbed, voiceMsOf } from "../src/commands/infoCommands.js";
+import { buildUserInfoCard, voiceMsOf } from "../src/commands/infoCommands.js";
 import { buildVoiceTimeCommandData, createVoiceTimeCommand } from "../src/commands/voiceTime.js";
 import { Status } from "../src/logs/actionLog.js";
 import { createPersonalData } from "../src/members/personalData.js";
@@ -8,6 +8,7 @@ import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { openDatabase } from "../src/storage/database.js";
 import { createVoiceTime, formatVoiceTime, voiceTimeOn } from "../src/voice/voiceTime.js";
 import { VoiceTimeStore } from "../src/voice/voiceTimeStore.js";
+import { factOf } from "./helpers/cards.js";
 import { fakeLogger } from "./helpers/fakes.js";
 
 const GUILD_ID = "900000000000000001";
@@ -282,9 +283,9 @@ describe("voice time elsewhere", () => {
 
   it("shows on /userinfo from a minute up, unless the server switched it off", async () => {
     const t = setup();
-    const embedFor = (voiceMs) => buildUserInfoEmbed({ user, guild: { id: GUILD_ID }, language: "en", color: 1, voiceMs }).toJSON();
-    expect(embedFor(3 * HOUR + 5 * MINUTE).fields.find((field) => field.name === "Time in voice")).toMatchObject({ value: "3h 5m", inline: true });
-    expect(embedFor(59_000).fields.some((field) => field.name === "Time in voice")).toBe(false);
+    const cardFor = (voiceMs) => buildUserInfoCard({ user, guild: { id: GUILD_ID }, language: "en", color: 1, voiceMs });
+    expect(factOf(cardFor(3 * HOUR + 5 * MINUTE), "Time in voice")).toBe("3h 5m");
+    expect(factOf(cardFor(59_000), "Time in voice")).toBeUndefined();
 
     t.store.add({ guildId: GUILD_ID, userId: ME, ms: HOUR });
     expect(voiceMsOf(t.voiceTime, t.guildSettings, GUILD_ID, user)).toBe(HOUR);

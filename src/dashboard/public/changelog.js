@@ -17,6 +17,29 @@
 
 export const CHANGELOG = [
   {
+    version: "3.51.0",
+    date: "2026-12-23",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Card layouts**: `/botinfo`, `/serverinfo`, `/userinfo`, `/roleinfo` and the **User info** app now answer with cards, with the picture beside the text and the link buttons inside the card.",
+          "**Folding sections**: long lists such as roles, key permissions and server features fold away under a heading that sums them up. Open one to read it all.",
+          "`/botinfo` shows what's new in the latest version, with a button to the changelog.",
+          "`/userinfo` says when a member is server muted or deafened in voice.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "`/help` and `/guide` pages are cards with a folding section for each part of a topic, and for each way to run a command.",
+          "`/userinfo` lists up to 60 of a member's roles.",
+          "Updated to the latest Discord library.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.50.0",
     date: "2026-12-22",
     changes: [

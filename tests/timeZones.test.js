@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { createTimeCommand } from "../src/commands/time.js";
-import { buildUserInfoEmbed } from "../src/commands/infoCommands.js";
+import { buildUserInfoCard } from "../src/commands/infoCommands.js";
 import { createPersonalData } from "../src/members/personalData.js";
 import { findTimeZone, localTime, suggestTimeZones, TimeZoneStore, utcOffsetLabel } from "../src/members/timeZones.js";
 import { openDatabase } from "../src/storage/database.js";
+import { factOf } from "./helpers/cards.js";
 
 const ME = "300000000000000001";
 const OTHER = "300000000000000002";
@@ -59,8 +60,8 @@ describe("time zones", () => {
   });
 
   it("shows local time in /userinfo and is deleted by /mydata", () => {
-    const embed = buildUserInfoEmbed({ user: { id: ME, username: "me", createdTimestamp: 0 }, guild: { id: "1" }, language: "en", color: 0x7c5cff, timeZone: "Europe/Berlin", now: NOW }).toJSON();
-    expect(embed.fields.find((field) => field.name === "Local time").value).toBe("Wed 9:52 PM · Europe/Berlin");
+    const message = buildUserInfoCard({ user: { id: ME, username: "me", createdTimestamp: 0 }, guild: { id: "1" }, language: "en", color: 0x7c5cff, timeZone: "Europe/Berlin", now: NOW });
+    expect(factOf(message, "Local time")).toBe("Wed 9:52 PM · Europe/Berlin");
 
     const db = openDatabase();
     new TimeZoneStore(db).set(ME, "Europe/Berlin");

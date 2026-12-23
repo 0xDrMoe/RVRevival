@@ -3200,7 +3200,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/userinfo [member] [private]",
-            what: "Posts the card in the channel. It also says if they own the server, are a bot, are boosting, are timed out or haven't accepted the rules yet.",
+            what: "Posts the card in the channel, with their roles and key permissions under folding sections. It also says if they own the server, are a bot, are boosting, are timed out, are server muted or deafened in voice, or haven't accepted the rules yet.",
             options: [
               ["member", "The member, or a user ID for someone who left. Leave it out for yourself."],
               ["private", "`True` shows the card only to you."],
@@ -3321,7 +3321,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/botinfo [private]",
-            what: "Posts the card with **Dashboard**, **Add to server** and **Privacy** buttons.",
+            what: "Posts the card: what's new in the latest version, the bot's status under a fold, and **Dashboard**, **Add to server** and **Privacy** buttons.",
             options: [["private", "`True` shows it only to you."]],
           },
         ],

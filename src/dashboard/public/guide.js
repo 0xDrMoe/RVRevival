@@ -1428,13 +1428,14 @@ const FEATURE_PARTS = [
         summary: "Cards about a member, their avatar or a role, the way most bots have them.",
         who: "Everyone.",
         commands: [
-          ["/userinfo [member] [private]", "Also `/whois`. Account age, when they joined, time in voice channels, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out or still to accept the rules. The bot's owner gets a **Bot owner** section."],
+          ["/userinfo [member] [private]", "Also `/whois`. Account age, when they joined, time in voice channels, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out, server muted or deafened in voice, or still to accept the rules. The bot's owner gets a **Bot owner** line."],
           ["/avatar [member] [private]", "Their profile picture, server picture and banner, full size, with PNG, JPG, WebP and GIF links."],
           ["/roleinfo role [private]", "The role's colour, members, position, when it was made, whether it shows separately or anyone can mention it, what manages it and its key permissions."],
         ],
         example: ["/userinfo member:@Player", "/avatar", "/roleinfo role:@Moderators private:True"],
         tips: [
           "Leave out `member` to see your own card. `private:True` shows the card only to you.",
+          "Roles and key permissions sit under folding sections. Their headings already name the top roles and the permissions; open one for the full list.",
           "Mentions on the cards never ping, so looking up a role doesn't ping its members.",
           "`/userinfo` also works for someone who left: pick them by ID and it shows their account, marked *Not in this server*.",
           "`/roleinfo` loads the member list to count members; on big servers the first count can take a few seconds.",
@@ -1448,7 +1449,7 @@ const FEATURE_PARTS = [
         summary: "How the bot is doing: servers, members, uptime, ping and memory, with links to the dashboard and the invite.",
         who: "Everyone.",
         commands: [
-          ["/botinfo [private]", "Posts the bot's card, with **Dashboard**, **Add to server** and **Privacy** buttons."],
+          ["/botinfo [private]", "Posts the bot's card: what's new in the latest version, its status under a fold, and **Dashboard**, **Add to server** and **Privacy** buttons."],
           ["/ping", "Shows privately how quickly Discord and the bot answer."],
           ["/vote", "A private link to the bot's voting page, when you can vote again, and a **Remind me** button for the next time."],
         ],
