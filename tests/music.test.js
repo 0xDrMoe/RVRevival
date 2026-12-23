@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { AudioPlayerStatus, VoiceConnectionStatus } from "@discordjs/voice";
-import { ChannelType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { ButtonStyle, ChannelType, ComponentType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { ownVoiceStatuses, voiceStatusKey } from "../src/logs/recentIds.js";
 import { canSetStatus, MAX_STATUS, statusLine } from "../src/music/channelStatus.js";
 import { createBandcamp, readSearchResults, readTralbum } from "../src/music/bandcamp.js";
@@ -14,7 +14,8 @@ import { cleanQuery, findMatch, matchQuery, matchScore, queryScore, words } from
 import { audioFilter, filterSpeed, FILTER_NAMES } from "../src/music/filters.js";
 import { cleanTitle, createLyrics, splitArtist } from "../src/music/lyrics.js";
 import { MusicError } from "../src/music/net.js";
-import { nowPlayingMessage, progressBar, queueMessage, sourceLabel } from "../src/music/nowPlaying.js";
+import { cardSize, MAX_CARD_PARTS, MAX_CARD_TEXT, plainLayout } from "../src/messages/cards.js";
+import { MusicButton, nowPlayingMessage, progressBar, queueMessage, sourceLabel, UP_NEXT_SONGS } from "../src/music/nowPlaying.js";
 import { cleanPlaylistName, MAX_PLAYLISTS, PlaylistStore, savedTrack } from "../src/music/playlistStore.js";
 import { createMusic } from "../src/music/player.js";
 import { createRadio, isStationId, stationLabel, stationTrack, toStation } from "../src/music/radio.js";
@@ -24,6 +25,7 @@ import { asUrl, createResolver, firstPlaylistEntry } from "../src/music/sources.
 import { checkFfmpeg, ffmpegArgs, openAudio } from "../src/music/stream.js";
 import { openHls, parsePlaylist } from "../src/music/hls.js";
 import { formatTime, makeTrack, Source, trackLabel, Via } from "../src/music/track.js";
+import { buttonsOf, colorOf, fold, foldsOf, partsOf, textOf, thumbnailOf } from "./helpers/cards.js";
 import { fakeLogger } from "./helpers/fakes.js";
 
 const API = "https://api-v2.soundcloud.com";
@@ -645,7 +647,8 @@ describe("music player", () => {
     await flush();
     expect(player.current.title).toBe("A");
     expect(player.queue.map((track) => track.title)).toEqual(["B"]);
-    expect(textChannel.sent[0].payload.embeds[0].data.title).toBe("A");
+    expect(textOf(textChannel.sent[0].payload)).toContain("### A");
+    expect(fold(textChannel.sent[0].payload, "Up next").text).toContain("1. B");
     expect(voice.createAudioResource.mock.results[0].value.volume.setVolume).toHaveBeenCalledWith(0.8);
 
     voice.players[0].finish();
@@ -909,8 +912,110 @@ describe("filters", () => {
     expect(progressBar(5, null)).toBeNull();
     const track = makeTrack({ title: "A", artist: "Band", durationMs: 100_000, source: Source.SOUNDCLOUD });
     const message = nowPlayingMessage({ guildId: "g", current: track, queue: [], loop: "off", paused: false, volume: 80, positionMs: 50_000, filter: "nightcore" }, { language: "en", guildSettings: settings() });
-    expect(message.embeds[0].data.description).toContain("🔘");
-    expect(message.embeds[0].data.footer.text).toContain("Nightcore");
+    expect(textOf(message)).toContain("🔘");
+    expect(textOf(message)).toContain("`0:50 / 1:40`");
+    expect(textOf(message)).toContain("Nightcore");
+  });
+});
+
+describe("the Now playing card", () => {
+  const state = (overrides = {}) => ({
+    guildId: "g",
+    current: { ...makeTrack({ title: "Night [Live] Drive", artist: "Band", durationMs: 100_000, source: Source.SOUNDCLOUD, url: "https://example.com/song", artworkUrl: "https://example.com/art.jpg" }), requestedBy: "42" },
+    queue: [],
+    history: [],
+    loop: "off",
+    paused: false,
+    volume: 80,
+    positionMs: 50_000,
+    ...overrides,
+  });
+  const build = (overrides) => nowPlayingMessage(state(overrides), { language: "en", guildSettings: settings() });
+  const menuOf = (message) => partsOf(message).find((part) => part.type === ComponentType.OverflowMenu);
+  const choicesOf = (message) => menuOf(message).groups.flatMap((group) => group.components);
+
+  it("shows the song with its artwork beside it", () => {
+    const message = build();
+    expect(colorOf(message)).toBe(0xff5ec4);
+    expect(thumbnailOf(message)).toBe("https://example.com/art.jpg");
+    expect(textOf(message)).toContain("-# 🎶 Now playing");
+    expect(textOf(message)).toContain("### [Night Live Drive](<https://example.com/song>)\nBand");
+    expect(textOf(message)).toContain("**From** SoundCloud · **Added by** <@42>");
+    expect(textOf(message)).toContain("-# Volume 80% · Loop off · 0 in the queue");
+    expect(message.allowedMentions).toEqual({ parse: [] });
+    expect(message.embeds).toBeUndefined();
+    // Nothing is waiting, so there's no fold for it.
+    expect(foldsOf(message)).toEqual([]);
+
+    const bare = build({ current: makeTrack({ title: "Radio One", source: Source.RADIO, live: true }), paused: true });
+    expect(thumbnailOf(bare)).toBeUndefined();
+    expect(textOf(bare)).toContain("-# ⏸️ Paused");
+    expect(textOf(bare)).toContain("### Radio One");
+    expect(textOf(bare)).toContain("🔴 LIVE");
+    expect(textOf(bare)).not.toContain("🔘");
+  });
+
+  it("folds what is up next under the song", () => {
+    const waiting = Array.from({ length: 8 }, (_, index) => makeTrack({ title: `Song ${index + 1}`, artist: "Band", durationMs: 60_000, source: Source.SOUNDCLOUD }));
+    const upNext = fold(build({ queue: waiting }), "Up next");
+    expect(upNext).toMatchObject({ description: "8 in the queue", expanded: false });
+    expect(upNext.text.split("\n")).toEqual([
+      ...waiting.slice(0, UP_NEXT_SONGS).map((track, index) => `${index + 1}. Band - ${track.title} · 1:00`),
+      "-# And 3 more in the queue.",
+    ]);
+    expect(fold(build({ queue: waiting.slice(0, 2) }), "Up next").text).toBe("1. Band - Song 1 · 1:00\n2. Band - Song 2 · 1:00");
+  });
+
+  it("keeps the main buttons out and the rest in a menu", () => {
+    const message = build({ queue: songs("B", "C"), history: songs("Z"), loop: "track" });
+    expect(buttonsOf(message).map((button) => button.custom_id)).toEqual([MusicButton.TOGGLE, MusicButton.SKIP, MusicButton.STOP, MusicButton.QUEUE]);
+    expect(menuOf(message).groups.map((group) => group.label)).toEqual(["Playback", "This song"]);
+    expect(choicesOf(message).map((choice) => choice.custom_id ?? choice.url)).toEqual([MusicButton.BACK, MusicButton.SHUFFLE, MusicButton.LOOP, MusicButton.LYRICS, MusicButton.GRAB, "https://example.com/song"]);
+    expect(choicesOf(message).find((choice) => choice.custom_id === MusicButton.LOOP)).toMatchObject({ label: "Loop song", emoji: { name: "🔂" } });
+    expect(choicesOf(message).some((choice) => choice.disabled)).toBe(false);
+
+    const alone = build({ paused: true });
+    expect(buttonsOf(alone)[0]).toMatchObject({ label: "Resume", style: ButtonStyle.Success });
+    expect(choicesOf(alone).filter((choice) => choice.disabled).map((choice) => choice.custom_id)).toEqual([MusicButton.BACK, MusicButton.SHUFFLE]);
+    // A song without a link has nothing to open.
+    expect(choicesOf(build({ current: makeTrack({ title: "File", source: Source.FILE }) }))).toHaveLength(5);
+  });
+
+  it("stays within Discord's limits with the longest titles and links", () => {
+    const long = (n) => ({ ...makeTrack({ title: `${n} ${"t".repeat(400)}`, artist: "a".repeat(200), durationMs: 60_000, source: Source.SOUNDCLOUD, url: `https://example.com/${"u".repeat(500)}`, artworkUrl: "https://example.com/art.jpg" }), requestedBy: "42" });
+    const message = build({ current: long(0), queue: Array.from({ length: 50 }, (_, index) => long(index + 1)), autoplay: true, filter: "nightcore" });
+    for (const layout of [message, plainLayout(message)]) {
+      const size = cardSize(layout);
+      expect(size.parts).toBeLessThanOrEqual(MAX_CARD_PARTS);
+      expect(size.text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+    }
+    // The fold only lists the songs that fit, and says how many more there are.
+    expect(fold(message, "Up next").text).toContain("more in the queue.");
+    // A link too long for a menu is left out of it (the title still links to the song).
+    expect(choicesOf(message).map((choice) => choice.url).filter(Boolean)).toEqual([]);
+  });
+
+  it("has every button as an ordinary one in the plain layout", () => {
+    const plain = plainLayout(build({ queue: songs("B", "C") }));
+    expect(partsOf(plain).some((part) => part.type === ComponentType.OverflowMenu || part.type === ComponentType.Collapsible)).toBe(false);
+    expect(buttonsOf(plain).map((button) => button.custom_id ?? button.url)).toEqual([
+      MusicButton.TOGGLE, MusicButton.SKIP, MusicButton.STOP, MusicButton.QUEUE, MusicButton.BACK,
+      MusicButton.SHUFFLE, MusicButton.LOOP, MusicButton.LYRICS, MusicButton.GRAB, "https://example.com/song",
+    ]);
+    expect(textOf(plain)).toContain("### Up next\n-# 2 in the queue\n1. B");
+  });
+
+  it("is posted in the plain layout when Discord turns the newest parts down", async () => {
+    const { manager, guild, voiceChannel, textChannel } = setup();
+    textChannel.send.mockImplementationOnce(async () => Promise.reject(Object.assign(new Error("Invalid Form Body"), { code: 50035 })));
+    const player = await manager.join({ guild, channel: voiceChannel, textChannel });
+    player.add(songs("A", "B"), { requestedBy: "u0" });
+    await flush();
+    expect(textChannel.send).toHaveBeenCalledTimes(2);
+    const posted = textChannel.sent[0].payload;
+    expect(partsOf(posted).some((part) => part.type === ComponentType.OverflowMenu || part.type === ComponentType.Collapsible)).toBe(false);
+    expect(textOf(posted)).toContain("### A");
+    expect(buttonsOf(posted).map((button) => button.custom_id)).toContain(MusicButton.LYRICS);
   });
 });
 

@@ -1,4 +1,4 @@
-import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { createMusicCommands } from "../src/commands/music.js";
 import { MusicError } from "../src/music/net.js";
@@ -6,6 +6,7 @@ import { MusicButton, SEARCH_PREFIX } from "../src/music/nowPlaying.js";
 import { PlaylistStore } from "../src/music/playlistStore.js";
 import { makeTrack, Source } from "../src/music/track.js";
 import { Setting } from "../src/settings/guildSettings.js";
+import { textOf } from "./helpers/cards.js";
 import { fakeLogger } from "./helpers/fakes.js";
 
 const GUILD = "900000000000000001";
@@ -458,5 +459,45 @@ describe("Now playing buttons", () => {
     const interaction = fakeInteraction({ customId: MusicButton.SKIP });
     await commands.get("play").components[MusicButton.SKIP].handle(interaction);
     expect(interaction.update).toHaveBeenCalledWith({ components: [] });
+
+    // A card can't be left empty, so it says the music is over.
+    const onCard = fakeInteraction({ customId: MusicButton.SKIP });
+    onCard.message.flags = new MessageFlagsBitField(MessageFlags.IsComponentsV2);
+    await commands.get("play").components[MusicButton.SKIP].handle(onCard);
+    expect(textOf(onCard.update.mock.calls[0][0])).toBe("Nothing is playing. Start something with /play or /radio.");
+  });
+
+  it("sends the card again in the plain layout when Discord turns the newest parts down", async () => {
+    const active = fakePlayer();
+    const menu = { type: 25, groups: [{ components: [{ type: 26, label: "Loop off", style: 1, custom_id: MusicButton.LOOP }] }] };
+    active.nowPlaying = vi.fn(() => ({ components: [{ type: 17, components: [{ type: 10, content: "Song" }, { type: 1, components: [menu] }] }], flags: MessageFlags.IsComponentsV2 }));
+    const { commands } = setup({ active });
+    const loop = fakeInteraction({ customId: MusicButton.LOOP });
+    loop.update.mockImplementationOnce(async () => Promise.reject(Object.assign(new Error("Invalid Form Body"), { code: 50035 })));
+    await commands.get("play").components[MusicButton.LOOP].handle(loop);
+    expect(active.setLoop).toHaveBeenCalledWith("track");
+    expect(loop.update).toHaveBeenCalledTimes(2);
+    expect(loop.update.mock.calls[1][0].components[0].components[1].components).toEqual([{ type: 2, label: "Loop off", style: 2, custom_id: MusicButton.LOOP }]);
+    expect(active.nowPlayingUpdated).toHaveBeenCalledWith(loop.message);
+  });
+
+  it("finds the lyrics and sends the song from the menu, for anyone", async () => {
+    const find = vi.fn(async () => ({ title: "Song", artist: "Band", lyrics: "la la la", instrumental: false }));
+    const dm = vi.fn(async () => {});
+    const { commands } = setup({ active: fakePlayer(), lyrics: { find }, dm });
+    const { components } = commands.get("play");
+
+    // Someone who isn't in the voice channel can still read along.
+    const lyrics = fakeInteraction({ customId: MusicButton.LYRICS, voiceChannelId: null });
+    await components[MusicButton.LYRICS].handle(lyrics);
+    expect(find).toHaveBeenCalledWith(expect.objectContaining({ title: "Song" }));
+    expect(lyrics.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
+    expect(lyrics.editReply.mock.calls[0][0].embeds[0].data.description).toBe("la la la");
+    expect(lyrics.update).not.toHaveBeenCalled();
+
+    const grab = fakeInteraction({ customId: MusicButton.GRAB, voiceChannelId: null });
+    await components[MusicButton.GRAB].handle(grab);
+    expect(dm.mock.calls[0][1].embeds[0].data.title).toBe("Song");
+    expect(lastText(grab)).toBe("📩 Sent **Song** to your DMs.");
   });
 });

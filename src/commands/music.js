@@ -30,6 +30,7 @@ import { randomBytes } from "node:crypto";
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { card, sendCard, withFlags } from "../messages/cards.js";
 import { checkMusic, InvalidMusic, MAX_LEAVE_MINUTES, MAX_QUEUE, MAX_SONG_MINUTES, MAX_VOLUME, MIN_QUEUE, MIN_VOLUME, normalizeMusic } from "../music/config.js";
 import { FILTER_NAMES, isFilter } from "../music/filters.js";
 import { createLyrics } from "../music/lyrics.js";
@@ -531,9 +532,13 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
       : answer(Status.SUCCESS, "musicVoteCounted", { user, votes: vote.votes, needed: vote.needed }, publicly);
   }
 
-  async function lyricsCommand(interaction, { language, answer }, active) {
+  function lyricsCommand(interaction, reply, active) {
     const query = interaction.options.getString("query");
-    const song = query ? { title: query, artist: "" } : active?.current;
+    return showLyrics(interaction, reply, query ? { title: query, artist: "" } : active?.current);
+  }
+
+  // Looks a song's lyrics up and shows them to the member alone.
+  async function showLyrics(interaction, { language, answer }, song) {
     if (!song) {
       return answer(Status.REFUSED, "musicNothingPlaying");
     }
@@ -581,7 +586,7 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
         if (!active?.current) {
           return answer(Status.REFUSED, "musicNothingPlaying");
         }
-        await interaction.reply({ ...active.nowPlaying(), flags: MessageFlags.Ephemeral });
+        await sendCard((message) => interaction.reply(message), withFlags(active.nowPlaying(), MessageFlags.Ephemeral));
         return result(Status.SUCCESS, "musicNowPlayingTitle");
       case "lyrics":
         return lyricsCommand(interaction, reply, active);
@@ -824,18 +829,30 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
     );
   }
 
-  // The buttons under "Now playing".
+  // The buttons and the "more" menu on "Now playing".
   async function button(interaction) {
     const reply = replier(interaction);
-    const { language, answer } = reply;
+    const { language, text, answer } = reply;
     const active = interaction.inCachedGuild() ? player().get(interaction.guildId) : null;
     if (!active?.current) {
-      await interaction.update({ components: [] }).catch(() => {});
+      // A card can't be left with nothing on it, so it says the music is over.
+      const isCard = Boolean(interaction.message?.flags?.has?.(MessageFlags.IsComponentsV2));
+      await interaction.update(isCard ? card({ parts: [text("musicNothingPlaying")] }) : { components: [] }).catch(() => {});
       return null;
     }
-    if (interaction.customId === MusicButton.QUEUE) {
-      await interaction.reply({ ...queueMessage(active.state(), { language, guildSettings }), flags: MessageFlags.Ephemeral });
-      return null;
+    // The card as it is now, in place of the one the button is on.
+    const refresh = async () => {
+      await sendCard((message) => interaction.update(message), active.nowPlaying());
+      active.nowPlayingUpdated(interaction.message);
+    };
+    switch (interaction.customId) {
+      case MusicButton.QUEUE:
+        await interaction.reply({ ...queueMessage(active.state(), { language, guildSettings }), flags: MessageFlags.Ephemeral });
+        return null;
+      case MusicButton.LYRICS:
+        return showLyrics(interaction, reply, active.current);
+      case MusicButton.GRAB:
+        return grabCommand(interaction, reply, active);
     }
     if (interaction.customId === MusicButton.SKIP) {
       return skipOrVote(interaction, active, reply);
@@ -852,14 +869,12 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
         } else {
           active.pause();
         }
-        await interaction.update(active.nowPlaying());
-        active.nowPlayingUpdated(interaction.message);
+        await refresh();
         return result(Status.SUCCESS, active.paused ? "musicPausedBy" : "musicResumedBy", { user });
       case MusicButton.LOOP: {
         const mode = LOOP_MODES[(LOOP_MODES.indexOf(active.loop) + 1) % LOOP_MODES.length];
         active.setLoop(mode);
-        await interaction.update(active.nowPlaying());
-        active.nowPlayingUpdated(interaction.message);
+        await refresh();
         return result(Status.SUCCESS, "musicLoopSet", { mode, user });
       }
       case MusicButton.STOP:
@@ -901,6 +916,8 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
       [MusicButton.QUEUE, "Music: queue"],
       [MusicButton.BACK, "Music: back"],
       [MusicButton.SHUFFLE, "Music: shuffle"],
+      [MusicButton.LYRICS, "Music: lyrics"],
+      [MusicButton.GRAB, "Music: send the song to my DMs"],
     ].map(([id, label]) => [id, { label, handle: button }]),
   );
 

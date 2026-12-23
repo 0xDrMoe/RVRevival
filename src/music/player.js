@@ -27,6 +27,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { markOwnVoiceStatus } from "../logs/recentIds.js";
 import { limitOf } from "../plans/plans.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
+import { sendCard } from "../messages/cards.js";
 import { canPost, deleteMessage } from "../utils/rateLimits.js";
 import { canSetStatus, statusLine } from "./channelStatus.js";
 import { normalizeMusic } from "./config.js";
@@ -394,7 +395,7 @@ export function createMusic({
       if (!this.settings.announce || !this.textChannel || !canPost(this.textChannel, { embeds: true })) {
         return;
       }
-      this.#nowPlaying = await this.textChannel.send(this.nowPlaying()).catch((error) => {
+      this.#nowPlaying = await sendCard((message) => this.textChannel.send(message), this.nowPlaying()).catch((error) => {
         logger.warn("Couldn't post the now playing message", { guildId: this.guildId, error: error?.message });
         return null;
       });
@@ -406,9 +407,12 @@ export function createMusic({
 
     // Brings the "Now playing" message up to date (pause, loop, queue size).
     #refreshNowPlaying() {
-      if (this.#nowPlaying && this.current) {
-        this.#nowPlaying.edit(this.nowPlaying()).catch(() => {
-          this.#nowPlaying = null;
+      const shown = this.#nowPlaying;
+      if (shown && this.current) {
+        sendCard((message) => shown.edit(message), this.nowPlaying()).catch(() => {
+          if (this.#nowPlaying === shown) {
+            this.#nowPlaying = null;
+          }
         });
       }
     }

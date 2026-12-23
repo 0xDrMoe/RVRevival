@@ -1,8 +1,9 @@
 // The "Now playing" message, its buttons and the queue list.
 
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder } from "discord.js";
-import { accentColor, withBrandFooter } from "../branding/branding.js";
+import { accentColor, brandFooter, withBrandFooter } from "../branding/branding.js";
 import { translate } from "../i18n/i18n.js";
+import { beside, block, buttonRow, card, divider, fold, folds, MAX_LINK_URL, moreMenu, thumbnail } from "../messages/cards.js";
 import { formatTime, SOURCE_NAMES, trackLabel } from "./track.js";
 
 export const MUSIC_COLOR = 0xff5ec4;
@@ -16,7 +17,14 @@ export const MusicButton = Object.freeze({
   QUEUE: "music:queue",
   BACK: "music:back",
   SHUFFLE: "music:shuffle",
+  LYRICS: "music:lyrics",
+  GRAB: "music:grab",
 });
+
+// How much of the queue the "Up next" fold shows: this many songs, and no
+// more text than this (song links can be long).
+export const UP_NEXT_SONGS = 5;
+const UP_NEXT_TEXT = 1500;
 
 // Queue pages: "mqueue:<page>". Search results: "msearch:<session>:<pick | cancel>".
 export const QUEUE_PAGE_PREFIX = "mqueue:";
@@ -46,45 +54,92 @@ export function progressBar(positionMs, durationMs, size = 16) {
 export const queueLine = (track, position) =>
   `${position}. ${linked(track)} · ${track.live ? "LIVE" : formatTime(track.durationMs ?? NaN)}${track.requestedBy ? ` · <@${track.requestedBy}>` : ""}`;
 
-// The message's embed and buttons. `state` is player.state().
+// The songs coming up, as many of the first few as fit.
+function upNextLines(queue) {
+  const lines = [];
+  let length = 0;
+  for (const [index, track] of queue.slice(0, UP_NEXT_SONGS).entries()) {
+    const line = queueLine(track, index + 1);
+    if (length + line.length > UP_NEXT_TEXT) {
+      break;
+    }
+    lines.push(line);
+    length += line.length + 1;
+  }
+  return lines;
+}
+
+// The "Now playing" card: the song with its artwork beside it, how far it is,
+// what is up next in a fold, and the buttons. `state` is player.state().
 export function nowPlayingMessage(state, { language, guildSettings }) {
   const text = (key, values) => translate(language, key, values);
   const track = state.current;
-  const embed = new EmbedBuilder()
-    .setColor(accentColor(guildSettings, state.guildId, MUSIC_COLOR))
-    .setAuthor({ name: text(state.paused ? "musicPausedTitle" : "musicNowPlayingTitle") })
-    .setTitle(track.title.slice(0, 256))
-    .setDescription([track.artist, track.live ? null : progressBar(state.positionMs, track.durationMs)].filter(Boolean).join("\n\n") || null)
-    .addFields(
-      { name: text("musicLength"), value: track.live ? "🔴 LIVE" : `${formatTime(state.positionMs)} / ${formatTime(track.durationMs ?? NaN)}`, inline: true },
-      { name: text("musicSource"), value: sourceLabel(track), inline: true },
-      { name: text("musicRequestedBy"), value: track.requestedBy ? `<@${track.requestedBy}>` : track.autoplay ? text("musicAutoplayName") : "-", inline: true },
-    )
-    .setFooter({ text: `${text("musicFooter", { volume: state.volume, loop: text(`musicLoop_${state.loop}`), count: state.queue.length })}${state.autoplay ? ` · ${text("musicAutoplayName")}` : ""}${state.filter && state.filter !== "off" ? ` · 🎚️ ${text(`musicFilter_${state.filter}`)}` : ""}` });
-  withBrandFooter(embed, guildSettings, state.guildId);
-  if (track.url) {
-    embed.setURL(track.url);
-  }
-  if (track.artworkUrl) {
-    embed.setThumbnail(track.artworkUrl);
-  }
-  return { embeds: [embed], components: controls(state, language), allowedMentions: { parse: [] } };
+  const title = track.title.slice(0, 256).replace(/[[\]]/g, "");
+  const time = track.live ? "🔴 LIVE" : `${formatTime(state.positionMs)} / ${formatTime(track.durationMs ?? NaN)}`;
+  const bar = track.live ? null : progressBar(state.positionMs, track.durationMs);
+  const addedBy = track.requestedBy ? `<@${track.requestedBy}>` : track.autoplay ? text("musicAutoplayName") : null;
+  const upNext = upNextLines(state.queue);
+  const waiting = state.queue.length - upNext.length;
+  const footer = [
+    text("musicFooter", { volume: state.volume, loop: text(`musicLoop_${state.loop}`), count: state.queue.length }),
+    state.autoplay ? text("musicAutoplayName") : null,
+    state.filter && state.filter !== "off" ? `🎚️ ${text(`musicFilter_${state.filter}`)}` : null,
+    brandFooter(guildSettings, state.guildId),
+  ];
+  return card({
+    color: accentColor(guildSettings, state.guildId, MUSIC_COLOR),
+    parts: [
+      beside(
+        [
+          `-# ${state.paused ? "⏸️" : "🎶"} ${text(state.paused ? "musicPausedTitle" : "musicNowPlayingTitle")}`,
+          [`### ${track.url ? `[${title}](<${track.url}>)` : title}`, track.artist].filter(Boolean).join("\n"),
+          [bar ? `${bar} \`${time}\`` : time, [`**${text("musicSource")}** ${sourceLabel(track)}`, addedBy && `**${text("musicRequestedBy")}** ${addedBy}`].filter(Boolean).join(" · ")].join("\n"),
+        ],
+        track.artworkUrl ? thumbnail(track.artworkUrl, { alt: title }) : null,
+      ),
+      upNext.length > 0
+        ? folds(
+            fold(
+              { label: text("musicUpNext"), description: text("musicUpNextCount", { count: state.queue.length }) },
+              block([...upNext, waiting > 0 ? `-# ${text("musicUpNextMore", { count: waiting })}` : null].filter(Boolean).join("\n")),
+            ),
+          )
+        : null,
+      divider(),
+      controls(state, language),
+      `-# ${footer.filter(Boolean).join(" · ")}`,
+    ],
+  });
 }
 
+// The buttons on the card, and a "more" menu for what is used less often.
 export function controls(state, language) {
   const text = (key) => translate(language, key);
-  const main = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(MusicButton.TOGGLE).setStyle(ButtonStyle.Secondary).setEmoji(state.paused ? "▶️" : "⏸️").setLabel(text(state.paused ? "musicButtonResume" : "musicButtonPause")),
+  const track = state.current;
+  return buttonRow(
+    new ButtonBuilder().setCustomId(MusicButton.TOGGLE).setStyle(state.paused ? ButtonStyle.Success : ButtonStyle.Secondary).setEmoji(state.paused ? "▶️" : "⏸️").setLabel(text(state.paused ? "musicButtonResume" : "musicButtonPause")),
     new ButtonBuilder().setCustomId(MusicButton.SKIP).setStyle(ButtonStyle.Secondary).setEmoji("⏭️").setLabel(text("musicButtonSkip")),
     new ButtonBuilder().setCustomId(MusicButton.STOP).setStyle(ButtonStyle.Danger).setEmoji("⏹️").setLabel(text("musicButtonStop")),
-    new ButtonBuilder().setCustomId(MusicButton.LOOP).setStyle(state.loop === "off" ? ButtonStyle.Secondary : ButtonStyle.Success).setEmoji(state.loop === "track" ? "🔂" : "🔁").setLabel(text(`musicLoop_${state.loop}`)),
     new ButtonBuilder().setCustomId(MusicButton.QUEUE).setStyle(ButtonStyle.Secondary).setEmoji("📜").setLabel(text("musicButtonQueue")),
+    moreMenu([
+      {
+        label: text("musicMenuPlayback"),
+        choices: [
+          { label: text("musicButtonBack"), customId: MusicButton.BACK, emoji: "⏮️", disabled: (state.history?.length ?? 0) === 0 },
+          { label: text("musicButtonShuffle"), customId: MusicButton.SHUFFLE, emoji: "🔀", disabled: state.queue.length < 2 },
+          { label: text(`musicLoop_${state.loop}`), description: text("musicMenuLoopHelp"), customId: MusicButton.LOOP, emoji: state.loop === "track" ? "🔂" : "🔁" },
+        ],
+      },
+      {
+        label: text("musicMenuSong"),
+        choices: [
+          { label: text("musicLyricsTitle"), customId: MusicButton.LYRICS, emoji: "📝" },
+          { label: text("musicButtonGrab"), customId: MusicButton.GRAB, emoji: "📩" },
+          track?.url && track.url.length <= MAX_LINK_URL ? { label: text("musicButtonOpen"), url: track.url, emoji: "🔗" } : null,
+        ].filter(Boolean),
+      },
+    ]),
   );
-  const more = new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(MusicButton.BACK).setStyle(ButtonStyle.Secondary).setEmoji("⏮️").setLabel(text("musicButtonBack")).setDisabled((state.history?.length ?? 0) === 0),
-    new ButtonBuilder().setCustomId(MusicButton.SHUFFLE).setStyle(ButtonStyle.Secondary).setEmoji("🔀").setLabel(text("musicButtonShuffle")).setDisabled(state.queue.length < 2),
-  );
-  return [main, more];
 }
 
 // The queue, one page: the song playing and up to 10 waiting, with buttons

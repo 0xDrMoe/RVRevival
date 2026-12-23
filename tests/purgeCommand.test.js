@@ -248,3 +248,156 @@ describe("/purge", () => {
     expect(await command.execute(interaction)).toMatchObject({ status: Status.FAILED, key: "purgeBotMissingPermission" });
   });
 });
+
+describe("/purge everywhere", () => {
+  const VIEW = PermissionFlagsBits.ViewChannel;
+  const CLEAN = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages];
+  const has = (granted) => ({ has: (wanted) => [wanted].flat().every((bit) => granted.includes(bit)) });
+  const target = { id: TARGET_ID };
+
+  // A channel the bot may clean (`bot`) and the moderator may see (`mod`).
+  function channelOf(id, { bot = CLEAN, mod = [VIEW] } = {}) {
+    return {
+      id,
+      name: `channel-${id.slice(-1)}`,
+      permissionsFor: (member) => has(member.id === MOD_ID ? mod : bot),
+      bulkDelete: vi.fn(async (chosen) => new Collection(chosen.map((entry) => [entry.id, entry]))),
+    };
+  }
+  const inChannel = (channel, id, options) => ({ ...message(id, options), channelId: channel.id, channel });
+
+  function setup({ messages = [], indexing = false, recentFrom, amount = null, permissions = [PermissionFlagsBits.ManageMessages] } = {}) {
+    const messageSearch = { recentFrom: vi.fn(recentFrom ?? (async () => ({ messages, indexing }))) };
+    const modLog = { post: vi.fn(async (guild, build) => build({ canAttach: true })) };
+    const botDeletions = new RecentIds();
+    const command = createPurgeCommand({ guildSettings: new GuildSettings(), modLog, botDeletions, messageSearch, now: () => NOW });
+    const moderator = fakeMember(MOD_ID);
+    const interaction = {
+      locale: "en-US",
+      guildId: GUILD_ID,
+      guild: { id: GUILD_ID, members: { me: { id: "bot" } } },
+      // Run from a place without messages of its own: the channel doesn't matter here.
+      channel: null,
+      user: moderator.user,
+      member: moderator,
+      deferred: false,
+      inCachedGuild: () => true,
+      memberPermissions: { has: (bit) => permissions.includes(bit) },
+      options: { getSubcommand: () => "everywhere", getInteger: () => amount, getUser: () => target, getString: () => null },
+      reply: vi.fn(async () => {}),
+      deferReply: vi.fn(async () => {
+        interaction.deferred = true;
+      }),
+      editReply: vi.fn(async () => {}),
+    };
+    return { command, interaction, messageSearch, modLog, botDeletions };
+  }
+  const lastReply = (interaction) => (interaction.editReply.mock.calls.at(-1) ?? interaction.reply.mock.calls.at(-1))[0].content;
+
+  it("deletes the member's messages channel by channel and logs a transcript for each", async () => {
+    const general = channelOf("800000000000000001");
+    const media = channelOf("800000000000000002");
+    const messages = [inChannel(general, "1"), inChannel(media, "2"), inChannel(general, "3"), inChannel(general, "4", { pinned: true }), inChannel(general, "5", { authorId: MOD_ID })];
+    const { command, interaction, messageSearch, modLog, botDeletions } = setup({ messages });
+    const outcome = await command.execute(interaction);
+
+    expect(messageSearch.recentFrom).toHaveBeenCalledWith(interaction.guild, TARGET_ID, { amount: 100, newerThan: NOW - (14 * DAY - 60_000) });
+    expect(general.bulkDelete.mock.calls[0][0].map((entry) => entry.id)).toEqual(["1", "3"]);
+    expect(general.bulkDelete.mock.calls[0][1]).toBe(true);
+    expect(media.bulkDelete.mock.calls[0][0].map((entry) => entry.id)).toEqual(["2"]);
+    expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "purgeEverywhereDone", values: { count: 3, channels: 2 } });
+    expect(lastReply(interaction)).toBe(`Deleted 3 messages from <@${TARGET_ID}> in 2 channels.`);
+    expect(["1", "2", "3"].every((id) => botDeletions.has(id))).toBe(true);
+    expect(botDeletions.has("4")).toBe(false);
+
+    const built = await modLog.post.mock.results[0].value;
+    expect(built.embed.toJSON().description).toBe(`**Purged 3 messages** from <@${TARGET_ID}> in 2 channels\n<#${general.id}>: 2\n<#${media.id}>: 1`);
+    expect(built.embed.toJSON().footer.text).toBe(`Moderator ID ${MOD_ID} · User ID ${TARGET_ID}`);
+    expect(built.files.map((file) => file.name)).toEqual([`purge-${general.id}.html`, `purge-${media.id}.html`]);
+  });
+
+  it("leaves channels alone that the moderator can't see or the bot can't clean", async () => {
+    const open = channelOf("800000000000000001");
+    const staffOnly = channelOf("800000000000000002", { mod: [] });
+    const readOnly = channelOf("800000000000000003", { bot: [VIEW, PermissionFlagsBits.ReadMessageHistory] });
+    const gone = { ...message("9"), channelId: "800000000000000004", channel: null };
+    const { command, interaction } = setup({ messages: [inChannel(open, "1"), inChannel(staffOnly, "2"), inChannel(readOnly, "3"), gone] });
+    const outcome = await command.execute(interaction);
+    expect(staffOnly.bulkDelete).not.toHaveBeenCalled();
+    expect(readOnly.bulkDelete).not.toHaveBeenCalled();
+    expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "purgeEverywhereDoneSkipped", values: { count: 1, channels: 1, skipped: 3 } });
+    expect(lastReply(interaction)).toContain("Skipped 3 channels");
+
+    const none = setup({ messages: [inChannel(staffOnly, "2")] });
+    expect(await none.command.execute(none.interaction)).toMatchObject({ status: Status.REFUSED, key: "purgeEverywhereNoAccess" });
+    expect(none.modLog.post).not.toHaveBeenCalled();
+  });
+
+  it("carries on when one channel refuses, and logs what was deleted", async () => {
+    const refusing = channelOf("800000000000000001");
+    refusing.bulkDelete.mockRejectedValue(Object.assign(new Error("Missing Permissions"), { code: 50013 }));
+    const fine = channelOf("800000000000000002");
+    const { command, interaction, modLog } = setup({ messages: [inChannel(refusing, "1"), inChannel(fine, "2")] });
+    expect(await command.execute(interaction)).toMatchObject({ key: "purgeEverywhereDoneSkipped", values: { count: 1, skipped: 1 } });
+    expect((await modLog.post.mock.results[0].value).embed.toJSON().description).toContain("Purged 1 message** from");
+  });
+
+  it("logs what was deleted before passing an unexpected failure on", async () => {
+    const fine = channelOf("800000000000000001");
+    const broken = channelOf("800000000000000002");
+    broken.bulkDelete.mockRejectedValue(new Error("Discord is down"));
+    const { command, interaction, modLog } = setup({ messages: [inChannel(fine, "1"), inChannel(broken, "2")] });
+    await expect(command.execute(interaction)).rejects.toThrow("Discord is down");
+    expect(modLog.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("only counts messages Discord really deleted", async () => {
+    const channel = channelOf("800000000000000001");
+    channel.bulkDelete.mockImplementation(async (chosen) => new Collection(chosen.slice(0, 1).map((entry) => [entry.id, entry])));
+    const { command, interaction } = setup({ messages: [inChannel(channel, "1"), inChannel(channel, "2")] });
+    expect(await command.execute(interaction)).toMatchObject({ key: "purgeEverywhereDone", values: { count: 1, channels: 1 } });
+  });
+
+  it("deletes in batches of 100, and lists at most ten transcripts", async () => {
+    const big = channelOf("800000000000000099");
+    const small = Array.from({ length: 11 }, (_, index) => channelOf(`8000000000000001${String(index).padStart(2, "0")}`));
+    const messages = [
+      ...Array.from({ length: 150 }, (_, index) => inChannel(big, `b${index}`)),
+      ...small.map((channel, index) => inChannel(channel, `s${index}`)),
+    ];
+    const { command, interaction, modLog } = setup({ messages, amount: 200 });
+    usePlanStore({ plan: () => "pro" });
+    expect(await command.execute(interaction)).toMatchObject({ key: "purgeEverywhereDone", values: { count: 161, channels: 12 } });
+    expect(big.bulkDelete.mock.calls.map(([chosen]) => chosen.length)).toEqual([100, 50]);
+    const built = await modLog.post.mock.results[0].value;
+    expect(built.files).toHaveLength(10);
+    // The channel with the most messages comes first.
+    expect(built.files[0].name).toBe(`purge-${big.id}.html`);
+    expect(built.embed.toJSON().description).toContain("Transcripts are attached for the 10 channels with the most messages.");
+  });
+
+  it("says when there is nothing, when Discord is indexing, slow or refuses", async () => {
+    const nothing = setup();
+    expect(await nothing.command.execute(nothing.interaction)).toMatchObject({ status: Status.REFUSED, key: "purgeEverywhereNothing" });
+    expect(lastReply(nothing.interaction)).toContain(`<@${TARGET_ID}> has no messages from the last 14 days`);
+
+    const indexing = setup({ indexing: true });
+    expect(await indexing.command.execute(indexing.interaction)).toMatchObject({ status: Status.FAILED, key: "purgeEverywhereIndexing" });
+
+    const slow = setup({ recentFrom: async () => Promise.reject(Object.assign(new Error("timed out"), { name: "TimeoutError" })) });
+    expect(await slow.command.execute(slow.interaction)).toMatchObject({ status: Status.FAILED, key: "purgeEverywhereSlow" });
+
+    const refused = setup({ recentFrom: async () => Promise.reject(Object.assign(new Error("Missing Access"), { code: 50001 })) });
+    expect(await refused.command.execute(refused.interaction)).toMatchObject({ status: Status.FAILED, key: "purgeEverywhereBotMissingPermission" });
+  });
+
+  it("needs Manage Messages, and keeps to the server plan's limit", async () => {
+    const noPermission = setup({ permissions: [] });
+    expect(await noPermission.command.execute(noPermission.interaction)).toMatchObject({ status: Status.REFUSED, key: "modNoPermission" });
+    expect(noPermission.messageSearch.recentFrom).not.toHaveBeenCalled();
+
+    const tooMany = setup({ amount: 500 });
+    expect(await tooMany.command.execute(tooMany.interaction)).toMatchObject({ status: Status.REFUSED, key: "purgeTooMany" });
+    expect(tooMany.messageSearch.recentFrom).not.toHaveBeenCalled();
+  });
+});

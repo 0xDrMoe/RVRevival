@@ -47,6 +47,7 @@ import { createTestCommand } from "./test.js";
 import { createServerInfoCommand } from "./serverInfo.js";
 import { createCheckupCommand } from "./checkup.js";
 import { createInfoCommands } from "./infoCommands.js";
+import { createMessageSearch } from "../moderation/messageSearch.js";
 import { createVoiceTimeCommand } from "./voiceTime.js";
 import { createBotInfoCommands } from "./botInfo.js";
 import { createFunCommands } from "./fun.js";
@@ -176,7 +177,8 @@ export function createCommands({
   // /massrole also runs /role in, so both share the one job per server.
   const massRole = createMassRoleCommand({ guildSettings, modLog, forcedLanguage, memberLoader });
   // /role info shows /roleinfo's card.
-  const infoCommands = createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones, voiceTime });
+  const messageSearch = createMessageSearch();
+  const infoCommands = createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones, voiceTime, messageSearch });
   const roleInfo = infoCommands.find((command) => command.name === "roleinfo")?.execute;
   const commands = [
     createCountryCommand({ logger, guildSettings, forcedLanguage, roleService, confirmations: roleConfirmations }),
@@ -189,7 +191,7 @@ export function createCommands({
     createVoteCommand({ votes, reminders, forcedLanguage }),
     createProCommand({ plans, guildSettings, forcedLanguage, dashboardUrl, logger }),
     ...createModerationCommands(moderationOptions),
-    createPurgeCommand({ guildSettings, forcedLanguage, modLog, botDeletions }),
+    createPurgeCommand({ guildSettings, forcedLanguage, modLog, botDeletions, messageSearch }),
     ...createCleanupCommands({ guildSettings, moderation, modLog, remapChannel, forcedLanguage }),
     createCaseCommand(moderationOptions),
     createModlogsCommand({ ...moderationOptions, dashboardUrl }),
@@ -238,7 +240,7 @@ export function createCommands({
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
     // Right-click apps: Report message, User info, Moderation history.
-    ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl }),
+    ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl, messageSearch }),
     createRemindMeMenu({ reminders, forcedLanguage }),
     // /quote and the Make it a quote app.
     ...createQuoteCommands({ quotes }),

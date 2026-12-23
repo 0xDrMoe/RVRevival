@@ -12,6 +12,9 @@
 //   /purge between start:<…> end:<…>     everything between two messages
 //   /purge duplicates                    repeated messages (the first copy stays)
 //   /purge reactions                     removes the reactions, keeps the messages
+//   /purge everywhere member:@someone    that member's newest messages in every
+//                                        channel at once (found with Discord's
+//                                        message search)
 //
 // Every kind but `any` takes an optional `amount` (default 100; `after` and
 // `between` default to everything, up to 500) and an optional `member`. Filtered purges look through up to the last 1,000
@@ -34,6 +37,7 @@ import { limitOf, limitValues } from "../plans/plans.js";
 import { authorOf, result, Status } from "../logs/actionLog.js";
 import { deletedMessagesPage } from "../transcripts/deletedPage.js";
 import { isModerator } from "../moderation/checks.js";
+import { createMessageSearch, isSearchTimeout } from "../moderation/messageSearch.js";
 import { noModLog } from "../moderation/modLog.js";
 import { DAY_MS } from "../utils/duration.js";
 import { isPermissionError } from "../utils/discordErrors.js";
@@ -96,7 +100,14 @@ export const PURGE_SUBCOMMANDS = Object.freeze([
   "between",
   "duplicates",
   "reactions",
+  "everywhere",
 ]);
+
+// /purge everywhere: what the bot needs in a channel to clean it, how many
+// transcripts fit on one mod-log entry, and how many channels it lists.
+const CLEAN_PERMISSIONS = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages];
+const MAX_TRANSCRIPTS = 10;
+const MAX_LISTED_CHANNELS = 40;
 
 export function buildPurgeCommandData() {
   const command = new SlashCommandBuilder()
@@ -144,6 +155,7 @@ export function buildPurgeCommandData() {
   sub("reactions", (subcommand) =>
     subcommand.addIntegerOption(amount(false, "purgeReactionsAmountOptionDescription", MAX_REACTION_MESSAGES)).addUserOption(member(false)),
   );
+  sub("everywhere", (subcommand) => subcommand.addUserOption(member(true)).addIntegerOption(amount(false, "purgeEverywhereAmountOptionDescription")));
   return command.toJSON();
 }
 
@@ -288,12 +300,36 @@ function buildPurgeLogEmbed({ moderator, channelId, count, reactions = false, ..
     .setTimestamp();
 }
 
+// The mod-log entry for /purge everywhere. `deleted` is a list of
+// { channel, messages }, the channel with the most messages first.
+function buildEverywhereLogEmbed({ moderator, userId, deleted }) {
+  const count = deleted.reduce((sum, entry) => sum + entry.messages.length, 0);
+  const listed = deleted.slice(0, MAX_LISTED_CHANNELS).map(({ channel, messages }) => `<#${channel.id}>: ${messages.length}`);
+  const more = deleted.length - listed.length;
+  return new EmbedBuilder()
+    .setColor(0x5865f2)
+    .setAuthor(authorOf(moderator))
+    .setDescription(
+      [
+        `**Purged ${count} message${count === 1 ? "" : "s"}** from <@${userId}> in ${deleted.length} channel${deleted.length === 1 ? "" : "s"}`,
+        ...listed,
+        more > 0 ? `And ${more} more channel${more === 1 ? "" : "s"}.` : null,
+        deleted.length > MAX_TRANSCRIPTS ? `Transcripts are attached for the ${MAX_TRANSCRIPTS} channels with the most messages.` : null,
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .setFooter({ text: `Moderator ID ${moderator.id} · User ID ${userId}` })
+    .setTimestamp();
+}
+
 // Options:
 //   guildSettings    for the staff role (GuildSettings)
+//   messageSearch    finds a member's messages in every channel (moderation/messageSearch.js)
 //   modLog           posts the purge in the mod-log channel (see moderation/modLog.js)
 //   botDeletions     remembers what the bot deleted, so the server log skips it (RecentIds)
 //   forcedLanguage   reply in this language for everyone (BOT_LANGUAGE)
-export function createPurgeCommand({ guildSettings, modLog = noModLog, botDeletions, forcedLanguage, now = Date.now }) {
+export function createPurgeCommand({ guildSettings, modLog = noModLog, botDeletions, forcedLanguage, now = Date.now, messageSearch = createMessageSearch({ now }) }) {
   async function execute(interaction) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
@@ -312,6 +348,9 @@ export function createPurgeCommand({ guildSettings, modLog = noModLog, botDeleti
     }
     if (!isModerator(interaction, PermissionFlagsBits.ManageMessages, guildSettings)) {
       return answer(Status.REFUSED, "modNoPermission", { permission: text("permManageMessages") });
+    }
+    if (interaction.options.getSubcommand() === "everywhere") {
+      return purgeEverywhere(interaction, { language, answer });
     }
     const channel = interaction.channel;
     if (!channel?.isTextBased() || !channel.messages) {
@@ -412,6 +451,114 @@ export function createPurgeCommand({ guildSettings, modLog = noModLog, botDeleti
     }), { route: LogRoute.PURGE });
 
     return answer(Status.SUCCESS, "purgeDone", { count: deleted.length });
+  }
+
+  // /purge everywhere: deletes a member's newest messages in every channel,
+  // found with Discord's message search. For cleaning up after a hacked
+  // account or a spammer without banning them. Only channels the moderator
+  // can see are touched, and only where the bot may delete messages.
+  async function purgeEverywhere(interaction, { language, answer }) {
+    const user = interaction.options.getUser("member", true);
+    const mention = `<@${user.id}>`;
+    const most = limitOf(interaction.guildId, "purgeMessages");
+    const amount = interaction.options.getInteger("amount") ?? Math.min(DEFAULT_AMOUNT, most);
+    if (amount > most) {
+      return answer(Status.REFUSED, "purgeTooMany", limitValues(language, interaction.guildId, "purgeMessages"));
+    }
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+    let found;
+    try {
+      found = await messageSearch.recentFrom(interaction.guild, user.id, { amount, newerThan: now() - BULK_DELETE_MAX_AGE_MS });
+    } catch (error) {
+      if (isPermissionError(error)) {
+        return answer(Status.FAILED, "purgeEverywhereBotMissingPermission");
+      }
+      if (isSearchTimeout(error)) {
+        return answer(Status.FAILED, "purgeEverywhereSlow");
+      }
+      throw error;
+    }
+    if (found.indexing) {
+      return answer(Status.FAILED, "purgeEverywhereIndexing");
+    }
+
+    const me = interaction.guild.members.me;
+    const allowed = (channel) =>
+      typeof channel?.bulkDelete === "function" &&
+      Boolean(channel.permissionsFor(me)?.has(CLEAN_PERMISSIONS)) &&
+      Boolean(channel.permissionsFor(interaction.member)?.has(PermissionFlagsBits.ViewChannel));
+    const byChannel = new Map();
+    const skipped = new Set();
+    for (const message of found.messages) {
+      // Search is trusted to return this member's unpinned messages, and checked anyway.
+      if (message.pinned || message.author?.id !== user.id) {
+        continue;
+      }
+      const channel = message.channel;
+      if (!allowed(channel)) {
+        skipped.add(message.channelId);
+        continue;
+      }
+      if (!byChannel.has(channel.id)) {
+        byChannel.set(channel.id, { channel, messages: [] });
+      }
+      byChannel.get(channel.id).messages.push(message);
+    }
+    if (byChannel.size === 0) {
+      return answer(Status.REFUSED, skipped.size > 0 ? "purgeEverywhereNoAccess" : "purgeEverywhereNothing", { user: mention });
+    }
+
+    const deleted = [];
+    let unexpected = null;
+    for (const { channel, messages } of byChannel.values()) {
+      botDeletions?.add(messages.map((message) => message.id));
+      try {
+        const removed = new Set();
+        for (let index = 0; index < messages.length; index += PAGE_SIZE) {
+          for (const id of (await channel.bulkDelete(messages.slice(index, index + PAGE_SIZE), true)).keys()) {
+            removed.add(id);
+          }
+        }
+        const gone = messages.filter((message) => removed.has(message.id));
+        if (gone.length > 0) {
+          deleted.push({ channel, messages: gone });
+        }
+      } catch (error) {
+        // What was deleted so far is still logged; anything but a missing
+        // permission is passed on after that.
+        if (!isPermissionError(error)) {
+          unexpected = error;
+          break;
+        }
+        skipped.add(channel.id);
+      }
+    }
+    deleted.sort((a, b) => b.messages.length - a.messages.length);
+    const count = deleted.reduce((sum, entry) => sum + entry.messages.length, 0);
+
+    if (count > 0) {
+      const by = interaction.user.tag ?? interaction.user.username;
+      await modLog.post(interaction.guild, ({ canAttach }) => ({
+        embed: buildEverywhereLogEmbed({ moderator: interaction.user, userId: user.id, deleted }),
+        files: canAttach
+          ? deleted.slice(0, MAX_TRANSCRIPTS).map(
+              ({ channel, messages }) =>
+                new AttachmentBuilder(Buffer.from(deletedMessagesPage({ guild: interaction.guild, channel, messages, title: "Messages purged", by }), "utf8"), {
+                  name: `purge-${channel.id}.html`,
+                }),
+            )
+          : [],
+      }), { route: LogRoute.PURGE });
+    }
+    if (unexpected) {
+      throw unexpected;
+    }
+    if (count === 0) {
+      return answer(Status.REFUSED, skipped.size > 0 ? "purgeEverywhereNoAccess" : "purgeEverywhereNothing", { user: mention });
+    }
+    const values = { count, user: mention, channels: deleted.length, skipped: skipped.size };
+    return answer(Status.SUCCESS, skipped.size > 0 ? "purgeEverywhereDoneSkipped" : "purgeEverywhereDone", values);
   }
 
   // /purge reactions: clears every reaction on the last `amount` messages,

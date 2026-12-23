@@ -17,6 +17,25 @@
 
 export const CHANGELOG = [
   {
+    version: "3.53.0",
+    date: "2026-12-23",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Now playing card**: the music player shows the song with its artwork beside it, the next songs under an **Up next** fold, and a **⋯** menu with Back, Shuffle, Loop, Lyrics, Send to my DMs and Open the song.",
+          "**Colour picker**: the `/embed` form lets you pick the embed's colour instead of typing a hex code.",
+          "**`/purge everywhere`**: deletes one member's newest messages in every channel at once, with a transcript in the mod log.",
+          "**Messages on `/userinfo`**: the card shows how many messages a member has sent in the server.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["The music player's main buttons are Pause, Skip, Stop and Queue. The rest moved into the **⋯** menu."],
+      },
+    ],
+  },
+  {
     version: "3.52.0",
     date: "2026-12-23",
     changes: [
