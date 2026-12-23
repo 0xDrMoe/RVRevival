@@ -1,27 +1,21 @@
 // /guide [topic] (and /help [topic], the same thing under the name new users
 // try first): the dashboard's Guide (dashboard/public/guide.js) in Discord,
-// as a private message you page through with buttons and menus. The text is
-// the same English as on the dashboard; only the buttons are translated.
+// as a private card you page through with buttons and menus. The text is the
+// same English as on the dashboard; only the buttons and labels are translated.
 //
 // Pages, in reading order: the contents, then each part's page followed by its
-// topics. A topic too long for one message is split over several pages.
+// topics. The contents fold every part away under its name; a topic folds its
+// steps, commands, example and tips, and a command page folds each way to run
+// the command. A topic too long for one message is split over several pages.
 // Every button and menu carries the page it leads to, so they keep working
 // after a restart.
 
-import {
-  ActionRowBuilder,
-  ButtonBuilder,
-  ButtonStyle,
-  EmbedBuilder,
-  InteractionContextType,
-  MessageFlags,
-  SlashCommandBuilder,
-  StringSelectMenuBuilder,
-} from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder } from "discord.js";
 import { aiReady } from "../config.js";
 import { GUIDE } from "../dashboard/public/guide.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { block, card, cardSize, clip, fold, folds, MAX_CARD_TEXT, MAX_FOLD_LABEL, sendCard, withFlags } from "../messages/cards.js";
 import { linkCommands } from "./commandMentions.js";
 import { withDescription } from "./moderation.js";
 
@@ -31,12 +25,19 @@ const PART_MENU = `${PREFIX}part`;
 const TOPIC_MENU = `${PREFIX}topic`;
 const HOME = "home";
 
-// Discord's limits, with room to spare for the footer.
-const FIELD_LIMIT = 1024;
-const DESCRIPTION_LIMIT = 4096;
-const EMBED_BUDGET = 5500;
-const MAX_FIELDS = 25;
+// A card holds 4,000 characters of text and 40 parts (messages/cards.js). A
+// page's own text gets less, leaving room for its heading, its footer and the
+// labels, which are longer in some languages. A part's page has only a short
+// heading and footer around its list.
+const PAGE_TEXT = 3400;
+const PART_TEXT = 3800;
+const INTRO_LIMIT = 1500;
+const LINE_LIMIT = 1000;
+// Each fold is one part of the card, next to the menus and buttons.
+const MAX_PAGE_FOLDS = 15;
 const MAX_CHOICES = 25;
+// The shortest a topic's summary is cut to on a part's page.
+const MIN_SUMMARY = 40;
 
 const EMOJI = {
   alert: "⚠️",
@@ -89,67 +90,60 @@ const COLORS = {
 };
 const colorOf = (tone) => COLORS[tone] ?? COLORS.green;
 
-const clip = (text, limit) => (text.length <= limit ? text : `${text.slice(0, limit - 1)}…`);
-
 // A text's length with every command counted as its longest clickable form,
 // so pages split the same way whether or not commands are clickable yet
 // (commandMentions.js loads their IDs once the bot is online).
 const COMMAND_TEXT = /<\/([^:>]+):\d+>|`\/([a-z0-9_-]+(?: [a-z0-9_-]+){0,2})`/g;
 const measure = (text) => text.replace(COMMAND_TEXT, (_, mention, code) => "x".repeat((mention ?? code).length + 25)).length;
 
-// Lines packed into as few fields as fit. A field's name gets "(2)" and so on
-// when its lines spill over. `separator` joins the lines: a new line each, or
-// a space for a run of short entries like command names.
-function packFields(name, lines, separator = "\n") {
-  const fields = [];
-  let value = "";
-  for (const line of lines.map((entry) => clip(linkCommands(entry), FIELD_LIMIT))) {
-    if (value && measure(value) + separator.length + measure(line) > FIELD_LIMIT) {
-      fields.push(value);
-      value = "";
-    }
-    value = value ? `${value}${separator}${line}` : line;
-  }
-  if (value) {
-    fields.push(value);
-  }
-  return fields.map((text, index) => ({ name: index === 0 ? name : `${name} (${index + 1})`, value: text }));
-}
-
-function tableFields(table) {
-  return packFields(
-    // A table without headings still needs a field name: a zero-width space.
-    table.head.filter(Boolean).join(" · ") || "\u200b",
-    table.rows.map((row) => `• ${row.join(" · ")}`),
-  );
-}
-
 // A command reference part (guideCommands.js): every topic is one command.
 export const isCommandPart = (part) => part.sections.length > 0 && part.sections.every((topic) => topic.command);
 
-// A command part on the contents page: how many commands it has, then every
-// one of them by name, so the contents show which category each command is in.
-function commandPartFields(part, text) {
-  const count = `*${text("guideCommandCount", { count: part.sections.length })}*`;
-  const commands = part.sections.map((topic) => `\`${topic.command}\``);
-  // The count rides on the first command, so it is measured with the field.
-  return packFields(`${emojiOf(part.icon)} ${part.part}`, [`${count}\n${commands[0]}`, ...commands.slice(1)], " ");
-}
-
 const TOPICS = new Map(GUIDE.flatMap((part) => part.sections).map((topic) => [topic.id, topic]));
 
-// One way to run a command (a command page's usage) as field lines: what it
-// does, then each option. An option in [brackets] in the usage is optional.
-function usageLines({ usage, what, options }, text) {
+// A fold's heading has room for one short line under its label. Longer text
+// stays inside the fold instead of being cut.
+const HEADING_LINE = 100;
+// A fold's label holds 100 characters; a section carried over to the next
+// page adds " (2)" to it.
+const USAGE_LABEL = MAX_FOLD_LABEL - 6;
+const headingLine = (text) => (text.length <= HEADING_LINE ? text : undefined);
+
+// Text for a fold's heading or a menu, which show no formatting.
+const plain = (text) => text.replace(/[`*🕒]/gu, "").trim();
+
+// One way to run a command (a command page's usage) as a section: the usage as
+// the label, what it does on the heading when it fits there (else as the first
+// line), then each option. An option in [brackets] in the usage is optional.
+// A usage too long for a label is headed by the command alone ("/music
+// settings"), with the whole usage as the first line inside.
+function usageSection({ usage, what, options }, text) {
   const optional = new Set([...usage.matchAll(/\[([^\]]+)\]/g)].map((match) => match[1]));
-  return [what, ...options.map(([name, about]) => `• \`${name}\`${optional.has(name) ? ` *(${text("guideOptional")})*` : ""}: ${about}`)];
+  const names = new Set(options.map(([name]) => name));
+  const words = usage.split(" ");
+  const firstOption = words.findIndex((word, index) => index > 0 && (word.startsWith("[") || names.has(word)));
+  const short = usage.length <= USAGE_LABEL;
+  const description = headingLine(plain(what));
+  const lines = options.map(([name, about]) => `• \`${name}\`${optional.has(name) ? ` *(${text("guideOptional")})*` : ""}: ${about}`);
+  return {
+    label: short ? usage : words.slice(0, firstOption === -1 ? 1 : firstOption).join(" "),
+    description,
+    lines: [...(short ? [] : [`\`${usage}\``]), ...(description && lines.length > 0 ? [] : [what]), ...lines],
+  };
 }
 
 // A topic's summary, saying "Coming soon" for a feature that isn't out yet
 // (comingSoon in guide.js: the AI assistant, until AI_ASSISTANT is on).
 const summaryOf = (topic) => (topic.comingSoon && !aiReady() ? `🕒 **Coming soon.** ${topic.summary}` : topic.summary);
 
-// A topic's text as an intro and fields, in the dashboard's order.
+// A table as a section: its headings as the label, a line per row.
+const tableSection = (table, text) => ({
+  label: table.head.filter(Boolean).join(" · ") || text("guideDetails"),
+  lines: table.rows.map((row) => `• ${row.join(" · ")}`),
+});
+
+// A topic's text as an intro and sections, in the dashboard's order. Each
+// section becomes a fold: { label, description?, lines, closed? }.
 function topicContent(topic, text) {
   const related = topic.related && TOPICS.get(topic.related);
   const intro = [
@@ -160,32 +154,56 @@ function topicContent(topic, text) {
   ]
     .filter(Boolean)
     .join("\n\n");
-  const fields = [
-    ...(topic.steps?.length ? packFields(text("guideSteps"), topic.steps.map((step, index) => `${index + 1}. ${step}`)) : []),
-    ...(topic.table ? tableFields(topic.table) : []),
-    ...(topic.commands?.length ? packFields(text("guideCommands"), topic.commands.map(([usage, what]) => `\`${usage}\`\n${what}`)) : []),
-    ...(topic.usages ?? []).flatMap((usage) => packFields(`▸ ${usage.usage}`, usageLines(usage, text))),
-    ...(topic.legend ? tableFields(topic.legend) : []),
+  const usages = topic.usages ?? [];
+  const sections = [
+    topic.steps?.length ? { label: text("guideSteps"), lines: topic.steps.map((step, index) => `${index + 1}. ${step}`) } : null,
+    topic.table ? tableSection(topic.table, text) : null,
+    topic.commands?.length
+      ? {
+          label: text("guideCommands"),
+          // "/ban, /kick, /timeout": each command once, without its options.
+          description: headingLine([...new Set(topic.commands.map(([usage]) => usage.split(" ")[0]))].join(", ")),
+          lines: topic.commands.map(([usage, what]) => `\`${usage}\`\n${what}`),
+        }
+      : null,
+    // A command with several ways to run it lists them all folded, to pick from.
+    ...usages.map((usage) => ({ ...usageSection(usage, text), closed: usages.length > 1 })),
+    topic.legend ? tableSection(topic.legend, text) : null,
     // Code blocks can't be split, so each example line is its own code line.
-    ...(topic.example?.length ? packFields(text("guideExample"), topic.example.map((line) => `\`${line.replaceAll("`", "'")}\``)) : []),
-    ...(topic.tips?.length ? packFields(text("guideGoodToKnow"), topic.tips.map((tip) => `• ${tip}`)) : []),
-  ];
-  return { intro: clip(linkCommands(intro), DESCRIPTION_LIMIT), fields };
+    topic.example?.length ? { label: text("guideExample"), lines: topic.example.map((line) => `\`${line.replaceAll("`", "'")}\``) } : null,
+    topic.tips?.length ? { label: text("guideGoodToKnow"), lines: topic.tips.map((tip) => `• ${tip}`) } : null,
+  ].filter(Boolean);
+  return { intro: clip(intro, INTRO_LIMIT), sections };
 }
 
-// The fields split into pages that each fit in one message.
-function splitFields(intro, fields) {
+// The sections split into pages that each fit in one message. A section too
+// long for the room left carries on, on the next page, as "Label (2)".
+function splitSections(intro, sections) {
   const pages = [[]];
-  let size = measure(intro);
-  for (const field of fields) {
-    const fieldSize = field.name.length + measure(field.value);
-    const current = pages.at(-1);
-    if (current.length > 0 && (size + fieldSize > EMBED_BUDGET || current.length === MAX_FIELDS)) {
-      pages.push([]);
-      size = 0;
+  let room = PAGE_TEXT - measure(intro);
+  for (const section of sections) {
+    let piece = 0;
+    let current = null;
+    for (const line of section.lines.map((entry) => clip(entry, LINE_LIMIT))) {
+      const size = measure(line) + 1;
+      const label = piece === 0 ? section.label : `${section.label} (${piece + 1})`;
+      const heading = current ? 0 : label.length + (section.description?.length ?? 0);
+      const page = pages.at(-1);
+      const full = current ? size > room : page.length === MAX_PAGE_FOLDS || heading + size > room;
+      if (full && page.length > 0) {
+        pages.push([]);
+        room = PAGE_TEXT;
+        current = null;
+      }
+      if (!current) {
+        piece += 1;
+        current = { ...section, label: piece === 1 ? section.label : `${section.label} (${piece})`, lines: [] };
+        pages.at(-1).push(current);
+        room -= current.label.length + (section.description?.length ?? 0);
+      }
+      current.lines.push(line);
+      room -= size;
     }
-    pages.at(-1).push(field);
-    size += fieldSize;
   }
   return pages;
 }
@@ -200,8 +218,8 @@ export function buildGuidePages(guide = GUIDE) {
     pages.push({ key: partKey(part), part, chunk: 0, chunks: 1 });
     for (const topic of part.sections) {
       // Measured without translation: the labels are short in every language.
-      const { intro, fields } = topicContent(topic, (key) => key);
-      const chunks = splitFields(intro, fields).length;
+      const { intro, sections } = topicContent(topic, (key) => key);
+      const chunks = splitSections(intro, sections).length;
       for (let chunk = 0; chunk < chunks; chunk += 1) {
         pages.push({ key: topicKey(topic, chunk), part, topic, chunk, chunks });
       }
@@ -239,46 +257,62 @@ function pageTitle(page) {
   return page.part ? page.part.part : "";
 }
 
-function embedFor(page, text) {
-  const embed = new EmbedBuilder();
-  if (page.topic) {
-    const { intro, fields } = topicContent(page.topic, text);
-    const chunks = splitFields(intro, fields);
-    const suffix = page.chunks > 1 ? ` (${page.chunk + 1}/${page.chunks})` : "";
-    embed
-      .setColor(colorOf(page.topic.tone))
-      .setAuthor({ name: `${emojiOf(page.part.icon)} ${page.part.part}` })
-      .setTitle(clip(`${emojiOf(page.topic.icon)} ${page.topic.title}${suffix}`, 256))
-      .addFields(chunks[Math.min(page.chunk, chunks.length - 1)]);
-    if (page.chunk === 0) {
-      embed.setDescription(intro);
-    }
-  } else if (page.part) {
-    const topics = page.part.sections.map((topic) => `${emojiOf(topic.icon)} **${topic.title}**\n${summaryOf(topic)}`);
-    embed
-      .setColor(colorOf(page.part.tone))
-      .setTitle(`${emojiOf(page.part.icon)} ${page.part.part}`)
-      .setDescription(clip(page.part.about, DESCRIPTION_LIMIT))
-      .addFields(packFields(text("guideTopics"), topics));
-  } else {
-    embed
-      .setColor(colorOf("green"))
-      .setTitle(`📖 ${text("guideTitle")}`)
-      .setDescription(text("guideHomeIntro"))
-      .addFields(
-        GUIDE.flatMap((part) =>
-          isCommandPart(part)
-            ? commandPartFields(part, text)
-            : [
-                {
-                  name: `${emojiOf(part.icon)} ${part.part}`,
-                  value: clip(`${part.about}\n*${text("guideTopicCount", { count: part.sections.length })}*`, FIELD_LIMIT),
-                },
-              ],
-        ),
-      );
+// A topic's page: its part, its title, the intro (on its first page) and its
+// sections as folds. The first one is open, so the page starts with something
+// to read; a command's ways to run it stay folded as a list to pick from.
+function topicParts(page, text) {
+  const { intro, sections } = topicContent(page.topic, text);
+  const pages = splitSections(intro, sections);
+  const suffix = page.chunks > 1 ? ` (${page.chunk + 1}/${page.chunks})` : "";
+  const heading = [`-# ${emojiOf(page.part.icon)} ${page.part.part}`, `## ${emojiOf(page.topic.icon)} ${clip(page.topic.title, 200)}${suffix}`];
+  if (page.chunk === 0) {
+    heading.push(linkCommands(intro));
   }
-  return embed;
+  return [
+    heading.join("\n"),
+    folds(
+      pages[Math.min(page.chunk, pages.length - 1)].map((section, index) =>
+        fold(
+          { label: section.label, description: section.description, open: index === 0 && !section.closed },
+          block(section.lines.map((line) => linkCommands(line)).join("\n")),
+        ),
+      ),
+    ),
+  ];
+}
+
+// A part's page: what it covers, then its topics with their summaries.
+// Commands are clickable once the bot knows their IDs. Should a part outgrow
+// the card, every summary is cut to an equal share of the room.
+function partParts(part, text) {
+  const names = part.sections.map((topic) => (topic.command ? `\`${topic.command}\`` : `${emojiOf(topic.icon)} **${topic.title}**`));
+  const summaries = part.sections.map(summaryOf);
+  const room = PART_TEXT - part.about.length - names.reduce((total, name) => total + measure(name) + 3, 0);
+  const fits = summaries.reduce((total, summary) => total + summary.length, 0) <= room;
+  const each = fits ? Infinity : Math.max(MIN_SUMMARY, Math.floor(room / part.sections.length));
+  const lines = part.sections.map((topic, index) => `${linkCommands(names[index])}: ${clip(summaries[index], each)}`);
+  return [`## ${emojiOf(part.icon)} ${part.part}\n${part.about}`, `**${text(isCommandPart(part) ? "guideCommands" : "guideTopics")}**\n${lines.join("\n")}`];
+}
+
+// The contents: every part folded away under its name and how much is in it,
+// the feature parts first and the command reference after them. A feature part
+// opens to what it covers and its topics, a command part to every command in
+// it. `topicTitles: false` leaves the topics out.
+function homeParts(text, { topicTitles }) {
+  const partFold = (part, body) =>
+    fold(
+      { label: `${emojiOf(part.icon)} ${part.part}`, description: text(isCommandPart(part) ? "guideCommandCount" : "guideTopicCount", { count: part.sections.length }) },
+      block(body),
+    );
+  return [
+    `## 📖 ${text("guideTitle")}\n${text("guideHomeIntro")}`,
+    folds(
+      GUIDE.filter((part) => !isCommandPart(part)).map((part) =>
+        partFold(part, topicTitles ? `${part.about}\n${part.sections.map((topic) => topic.title).join(" · ")}` : part.about),
+      ),
+    ),
+    folds(GUIDE.filter(isCommandPart).map((part) => partFold(part, part.sections.map((topic) => `\`${topic.command}\``).join(" ")))),
+  ];
 }
 
 function componentsFor(index, text, { dashboardUrl, guildId }) {
@@ -305,7 +339,7 @@ function componentsFor(index, text, { dashboardUrl, guildId }) {
       .addOptions(
         page.part.sections.slice(0, MAX_CHOICES).map((topic) => ({
           label: clip(topic.title, 100),
-          description: clip(summaryOf(topic).replace(/[`*🕒]/gu, "").trim(), 100),
+          description: clip(plain(summaryOf(topic)), 100),
           value: topicKey(topic, 0),
           emoji: emojiOf(topic.icon),
           default: page.topic?.id === topic.id,
@@ -346,16 +380,31 @@ function componentsFor(index, text, { dashboardUrl, guildId }) {
   return rows;
 }
 
-// The message for one page: { embeds, components }.
+// The message for one page: a card (messages/cards.js) with the menus and
+// buttons under it.
 export function renderGuidePage(index, { language = "en", dashboardUrl, guildId } = {}) {
   const safeIndex = Number.isInteger(index) && PAGES[index] ? index : 0;
+  const page = PAGES[safeIndex];
   const text = (key, values) => translate(language, key, values);
   const footer = [text("guidePage", { page: safeIndex + 1, pages: PAGES.length })];
   if (language !== "en") {
     footer.push(text("guideEnglishNote"));
   }
-  const embed = embedFor(PAGES[safeIndex], text).setFooter({ text: footer.join(" · ") });
-  return { embeds: [embed], components: componentsFor(safeIndex, text, { dashboardUrl, guildId }) };
+  const build = (parts) =>
+    card({
+      color: colorOf(page.topic?.tone ?? page.part?.tone ?? "green"),
+      parts: [parts, `-# ${footer.join(" · ")}`],
+      below: componentsFor(safeIndex, text, { dashboardUrl, guildId }),
+    });
+  if (page.topic) {
+    return build(topicParts(page, text));
+  }
+  if (page.part) {
+    return build(partParts(page.part, text));
+  }
+  // The contents list each part's topics while they fit on the card.
+  const full = build(homeParts(text, { topicTitles: true }));
+  return cardSize(full).text <= MAX_CARD_TEXT - 100 ? full : build(homeParts(text, { topicTitles: false }));
 }
 
 // "guide:go:<key>:<which>" from a button, the picked value from a menu.
@@ -401,7 +450,7 @@ export function createGuideCommand({ forcedLanguage, dashboardUrl, name = COMMAN
 
   async function execute(interaction) {
     const index = findGuidePage(interaction.options.getString("topic"));
-    await interaction.reply({ ...render(interaction, index), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    await sendCard((layout) => interaction.reply(withFlags(layout, MessageFlags.Ephemeral)), render(interaction, index));
     return result(Status.SUCCESS);
   }
 
@@ -417,9 +466,13 @@ export function createGuideCommand({ forcedLanguage, dashboardUrl, name = COMMAN
     await interaction.respond(choices);
   }
 
-  // Moving around the guide: not worth a line in the logs channel.
+  // Moving around the guide: not worth a line in the logs channel. A guide
+  // message from before the cards can't turn into one (Discord keeps a
+  // message's kind of layout), so its buttons open the page as a new message.
   async function handle(interaction) {
-    await interaction.update(render(interaction, findGuidePage(targetOf(interaction))));
+    const isCard = Boolean(interaction.message?.flags?.has?.(MessageFlags.IsComponentsV2));
+    const send = (layout) => (isCard ? interaction.update(layout) : interaction.reply(withFlags(layout, MessageFlags.Ephemeral)));
+    await sendCard(send, render(interaction, findGuidePage(targetOf(interaction))));
     return null;
   }
 

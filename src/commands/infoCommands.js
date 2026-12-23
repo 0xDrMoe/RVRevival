@@ -1,7 +1,8 @@
 // Cards about a member, their avatar, and a role:
 //
-//   /userinfo [member] [private]   account age, join date, roles, key permissions,
-//                                  and a "Bot owner" section on the bot's owner
+//   /userinfo [member] [private]   account age, join date, roles and key permissions
+//                                  (both under folds), and a "Bot owner" line on
+//                                  the bot's owner
 //   /whois [member] [private]      the same as /userinfo, under its other name
 //   /avatar [member] [private]     profile picture, server picture and banner, full size
 //   /roleinfo role [private]       colour, members, position, settings, key permissions
@@ -19,6 +20,7 @@ import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { createMemberLoader } from "../guilds/memberCache.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { beside, block, card, clip, divider, fold, folds, sendCard, thumbnail, withFlags } from "../messages/cards.js";
 import { withDescription } from "./moderation.js";
 
 // The permissions worth showing on a card, in this order, with their names.
@@ -37,13 +39,19 @@ export const KEY_PERMISSIONS = [
   ["MentionEveryone", "permMentionEveryone"],
 ];
 
-// How many role mentions fit on a user card before "and N more".
-const MAX_ROLES_SHOWN = 20;
-const FIELD_LIMIT = 1024;
+// How many role mentions a user card lists under its Roles fold before "and N
+// more", and how much text they may take.
+const MAX_ROLES_SHOWN = 60;
+const ROLES_LIMIT = 1500;
+// How many role names fit in the fold's one-line summary.
+const ROLE_NAMES_SHOWN = 3;
 
 const seconds = (timestamp) => Math.floor(timestamp / 1000);
-const dateLine = (timestamp) => `<t:${seconds(timestamp)}:D>\n<t:${seconds(timestamp)}:R>`;
+const dateLine = (timestamp) => `<t:${seconds(timestamp)}:D> · <t:${seconds(timestamp)}:R>`;
 const yesNo = (text, value) => text(value ? "infoYes" : "infoNo");
+// "📅 **Created** 3 May 2024", one fact per line. A label that brings its own
+// emoji has none in front.
+const factLines = (facts) => facts.map(([emoji, label, value]) => `${emoji ? `${emoji} ` : ""}**${label}** ${value}`).join("\n");
 
 // The names of the key permissions in `permissions` (a PermissionsBitField).
 export function keyPermissionNames(permissions, text) {
@@ -56,10 +64,13 @@ export function keyPermissionNames(permissions, text) {
   return KEY_PERMISSIONS.filter(([flag]) => permissions.has(PermissionFlagsBits[flag])).map(([, key]) => text(key));
 }
 
+// A member's roles, highest first, without @everyone.
+const sortedRoles = (roles, guildId) => [...roles].filter((role) => role.id !== guildId).sort((a, b) => b.position - a.position);
+
 // Role mentions, highest first, without @everyone, at most MAX_ROLES_SHOWN
-// and always short enough for one embed field.
+// and never more than ROLES_LIMIT characters.
 export function roleList(roles, text, guildId) {
-  const sorted = [...roles].filter((role) => role.id !== guildId).sort((a, b) => b.position - a.position);
+  const sorted = sortedRoles(roles, guildId);
   if (sorted.length === 0) {
     return text("infoNone");
   }
@@ -68,7 +79,7 @@ export function roleList(roles, text, guildId) {
   for (const role of sorted.slice(0, MAX_ROLES_SHOWN)) {
     const mention = `<@&${role.id}>`;
     // Leave room for the "and N more" note.
-    if (length + mention.length + 1 > FIELD_LIMIT - 40) {
+    if (length + mention.length + 1 > ROLES_LIMIT - 40) {
       break;
     }
     shown.push(mention);
@@ -76,6 +87,14 @@ export function roleList(roles, text, guildId) {
   }
   const hidden = sorted.length - shown.length;
   return hidden > 0 ? `${shown.join(" ")} ${text("infoMoreRoles", { count: hidden })}` : shown.join(" ");
+}
+
+// The highest few roles by name, for a fold's summary: "Admin, Helper and 4 more".
+export function roleNames(roles, text, guildId) {
+  const sorted = sortedRoles(roles, guildId);
+  const names = sorted.slice(0, ROLE_NAMES_SHOWN).map((role) => role.name);
+  const hidden = sorted.length - names.length;
+  return hidden > 0 ? `${names.join(", ")} ${text("infoMoreRoles", { count: hidden })}` : names.join(", ");
 }
 
 const privateOption = (option) => withDescription(option.setName("private"), "infoPrivateOptionDescription");
@@ -106,17 +125,22 @@ export function buildRoleInfoCommandData() {
 }
 
 // The user card. `member` is undefined for someone who isn't in the server.
+//
+//   player                                      [avatar]
+//   @player · Captain
+//   👑 Server owner, 💎 Boosting since…, ⏳ Timed out…
+//   ─────────────────────────────────────────
+//   Bot owner, Account created, Joined the server, Local time, Time in voice
+//   ▸ Roles (12)          Admin, Helper and 10 more
+//   ▸ Key permissions     Ban Members, Kick Members
+//   ID: …
+//
 // `timeZone`: their own time zone (/time set), shown with their local time.
-// `ownerId`: the bot's owner (members/botOwner.js), who gets their own section.
+// `ownerId`: the bot's owner (members/botOwner.js), who gets their own line.
 // `voiceMs`: their time in this server's voice channels (voice/voiceTime.js),
 // shown from one minute up.
-export function buildUserInfoEmbed({ user, member, guild, language, color, timeZone = null, voiceMs = 0, now = Date.now(), ownerId = botOwnerId() }) {
+export function buildUserInfoCard({ user, member, guild, language, color, timeZone = null, voiceMs = 0, now = Date.now(), ownerId = botOwnerId() }) {
   const text = (key, values) => translate(language, key, values);
-  const embed = new EmbedBuilder()
-    .setColor(member?.displayColor || color)
-    .setAuthor({ name: user.tag ?? user.username, iconURL: user.displayAvatarURL?.({ size: 64 }) })
-    .setThumbnail(member?.displayAvatarURL?.({ size: 256 }) ?? user.displayAvatarURL?.({ size: 256 }) ?? null)
-    .setFooter({ text: text("infoIdFooter", { id: user.id }) });
 
   const badges = [];
   if (member && member.id === guild.ownerId) {
@@ -131,6 +155,14 @@ export function buildUserInfoEmbed({ user, member, guild, language, color, timeZ
   if (member?.communicationDisabledUntilTimestamp && member.communicationDisabledUntilTimestamp > Date.now()) {
     badges.push(text("userInfoTimedOut", { until: `<t:${seconds(member.communicationDisabledUntilTimestamp)}:R>` }));
   }
+  // Discord says whether a member is server muted or deafened even while they
+  // aren't in a voice channel. Unknown (null) shows nothing.
+  if (member?.voice?.serverMute === true) {
+    badges.push(text("userInfoServerMuted"));
+  }
+  if (member?.voice?.serverDeaf === true) {
+    badges.push(text("userInfoServerDeafened"));
+  }
   if (member?.pending) {
     badges.push(text("userInfoPending"));
   }
@@ -138,33 +170,43 @@ export function buildUserInfoEmbed({ user, member, guild, language, color, timeZ
     badges.push(text("userInfoNotMember"));
   }
   const name = member?.nickname ?? user.globalName;
-  embed.setDescription([`<@${user.id}>${name ? ` · ${name}` : ""}`, ...badges].join("\n").slice(0, 4096));
+  const avatar = member?.displayAvatarURL?.({ size: 256 }) ?? user.displayAvatarURL?.({ size: 256 }) ?? null;
 
+  const facts = [];
   if (user.id === ownerId) {
-    embed.addFields({ name: text("userInfoBotOwner"), value: text("userInfoBotOwnerAbout") });
+    facts.push([null, text("userInfoBotOwner"), text("userInfoBotOwnerAbout")]);
   }
-  embed.addFields({ name: text("userInfoCreated"), value: dateLine(user.createdTimestamp), inline: true });
+  facts.push(["📅", text("userInfoCreated"), dateLine(user.createdTimestamp)]);
+  if (member?.joinedTimestamp) {
+    facts.push(["📥", text("userInfoJoined"), dateLine(member.joinedTimestamp)]);
+  }
   if (timeZone) {
-    embed.addFields({ name: text("userInfoLocalTime"), value: `${localTime(timeZone, now, language)} · ${timeZone}`, inline: true });
-  }
-  if (member) {
-    if (member.joinedTimestamp) {
-      embed.addFields({ name: text("userInfoJoined"), value: dateLine(member.joinedTimestamp), inline: true });
-    }
+    facts.push(["🕒", text("userInfoLocalTime"), `${localTime(timeZone, now, language)} · ${timeZone}`]);
   }
   if (voiceMs >= 60_000) {
-    embed.addFields({ name: text("userInfoVoiceTime"), value: formatVoiceTime(voiceMs), inline: true });
+    facts.push(["🔊", text("userInfoVoiceTime"), formatVoiceTime(voiceMs)]);
   }
-  if (member) {
-    const roles = [...(member.roles?.cache?.values?.() ?? [])];
-    const counted = roles.filter((role) => role.id !== guild.id).length;
-    embed.addFields({ name: text("userInfoRoles", { count: counted }), value: roleList(roles, text, guild.id) });
-    const permissions = keyPermissionNames(member.permissions, text);
-    if (permissions.length > 0) {
-      embed.addFields({ name: text("infoKeyPermissions"), value: permissions.join(", ").slice(0, FIELD_LIMIT) });
-    }
-  }
-  return embed;
+
+  const roles = member ? [...(member.roles?.cache?.values?.() ?? [])] : [];
+  const roleCount = roles.filter((role) => role.id !== guild.id).length;
+  const permissions = member ? keyPermissionNames(member.permissions, text) : [];
+
+  return card({
+    color: member?.displayColor || color,
+    parts: [
+      beside(
+        [`## ${clip(user.tag ?? user.username, 100)}`, `<@${user.id}>${name ? ` · ${name}` : ""}`, ...badges].join("\n"),
+        avatar ? thumbnail(avatar, { alt: user.tag ?? user.username }) : null,
+      ),
+      divider(),
+      factLines(facts),
+      folds(
+        member ? fold({ label: text("userInfoRoles", { count: roleCount }), description: roleNames(roles, text, guild.id) || text("infoNone") }, block(roleList(roles, text, guild.id))) : null,
+        permissions.length > 0 ? fold({ label: text("infoKeyPermissions"), description: permissions.join(", ") }, block(permissions.map((permission) => `- ${permission}`).join("\n"))) : null,
+      ),
+      `-# ${text("infoIdFooter", { id: user.id })}`,
+    ],
+  });
 }
 
 // Links to an image in each format Discord offers, like "PNG · WebP · GIF".
@@ -200,7 +242,15 @@ export function buildAvatarEmbeds({ user, member, language, color }) {
 
 // The role card. `memberCount` is null when the member list couldn't be
 // loaded; `complete` says whether the count is exact.
-export function buildRoleInfoEmbed({ role, guild, language, memberCount, complete }) {
+//
+//   Moderator                                   [role icon]
+//   @Moderator
+//   Managed by …
+//   ─────────────────────────────────────────
+//   Colour, Members, Position, Created, Shown separately, Anyone can mention
+//   ▸ Key permissions     Ban Members, Kick Members
+//   ID: …
+export function buildRoleInfoCard({ role, guild, language, memberCount, complete }) {
   const text = (key, values) => translate(language, key, values);
   const number = (value) => new Intl.NumberFormat(language).format(value);
   const hex = `#${role.color.toString(16).padStart(6, "0")}`;
@@ -212,30 +262,34 @@ export function buildRoleInfoEmbed({ role, guild, language, memberCount, complet
       : role.tags?.integrationId || role.tags?.subscriptionListingId
         ? text("roleInfoManagedIntegration")
         : null;
-
-  const embed = new EmbedBuilder()
-    .setColor(role.color || null)
-    .setTitle(role.name.slice(0, 256))
-    .setDescription([`<@&${role.id}>`, managedBy].filter(Boolean).join("\n"))
-    .setFooter({ text: text("infoIdFooter", { id: role.id }) });
   const icon = role.iconURL?.({ size: 128 });
-  if (icon) {
-    embed.setThumbnail(icon);
-  }
   const members =
     memberCount === null ? text("roleInfoMembersUnknown") : complete ? number(memberCount) : text("roleInfoMembersAtLeast", { count: number(memberCount) });
-  embed.addFields(
-    { name: text("roleInfoColor"), value: role.color ? hex : text("roleInfoNoColor"), inline: true },
-    { name: text("roleInfoMembers"), value: members, inline: true },
-    // Discord counts positions from the bottom; people read them from the top.
-    { name: text("roleInfoPosition"), value: text("roleInfoPositionValue", { position: number(Math.max(1, totalRoles - role.position + 1)), total: number(totalRoles) }), inline: true },
-    { name: text("roleInfoCreated"), value: dateLine(role.createdTimestamp), inline: true },
-    { name: text("roleInfoHoisted"), value: yesNo(text, role.hoist), inline: true },
-    { name: text("roleInfoMentionable"), value: yesNo(text, role.mentionable), inline: true },
-  );
   const permissions = keyPermissionNames(role.permissions, text);
-  embed.addFields({ name: text("infoKeyPermissions"), value: permissions.length > 0 ? permissions.join(", ").slice(0, FIELD_LIMIT) : text("infoNone") });
-  return embed;
+
+  return card({
+    color: role.color || null,
+    parts: [
+      beside([`## ${clip(role.name, 100)}`, `<@&${role.id}>`, managedBy].filter(Boolean).join("\n"), icon ? thumbnail(icon, { alt: role.name }) : null),
+      divider(),
+      factLines([
+        ["🎨", text("roleInfoColor"), role.color ? hex : text("roleInfoNoColor")],
+        ["👥", text("roleInfoMembers"), members],
+        // Discord counts positions from the bottom; people read them from the top.
+        ["↕️", text("roleInfoPosition"), text("roleInfoPositionValue", { position: number(Math.max(1, totalRoles - role.position + 1)), total: number(totalRoles) })],
+        ["📅", text("roleInfoCreated"), dateLine(role.createdTimestamp)],
+        ["📌", text("roleInfoHoisted"), yesNo(text, role.hoist)],
+        ["🔔", text("roleInfoMentionable"), yesNo(text, role.mentionable)],
+      ]),
+      folds(
+        fold(
+          { label: text("infoKeyPermissions"), description: permissions.length > 0 ? permissions.join(", ") : text("infoNone") },
+          block(permissions.length > 0 ? permissions.map((permission) => `- ${permission}`).join("\n") : text("infoNone")),
+        ),
+      ),
+      `-# ${text("infoIdFooter", { id: role.id })}`,
+    ],
+  });
 }
 
 // A person's time in a server's voice channels for their card: 0 for bots,
@@ -267,8 +321,8 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
     }
     const user = interaction.options.getUser("member") ?? interaction.user;
     const member = interaction.options.getMember("member") ?? (user.id === interaction.user.id ? interaction.member : undefined);
-    const embed = buildUserInfoEmbed({ user, member: member ?? undefined, guild: interaction.guild, language, color: colorOf(interaction.guild), timeZone: timeZones.get(user.id), voiceMs: voiceMsOf(voiceTime, guildSettings, interaction.guildId, user) });
-    await interaction.reply({ embeds: [embed], allowedMentions: { parse: [] }, flags });
+    const message = buildUserInfoCard({ user, member: member ?? undefined, guild: interaction.guild, language, color: colorOf(interaction.guild), timeZone: timeZones.get(user.id), voiceMs: voiceMsOf(voiceTime, guildSettings, interaction.guildId, user) });
+    await sendCard((layout) => interaction.reply(withFlags(layout, flags)), message);
     return result(Status.SUCCESS);
   }
 
@@ -305,9 +359,9 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
       complete = await memberLoader.loadAll(guild, { timeMs: 10_000 });
       memberCount = guild.roles.cache.get(role.id)?.members?.size ?? null;
     }
-    const embed = buildRoleInfoEmbed({ role: guild.roles.cache.get(role.id) ?? role, guild, language, memberCount, complete });
-    const payload = { embeds: [embed], allowedMentions: { parse: [] } };
-    await (interaction.deferred ? interaction.editReply(payload) : interaction.reply({ ...payload, flags }));
+    const message = buildRoleInfoCard({ role: guild.roles.cache.get(role.id) ?? role, guild, language, memberCount, complete });
+    // A deferred reply already has its visibility; only the card flag is new.
+    await sendCard((layout) => (interaction.deferred ? interaction.editReply(layout) : interaction.reply(withFlags(layout, flags))), message);
     return result(Status.SUCCESS);
   }
 

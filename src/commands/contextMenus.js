@@ -25,12 +25,13 @@ import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { sendCard, withFlags } from "../messages/cards.js";
 import { hierarchyProblem, isModerator } from "../moderation/checks.js";
 import { ReportStatus } from "../moderation/reports.js";
 import { limitOf } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import { createModlogsView } from "./modlogs.js";
-import { buildUserInfoEmbed, voiceMsOf } from "./infoCommands.js";
+import { buildUserInfoCard, voiceMsOf } from "./infoCommands.js";
 
 export const REPORT_COMMAND = "Report message";
 export const USER_INFO_COMMAND = "User info";
@@ -268,7 +269,7 @@ export function createContextMenus({ guildSettings, reports, moderation, forcedL
       return replyPrivately(interaction, "guildOnly");
     }
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const embed = buildUserInfoEmbed({
+    const message = buildUserInfoCard({
       user: interaction.targetUser,
       member: interaction.targetMember ?? undefined,
       guild: interaction.guild,
@@ -277,7 +278,7 @@ export function createContextMenus({ guildSettings, reports, moderation, forcedL
       timeZone: timeZones?.get(interaction.targetUser.id) ?? null,
       voiceMs: voiceMsOf(voiceTime, guildSettings, interaction.guildId, interaction.targetUser),
     });
-    await interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    await sendCard((layout) => interaction.reply(withFlags(layout, MessageFlags.Ephemeral)), message);
     return result(Status.SUCCESS);
   }
 

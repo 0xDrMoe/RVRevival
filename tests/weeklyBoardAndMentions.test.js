@@ -8,6 +8,7 @@ import { dayNumber, LevelStore } from "../src/leveling/levelStore.js";
 import { createWeeklyBoard, WeeklyBoardStore, weekNumber, weekStartDay } from "../src/leveling/weeklyBoard.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { openDatabase } from "../src/storage/database.js";
+import { foldsOf, textOf } from "./helpers/cards.js";
 
 const GUILD_ID = "100000000000000010";
 const CHANNEL_ID = "200000000000000001";
@@ -61,9 +62,11 @@ describe("command mentions", () => {
     const plain = await pageOf();
     rememberCommands([{ id: "55", name: "timeout", type: 1, options: [] }]);
     const linked = await pageOf();
-    expect(JSON.stringify(plain.embeds[0])).toContain("`/timeout`");
-    expect(JSON.stringify(linked.embeds[0])).toContain("</timeout:55>");
-    expect(linked.embeds[0].data.title).toBe(plain.embeds[0].data.title);
+    expect(textOf(plain)).toContain("`/timeout`");
+    expect(textOf(linked)).toContain("</timeout:55>");
+    // The same page either way: same heading, same folds.
+    expect(textOf(linked).split("\n").slice(0, 2)).toEqual(textOf(plain).split("\n").slice(0, 2));
+    expect(foldsOf(linked).map((item) => item.label)).toEqual(foldsOf(plain).map((item) => item.label));
   });
 });
 

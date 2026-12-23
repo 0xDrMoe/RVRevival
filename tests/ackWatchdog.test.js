@@ -74,6 +74,38 @@ describe("acknowledging slow interactions", () => {
     expect(originals.followUp).toHaveBeenCalledWith({ content: "Role added", flags: MessageFlags.Ephemeral });
   });
 
+  it("keeps a card's layout flag wherever its answer lands", async () => {
+    const CARD = MessageFlags.IsComponentsV2;
+    const layout = { components: [{ type: 17, components: [] }], allowedMentions: { parse: [] } };
+
+    // A private card after a slow command edits the placeholder, still as a card.
+    const command = setup();
+    command.fire();
+    await command.interaction.reply({ ...layout, flags: MessageFlags.Ephemeral | CARD });
+    expect(command.originals.editReply).toHaveBeenCalledWith({ ...layout, flags: CARD });
+
+    // A public card is posted on its own, flags untouched.
+    const open = setup();
+    open.fire();
+    await open.interaction.reply({ ...layout, flags: CARD });
+    expect(open.originals.followUp).toHaveBeenCalledWith({ ...layout, flags: CARD });
+
+    // After a slow button: a card reply is a private follow-up, an update edits the message.
+    const button = setup({ component: true });
+    button.fire();
+    await button.interaction.reply({ ...layout, flags: CARD });
+    expect(button.originals.followUp).toHaveBeenCalledWith({ ...layout, flags: MessageFlags.Ephemeral | CARD });
+    await button.interaction.update({ ...layout, flags: CARD });
+    expect(button.originals.editReply).toHaveBeenCalledWith({ ...layout, flags: CARD });
+
+    // A deferred private answer after a slow button, then edited into a card.
+    const deferred = setup({ component: true });
+    deferred.fire();
+    await deferred.interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    await deferred.interaction.editReply({ ...layout, flags: CARD });
+    expect(deferred.originals.followUp).toHaveBeenCalledWith({ ...layout, flags: MessageFlags.Ephemeral | CARD });
+  });
+
   it("keeps a slow button's deferred private answer off the button's message", async () => {
     const { interaction, originals, fire } = setup({ component: true });
     fire();

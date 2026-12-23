@@ -108,7 +108,7 @@ describe("bot lists", () => {
   });
 
   it("shows a Vote button on /botinfo only with a vote link", () => {
-    const urls = (options) => botInfoButtons({ clientId: "1", dashboardUrl: "https://rabble.example", language: "en", ...options })[0].components.map((button) => button.data.url);
+    const urls = (options) => botInfoButtons({ clientId: "1", dashboardUrl: "https://rabble.example", language: "en", ...options }).map((button) => button.data.url);
     expect(urls({})).toEqual(["https://rabble.example", "https://rabble.example/invite", "https://rabble.example/privacy"]);
     expect(urls({ voteLink: "https://top.gg/bot/1/vote" })).toContain("https://top.gg/bot/1/vote");
   });

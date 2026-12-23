@@ -279,6 +279,16 @@ describe("interaction handler", () => {
       expect(handle).toHaveBeenCalledTimes(1);
     });
 
+    it("runs a choice picked from a card's \"more\" menu like a button with that custom ID", async () => {
+      const actionLog = fakeActionLog();
+      const outcome = { status: Status.SUCCESS };
+      const handle = vi.fn(async () => outcome);
+      const interaction = { ...fakeButtonInteraction("test:open"), isButton: () => false, isMenuActionItem: () => true };
+      await withButton(handle, { actionLog })(interaction);
+      expect(handle).toHaveBeenCalledWith(interaction);
+      expect(actionLog.logCommand).toHaveBeenCalledWith(interaction, { action: { label: "Test button" }, ...outcome });
+    });
+
     it("answers buttons the bot doesn't know", async () => {
       const interaction = fakeButtonInteraction("gone:button");
       await withButton(vi.fn())(interaction);

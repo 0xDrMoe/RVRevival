@@ -675,7 +675,7 @@ If the bot may change your nickname (it has **Manage Nicknames** and a higher ro
 
 ### Server info
 
-**`/serverinfo [private]`** posts a card about the server: its name, icon, banner and description, the owner, when it was created, members (split into people and bots once the bot has loaded the member list), text and voice channels and categories, roles, emojis and stickers, boosts and boost level, the verification level, and notable Discord features such as Community, Partnered or a custom invite link. `private:True` shows it only to you. The card uses the server's embed colour from the dashboard's Branding page. To turn it off, hide it in **Server Settings → Integrations**.
+**`/serverinfo [private]`** posts a card about the server: its name, icon, banner and description, the owner, when it was created, members (split into people and bots once the bot has loaded the member list), text and voice channels and categories, roles, emojis and stickers, boosts and boost level, the verification level, and notable Discord features such as Community, Partnered or a custom invite link (named on a folding **Features** section; open it for the full list). `private:True` shows it only to you. The card uses the server's embed colour from the dashboard's Branding page. To turn it off, hide it in **Server Settings → Integrations**.
 
 ### Permission checkup
 
@@ -685,17 +685,17 @@ The same check shows on the dashboard: in the Overview's Server checkup and at t
 
 ### Member and role info
 
-Everyone can use these. Each posts a card in the channel, or only to you with `private:True`. Mentions on the cards never ping.
+Everyone can use these. Each posts a card in the channel, or only to you with `private:True`. Mentions on the cards never ping. Long lists (roles, key permissions) sit under folding sections whose headings already say the gist, so the cards stay short until someone opens them.
 
 | Command | What it shows |
 | --- | --- |
-| `/userinfo [member] [private]` | Account creation date, when they joined, nickname, up to 20 roles (highest first), key permissions, and whether they own the server, are a bot, are boosting, are timed out or haven't accepted the rules yet. Works for someone who left too (pick them by ID). Leave out `member` for yourself. |
+| `/userinfo [member] [private]` | Account creation date, when they joined, nickname, their roles (highest first, up to 60, under a **Roles** fold that names the top three), key permissions (under their own fold), and whether they own the server, are a bot, are boosting, are timed out, are server muted or deafened in voice (even while they aren't in a voice channel) or haven't accepted the rules yet. Works for someone who left too (pick them by ID). Leave out `member` for yourself. |
 | `/avatar [member] [private]` | Their profile picture, server picture (if set) and profile banner (if any), full size, with PNG, JPG, WebP and (when animated) GIF links. |
 | `/roleinfo role [private]` | Colour, member count, position from the top, creation date, whether it's shown separately or anyone can mention it, what manages it (a bot, boosts or an integration) and its key permissions. Counting loads the member list once every 10 minutes at most; if that times out the count shows as "at least". |
 
 ### Bot info
 
-**`/botinfo [private]`** posts the bot's card: servers, members across them, number of commands, online since, gateway ping, memory and versions, with **Dashboard**, **Add to server** and **Privacy** buttons (Dashboard and Privacy only when `DASHBOARD_URL` is set). **`/ping`** replies privately with the round trip and the gateway ping. **`/vote`** (needs `VOTE_URL` or `DBL_VOTE_URL`; with both, one button per list) replies privately with the voting page, when the person last voted and can vote again, and a **Remind me** button that sets one private `/remind` reminder; the bot never messages anyone about voting on its own.
+**`/botinfo [private]`** posts the bot's card: what it is, servers, members across them and number of commands, then **What's new** with the first changes of the latest version from the changelog and a **Changelog** button, the rest of that version's changes under an **Other changes** fold, and a **Status** fold with online since, gateway ping, memory and versions. **Dashboard**, **Add to server**, **Vote** and **Privacy** buttons sit inside the card (Dashboard, Changelog and Privacy only when `DASHBOARD_URL` is set, Vote only with a vote link). **`/ping`** replies privately with the round trip and the gateway ping. **`/vote`** (needs `VOTE_URL` or `DBL_VOTE_URL`; with both, one button per list) replies privately with the voting page, when the person last voted and can vote again, and a **Remind me** button that sets one private `/remind` reminder; the bot never messages anyone about voting on its own.
 
 **Bot lists.** All optional, set in `.env` (each is explained in `.env.example`):
 
@@ -730,7 +730,7 @@ Needs **Manage Roles** or the mod role, with the same role rules as `/role` (not
 
 ### Guide
 
-**`/guide [topic]`** (or **`/help [topic]`**, the same command under the name new members try first) shows the dashboard's Guide in Discord, privately, so members can read it without logging in. It opens on the contents (a line per part); **Previous** and **Next** page through every part and topic in order, and two menus jump to a part or to a topic in it. `topic` (with suggestions as you type) opens a part or topic straight away. When `DASHBOARD_URL` is set, **Open on the dashboard** links to the same page there. The text is the same English as on the dashboard (it comes from `src/dashboard/public/guide.js`); the buttons and menus follow the user's language. Paging isn't logged; running `/guide` is, like every command.
+**`/guide [topic]`** (or **`/help [topic]`**, the same command under the name new members try first) shows the dashboard's Guide in Discord, privately, so members can read it without logging in. It opens on the contents (a folding section per part, saying how many topics or commands it holds); **Previous** and **Next** page through every part and topic in order, and two menus jump to a part or to a topic in it. A topic's page has one folding section for each piece (Who can use it, Commands, Example, Good to know; on a command's page, one for each way to run it), with the first one open. `topic` (with suggestions as you type) opens a part or topic straight away. When `DASHBOARD_URL` is set, **Open on the dashboard** links to the same page there. The text is the same English as on the dashboard (it comes from `src/dashboard/public/guide.js`); the buttons and menus follow the user's language. Paging isn't logged; running `/guide` is, like every command.
 
 **`/dashboard`** replies privately with an **Open dashboard** button that links to the server's page (`DASHBOARD_URL/g/<server id>`). Anyone can run it; the dashboard still decides what they may open (owner, Manage Server, or a dashboard role). Without `DASHBOARD_URL` it says the dashboard isn't set up.
 
@@ -1061,7 +1061,7 @@ src/
   raid/                  Raid protection: lockdown planning and restoring, the new-account gate and join alerts (raid.js), anti-nuke (antiNuke.js)
   permissions/           Who can use what: per-command rules (commandRules.js), the premade setups (presets.js), the command list for the dashboard (catalog.js), what each feature needs from the bot and the checks for it (featureNeeds.js, apiPermissions.js for the dashboard, botAccess.js for the bot)
   tempRoles/             Temporary roles: saved in SQLite (tempRoleStore.js), taken away when due (tempRoleScheduler.js)
-  messages/              Embed builder: checking messages against Discord's limits (embedMessage.js), messages posted from the dashboard (sentMessageStore.js)
+  messages/              The card kit every card-style message is built with: cards, side pictures, link buttons, folding sections and "more" menus, plus the plain layout sent if Discord turns the newest parts down (cards.js). Embed builder: checking messages against Discord's limits (embedMessage.js), messages posted from the dashboard (sentMessageStore.js)
   feeds/                 Feeds: reading RSS and Atom (parseFeed.js), safe fetching and finding YouTube, Bluesky, Mastodon, Reddit and GitHub feeds (fetchFeed.js), saved in SQLite (feedStore.js), adding feeds and posts (feeds.js), checked on time (feedPoller.js); YouTube live pages (youtubeLive.js); Twitch and Kick APIs (twitch.js, kick.js, appToken.js, liveApis.js) and live checks (livePoller.js)
   stats/                 Server stats: counters and counts (statsCounters.js), creating and renaming the channels (statsUpdater.js)
   sticky/                Sticky messages: saved in SQLite (stickyStore.js), reposting (stickies.js)
@@ -1094,9 +1094,10 @@ tests/                   Unit tests using in-memory Discord fakes
 2. **Logic.** Put anything bigger than the command itself in its own folder under `src/` (like `countries/` and `roles/`), so features stay separate.
 3. **Text.** Every user-facing string goes in all seven `src/i18n/locales/*.json` files with the same key. The tests fail if a language is missing a key.
 4. **Permissions.** If the feature needs a new bot permission, update the invite link in [Setup](#setup) and re-invite the bot.
-5. **Tests.** Add `tests/<name>.test.js`; `tests/helpers/fakes.js` has fake Discord objects.
-6. **Docs.** Add a row to the [Features](#features) table and a section describing it.
-7. Run `npm test`, then `npm run register` to publish the new commands.
+5. **Messages.** Build a message that shows information as a card with `src/messages/cards.js` (`card`, `beside`, `fold`, `folds`, `linkButton`, `moreMenu`) and send it through `sendCard`, which falls back to a plain layout if Discord turns the newest parts down. A card can't carry `content` or embeds, holds 40 parts and 4,000 characters of text, and a fold's heading and summary hold 100 each: put long text inside the fold instead of cutting it. `/botinfo` (`botInfo.js`) is a small example.
+6. **Tests.** Add `tests/<name>.test.js`; `tests/helpers/fakes.js` has fake Discord objects and `tests/helpers/cards.js` reads cards (`textOf`, `factOf`, `foldsOf`, `linksOf`). Check a card's size with `cardSize` for the longest input it can get.
+7. **Docs.** Add a row to the [Features](#features) table and a section describing it.
+8. Run `npm test`, then `npm run register` to publish the new commands.
 
 ## Languages
 

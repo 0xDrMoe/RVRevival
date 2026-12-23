@@ -1,24 +1,26 @@
 import { MessageFlags, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { buildBotInfoEmbed, botInfoButtons, botStats, createBotInfoCommands } from "../src/commands/botInfo.js";
+import { buildBotInfoCard, botInfoButtons, botStats, createBotInfoCommands } from "../src/commands/botInfo.js";
 import {
   buildAvatarEmbeds,
-  buildRoleInfoEmbed,
-  buildUserInfoEmbed,
+  buildRoleInfoCard,
+  buildUserInfoCard,
   createInfoCommands,
   imageLinks,
   keyPermissionNames,
   roleList,
+  roleNames,
 } from "../src/commands/infoCommands.js";
 import { DEFAULT_BOT_OWNER_ID, botOwnerId, isBotOwner } from "../src/members/botOwner.js";
 import { createMemberLoader } from "../src/guilds/memberCache.js";
 import { translate } from "../src/i18n/i18n.js";
+import { CARD_FLAG, cardSize, MAX_CARD_PARTS, MAX_CARD_TEXT, plainLayout } from "../src/messages/cards.js";
+import { colorOf, factOf, fold, foldsOf, linesOf, linksOf, partsOf, textOf, thumbnailOf } from "./helpers/cards.js";
 
 const GUILD_ID = "900000000000000001";
 const OWNER_ID = "900000000000000002";
 const USER_ID = "900000000000000003";
 const text = (key, values) => translate("en", key, values);
-const field = (embed, name) => embed.data.fields.find((entry) => entry.name === name)?.value;
 
 const role = (id, position, overrides = {}) => ({ id, position, name: `role-${id}`, color: 0, hoist: false, mentionable: false, tags: null, permissions: new PermissionsBitField(), createdTimestamp: 1_500_000_000_000, ...overrides });
 
@@ -67,12 +69,20 @@ describe("info helpers", () => {
   });
 
   it("lists roles highest first, without @everyone, and says how many more there are", () => {
-    const roles = [role(GUILD_ID, 0), ...Array.from({ length: 25 }, (_, index) => role(`1000000000000000${String(index).padStart(2, "0")}`, index + 1))];
-    const list = roleList(roles, text, GUILD_ID);
+    const many = (count) => [role(GUILD_ID, 0), ...Array.from({ length: count }, (_, index) => role(`1000000000000000${String(index).padStart(2, "0")}`, index + 1))];
+    const list = roleList(many(25), text, GUILD_ID);
     expect(list.startsWith("<@&100000000000000024>")).toBe(true);
     expect(list).not.toContain(`<@&${GUILD_ID}>`);
-    expect(list.endsWith("and 5 more")).toBe(true);
+    expect(list.split(" ")).toHaveLength(25);
+    expect(roleList(many(70), text, GUILD_ID).endsWith("and 10 more")).toBe(true);
     expect(roleList([role(GUILD_ID, 0)], text, GUILD_ID)).toBe("None");
+  });
+
+  it("names the highest few roles for the fold's summary", () => {
+    const roles = [role(GUILD_ID, 0), role("1", 1), role("2", 5), role("3", 3), role("4", 2)];
+    expect(roleNames(roles, text, GUILD_ID)).toBe("role-2, role-3, role-4 and 1 more");
+    expect(roleNames(roles.slice(0, 3), text, GUILD_ID)).toBe("role-2, role-1");
+    expect(roleNames([role(GUILD_ID, 0)], text, GUILD_ID)).toBe("");
   });
 
   it("links every image format, GIF only when animated", () => {
@@ -87,35 +97,81 @@ describe("/userinfo", () => {
 
   it("shows a member's account, join date, roles and permissions", () => {
     const user = fakeUser();
-    const embed = buildUserInfoEmbed({ user, member: fakeMember(user, { premiumSinceTimestamp: 1_710_000_000_000 }), guild, language: "en", color: 1 });
-    expect(embed.data.color).toBe(0xff0000);
-    expect(embed.data.description).toBe(`<@${USER_ID}> · Captain\n💎 Boosting since <t:1710000000:D>`);
-    expect(field(embed, "Account created")).toBe("<t:1600000000:D>\n<t:1600000000:R>");
-    expect(field(embed, "Joined the server")).toBe("<t:1700000000:D>\n<t:1700000000:R>");
-    expect(field(embed, "Roles (2)")).toBe("<@&2> <@&1>");
-    expect(field(embed, "Key permissions")).toBe("Ban Members");
+    const message = buildUserInfoCard({ user, member: fakeMember(user, { premiumSinceTimestamp: 1_710_000_000_000 }), guild, language: "en", color: 1 });
+    expect(message.flags).toBe(CARD_FLAG);
+    expect(message.embeds).toBeUndefined();
+    expect(colorOf(message)).toBe(0xff0000);
+    expect(thumbnailOf(message)).toBe("https://cdn/member.png");
+    expect(linesOf(message).slice(0, 3)).toEqual(["## player", `<@${USER_ID}> · Captain`, "💎 Boosting since <t:1710000000:D>"]);
+    expect(factOf(message, "Account created")).toBe("<t:1600000000:D> · <t:1600000000:R>");
+    expect(factOf(message, "Joined the server")).toBe("<t:1700000000:D> · <t:1700000000:R>");
+    expect(textOf(message)).toContain(`-# ID: ${USER_ID}`);
+  });
+
+  it("folds the roles and key permissions away, with a summary on each fold", () => {
+    const user = fakeUser();
+    const message = buildUserInfoCard({ user, member: fakeMember(user), guild, language: "en", color: 1 });
+    expect(foldsOf(message).map((item) => item.label)).toEqual(["Roles (2)", "Key permissions"]);
+    expect(fold(message, "Roles (2)")).toEqual({ label: "Roles (2)", description: "role-2, role-1", expanded: false, text: "<@&2> <@&1>" });
+    expect(fold(message, "Key permissions")).toMatchObject({ description: "Ban Members", text: "- Ban Members" });
+
+    // Someone with no roles and no key permissions has no permissions fold.
+    const plainMember = fakeMember(user, { roles: { cache: new Map([[GUILD_ID, role(GUILD_ID, 0)]]) }, permissions: new PermissionsBitField() });
+    const plain = buildUserInfoCard({ user, member: plainMember, guild, language: "en", color: 1 });
+    expect(foldsOf(plain)).toEqual([{ label: "Roles (0)", description: "None", expanded: false, text: "None" }]);
+  });
+
+  it("stays inside Discord's limits with as many roles as a member can have", () => {
+    const user = fakeUser();
+    const roles = [role(GUILD_ID, 0), ...Array.from({ length: 250 }, (_, index) => role(String(10n ** 18n + BigInt(index)), index + 1, { name: "r".repeat(100) }))];
+    const member = fakeMember(user, { roles: { cache: new Map(roles.map((entry) => [entry.id, entry])) }, permissions: new PermissionsBitField(PermissionsBitField.All & ~PermissionFlagsBits.Administrator) });
+    const message = buildUserInfoCard({ user, member, guild, language: "en", color: 1 });
+    for (const layout of [message, plainLayout(message)]) {
+      const size = cardSize(layout);
+      expect(size.parts).toBeLessThanOrEqual(MAX_CARD_PARTS);
+      expect(size.text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+    }
+    for (const item of foldsOf(message)) {
+      expect(item.description.length).toBeLessThanOrEqual(100);
+    }
   });
 
   it("marks someone who isn't in the server, and the owner", () => {
     const user = fakeUser();
-    const gone = buildUserInfoEmbed({ user, member: undefined, guild, language: "en", color: 7 });
-    expect(gone.data.color).toBe(7);
-    expect(gone.data.description).toContain("Not in this server");
-    expect(field(gone, "Joined the server")).toBeUndefined();
-    const owner = buildUserInfoEmbed({ user: fakeUser({ id: OWNER_ID }), member: fakeMember(fakeUser({ id: OWNER_ID })), guild, language: "en", color: 7 });
-    expect(owner.data.description).toContain("👑 Server owner");
+    const gone = buildUserInfoCard({ user, member: undefined, guild, language: "en", color: 7 });
+    expect(colorOf(gone)).toBe(7);
+    expect(linesOf(gone)).toContain("Not in this server");
+    expect(factOf(gone, "Joined the server")).toBeUndefined();
+    expect(foldsOf(gone)).toEqual([]);
+    expect(thumbnailOf(gone)).toContain("/abc.webp");
+    const owner = buildUserInfoCard({ user: fakeUser({ id: OWNER_ID }), member: fakeMember(fakeUser({ id: OWNER_ID })), guild, language: "en", color: 7 });
+    expect(linesOf(owner)).toContain("👑 Server owner");
   });
 
-  it("gives the bot's owner a Bot owner section, in or out of the server", () => {
+  it("says when a member is server muted or deafened, even outside voice", () => {
+    const user = fakeUser();
+    const cardFor = (voice) => buildUserInfoCard({ user, member: fakeMember(user, { voice }), guild, language: "en", color: 7 });
+    expect(linesOf(cardFor({ serverMute: true, serverDeaf: false }))).toContain("🔇 Server muted in voice");
+    expect(linesOf(cardFor({ serverMute: false, serverDeaf: true }))).toContain("🙉 Server deafened in voice");
+    // Discord hasn't said (null) or the member has neither: no line.
+    for (const voice of [{ serverMute: null, serverDeaf: null }, { serverMute: false, serverDeaf: false }, undefined]) {
+      expect(textOf(cardFor(voice))).not.toMatch(/muted|deafened/);
+    }
+  });
+
+  it("gives the bot's owner a Bot owner line, in or out of the server", () => {
     const owner = fakeUser({ id: DEFAULT_BOT_OWNER_ID });
-    const inServer = buildUserInfoEmbed({ user: owner, member: fakeMember(owner), guild, language: "en", color: 7 });
-    expect(inServer.data.fields[0]).toEqual({ name: "🦋 Bot owner", value: "Created this bot and runs it." });
-    const gone = buildUserInfoEmbed({ user: owner, member: undefined, guild, language: "en", color: 7 });
-    expect(field(gone, "🦋 Bot owner")).toBeDefined();
-    const someoneElse = buildUserInfoEmbed({ user: fakeUser(), member: undefined, guild, language: "en", color: 7 });
-    expect(field(someoneElse, "🦋 Bot owner")).toBeUndefined();
-    const picked = buildUserInfoEmbed({ user: fakeUser(), member: undefined, guild, language: "en", color: 7, ownerId: USER_ID });
-    expect(field(picked, "🦋 Bot owner")).toBeDefined();
+    const inServer = buildUserInfoCard({ user: owner, member: fakeMember(owner), guild, language: "en", color: 7 });
+    expect(factOf(inServer, "🦋 Bot owner")).toBe("Created this bot and runs it.");
+    // It is the first fact, above the account's dates.
+    const lines = linesOf(inServer);
+    expect(lines.findIndex((line) => line.includes("Bot owner"))).toBeLessThan(lines.findIndex((line) => line.includes("Account created")));
+    const gone = buildUserInfoCard({ user: owner, member: undefined, guild, language: "en", color: 7 });
+    expect(factOf(gone, "🦋 Bot owner")).toBeDefined();
+    const someoneElse = buildUserInfoCard({ user: fakeUser(), member: undefined, guild, language: "en", color: 7 });
+    expect(factOf(someoneElse, "🦋 Bot owner")).toBeUndefined();
+    const picked = buildUserInfoCard({ user: fakeUser(), member: undefined, guild, language: "en", color: 7, ownerId: USER_ID });
+    expect(factOf(picked, "🦋 Bot owner")).toBeDefined();
   });
 
   it("reads the bot owner from BOT_OWNER_ID, ignoring anything that isn't a user ID", () => {
@@ -152,9 +208,40 @@ describe("/userinfo", () => {
     };
     await command.execute(interaction);
     const reply = interaction.reply.mock.calls[0][0];
-    expect(reply.flags).toBe(MessageFlags.Ephemeral);
+    expect(reply.flags).toBe(MessageFlags.Ephemeral | CARD_FLAG);
     expect(reply.allowedMentions).toEqual({ parse: [] });
-    expect(reply.embeds[0].data.description).toContain("Captain");
+    expect(textOf(reply)).toContain("Captain");
+
+    // Posted in the channel without `private`.
+    const open = { ...interaction, options: { ...interaction.options, getBoolean: () => null }, reply: vi.fn(async () => {}) };
+    await command.execute(open);
+    expect(open.reply.mock.calls[0][0].flags).toBe(CARD_FLAG);
+  });
+
+  it("sends the card without folds when Discord refuses the new layout", async () => {
+    const user = fakeUser();
+    const [command] = createInfoCommands({ guildSettings: { get: () => undefined } });
+    const refusal = Object.assign(new Error("Invalid Form Body"), { code: 50035 });
+    const reply = vi.fn(async () => {});
+    reply.mockRejectedValueOnce(refusal);
+    const interaction = {
+      locale: "en-US",
+      guild: { ...guild, id: GUILD_ID },
+      user,
+      member: fakeMember(user),
+      inCachedGuild: () => true,
+      options: { getUser: () => null, getMember: () => null, getBoolean: () => null },
+      reply,
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    await command.execute(interaction);
+    warn.mockRestore();
+    expect(reply).toHaveBeenCalledTimes(2);
+    const second = reply.mock.calls[1][0];
+    expect(foldsOf(second)).toEqual([]);
+    // Nothing is lost: the folds' headings and text are in the card itself.
+    expect(textOf(second)).toContain("### Roles (2)");
+    expect(textOf(second)).toContain("<@&2> <@&1>");
   });
 });
 
@@ -173,22 +260,66 @@ describe("/roleinfo", () => {
   const guild = { id: GUILD_ID, roles: { cache: { size: 11 } } };
 
   it("describes the role", () => {
-    const managed = role("5", 10, { color: 0x00ff00, hoist: true, tags: { botId: "42" }, permissions: new PermissionsBitField([PermissionFlagsBits.ManageMessages]) });
-    const embed = buildRoleInfoEmbed({ role: managed, guild, language: "en", memberCount: 3, complete: true });
-    expect(embed.data.description).toBe("<@&5>\nManaged by <@42>");
-    expect(field(embed, "Colour")).toBe("#00ff00");
-    expect(field(embed, "Members")).toBe("3");
-    expect(field(embed, "Position")).toBe("1 of 10");
-    expect(field(embed, "Shown separately")).toBe("Yes");
-    expect(field(embed, "Anyone can mention")).toBe("No");
-    expect(field(embed, "Key permissions")).toBe("Manage Messages");
+    const managed = role("5", 10, { color: 0x00ff00, hoist: true, tags: { botId: "42" }, permissions: new PermissionsBitField([PermissionFlagsBits.ManageMessages]), iconURL: () => "https://cdn/role.png" });
+    const message = buildRoleInfoCard({ role: managed, guild, language: "en", memberCount: 3, complete: true });
+    expect(colorOf(message)).toBe(0x00ff00);
+    expect(thumbnailOf(message)).toBe("https://cdn/role.png");
+    expect(linesOf(message).slice(0, 3)).toEqual(["## role-5", "<@&5>", "Managed by <@42>"]);
+    expect(factOf(message, "Colour")).toBe("#00ff00");
+    expect(factOf(message, "Members")).toBe("3");
+    expect(factOf(message, "Position")).toBe("1 of 10");
+    expect(factOf(message, "Created")).toBe("<t:1500000000:D> · <t:1500000000:R>");
+    expect(factOf(message, "Shown separately")).toBe("Yes");
+    expect(factOf(message, "Anyone can mention")).toBe("No");
+    expect(fold(message, "Key permissions")).toMatchObject({ description: "Manage Messages", text: "- Manage Messages" });
+    expect(textOf(message)).toContain("-# ID: 5");
   });
 
   it("says when the count may be short", () => {
-    const embed = buildRoleInfoEmbed({ role: role("5", 1), guild, language: "en", memberCount: 3, complete: false });
-    expect(field(embed, "Members")).toBe("At least 3");
-    expect(field(embed, "Colour")).toBe("None");
-    expect(buildRoleInfoEmbed({ role: role("5", 1), guild, language: "en", memberCount: null, complete: false }).data.fields[1].value).toBe("Unknown");
+    const message = buildRoleInfoCard({ role: role("5", 1), guild, language: "en", memberCount: 3, complete: false });
+    expect(factOf(message, "Members")).toBe("At least 3");
+    expect(factOf(message, "Colour")).toBe("None");
+    // A role with no colour, icon or key permissions: no accent, no picture.
+    expect(colorOf(message)).toBeUndefined();
+    expect(thumbnailOf(message)).toBeUndefined();
+    expect(fold(message, "Key permissions")).toMatchObject({ description: "None", text: "None" });
+    expect(factOf(buildRoleInfoCard({ role: role("5", 1), guild, language: "en", memberCount: null, complete: false }), "Members")).toBe("Unknown");
+  });
+
+  it("answers right away for @everyone and after loading members for other roles", async () => {
+    const commands = createInfoCommands({ guildSettings: { get: () => undefined }, memberLoader: { loadAll: async () => true } });
+    const roleinfo = commands.find((command) => command.name === "roleinfo");
+    const everyone = role(GUILD_ID, 0);
+    const helper = role("5", 1, { members: { size: 4 } });
+    const fullGuild = { id: GUILD_ID, memberCount: 9, roles: { cache: new Map([[GUILD_ID, everyone], ["5", helper]]) } };
+    const interactionFor = (picked) => {
+      const interaction = {
+        locale: "en-US",
+        guild: fullGuild,
+        deferred: false,
+        inCachedGuild: () => true,
+        options: { getRole: () => picked, getBoolean: () => true },
+        reply: vi.fn(async () => {}),
+        editReply: vi.fn(async () => {}),
+        deferReply: vi.fn(async () => {
+          interaction.deferred = true;
+        }),
+      };
+      return interaction;
+    };
+    const first = interactionFor(everyone);
+    await roleinfo.execute(first);
+    expect(first.deferReply).not.toHaveBeenCalled();
+    expect(first.reply.mock.calls[0][0].flags).toBe(MessageFlags.Ephemeral | CARD_FLAG);
+    expect(factOf(first.reply.mock.calls[0][0], "Members")).toBe("9");
+
+    const second = interactionFor(helper);
+    await roleinfo.execute(second);
+    expect(second.deferReply).toHaveBeenCalledWith({ flags: MessageFlags.Ephemeral });
+    expect(second.reply).not.toHaveBeenCalled();
+    // The deferred reply keeps its visibility; the edit only adds the card flag.
+    expect(second.editReply.mock.calls[0][0].flags).toBe(CARD_FLAG);
+    expect(factOf(second.editReply.mock.calls[0][0], "Members")).toBe("4");
   });
 });
 
@@ -233,18 +364,80 @@ describe("/botinfo and /ping", () => {
     expect(botStats({ ...client, ws: { ping: -1 } }).pingMs).toBeNull();
   });
 
-  it("builds the card and its link buttons", () => {
-    const embed = buildBotInfoEmbed({ client, language: "en", color: 5, commandCount: 60, stats: botStats(client, { memoryBytes: 0 }) });
-    expect(field(embed, "Servers")).toBe("2");
-    expect(field(embed, "Commands")).toBe("60");
-    expect(field(embed, "Ping")).toBe("42 ms");
-    const [row] = botInfoButtons({ clientId: "123456789012345678", dashboardUrl: "https://rabble.example", language: "en" });
-    expect(row.components.map((button) => button.data.url)).toEqual([
-      "https://rabble.example",
-      "https://rabble.example/invite",
-      "https://rabble.example/privacy",
-    ]);
-    expect(botInfoButtons({ clientId: "1", dashboardUrl: undefined, language: "en" })[0].components).toHaveLength(1);
+  const release = {
+    version: "9.9.9",
+    date: "2026-12-23",
+    changes: [
+      { title: "Added", items: ["First thing.", "Second thing."] },
+      { title: "Changed", items: ["Third thing.", "Fourth thing."] },
+      { title: "Fixed", items: ["Fifth thing."] },
+    ],
+  };
+  const buttons = (options) => botInfoButtons({ clientId: "123456789012345678", dashboardUrl: "https://rabble.example", language: "en", ...options });
+  const cardFor = (options = {}) =>
+    buildBotInfoCard({ client, language: "en", color: 5, commandCount: 60, stats: botStats(client, { memoryBytes: 50 * 1024 * 1024 }), dashboardUrl: "https://rabble.example", buttons: buttons(), release, ...options });
+
+  it("builds the card: who the bot is, its numbers and its picture", () => {
+    const message = cardFor();
+    expect(message.flags).toBe(CARD_FLAG);
+    expect(colorOf(message)).toBe(5);
+    expect(thumbnailOf(message)).toBe("https://cdn/bot.png");
+    expect(linesOf(message)[0]).toBe("## Rabble");
+    expect(textOf(message)).toContain("-# 🖥️ **2** Servers · 👥 **42** Members · ⌨️ **60** Commands");
+    const size = cardSize(message);
+    expect(size.parts).toBeLessThanOrEqual(MAX_CARD_PARTS);
+    expect(size.text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+  });
+
+  it("shows the newest version's first changes, with the rest and the status under folds", () => {
+    const message = cardFor();
+    expect(textOf(message)).toContain("### What's new in 9.9.9\n- First thing.\n- Second thing.\n- Third thing.");
+    expect(linksOf(message)).toContain("https://rabble.example/changelog#v9.9.9");
+    expect(fold(message, "Other changes")).toEqual({ label: "Other changes", description: "2 more in this release", expanded: false, text: "- Fourth thing.\n- Fifth thing." });
+    const status = fold(message, "Status");
+    expect(status.description).toBe("Ping 42 ms · Memory 50 MB");
+    expect(status.text).toContain("**Online since** <t:1700000000:R>");
+    expect(status.text).toContain("discord.js");
+
+    // A short release has no "Other changes" fold; without a dashboard there
+    // is no Changelog button.
+    const short = cardFor({ release: { ...release, changes: [{ title: "Fixed", items: ["Only thing."] }] }, dashboardUrl: undefined, buttons: [] });
+    expect(foldsOf(short).map((item) => item.label)).toEqual(["Status"]);
+    expect(linksOf(short)).toEqual([]);
+    expect(textOf(short)).toContain("- Only thing.");
+  });
+
+  it("shows the real changelog's newest version by default", async () => {
+    const { CHANGELOG } = await import("../src/dashboard/public/changelog.js");
+    const message = buildBotInfoCard({ client, language: "en", color: 5, commandCount: 60, stats: botStats(client, { memoryBytes: 0 }), dashboardUrl: "https://rabble.example", buttons: buttons() });
+    expect(textOf(message)).toContain(`### What's new in ${CHANGELOG[0].version}`);
+    for (const layout of [message, plainLayout(message)]) {
+      const size = cardSize(layout);
+      expect(size.parts).toBeLessThanOrEqual(MAX_CARD_PARTS);
+      expect(size.text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+    }
+  });
+
+  it("puts the link buttons inside the card", () => {
+    expect(buttons().map((button) => button.data.url)).toEqual(["https://rabble.example", "https://rabble.example/invite", "https://rabble.example/privacy"]);
+    expect(botInfoButtons({ clientId: "1", dashboardUrl: undefined, language: "en" })).toHaveLength(1);
+    const message = cardFor();
+    expect(linksOf(message)).toEqual(["https://rabble.example/changelog#v9.9.9", "https://rabble.example", "https://rabble.example/invite", "https://rabble.example/privacy"]);
+    // Every button is inside the card, not in a row under it.
+    expect(message.components).toHaveLength(1);
+    expect(partsOf(message).filter((part) => part.url).every((part) => part.label)).toBe(true);
+  });
+
+  it("replies with the card, privately when asked", async () => {
+    const [botinfo] = createBotInfoCommands({ guildSettings: { get: () => undefined }, dashboardUrl: "https://rabble.example", commandCount: () => 60, voteLink: null });
+    const interaction = (isPrivate) => ({ locale: "en-US", client, guildId: GUILD_ID, options: { getBoolean: () => isPrivate }, reply: vi.fn(async () => {}) });
+    const open = interaction(null);
+    await botinfo.execute(open);
+    expect(open.reply.mock.calls[0][0].flags).toBe(CARD_FLAG);
+    expect(open.reply.mock.calls[0][0].allowedMentions).toEqual({ parse: [] });
+    const hidden = interaction(true);
+    await botinfo.execute(hidden);
+    expect(hidden.reply.mock.calls[0][0].flags).toBe(MessageFlags.Ephemeral | CARD_FLAG);
   });
 
   it("pings privately", async () => {
