@@ -29,7 +29,9 @@ const SETUP_PERMISSIONS = PermissionFlagsBits.Administrator | PermissionFlagsBit
 // `guildSettings` holds each server's command rules (permissions/commandRules.js);
 // without it only a command's own permission is checked.
 // ackOptions: options for guardAcknowledgement (tests).
-export function createInteractionHandler({ commands, logger, forcedLanguage, actionLog = noActionLog, guildSettings, now = Date.now, ackOptions = {} }) {
+// installNudge (guilds/installNudge.js): after a command from someone who added
+// the bot to their own account, suggests adding it to a server, now and then.
+export function createInteractionHandler({ commands, logger, forcedLanguage, actionLog = noActionLog, guildSettings, now = Date.now, ackOptions = {}, installNudge = null }) {
   const perUser = createRateLimiter({ limit: ACTIONS_PER_WINDOW, windowMs: ACTIONS_WINDOW_MS, now });
 
   // True (after telling them) when this person is going too fast.
@@ -177,6 +179,7 @@ export function createInteractionHandler({ commands, logger, forcedLanguage, act
     await actionLog.logCommand(interaction, outcome ?? { status: Status.SUCCESS });
     await warnAboutNewProblems(interaction, before);
     await offerPro(interaction, outcome);
+    await installNudge?.after(interaction, outcome);
   }
 
   async function handleComponent(interaction) {

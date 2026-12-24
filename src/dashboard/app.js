@@ -118,6 +118,8 @@ import { StickyStore } from "../sticky/stickyStore.js";
 import { FormFeedStore } from "../forms/formFeedStore.js";
 import { BotStatsStore } from "../stats/botStats.js";
 import { IncidentStore } from "../stats/incidents.js";
+import { AccountPrefStore } from "../members/accountPrefs.js";
+import { NewsStore } from "../news/newsStore.js";
 import { buildPanelComponents, buildPanelMessage, panelLook, TICKET_COLOR } from "../tickets/tickets.js";
 import { checkLook, DEFAULT_CHANNEL_NAME_FORMAT, DEFAULT_NAME_FORMAT, describeLook, InvalidPanel as InvalidTicketPanel, normalizeLook } from "../tickets/panel.js";
 import { checkTicketSupport, normalizeTicketSupport } from "../tickets/support.js";
@@ -174,6 +176,7 @@ import { EventStore } from "../events/eventStore.js";
 import { normalizeCalendars } from "../events/options.js";
 import { registerFeedRoutes } from "./routes/feeds.js";
 import { registerLayoutRoutes } from "./routes/layouts.js";
+import { registerNewsRoutes } from "./routes/news.js";
 import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
@@ -232,7 +235,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 // The private channel Quick setup makes for logs.
 const SETUP_LOG_CHANNEL = "rabble-logs";
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css|json)\?v=[0-9a-f]{12}$/;
@@ -540,6 +543,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const stickies = new StickyStore(db);
   const layouts = new LayoutStore(db);
   const secrets = new SecretStore(db);
+  // Per-account choices (Rabble news by DM) and the news the developers write.
+  const accountPrefs = new AccountPrefStore(db);
+  const news = new NewsStore(db);
   const formFeeds = new FormFeedStore(db);
   const botStats = new BotStatsStore(db);
   // Outages and their timelines, for /status and the Developer page.
@@ -1378,6 +1384,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         inviteUrl,
         // Shows the Developer link in the account menu. The /api/dev routes check again.
         developer: await developers.isDeveloper(session.userId),
+        // Whether they asked for Rabble news by DM (the account menu's switch).
+        news: accountPrefs.newsOn(session.userId),
         // false: the AI assistant shows as "Coming soon".
         aiReady: config.aiReady !== false,
         // Whether they pay for Pro: unlocks the Pro styles in Appearance.
@@ -3311,6 +3319,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerCounterRoutes(app, { discord, guildSettings, requireGuild, logAction });
 
   registerLayoutRoutes(app, { layouts, requireSession });
+  // Rabble news: each person's own switch, and the developers' page (routes/news.js).
+  registerNewsRoutes(app, { news, prefs: accountPrefs, developers, devActions, requireSession });
   registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(sessionTokenOf(request)) });
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });
   registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGuild, logAction, POSTABLE, discordRefused, testLimiter, logger });

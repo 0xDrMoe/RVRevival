@@ -3105,5 +3105,17 @@
   "userInfoLastMessage": "zuletzt {when}",
   "userInfoServerTag": "Server-Tag",
   "userInfoServerTagHere": "der Tag dieses Servers",
-  "myData_voiceTime": "Sprachzeit-Summen (eine pro Server)"
+  "myData_voiceTime": "Sprachzeit-Summen (eine pro Server)",
+  "installNudgeHere": "🦋 **Rabble ist noch nicht auf diesem Server.** Du hast Rabble zu deinem eigenen Konto hinzugefügt und siehst deshalb seine Befehle, aber die meisten brauchen Rabble auf dem Server. Füge es einem Server hinzu, den du verwaltest: Moderation, Tickets, Level, Protokolle und ein Dashboard, um alles einzurichten.",
+  "installNudgeText": "🦋 **Füge Rabble einem Server hinzu, um alles zu nutzen.** Du hast Rabble zu deinem eigenen Konto hinzugefügt. Auf einem Server kann es viel mehr: Moderation, Tickets, Level, Protokolle und ein Dashboard, um alles einzurichten.",
+  "installNudgeRare": "Du siehst diesen Hinweis höchstens einmal pro Woche.",
+  "installNudgeAdd": "Rabble zu einem Server hinzufügen",
+  "installNeededHere": "Rabble ist nicht auf diesem Server, deshalb kann dieser Befehl hier nicht funktionieren. Er funktioniert auf Servern, die Rabble hinzugefügt haben.",
+  "newsTurnOn": "Rabble-News per DM erhalten",
+  "newsTurnOff": "Rabble-News per DM beenden",
+  "newsNowOn": "🔔 Rabble-News sind an. Ab und zu schreibe ich dir per DM über neue Funktionen und wichtige Änderungen. Du kannst sie jederzeit ausschalten: mit dem Knopf unter einer News-DM, mit /mydata oder im Kontomenü des Dashboards.",
+  "newsNowOff": "🔕 Rabble-News sind aus. Ich schicke dir keine News mehr per DM.",
+  "newsFooter": "Du bekommst das, weil du Rabble-News eingeschaltet hast.",
+  "newsOpen": "Mehr lesen",
+  "myData_news": "Rabble-News per DM eingeschaltet"
 }

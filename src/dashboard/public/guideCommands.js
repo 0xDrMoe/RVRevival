@@ -3608,7 +3608,10 @@ export const COMMAND_PARTS = [
         who: "Everyone. Only you see it.",
         usages: [{ usage: "/mydata", what: "Lists your data with a **Delete all of it** button, which asks once more first.", options: [] }],
         example: ["/mydata"],
-        tips: ["Moderation cases, tickets, XP and logs belong to the server and aren't deleted here."],
+        tips: [
+          "Moderation cases, tickets, XP and logs belong to the server and aren't deleted here.",
+          "The second button turns **Rabble news** by DM on or off for you. It is off unless you turn it on.",
+        ],
       },
     ],
   },

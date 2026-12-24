@@ -161,6 +161,8 @@ export function createCommands({
   inviteTracker,
   dehoist,
   personalData,
+  // members/accountPrefs.js: /mydata's Rabble news button.
+  accountPrefs = null,
   timeZones = noTimeZones,
   remapChannel,
   colors,
@@ -243,7 +245,7 @@ export function createCommands({
     createDehoistCommand({ guildSettings, logger, dehoist, forcedLanguage }),
     createTimestampCommand({ forcedLanguage, timeZones }),
     createTimeCommand({ timeZones, forcedLanguage }),
-    createMyDataCommand({ personalData, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined }),
+    createMyDataCommand({ personalData, forcedLanguage, privacyUrl: dashboardUrl ? `${dashboardUrl}/privacy` : undefined, accountPrefs }),
     createBirthdayCommand({ guildSettings, store: birthdays, forcedLanguage }),
     ...createLevelCommands({ levels, leveling, guildSettings, forcedLanguage, logger }),
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),

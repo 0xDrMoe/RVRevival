@@ -1,5 +1,5 @@
 // A member's own data, for /mydata: what the bot keeps about them that they
-// chose to give it (reminders, highlight words, AFK, birthdays, event answers, poll votes, playlists, time zone,
+// chose to give it (reminders, highlight words, AFK, birthdays, event answers, poll votes, playlists, time zone, Rabble news by DM,
 // role pick preferences, quotes of them, time in voice) or that's about them personally (who invited them,
 // being the last to count), in every server, and deleting all of it.
 //
@@ -37,6 +37,9 @@ export const PERSONAL_DATA = [
   // posted in Discord stay; the member can remove those with Remove my quote.
   { key: "quotes", count: "SELECT COUNT(*) AS total FROM quotes WHERE author_id = ?", remove: ["DELETE FROM quotes WHERE author_id = ?"] },
   { key: "timeZone", count: "SELECT COUNT(*) AS total FROM user_time_zones WHERE user_id = ?", remove: ["DELETE FROM user_time_zones WHERE user_id = ?"] },
+  // Their choice to get Rabble news by DM (members/accountPrefs.js). Deleting
+  // also forgets when they last saw the "Add Rabble to a server" note.
+  { key: "news", count: "SELECT COUNT(*) AS total FROM account_prefs WHERE user_id = ? AND news_dm = 1", remove: ["DELETE FROM account_prefs WHERE user_id = ?"] },
   // The site's secrets (easter eggs) they found (dashboard/secretStore.js).
   { key: "secrets", count: "SELECT COUNT(*) AS total FROM dashboard_secrets WHERE user_id = ?", remove: ["DELETE FROM dashboard_secrets WHERE user_id = ?"] },
   { key: "rolePicks", count: "SELECT COUNT(*) AS total FROM role_confirm_prefs WHERE user_id = ?", remove: ["DELETE FROM role_confirm_prefs WHERE user_id = ?"] },

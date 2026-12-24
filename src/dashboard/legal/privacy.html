@@ -124,6 +124,7 @@
           <li><strong>AFK</strong>: your away message and since when. If you turn off the welcome back message, that choice.</li>
           <li><strong>Time zone</strong> (if you set one with <code>/time set</code>): its name, like Europe/Berlin, for every server. Other members can see your local time with <code>/time show</code> and <code>/userinfo</code>. <code>/time clear</code> forgets it.</li>
           <li><strong>Highlights</strong>: the words you asked to be notified about.</li>
+          <li><strong>Rabble news</strong> (only if you turn it on): that you asked for news about Rabble by DM, and when you chose. It is off unless you turn it on, and news only ever goes to people who did. Turn it off with the button under any news DM, with <code>/mydata</code> or in the dashboard’s account menu. If you added Rabble to your own account instead of a server, we also keep when you were last shown the note that suggests adding it to a server, so it appears at most once a week.</li>
           <li><strong>Role pick confirmations</strong>: whether you turned them on or off for yourself in a server. Forgotten when you leave that server.</li>
           <li><strong>Giveaways</strong>: who entered, how many entries each person had (a bonus role gives 2), and who won. Account and server age are checked when you enter, not saved.</li>
           <li><strong>Polls</strong>: which answers you picked in a poll and when. The poll shows how many members picked each answer. Staff can see who voted for what, unless the poll is anonymous: then the bot never shows it to anyone. Votes are deleted with the poll.</li>
@@ -337,6 +338,7 @@
               <tr><td>Reminders</td><td>Until they are cancelled, or one day after they are sent</td></tr>
               <tr><td>Your dashboard layouts</td><td>Until you reset them to the default</td></tr>
               <tr><td>The site secrets you found</td><td>Until you delete them with <code>/mydata</code></td></tr>
+              <tr><td>Your Rabble news choice, and when you last saw the “add to a server” note</td><td>Until you delete them with <code>/mydata</code></td></tr>
               <tr><td>Dashboard activity</td><td>The newest 500 changes per server</td></tr>
               <tr><td>Developer actions</td><td>90 days</td></tr>
               <tr><td>The bot’s server list</td><td>Until the bot leaves the server</td></tr>
@@ -359,7 +361,7 @@
 
         <h2 id="choices">7. Your choices</h2>
         <ul>
-          <li>See and delete what the bot keeps about you, in every server at once, with <code>/mydata</code>: reminders, highlight words, AFK messages and your welcome back choice, birthdays, event answers, poll votes, your time zone, playlists, quotes of you, the site secrets you found, role pick choices, invite records, voice time totals and counting turns. You can also remove things one at a time with <code>/birthday remove</code>, <code>/highlight clear</code> and <code>/remind cancel</code>. Sending a message ends your AFK status.</li>
+          <li>See and delete what the bot keeps about you, in every server at once, with <code>/mydata</code>: reminders, highlight words, AFK messages and your welcome back choice, birthdays, event answers, poll votes, your time zone, playlists, quotes of you, the site secrets you found, your Rabble news choice, role pick choices, invite records, voice time totals and counting turns. You can also remove things one at a time with <code>/birthday remove</code>, <code>/highlight clear</code> and <code>/remind cancel</code>. Sending a message ends your AFK status.</li>
           <li>Log out of the dashboard at any time; this deletes your login.</li>
           <li>Server staff can delete cases, reset levels and clear settings for their server.</li>
           <li>

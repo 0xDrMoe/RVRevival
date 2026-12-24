@@ -15267,3 +15267,118 @@ dialog.quick-setup {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* --- Add Rabble card (server list with no servers yet) and Rabble news ----------- */
+
+.add-bot-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 20px 24px;
+  padding: 24px;
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--surface)), var(--surface) 60%);
+}
+
+.add-bot-art {
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  color: var(--accent);
+}
+
+.add-bot-art .fly {
+  width: 44px;
+  height: 36px;
+}
+
+/* The wings rest: this one is a picture, not the loader. */
+.add-bot-art .fly .wing {
+  animation: none;
+}
+
+.add-bot-text {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.add-bot-text h2,
+.add-bot-text p {
+  margin: 0;
+}
+
+.add-bot-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.92rem;
+}
+
+.add-bot-points li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.add-bot-points .icon {
+  color: var(--accent);
+}
+
+.add-bot-actions {
+  display: grid;
+  gap: 8px;
+  justify-items: stretch;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .add-bot-card {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .add-bot-actions {
+    width: 100%;
+  }
+}
+
+.menu-switch {
+  cursor: pointer;
+}
+
+.menu-switch .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.dev-news-new {
+  display: grid;
+  gap: 12px;
+}
+
+.dev-news-new h2,
+.dev-news-new .help {
+  margin: 0;
+}
+
+.dev-news-new .dev-incident-fields {
+  align-items: start;
+}
+
+.dev-news-list .grow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.dev-news-count {
+  font-size: 0.9rem;
+}

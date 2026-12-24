@@ -3105,5 +3105,17 @@
   "userInfoLastMessage": "le dernier {when}",
   "userInfoServerTag": "Tag de serveur",
   "userInfoServerTagHere": "le tag de ce serveur",
-  "myData_voiceTime": "Totaux de temps en vocal (un par serveur)"
+  "myData_voiceTime": "Totaux de temps en vocal (un par serveur)",
+  "installNudgeHere": "🦋 **Rabble n'est pas encore sur ce serveur.** Vous avez ajouté Rabble à votre propre compte, vous voyez donc ses commandes, mais la plupart ont besoin que Rabble soit sur le serveur. Ajoutez-le à un serveur que vous gérez : modération, tickets, niveaux, journaux et un tableau de bord pour tout configurer.",
+  "installNudgeText": "🦋 **Ajoutez Rabble à un serveur pour tout avoir.** Vous avez ajouté Rabble à votre propre compte. Sur un serveur, il fait bien plus : modération, tickets, niveaux, journaux et un tableau de bord pour tout configurer.",
+  "installNudgeRare": "Vous verrez cette note au plus une fois par semaine.",
+  "installNudgeAdd": "Ajouter Rabble à un serveur",
+  "installNeededHere": "Rabble n'est pas sur ce serveur, cette commande ne peut donc pas fonctionner ici. Elle fonctionne sur les serveurs qui ont ajouté Rabble.",
+  "newsTurnOn": "Recevoir les nouvelles de Rabble par MP",
+  "newsTurnOff": "Arrêter les nouvelles de Rabble par MP",
+  "newsNowOn": "🔔 Les nouvelles de Rabble sont activées. De temps en temps, je vous écrirai en MP au sujet des nouveautés et des changements importants. Vous pouvez les désactiver à tout moment : avec le bouton sous un MP de nouvelles, avec /mydata ou dans le menu du compte du tableau de bord.",
+  "newsNowOff": "🔕 Les nouvelles de Rabble sont désactivées. Je ne vous enverrai plus de nouvelles en MP.",
+  "newsFooter": "Vous recevez ceci parce que vous avez activé les nouvelles de Rabble.",
+  "newsOpen": "En savoir plus",
+  "myData_news": "Nouvelles de Rabble par MP activées"
 }
