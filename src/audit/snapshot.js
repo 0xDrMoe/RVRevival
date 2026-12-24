@@ -49,6 +49,11 @@ function messageTime(id) {
 const roleKind = (role) => (role.tags?.botId ? "bot" : role.tags?.premiumSubscriberRole ? "booster" : role.managed ? "integration" : "");
 
 const values = (collection) => (collection ? [...collection.values()] : []);
+// A Date or a time in milliseconds as milliseconds, or null.
+const time = (value) => {
+  const ms = value instanceof Date ? value.getTime() : typeof value === "number" ? value : null;
+  return Number.isFinite(ms) ? ms : null;
+};
 const bits = (permissions) => BigInt(permissions?.bitfield ?? 0n);
 
 // Options: guildSettings, memberLoader (guilds/memberCache.js)
@@ -59,14 +64,26 @@ export async function collectSnapshot(guild, { guildSettings, memberLoader }) {
   const membersKnown = memberLoader ? await memberLoader.loadAll(guild, { timeMs: 30_000 }).catch(() => false) : false;
   const members = values(guild.members.cache);
 
-  const memberCounts = new Map();
+  let memberCounts = new Map();
+  // How many of a role's holders are staff themselves (the owner, or anyone with a staff permission).
+  const staffCounts = new Map();
   if (membersKnown) {
     for (const member of members) {
+      const isStaff = member.id === guild.ownerId || (bits(member.permissions) & STAFF_BITS) !== 0n;
       for (const roleId of member.roles.cache.keys()) {
         memberCounts.set(roleId, (memberCounts.get(roleId) ?? 0) + 1);
+        if (isStaff) {
+          staffCounts.set(roleId, (staffCounts.get(roleId) ?? 0) + 1);
+        }
       }
     }
+  } else {
+    // Discord's own count per role: one request, and no member list needed.
+    // It says how many hold a role, not who, so the roster stays unknown.
+    const counted = await optional(() => guild.roles.fetchMemberCounts());
+    memberCounts = counted ? new Map([...counted].map(([roleId, held]) => [roleId, Number(held) || 0])) : null;
   }
+  const roleCountsKnown = memberCounts !== null;
 
   const roles = values(guild.roles.cache).map((role) => ({
     id: role.id,
@@ -77,7 +94,9 @@ export async function collectSnapshot(guild, { guildSettings, memberLoader }) {
     mentionable: Boolean(role.mentionable),
     hoist: Boolean(role.hoist),
     kind: roleKind(role),
-    members: !membersKnown ? null : role.id === guild.id ? guild.memberCount : (memberCounts.get(role.id) ?? 0),
+    members: !roleCountsKnown ? null : role.id === guild.id ? (guild.memberCount ?? 0) : (memberCounts.get(role.id) ?? 0),
+    // null without the member list: Discord's own counts don't say who holds a role.
+    staffMembers: membersKnown ? (staffCounts.get(role.id) ?? 0) : null,
   }));
 
   const channels = values(guild.channels.cache)
@@ -174,6 +193,15 @@ export async function collectSnapshot(guild, { guildSettings, memberLoader }) {
       boosts: guild.premiumSubscriptionCount ?? 0,
       locale: guild.preferredLocale ?? null,
     },
+    // Whether each role's member count is known (from the member list, or from Discord's counts).
+    roleCountsKnown,
+    // What Discord's own safety systems have flagged or paused, as times (or null).
+    incidents: {
+      raidDetectedAt: time(guild.incidentsData?.raidDetectedAt),
+      dmSpamDetectedAt: time(guild.incidentsData?.dmSpamDetectedAt),
+      dmsDisabledUntil: time(guild.incidentsData?.dmsDisabledUntil),
+      invitesDisabledUntil: time(guild.incidentsData?.invitesDisabledUntil),
+    },
     roles,
     channels,
     bot: {
@@ -208,6 +236,10 @@ export async function collectSnapshot(guild, { guildSettings, memberLoader }) {
         inviterName: invite.inviter?.username ?? null,
         channelId: invite.channelId ?? null,
         createdAt: invite.createdTimestamp ?? null,
+        // The roles a person gets by joining through it.
+        roles: values(invite.roles)
+          .filter(Boolean)
+          .map((role) => ({ id: role.id, name: role.name ?? null })),
       })),
     autoModRules: autoModRules && values(autoModRules).map((rule) => ({ name: rule.name, enabled: Boolean(rule.enabled), triggerType: rule.triggerType })),
     onboarding: onboarding && { enabled: Boolean(onboarding.enabled) },

@@ -8,6 +8,7 @@
 
 import { givenRoles } from "../permissions/featureNeeds.js";
 import { Setting } from "../settings/guildSettings.js";
+import { Question } from "./management.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 const TEXT = 0;
@@ -38,7 +39,7 @@ const spaced = (name) => String(name).replace(/([a-z])([A-Z])/g, "$1 $2");
 const daysAgo = (now, time) => Math.floor((now - time) / DAY);
 const date = (time) => new Date(time).toISOString().slice(0, 10);
 
-export function detailChecks({ snapshot, add, pass, Severity, Area, h }) {
+export function detailChecks({ snapshot, add, pass, ask = null, note = () => {}, interview = null, Severity, Area, h }) {
   const { guild, roles, channels } = snapshot;
   const settings = snapshot.rabble?.settings ?? {};
   const now = snapshot.takenAt ?? Date.now();
@@ -168,7 +169,31 @@ export function detailChecks({ snapshot, add, pass, Severity, Area, h }) {
     }
     const fresh = staff.filter((member) => !member.owner && h.held(member.permissions, h.CRITICAL_PERMISSIONS).length > 0 && typeof member.joinedAt === "number" && now - member.joinedAt < NEW_STAFF_DAYS * DAY);
     if (fresh.length > 0) {
-      add(Severity.MEDIUM, Area.MEMBERS, "new-staff", "Server-control permissions held by people who joined recently", `They joined less than ${NEW_STAFF_DAYS} days ago. Fine if you know them; a classic takeover path if you don't.`, "Confirm each one. Start new staff on a limited role.", fresh.map((member) => `${h.clean(member.name)} (${member.id}): joined ${daysAgo(now, member.joinedAt)} days ago, ${h.names(h.held(member.permissions, h.CRITICAL_PERMISSIONS))}`));
+      // Whether they are known is something only the people who run the server can say.
+      const known = ask?.(Question.NEW_STAFF, {
+        kind: "choice",
+        title: "Do you know your newest staff personally?",
+        about: `${h.plural(fresh.length, "person", "people")} with server-control permissions joined in the last ${NEW_STAFF_DAYS} days.`,
+        detail: `A new member who is handed server-control permissions is either someone the team brought in, or the classic way a server is taken over. The audit can see when they joined and what they hold, not who they are.`,
+        options: [
+          { value: "yes", label: "Yes, all of them", description: "The people who run the server brought them in." },
+          { value: "some", label: "Some of them", description: "At least one I couldn't vouch for." },
+          { value: "no", label: "No", description: "I don't know who gave them these permissions, or why." },
+        ],
+        // An answer is about the people who were new then: another newcomer reopens it.
+        subjects: fresh.map((member) => interview?.personKey(member.id) ?? member.id),
+      });
+      const answer = known && !known.open ? known.value : null;
+      const lines = fresh.map((member) => `${h.clean(member.name)} (${member.id}): joined ${daysAgo(now, member.joinedAt)} days ago, ${h.names(h.held(member.permissions, h.CRITICAL_PERMISSIONS))}`);
+      if (answer === "yes") {
+        add(Severity.INFO, Area.MEMBERS, "new-staff", "New staff with server-control permissions, known to you", `They joined less than ${NEW_STAFF_DAYS} days ago, and you said the people who run the server brought them in.`, "Nothing to fix. Starting new staff on a limited role is still the safer habit.", lines);
+        note("New staff: you know them all, so it counts as information.");
+      } else if (answer === "no") {
+        add(Severity.HIGH, Area.MEMBERS, "new-staff", "Server-control permissions held by new people nobody vouches for", `They joined less than ${NEW_STAFF_DAYS} days ago, and you said you don't know who gave them these permissions. This is the classic way a server is taken over.`, "Take the roles off them now, then find out in the audit log who gave them.", lines);
+        note("New staff: nobody vouches for them, so it counts as a high finding.");
+      } else {
+        add(Severity.MEDIUM, Area.MEMBERS, "new-staff", "Server-control permissions held by people who joined recently", `They joined less than ${NEW_STAFF_DAYS} days ago. Fine if you know them; a classic takeover path if you don't.${answer === "some" ? " You said you couldn't vouch for all of them." : ""}`, "Confirm each one. Start new staff on a limited role.", lines);
+      }
     }
   }
   const stats = snapshot.memberStats;

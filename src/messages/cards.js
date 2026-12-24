@@ -270,9 +270,15 @@ function plainPart(component) {
         const heading = `### ${item.label}${item.description ? `\n-# ${item.description}` : ""}`;
         const [first, ...rest] = item.components.flatMap(plainPart);
         // The heading joins the text under it, so the card has no more parts than before.
-        return first?.type === ComponentType.TextDisplay
-          ? [{ ...first, content: `${heading}\n${first.content}` }, ...rest]
-          : [{ type: ComponentType.TextDisplay, content: heading }, ...(first ? [first] : []), ...rest];
+        const under = (text) => ({ ...text, content: `${heading}\n${text.content}` });
+        if (first?.type === ComponentType.TextDisplay) {
+          return [under(first), ...rest];
+        }
+        // Text with a button or a picture beside it: the heading joins that text.
+        if (first?.type === ComponentType.Section && first.components[0]?.type === ComponentType.TextDisplay) {
+          return [{ ...first, components: [under(first.components[0]), ...first.components.slice(1)] }, ...rest];
+        }
+        return [{ type: ComponentType.TextDisplay, content: heading }, ...(first ? [first] : []), ...rest];
       });
     case ComponentType.Container:
       return [{ ...component, components: component.components.flatMap(plainPart) }];

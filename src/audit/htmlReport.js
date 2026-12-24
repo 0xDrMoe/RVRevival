@@ -9,7 +9,8 @@
 import { referenceMarkdown } from "./inventory.js";
 import { channelMatrix, nodeMatrix, roleMatrix } from "./nodeMatrix.js";
 import { NODE_GROUPS, PERMISSION_NODES, TIER_LABEL, TIERS } from "./permissionNodes.js";
-import { LABEL } from "./report.js";
+import { answerText } from "./management.js";
+import { comparisonLines, LABEL } from "./report.js";
 import { Area, helpers as h, SEVERITIES, SEVERITY_WEIGHT } from "./serverAudit.js";
 
 const KIND = { 0: "text", 2: "voice", 4: "category", 5: "announcement", 13: "stage", 15: "forum", 16: "media" };
@@ -248,14 +249,48 @@ function referenceSection(snapshot) {
 
 // The whole audit as an HTML document. Without `snapshot` it is the summary,
 // the findings and what passed.
-export function auditHtml(audit, guild, { takenAt = Date.now(), snapshot = null } = {}) {
+// What changed since the audit before, as a section; nothing without one.
+function changesSection(changes) {
+  if (!changes) {
+    return [];
+  }
+  const list = (title, entries) => (entries.length > 0 ? `<h3>${esc(title)} (${entries.length})</h3><ul>${entries.map((entry) => `<li>${esc(entry)}</li>`).join("")}</ul>` : "");
+  return [
+    `<h2 id="changes">Since the last audit <span class="soft small">(${esc(changes.when)})</span></h2>`,
+    `<p>${esc(changes.score)} · ${esc(changes.summary)}</p>`,
+    list("New", changes.fresh),
+    list("Fixed", changes.gone),
+    list("Worse", changes.worse),
+    list("Better", changes.better),
+    changes.note ? `<p class="soft">${esc(changes.note)}</p>` : "",
+  ];
+}
+
+// What the audit asked the people who run the server, and their answers.
+function questionsSection(audit) {
+  const questions = audit.questions ?? [];
+  if (questions.length === 0) {
+    return [];
+  }
+  return [
+    '<h2 id="questions">How the server is run</h2>',
+    '<p class="soft">What the audit asked the people who run the server, and what they answered. The findings are judged by these answers.</p>',
+    ...questions.map((question) => `<h3>${esc(question.title)}</h3><p>${esc(question.detail)}</p><p><strong>Answer:</strong> ${esc(answerText(question))}${question.answered && question.open ? ' <span class="soft">(something is new since this answer)</span>' : ""}</p>`),
+    (audit.judged ?? []).length > 0 ? `<h3>What the answers changed</h3><ul>${audit.judged.map((line) => `<li>${esc(line)}</li>`).join("")}</ul>` : "",
+  ];
+}
+
+// Options: takenAt, snapshot (adds the permissions, roles, channels and
+// reference sections), comparison (history.js compareAudits).
+export function auditHtml(audit, guild, { takenAt = Date.now(), snapshot = null, comparison = null } = {}) {
   const { facts } = audit;
+  const changes = comparisonLines(comparison, audit, { now: takenAt });
   const numberOf = new Map(audit.findings.map((finding, index) => [finding, index + 1]));
   const areas = Object.values(Area).map((area) => ({ area, findings: audit.findings.filter((finding) => finding.area === area) }));
   const when = `${new Date(takenAt).toISOString().replace("T", " ").slice(0, 16)} UTC`;
   const stat = (label, value) => `<div class="stat"><b>${esc(value)}</b><span class="soft small">${esc(label)}</span></div>`;
   const body = [
-    `<nav><a href="#top">Summary</a><a href="#findings">Findings (${audit.findings.length})</a>${snapshot ? '<a href="#permissions">Permissions</a><a href="#roles">Roles</a><a href="#channels">Channels</a><a href="#reference">Reference</a>' : ""}<a href="#passed">Checked and fine (${audit.passes.length})</a></nav>`,
+    `<nav><a href="#top">Summary</a>${changes ? '<a href="#changes">Since the last audit</a>' : ""}${(audit.questions ?? []).length > 0 ? '<a href="#questions">How it is run</a>' : ""}<a href="#findings">Findings (${audit.findings.length})</a>${snapshot ? '<a href="#permissions">Permissions</a><a href="#roles">Roles</a><a href="#channels">Channels</a><a href="#reference">Reference</a>' : ""}<a href="#passed">Checked and fine (${audit.passes.length})</a></nav>`,
     '<div class="wrap" id="top">',
     `<h1>Server audit: ${esc(guild.name)}</h1>`,
     `<p class="soft">Server ID ${esc(guild.id)} · ${esc(when)} · the audit itself changes nothing</p>`,
@@ -272,7 +307,13 @@ export function auditHtml(audit, guild, { takenAt = Date.now(), snapshot = null 
     ]
       .map(([label, value]) => stat(label, value))
       .join("")}</div>`,
-    facts.membersKnown ? "" : "<p>The member list couldn't be loaded, so checks that count the members of a role were skipped.</p>",
+    facts.membersKnown
+      ? ""
+      : facts.roleCountsKnown
+        ? "<p>The member list couldn't be loaded, so the staff roster and the checks on who left were skipped. Role sizes come from Discord's own counts.</p>"
+        : "<p>The member list couldn't be loaded, so checks that count the members of a role were skipped.</p>",
+    ...changesSection(changes),
+    ...questionsSection(audit),
     '<h2 id="findings">Findings</h2>',
     audit.findings.length === 0 ? "<p>No weak spots found.</p>" : `<p class="soft">Worst first inside each area. The numbers match the Fix buttons in Discord.</p><ul>${areas.map(({ area, findings }) => `<li><a href="#area-${slug(area)}">${esc(area)}</a>: ${findings.length === 0 ? "nothing found" : h.plural(findings.length, "finding")}</li>`).join("")}</ul>`,
     ...areas.flatMap(({ area, findings }) => (findings.length === 0 ? [] : [`<h3 id="area-${slug(area)}">${esc(area)} (${findings.length})</h3>`, ...findings.map((finding) => findingCard(finding, numberOf.get(finding)))])),

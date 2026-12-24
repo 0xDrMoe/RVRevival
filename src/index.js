@@ -124,6 +124,7 @@ import { createOffsiteUploader, offsiteSettings } from "./storage/offsite.js";
 import { autoRegisterOn, commandPayload, registrationPayload, syncCommands } from "./commands/registration.js";
 import { createDeveloperCommandSync } from "./commands/developerCommands.js";
 import { createDeveloperCheck } from "./dashboard/developer.js";
+import { AuditHistory } from "./audit/history.js";
 import { createDepartedGuildCleanup, DepartedGuilds } from "./guilds/departedGuilds.js";
 import { scopeClientEvents, servedGuilds, useGuildScope } from "./guilds/guildScope.js";
 import { CUSTOM_BOT_HEARTBEAT_MS, CustomBotStore } from "./customBots/customBotStore.js";
@@ -566,6 +567,8 @@ async function start() {
     guildSettings,
     forcedLanguage,
     developers,
+    // What /serveraudit remembers between runs, to say what changed.
+    auditHistory: developers ? new AuditHistory(db) : null,
     moderation,
     modLog,
     botDeletions,

@@ -1,21 +1,29 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
-import { PermissionFlagsBits as P, PermissionsBitField } from "discord.js";
+import { ComponentType, PermissionFlagsBits as P, PermissionsBitField } from "discord.js";
+import { AuditHistory, auditRecord, compareAudits, KEEP_AUDITS } from "../src/audit/history.js";
+import { ago } from "../src/audit/joinChecks.js";
+import { answerText, cleanAnswers, createInterview, personKey, Question, questionForms, toAnswer } from "../src/audit/management.js";
+import { formValues, questionForm } from "../src/audit/questionForm.js";
 import { applyRepair, describeOperation, isSafe } from "../src/audit/repairs.js";
 import { auditHtml, esc } from "../src/audit/htmlReport.js";
 import { channelMatrix, nodeMatrix, roleMatrix } from "../src/audit/nodeMatrix.js";
 import { ALL_BITS, effectiveIn, inertBits, labelsIn, PERMISSION_NODES } from "../src/audit/permissionNodes.js";
-import { auditEmbeds, auditMarkdown, auditPages, auditSections, findingBlock, FIXES_PER_PAGE, pageGroups, paginate, reportFileName } from "../src/audit/report.js";
+import { auditColor, auditMarkdown, auditPages, auditSections, findingBody, packFolds, packLines, PAGE_PARTS, reportFileName } from "../src/audit/report.js";
 import { collectSnapshot } from "../src/audit/snapshot.js";
 import { auditServer, everyoneCanView, gradeOf, scoreOf, Severity } from "../src/audit/serverAudit.js";
 import { createDeveloperCommandSync, dataFor, developerCommands, developerPresence } from "../src/commands/developerCommands.js";
 import { createCommands } from "../src/commands/index.js";
 import { commandPayload } from "../src/commands/registration.js";
-import { COMMAND_NAME, createServerAuditCommand, PREFIX } from "../src/commands/serverAudit.js";
+import { COMMAND_NAME, createServerAuditCommand, fixButton, overviewRow, PREFIX } from "../src/commands/serverAudit.js";
 import { developerGuildIds, loadBotConfig } from "../src/config.js";
 import { commandCatalog, commandVerdict } from "../src/permissions/commandRules.js";
 import { createDeveloperCheck } from "../src/dashboard/developer.js";
+import { card, cardSize, MAX_CARD_PARTS, MAX_CARD_TEXT, plainLayout, resetCardFallback } from "../src/messages/cards.js";
+import { resetFormFallback } from "../src/messages/forms.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
+import { openDatabase } from "../src/storage/database.js";
+import { buttonsOf, colorOf, fold, foldsOf, rowsBelow, textOf } from "./helpers/cards.js";
 
 const GUILD = "100000000000000001";
 const OWNER = "200000000000000001";
@@ -325,6 +333,454 @@ describe("auditServer", () => {
     const snapshot = tidy();
     snapshot.roles.push(role(5, "**`evil`**", 20, 0n));
     expect(find(auditServer(snapshot), "roles-above-staff").items[0]).toBe("@evil (3 members)");
+  });
+});
+
+describe("ways in, and what Discord has flagged", () => {
+  it("flags invite links that hand out staff roles, and notes the ones that give ordinary roles", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Helper", 3, P.ManageMessages), role(6, "Partner", 2, 0n));
+    snapshot.invites = [
+      { code: "main", maxAge: 0, maxUses: 0, uses: 40, inviterId: OWNER, inviterName: "owner", roles: [] },
+      { code: "staff", maxAge: 0, maxUses: 5, uses: 2, inviterId: OWNER, inviterName: "owner", roles: [{ id: id(5), name: "Helper" }] },
+      { code: "partner", maxAge: 0, maxUses: 5, uses: 9, inviterId: OWNER, inviterName: "owner", roles: [{ id: id(6), name: "Partner" }, { id: id(404), name: "Gone" }] },
+    ];
+    let audit = auditServer(snapshot);
+    expect(find(audit, "invite-roles-strong")).toMatchObject({ severity: "high", area: "Invites, webhooks, bots and recent changes", items: ["staff by owner gives @Helper: Manage Messages (2 uses)"] });
+    expect(find(audit, "invite-roles")).toMatchObject({ severity: "info", title: "1 invite link gives a role on joining", items: ["partner by owner gives @Partner (9 uses)", "partner by owner gives @Gone (9 uses)"] });
+    // A role that can kick, ban or change the server makes it critical.
+    snapshot.invites[1].roles = [{ id: id(2), name: "Moderator" }];
+    audit = auditServer(snapshot);
+    expect(find(audit, "invite-roles-strong").severity).toBe("critical");
+    expect(find(audit, "invite-roles-strong").items[0]).toContain("gives @Moderator: Ban Members, Kick Members");
+    // Nothing to say when no link gives a role, or when invites couldn't be read.
+    expect(auditServer(tidy()).passes).toContain("No invite link gives out a role.");
+    expect(ids(auditServer(tidy({ invites: null })))).not.toContain("invite-roles");
+  });
+
+  it("says who can prune members when that doesn't need Administrator", () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Manager", 9, P.ManageGuild | P.KickMembers, { members: 4 }));
+    expect(find(auditServer(snapshot), "prune-open")).toMatchObject({ severity: "low", area: "Staff and members", items: ["@Manager (4 members)"] });
+    // With the staff list, it names the people: the two permissions can come from different roles.
+    snapshot.staff = [
+      { id: OWNER, name: "owner", owner: true, permissions: P.Administrator, topRole: "Admin" },
+      { id: id(901), name: "pat", owner: false, permissions: P.ManageGuild | P.KickMembers, topRole: "Manager" },
+      { id: id(902), name: "kim", owner: false, permissions: P.KickMembers, topRole: "Moderator" },
+      { id: id(903), name: "ad", owner: false, permissions: P.Administrator, topRole: "Admin" },
+    ];
+    expect(find(auditServer(snapshot), "prune-open").items).toEqual([`pat (${id(901)}), top role @Manager`]);
+    expect(find(auditServer(snapshot), "prune-open").detail).toContain("1 person below Administrator");
+    // The owner made it Administrator-only.
+    snapshot.guild.features.push("PRUNE_REQUIRES_ADMIN");
+    const audit = auditServer(snapshot);
+    expect(ids(audit)).not.toContain("prune-open");
+    expect(audit.passes).toContain("Pruning members needs Administrator.");
+    expect(auditServer(tidy()).passes).toContain("Only Administrators can prune members.");
+  });
+
+  it("reports the raid, DM spam and paused DMs Discord itself has flagged", () => {
+    const HOUR = 60 * 60 * 1000;
+    const now = tidy().takenAt;
+    const flagged = (incidents) => auditServer(tidy({ incidents }));
+    expect(find(flagged({ raidDetectedAt: now - 5 * HOUR }), "raid-detected")).toMatchObject({ severity: "medium", area: "Safety settings", title: "Discord detected a raid in the last two days" });
+    expect(find(flagged({ raidDetectedAt: now - 5 * HOUR }), "raid-detected").detail).toContain("5 hours ago (2026-12-06 19:00 UTC)");
+    expect(find(flagged({ raidDetectedAt: now - 4 * 24 * HOUR }), "raid-detected")).toMatchObject({ severity: "info", title: "Discord detected a raid this week" });
+    expect(ids(flagged({ raidDetectedAt: now - 9 * 24 * HOUR }))).not.toContain("raid-detected");
+    expect(find(flagged({ dmSpamDetectedAt: now - HOUR }), "dm-spam-detected").severity).toBe("low");
+    expect(find(flagged({ dmSpamDetectedAt: now - 3 * 24 * HOUR }), "dm-spam-detected").severity).toBe("info");
+    expect(find(flagged({ dmsDisabledUntil: now + HOUR }), "dms-paused")).toMatchObject({ severity: "info" });
+    expect(ids(flagged({ dmsDisabledUntil: now - HOUR }))).not.toContain("dms-paused");
+    expect(flagged({}).passes).toContain("Discord has flagged no raid or DM spam here in the last 7 days.");
+    expect(auditServer(tidy()).passes).toContain("Discord has flagged no raid or DM spam here in the last 7 days.");
+  });
+
+  it("attaches fixes to the widget, the raid alerts and statistics open to ordinary roles", () => {
+    const snapshot = tidy();
+    snapshot.guild.widgetEnabled = true;
+    snapshot.guild.features.push("RAID_ALERTS_DISABLED");
+    snapshot.roles.push(role(5, "Regular", 2, P.ViewGuildInsights | P.ViewCreatorMonetizationAnalytics), role(6, "Fan", 1, P.ViewGuildInsights));
+    const audit = auditServer(snapshot);
+    expect(find(audit, "widget-on").repair).toEqual([{ op: "widgetSet", enabled: false }]);
+    expect(find(audit, "raid-alerts-off").repair).toEqual([{ op: "featureSet", feature: "RAID_ALERTS_DISABLED", on: false }]);
+    expect(find(audit, "analytics-open").repair).toEqual([
+      { op: "roleRemove", roleId: id(5), remove: P.ViewGuildInsights | P.ViewCreatorMonetizationAnalytics },
+      { op: "roleRemove", roleId: id(6), remove: P.ViewGuildInsights },
+    ]);
+    // Each of them changes what someone can see or do.
+    expect([find(audit, "widget-on"), find(audit, "raid-alerts-off"), find(audit, "analytics-open")].some((finding) => isSafe(finding.repair))).toBe(false);
+  });
+});
+
+// Like the server that prompted this: one role ("+") holds Administrator for
+// seven people, and roles without permissions above it show who is who.
+function condensed() {
+  const snapshot = tidy();
+  snapshot.roles[1] = role(1, "+", 10, P.Administrator, { members: 7, staffMembers: 7 });
+  snapshot.roles.push(role(10, "Owner", 20, 0n, { members: 4, staffMembers: 4 }), role(11, "Monarch(Admin)", 19, 0n, { members: 1, staffMembers: 1 }), role(12, "Xilent's color", 18, 0n, { members: 1, staffMembers: 0 }));
+  snapshot.admins = Array.from({ length: 7 }, (_, n) => ({ id: id(900 + n), name: `admin${n}` }));
+  return snapshot;
+}
+const people = (snapshot) => snapshot.admins.map((member) => personKey(GUILD, member.id));
+
+describe("what the audit asks the people who run the server", () => {
+  const pick = (chosen, offered) => ({ chosen, offered, at: 1 });
+  const choice = (value, offered = []) => ({ value, offered, at: 1 });
+  const question = (audit, questionId) => audit.questions.find((entry) => entry.id === questionId);
+
+  it("keeps a question with its answer, and opens it again for what the answer didn't cover", () => {
+    const options = [{ value: "a", label: "A", description: "first" }, { value: "b", label: "B", suggested: true }];
+    // Never answered: nothing chosen, the audit's own guess ticked.
+    let interview = createInterview({});
+    let answer = interview.ask(Question.TITLES, { kind: "pick", title: "Which?", about: "About", detail: "Why", options });
+    expect(answer).toMatchObject({ answered: false, open: true, value: null });
+    expect([...answer.chosen]).toEqual([]);
+    expect(answer.covers("a")).toBe(false);
+    expect(interview.questions[0]).toMatchObject({ id: "titles", kind: "pick", title: "Which?", about: "About", detail: "Why", open: true, answered: false, subjects: ["a", "b"] });
+    expect(interview.questions[0].options.map((option) => option.selected)).toEqual([false, true]);
+    expect(answerText(interview.questions[0])).toBe("Not answered yet");
+    // Answered for both.
+    interview = createInterview({ titles: pick(["a"], ["a", "b"]) });
+    answer = interview.ask(Question.TITLES, { kind: "pick", title: "Which?", options });
+    expect(answer).toMatchObject({ answered: true, open: false });
+    expect([...answer.chosen]).toEqual(["a"]);
+    expect(interview.questions[0].options.map((option) => option.selected)).toEqual([true, false]);
+    expect(answerText(interview.questions[0])).toBe("A");
+    // Something new to choose from: open again, the old answer standing for the rest.
+    answer = interview.ask(Question.PINGABLE, { kind: "pick", title: "Which?", options: [...options, { value: "c", label: "C", suggested: true }] });
+    expect(answer).toMatchObject({ answered: false, open: true });
+    interview = createInterview({ titles: pick([], ["a", "b"]) });
+    answer = interview.ask(Question.TITLES, { kind: "pick", title: "Which?", options: [...options, { value: "c", label: "C", suggested: true }] });
+    expect(answer).toMatchObject({ answered: true, open: true });
+    expect([answer.covers("a"), answer.covers("c")]).toEqual([true, false]);
+    expect(interview.questions[0].options.map((option) => option.selected)).toEqual([false, false, true]);
+    expect(answerText({ ...interview.questions[0], options: interview.questions[0].options.slice(0, 2) })).toBe("None of them");
+
+    // One answer of a few, about some subjects.
+    interview = createInterview({ profile: choice("b", ["x"]), adminPeople: choice("gone", []) });
+    answer = interview.ask(Question.PROFILE, { kind: "choice", title: "Kind?", options, subjects: ["x"] });
+    expect(answer).toMatchObject({ answered: true, open: false, value: "b" });
+    expect(interview.ask(Question.PROFILE, { kind: "choice", title: "Kind?", options, subjects: ["x", "y"] })).toMatchObject({ answered: true, open: true, value: "b" });
+    // An answer the question no longer offers doesn't count.
+    expect(interview.ask(Question.ADMIN_PEOPLE, { kind: "choice", title: "Why?", options })).toMatchObject({ answered: false, open: true, value: null });
+    // Discord's limits for a form are kept.
+    interview.ask(Question.NEW_STAFF, { kind: "choice", title: "t".repeat(80), about: "a".repeat(150), options: Array.from({ length: 14 }, (_, n) => ({ value: String(n), label: "l".repeat(140), description: "d".repeat(140) })) });
+    const long = interview.questions.at(-1);
+    expect([long.title.length, long.about.length, long.options.length, long.options[0].label.length, long.options[0].description.length]).toEqual([45, 100, 10, 100, 100]);
+    interview.note("changed");
+    expect(interview.notes).toEqual(["changed"]);
+  });
+
+  it("reads what a form sent back, and never saves a member by ID", () => {
+    const interview = createInterview({});
+    interview.ask(Question.PROFILE, { kind: "choice", title: "Kind?", options: [{ value: "a", label: "A" }, { value: "b", label: "B" }], subjects: ["s"] });
+    interview.ask(Question.TITLES, { kind: "pick", title: "Which?", options: [{ value: "1", label: "@One" }, { value: "2", label: "@Two" }] });
+    const [kind, which] = interview.questions;
+    expect(toAnswer(kind, ["b"], 9)).toEqual({ value: "b", offered: ["s"], at: 9 });
+    // Not one of its choices, or none: no answer.
+    expect(toAnswer(kind, ["zzz"])).toBeNull();
+    expect(toAnswer(kind, [])).toBeNull();
+    expect(toAnswer(which, ["2", "9", "2"], 9)).toEqual({ chosen: ["2"], offered: ["1", "2"], at: 9 });
+    // Ticking nothing is an answer too.
+    expect(toAnswer(which, [], 9)).toEqual({ chosen: [], offered: ["1", "2"], at: 9 });
+    expect(personKey(GUILD, OWNER)).toMatch(/^p[0-9a-f]{12}$/);
+    expect(personKey(GUILD, OWNER)).toBe(personKey(GUILD, OWNER));
+    expect(personKey(GUILD, OWNER)).not.toBe(personKey(id(1), OWNER));
+    expect(personKey(GUILD, OWNER)).not.toContain(OWNER);
+    expect(cleanAnswers({ profile: choice("a"), titles: { chosen: ["1", 2, "1"], offered: "x" }, unknown: choice("a"), pingable: "junk", adminBots: null })).toEqual({ profile: choice("a"), titles: { chosen: ["1"], offered: [], at: 0 } });
+    expect(cleanAnswers(null)).toEqual({});
+    expect(questionForms(Array.from({ length: 7 }, (_, n) => n))).toEqual([[0, 1, 2, 3, 4], [5, 6]]);
+  });
+
+  it("always asks what kind of server it is, and weighs the safety findings by the answer", () => {
+    const loose = () => {
+      const snapshot = tidy({ autoModRules: [] });
+      Object.assign(snapshot.guild, { verificationLevel: 0, features: ["RAID_ALERTS_DISABLED"] });
+      snapshot.roles[0].permissions |= P.CreateInstantInvite;
+      return snapshot;
+    };
+    const open = auditServer(loose());
+    expect(question(open, "profile")).toMatchObject({ kind: "choice", title: "What kind of server is this?", open: true, answered: false });
+    expect(question(open, "profile").options.map((option) => option.value)).toEqual(["public", "invited", "private", "team"]);
+    expect(open.judged).toEqual([]);
+    const severity = (audit) => Object.fromEntries(audit.findings.map((finding) => [finding.id, finding.severity]));
+    expect(severity(open)).toMatchObject({ "verification-none": "high", "raid-alerts-off": "medium", "automod-none": "medium", "not-community": "info", "everyone-invites": "info" });
+    // A public community is the yardstick: nothing changes.
+    const publicly = auditServer(loose(), { answers: { profile: choice("public") } });
+    expect(severity(publicly)).toEqual(severity(open));
+    expect(publicly.judged).toEqual([]);
+    expect(question(publicly, "profile")).toMatchObject({ open: false, answered: true });
+    // Where everyone knows each other, guards against strangers matter less, and open invites more.
+    const privately = auditServer(loose(), { answers: { profile: choice("private") } });
+    expect(severity(privately)).toMatchObject({ "verification-none": "low", "raid-alerts-off": "low", "automod-none": "info", "everyone-invites": "low" });
+    expect(ids(privately)).not.toContain("not-community");
+    expect(find(privately, "verification-none").detail).toContain("Weighed for a private server, by your answer: it matters less here.");
+    expect(find(privately, "everyone-invites").detail).toContain("it matters more here");
+    expect(privately.judged).toEqual(["Kind of server: judged as a private server, so 3 findings matter less, 1 finding matters more, 1 finding doesn't apply."]);
+    expect(privately.score).toBeGreaterThan(open.score);
+    expect(severity(auditServer(loose(), { answers: { profile: choice("invited") } }))["verification-none"]).toBe("medium");
+  });
+
+  it("asks which roles above the staff are staff titles, and stops counting those as ordinary roles", () => {
+    const open = auditServer(condensed());
+    // Unanswered, it reads like the screenshot: three "ordinary" roles above every staff role.
+    expect(find(open, "roles-above-staff").items).toEqual(["@Owner (4 members)", "@Monarch(Admin) (1 member)", "@Xilent's color (1 member)"]);
+    expect(find(open, "rabble-reach").items).toEqual(["@Owner", "@Monarch(Admin)", "@Xilent's color"]);
+    const asked = question(open, "titles");
+    expect(asked).toMatchObject({ kind: "pick", title: "Which of these roles are staff titles?", open: true });
+    // Where every holder is staff, the audit guesses a title; a colour role it leaves unticked.
+    expect(asked.options.map((option) => [option.label, option.description, option.selected])).toEqual([
+      ["@Owner", "4 members · all staff", true],
+      ["@Monarch(Admin)", "1 member · all staff", true],
+      ["@Xilent's color", "1 member · 0 of them staff", false],
+    ]);
+    // The guess isn't an answer: nothing changes until it is confirmed.
+    expect(open.judged).toEqual([]);
+
+    const offered = [id(10), id(11), id(12)];
+    const answered = auditServer(condensed(), { answers: { titles: pick([id(10), id(11)], offered) } });
+    expect(find(answered, "roles-above-staff").items).toEqual(["@Xilent's color (1 member)"]);
+    expect(find(answered, "rabble-reach").items).toEqual(["@Xilent's color"]);
+    expect(answered.passes).toContain("2 roles above the staff roles are staff titles: @Owner, @Monarch(Admin).");
+    expect(answered.judged).toContain("Staff titles: @Owner, @Monarch(Admin) show rank, so they are no longer counted as ordinary roles above the staff.");
+    expect(ids(answered)).not.toContain("titles-without-power");
+    expect(question(answered, "titles")).toMatchObject({ open: false, answered: true });
+    expect(answerText(question(answered, "titles"))).toBe("@Owner, @Monarch(Admin)");
+
+    // A title held by someone without staff permissions is a finding of its own.
+    const all = auditServer(condensed(), { answers: { titles: pick(offered, offered) } });
+    expect(ids(all)).not.toContain("roles-above-staff");
+    expect(ids(all)).not.toContain("rabble-reach");
+    expect(find(all, "titles-without-power")).toMatchObject({ severity: "low", items: ["@Xilent's color: 1 of 1 holder without staff permissions"] });
+
+    // A new role up there opens the question again; the answer stands for the rest.
+    const grown = condensed();
+    grown.roles.push(role(13, "Legend", 17, 0n, { members: 2, staffMembers: 0 }));
+    const later = auditServer(grown, { answers: { titles: pick([id(10), id(11)], offered) } });
+    expect(question(later, "titles").open).toBe(true);
+    expect(find(later, "roles-above-staff").items).toEqual(["@Xilent's color (1 member)", "@Legend (2 members)"]);
+    // Without the member list nothing is guessed.
+    const blind = condensed();
+    blind.roles.forEach((entry) => delete entry.staffMembers);
+    expect(question(auditServer(blind), "titles").options.map((option) => [option.description, option.selected])).toEqual([["4 members", false], ["1 member", false], ["1 member", false]]);
+    // No such roles: no question.
+    expect(question(auditServer(tidy()), "titles")).toBeUndefined();
+  });
+
+  it("asks why many people hold Administrator, and judges the spread by the reason", () => {
+    const open = auditServer(condensed());
+    expect(find(open, "admin-spread")).toMatchObject({ severity: "medium", title: "Administrator is spread widely" });
+    expect(find(open, "admin-spread").detail).toContain("1 role gives Administrator, held by 7 people besides the owner.");
+    expect(question(open, "adminPeople")).toMatchObject({ kind: "choice", about: "7 people besides the owner, through 1 role.", open: true });
+    const judged = (value, change = () => {}) => {
+      const snapshot = condensed();
+      change(snapshot);
+      return auditServer(snapshot, { answers: { adminPeople: choice(value, people(condensed())) } });
+    };
+    // They all need it: information, as long as staff must use 2FA.
+    expect(find(judged("needed"), "admin-spread")).toMatchObject({ severity: "info", title: "Administrator is held by several people, by design" });
+    expect(judged("needed").judged).toContain("Administrator: held by several people by design, so it counts as information.");
+    const noTwoFactor = judged("needed", (snapshot) => {
+      snapshot.guild.mfaLevel = 0;
+    });
+    expect(find(noTwoFactor, "admin-spread")).toMatchObject({ severity: "low" });
+    expect(find(noTwoFactor, "admin-spread").fix).toContain("Require 2FA for moderator actions");
+    expect(find(judged("simpler"), "admin-spread")).toMatchObject({ severity: "medium" });
+    expect(find(judged("simpler"), "admin-spread").fix).toContain("Make a role with the permissions they actually use");
+    expect(find(judged("stale"), "admin-spread")).toMatchObject({ severity: "high", title: "People hold Administrator who no longer need it" });
+    expect(find(judged("unsure"), "admin-spread").detail).toContain("You said nobody has gone through the list.");
+    // Someone new holds it: the old reason no longer covers everyone.
+    const grown = judged("needed", (snapshot) => {
+      snapshot.admins.push({ id: id(950), name: "newcomer" });
+    });
+    expect(find(grown, "admin-spread")).toMatchObject({ severity: "medium", title: "Administrator is spread widely" });
+    expect(find(grown, "admin-spread").detail).toContain("Someone new holds it since you answered why.");
+    expect(question(grown, "adminPeople")).toMatchObject({ open: true, answered: true });
+    // Someone fewer: it still stands.
+    const shrunk = judged("needed", (snapshot) => {
+      snapshot.admins.pop();
+    });
+    expect(find(shrunk, "admin-spread").severity).toBe("info");
+    // The saved answer names nobody.
+    expect(JSON.stringify(people(condensed()))).not.toContain(id(900));
+    // A few admins: nothing to ask.
+    expect(question(auditServer(tidy()), "adminPeople")).toBeUndefined();
+  });
+
+  it("asks which roles are meant to give Administrator, and offers to switch it off on the rest", () => {
+    const several = () => {
+      const snapshot = tidy();
+      snapshot.roles.push(role(5, "Co-owner", 12, P.Administrator, { members: 1 }), role(6, "Old admin", 11, P.Administrator | P.KickMembers, { members: 2 }));
+      return snapshot;
+    };
+    const open = auditServer(several());
+    expect(question(open, "adminRoles")).toMatchObject({ kind: "pick", about: "3 roles give it now. Untick any that shouldn't.", open: true });
+    // Until told otherwise, each is taken to be meant.
+    expect(question(open, "adminRoles").options.map((option) => [option.label, option.description, option.selected])).toEqual([["@Co-owner", "1 member · position 12", true], ["@Old admin", "2 members · position 11", true], ["@Admin", "1 member · position 10", true]]);
+    expect(ids(open)).not.toContain("admin-roles-unwanted");
+    const offered = [id(5), id(6), id(1)];
+    const answered = auditServer(several(), { answers: { adminRoles: pick([id(5), id(1)], offered) } });
+    expect(find(answered, "admin-roles-unwanted")).toMatchObject({ severity: "high", items: ["@Old admin (2 members)"] });
+    // Only Administrator comes off: the role keeps its other permissions.
+    expect(find(answered, "admin-roles-unwanted").repair).toEqual([{ op: "roleRemove", roleId: id(6), remove: P.Administrator }]);
+    expect(isSafe(find(answered, "admin-roles-unwanted").repair)).toBe(false);
+    expect(answered.judged).toContain("Administrator roles: @Old admin isn't meant to give it, so it is flagged with a fix.");
+    const allMeant = auditServer(several(), { answers: { adminRoles: pick(offered, offered) } });
+    expect(ids(allMeant)).not.toContain("admin-roles-unwanted");
+    expect(allMeant.judged).toContain("Administrator roles: all 3 are meant to give it.");
+    // One Administrator role: nothing to choose between.
+    expect(question(auditServer(tidy()), "adminRoles")).toBeUndefined();
+  });
+
+  it("asks which widely held roles, bots, channels and pingable roles are that way on purpose", () => {
+    const snapshot = () => {
+      const made = tidy();
+      made.roles.push(role(5, "Member", 3, P.KickMembers, { members: 120 }), role(6, "Helper", 2, P.ManageMessages, { members: 90 }), role(7, "LFG", 1, 0n, { members: 80, mentionable: true }), role(8, "News", 1, 0n, { members: 70, mentionable: true }));
+      made.bots.push({ id: id(700), name: "Music", permissions: P.Administrator, verified: true }, { id: id(701), name: "Shady", permissions: P.Administrator, verified: false });
+      made.channels.push(channel(60, "mod-help"), channel(61, "staff-chat"));
+      return made;
+    };
+    const open = auditServer(snapshot());
+    expect(find(open, "wide-critical")).toMatchObject({ items: ["@Member: 120 members (60%) with Kick Members"], repair: [] });
+    expect(find(open, "wide-staff").items).toEqual(["@Helper: 90 members (45%) with Manage Messages"]);
+    expect(find(open, "admin-bots").items).toEqual(["Music", "Shady (not a verified bot)"]);
+    expect(find(open, "staff-channels-visible").items).toEqual(["#mod-help: visible to @everyone", "#staff-chat: visible to @everyone"]);
+    expect(find(open, "pingable-roles").items).toEqual(["@LFG (80 members)", "@News (70 members)"]);
+    expect(open.questions.filter((entry) => entry.kind === "pick").map((entry) => [entry.id, entry.options.map((option) => option.label)])).toEqual([
+      ["wideRoles", ["@Member", "@Helper"]],
+      ["pingable", ["@LFG", "@News"]],
+      ["adminBots", ["Music", "Shady (not a verified bot)"]],
+      ["publicChannels", ["#mod-help", "#staff-chat"]],
+    ]);
+    expect(question(open, "wideRoles").options[0].description).toBe("120 members (60%) · Kick Members");
+
+    const answered = auditServer(snapshot(), {
+      answers: {
+        wideRoles: pick([id(6)], [id(5), id(6)]),
+        pingable: pick([id(7)], [id(7), id(8)]),
+        adminBots: pick([id(700)], [id(700), id(701)]),
+        publicChannels: pick([id(60)], [id(60), id(61)]),
+      },
+    });
+    // Meant: no longer flagged. Not meant: still flagged, now with a fix for exactly those permissions.
+    expect(ids(answered)).not.toContain("wide-staff");
+    expect(find(answered, "wide-critical").detail).toContain("You said these aren't meant to hold them.");
+    expect(find(answered, "wide-critical").repair).toEqual([{ op: "roleRemove", roleId: id(5), remove: P.KickMembers }]);
+    expect(find(answered, "pingable-roles")).toMatchObject({ items: ["@News (70 members)"], repair: [{ op: "roleMentionable", roleId: id(8), value: false }] });
+    expect(find(answered, "admin-bots")).toMatchObject({ severity: "high", title: "1 bot with Administrator", items: ["Shady (not a verified bot)"] });
+    expect(find(answered, "admin-bots").detail).toContain("You said these don't.");
+    expect(find(answered, "admin-bots-accepted")).toMatchObject({ severity: "low", items: ["Music"] });
+    expect(find(answered, "staff-channels-visible").items).toEqual(["#staff-chat: visible to @everyone"]);
+    expect(find(answered, "staff-channels-visible").detail).toContain("you said they aren't public on purpose");
+    expect(answered.judged).toEqual([
+      "Big roles: @Helper is meant to hold staff permissions, so it isn't flagged.",
+      "Pingable roles: @LFG is meant to be pinged by anyone, so it isn't flagged.",
+      "Bots: Music needs Administrator by your answer, so it counts as a low finding.",
+      "Channels: #mod-help is public on purpose, so it isn't flagged.",
+    ]);
+    expect(answered.passes).toEqual(expect.arrayContaining(["1 widely held role keeps its staff permissions by design: @Helper.", "1 large role can be pinged by anyone, by design: @LFG."]));
+    expect(answered.score).toBeGreaterThan(open.score);
+    expect(answered.questions.every((entry) => entry.id === "profile" || !entry.open)).toBe(true);
+  });
+
+  it("asks whether new staff are known, and judges them by the answer", () => {
+    const hired = () => {
+      const snapshot = tidy();
+      snapshot.staff = [
+        { id: OWNER, name: "owner", owner: true, permissions: P.Administrator, topRole: "Admin", joinedAt: Date.UTC(2024, 0, 1) },
+        { id: id(901), name: "newmod", owner: false, permissions: P.KickMembers | P.BanMembers, topRole: "Moderator", joinedAt: snapshot.takenAt - 3 * 24 * 60 * 60 * 1000 },
+      ];
+      return snapshot;
+    };
+    const known = [personKey(GUILD, id(901))];
+    expect(find(auditServer(hired()), "new-staff").severity).toBe("medium");
+    expect(question(auditServer(hired()), "newStaff")).toMatchObject({ kind: "choice", about: "1 person with server-control permissions joined in the last 30 days.", subjects: known });
+    expect(find(auditServer(hired(), { answers: { newStaff: choice("yes", known) } }), "new-staff")).toMatchObject({ severity: "info", title: "New staff with server-control permissions, known to you" });
+    expect(find(auditServer(hired(), { answers: { newStaff: choice("no", known) } }), "new-staff")).toMatchObject({ severity: "high" });
+    expect(find(auditServer(hired(), { answers: { newStaff: choice("some", known) } }), "new-staff").detail).toContain("You said you couldn't vouch for all of them.");
+    // "Yes" was about someone else: it doesn't vouch for this newcomer.
+    const stale = auditServer(hired(), { answers: { newStaff: choice("yes", [personKey(GUILD, id(555))]) } });
+    expect(find(stale, "new-staff").severity).toBe("medium");
+    expect(question(stale, "newStaff").open).toBe(true);
+  });
+
+  it("builds the form: a radio group for one answer, checkboxes for several, a menu for many or when Discord turns those down", () => {
+    const interview = createInterview({ profile: choice("b") });
+    interview.ask(Question.PROFILE, { kind: "choice", title: "Kind?", about: "By who gets in.", options: [{ value: "a", label: "A", description: "first" }, { value: "b", label: "B" }] });
+    interview.ask(Question.TITLES, { kind: "pick", title: "Which?", options: [{ value: "1", label: "@One", suggested: true }, { value: "2", label: "@Two" }] });
+    interview.ask(Question.PINGABLE, { kind: "pick", title: "Many?", options: Array.from({ length: 14 }, (_, n) => ({ value: String(n), label: `@R${n}` })) });
+    const form = questionForm({ customId: "saudit:abc:answer:profile,titles,pingable", title: "About this server", questions: interview.questions }).toJSON();
+    expect(form).toMatchObject({ custom_id: "saudit:abc:answer:profile,titles,pingable", title: "About this server" });
+    expect(form.components.map((part) => [part.type, part.label, part.description, part.component.type, part.component.custom_id])).toEqual([
+      [ComponentType.Label, "Kind?", "By who gets in.", ComponentType.RadioGroup, "profile"],
+      [ComponentType.Label, "Which?", undefined, ComponentType.CheckboxGroup, "titles"],
+      [ComponentType.Label, "Many?", undefined, ComponentType.StringSelect, "pingable"],
+    ]);
+    // The standing answer, or the audit's guess, is ticked already.
+    expect(form.components[0].component).toMatchObject({ required: true, options: [{ label: "A", value: "a", description: "first", default: false }, { label: "B", value: "b", default: true }] });
+    expect(form.components[1].component).toMatchObject({ required: false, min_values: 0, max_values: 2, options: [{ value: "1", default: true }, { value: "2", default: false }] });
+    expect(form.components[2].component).toMatchObject({ required: false, min_values: 0, max_values: 14 });
+    const plain = questionForm({ customId: "x", title: "About this server", questions: interview.questions, plain: true }).toJSON();
+    expect(plain.components.map((part) => part.component.type)).toEqual([ComponentType.StringSelect, ComponentType.StringSelect, ComponentType.StringSelect]);
+    expect(plain.components[0].component).toMatchObject({ required: true, min_values: 1, max_values: 1 });
+    expect(plain.components[0].component.options[1]).toMatchObject({ value: "b", default: true });
+
+    // What comes back, whichever kind of field it was.
+    const sent = { fields: { fields: new Map([["profile", { value: "a" }], ["titles", { values: ["1", "2"] }], ["pingable", { values: [] }]]) } };
+    expect(interview.questions.map((entry) => formValues(sent, entry))).toEqual([["a"], ["1", "2"], []]);
+    expect(formValues({ fields: { fields: new Map() } }, interview.questions[0])).toBeNull();
+    expect(formValues({}, interview.questions[0])).toBeNull();
+  });
+
+  it("shows the questions on the card and in both files, with what the answers changed", () => {
+    const snapshot = condensed();
+    const home = { id: GUILD, name: "Home" };
+    const view = (audit, page) => card({ color: auditColor(audit), parts: page.parts({ fixButton: (number) => fixButton("abcdef123456", number) }) });
+    const open = auditServer(snapshot);
+    const pages = auditPages(open, home, snapshot);
+    expect(textOf(view(open, pages[0]))).toContain("❓ **3 questions** about how this server is run are waiting for you.");
+    const asked = view(open, pages.find((page) => page.section === "questions"));
+    expect(textOf(asked)).toContain("## 🗣️ How the server is run: Home");
+    expect(textOf(asked)).toContain("**3 to answer.**");
+    expect(foldsOf(asked).map((item) => [item.label, item.description, item.expanded])).toEqual([
+      ["1. What kind of server is this?", "❓ Not answered yet", true],
+      ["2. Why do this many people hold Administrator?", "❓ Not answered yet", true],
+      ["3. Which of these roles are staff titles?", "❓ Not answered yet", true],
+    ]);
+    expect(fold(asked, "3. Which of these roles are staff titles?").text).toContain("☑ @Owner · 4 members · all staff\n☑ @Monarch(Admin) · 1 member · all staff\n☐ @Xilent's color · 1 member · 0 of them staff");
+    expect(fold(asked, "3. Which of these roles are staff titles?").text).toContain("The ticks below are the audit's own guess");
+    expect(fold(asked, "1. What kind of server is this?").text).toContain("○ Private server · Friends, or a group who all know each other.");
+
+    const answers = { profile: choice("private"), adminPeople: choice("needed", people(snapshot)), titles: pick([id(10), id(11)], [id(10), id(11), id(12)]) };
+    const answered = auditServer(snapshot, { answers });
+    const after = auditPages(answered, home, snapshot);
+    const overview = view(answered, after[0]);
+    expect(textOf(overview)).toContain("🗣️ Judged by your answers to 3 questions about how this server is run.");
+    expect(fold(overview, "🗣️ What your answers changed")).toMatchObject({ description: "2 changes", expanded: true });
+    expect(fold(overview, "🗣️ What your answers changed").text).toContain("• Staff titles: @Owner, @Monarch(Admin) show rank");
+    const settled = view(answered, after.find((page) => page.section === "questions"));
+    expect(foldsOf(settled).map((item) => [item.description, item.expanded])).toEqual([["✅ Answered", false], ["✅ Answered", false], ["✅ Answered", false]]);
+    expect(fold(settled, "1. What kind of server is this?").text).toContain("**Your answer:** Private server");
+    expect(fold(settled, "1. What kind of server is this?").text).toContain("◉ Private server");
+    const markdown = auditMarkdown(answered, home, { snapshot });
+    expect(markdown).toContain("## How the server is run");
+    expect(markdown).toContain("### Which of these roles are staff titles?");
+    expect(markdown).toContain("**Answer:** @Owner, @Monarch(Admin)");
+    expect(markdown).toContain("### What the answers changed");
+    const html = auditHtml(answered, home, { snapshot });
+    expect(html).toContain('<h2 id="questions">How the server is run</h2>');
+    expect(html).toContain("<strong>Answer:</strong> They run the server together");
+    expect(html).toContain("<h3>Which of these roles are staff titles?</h3>");
+  });
+
+  it("names the buttons under the overview by what is left to answer", () => {
+    const labels = (options) => overviewRow("abc", options).toJSON().components.map((button) => [button.label, button.custom_id, button.style]);
+    const questions = (waiting, answered) => [...Array.from({ length: waiting }, () => ({ open: true })), ...Array.from({ length: answered }, () => ({ open: false }))];
+    expect(labels()).toEqual([["Report files", "saudit:abc:files", 2]]);
+    expect(labels({ forms: questionForms(questions(2, 1)), safeFixes: 3 })).toEqual([["Report files", "saudit:abc:files", 2], ["Answer questions (2 to answer)", "saudit:abc:ask:0", 1], ["Fix all safe (3)", "saudit:abc:fixsafe", 3]]);
+    expect(labels({ forms: questionForms(questions(0, 3)), safeFixes: 1 })).toEqual([["Report files", "saudit:abc:files", 2], ["Change answers", "saudit:abc:ask:0", 2]]);
+    // More than one form holds: a button each.
+    expect(labels({ forms: questionForms(questions(5, 3)) }).slice(1)).toEqual([["Questions 1 to 5 (5 to answer)", "saudit:abc:ask:0", 1], ["Questions 6 to 8", "saudit:abc:ask:1", 2]]);
   });
 });
 
@@ -656,6 +1112,10 @@ describe("applyRepair", () => {
     const overwrite = (targetId, type, allow, deny) => ({ id: targetId, type, allow: field(allow), deny: field(deny) });
     const guild = {
       verificationLevel: 0,
+      widgetEnabled: true,
+      widgetChannelId: id(60),
+      features: ["COMMUNITY", "RAID_ALERTS_DISABLED"],
+      setWidgetSettings: vi.fn(async (settings, reason) => calls.push(["widget", settings, reason])),
       edit: vi.fn(async (options) => {
         calls.push(["guild.edit", options]);
       }),
@@ -723,6 +1183,27 @@ describe("applyRepair", () => {
     expect(calls).toEqual([["delete", `/channels/${id(60)}/permissions/${id(5)}`]]);
   });
 
+  it("switches the widget off and Discord's raid alerts on, and back", async () => {
+    const { guild, calls } = liveGuild();
+    const outcome = await applyRepair(guild, [{ op: "widgetSet", enabled: false }, { op: "featureSet", feature: "RAID_ALERTS_DISABLED", on: false }, { op: "featureSet", feature: "COMMUNITY", on: false }], { reason: "why" });
+    expect(outcome).toMatchObject({ done: 2, unchanged: 0 });
+    // Only the switches the audit knows are touched.
+    expect(outcome.failed.map((failure) => failure.error)).toEqual(["not a setting the audit may change"]);
+    expect(calls).toEqual([
+      // The widget's channel stays as it was.
+      ["widget", { enabled: false, channel: id(60) }, "why"],
+      ["guild.edit", { features: ["COMMUNITY"], reason: "why" }],
+    ]);
+    expect(outcome.undo).toEqual([{ op: "featureSet", feature: "RAID_ALERTS_DISABLED", on: true }, { op: "widgetSet", enabled: true }]);
+    // Already as asked: nothing to do.
+    guild.widgetEnabled = false;
+    guild.features = ["COMMUNITY"];
+    expect(await applyRepair(guild, [{ op: "widgetSet", enabled: false }, { op: "featureSet", feature: "RAID_ALERTS_DISABLED", on: false }])).toMatchObject({ done: 0, unchanged: 2 });
+    // Undo puts the feature back among the others.
+    await applyRepair(guild, [{ op: "featureSet", feature: "RAID_ALERTS_DISABLED", on: true }]);
+    expect(calls.at(-1)).toEqual(["guild.edit", { features: ["COMMUNITY", "RAID_ALERTS_DISABLED"], reason: undefined }]);
+  });
+
   it("undo puts an entry back exactly", async () => {
     const { guild, calls } = liveGuild();
     const first = await applyRepair(guild, [{ op: "overwriteDelete", channelId: id(60), targetId: id(5), type: "role" }]);
@@ -737,12 +1218,16 @@ describe("applyRepair", () => {
     expect(describeOperation({ op: "overwriteChange", channelId: "1", targetId: "2", type: "role", removeDeny: P.AttachFiles, removeAllow: 0n }, label)).toBe("#chat: @Muted: reset denied Attach Files");
     expect(describeOperation({ op: "overwriteDelete", channelId: "1", targetId: "9", type: "member" }, label)).toBe("#chat: remove the entry for member 9");
     expect(describeOperation({ op: "guildSet", key: "verificationLevel", value: 2 }, label)).toBe("Server: set verification level to Medium");
+    expect(describeOperation({ op: "widgetSet", enabled: false }, label)).toBe("Server: switch the server widget off");
+    // The feature is named for what it switches off, so off means the alerts are on.
+    expect(describeOperation({ op: "featureSet", feature: "RAID_ALERTS_DISABLED", on: false }, label)).toBe("Server: switch Discord's raid alerts on");
+    expect(describeOperation({ op: "featureSet", feature: "RAID_ALERTS_DISABLED", on: true }, label)).toBe("Server: switch Discord's raid alerts off");
   });
 });
 
 describe("collectSnapshot", () => {
   const perms = (bits) => new PermissionsBitField(bits);
-  function fakeGuild({ refuse = false, loaded = true } = {}) {
+  function fakeGuild({ refuse = false, loaded = true, counts = null } = {}) {
     const calls = [];
     const fetcher = (name, answer) => async () => {
       calls.push(name);
@@ -767,7 +1252,8 @@ describe("collectSnapshot", () => {
       rulesChannelId: id(51),
       widgetEnabled: null,
       members: { me, cache: new Map([[BOT, me], [OWNER, member(OWNER, "owner", false, [id(1)], P.Administrator)], [id(900), member(id(900), "admin", false, [id(1)], P.Administrator)]]) },
-      roles: { cache: new Map([[GUILD, { id: GUILD, name: "@everyone", position: 0, permissions: perms(P.ViewChannel) }], [id(1), { id: id(1), name: "Admin", position: 5, permissions: perms(P.Administrator), mentionable: true }], [id(3), { id: id(3), name: "Rabble", position: 8, permissions: perms(P.ManageRoles), managed: true }]]) },
+      incidentsData: { raidDetectedAt: new Date(7000), dmSpamDetectedAt: null, dmsDisabledUntil: null, invitesDisabledUntil: null },
+      roles: { fetchMemberCounts: async () => counts ?? Promise.reject(new Error("Missing Access")), cache: new Map([[GUILD, { id: GUILD, name: "@everyone", position: 0, permissions: perms(P.ViewChannel) }], [id(1), { id: id(1), name: "Admin", position: 5, permissions: perms(P.Administrator), mentionable: true }], [id(3), { id: id(3), name: "Rabble", position: 8, permissions: perms(P.ManageRoles), managed: true }]]) },
       channels: {
         cache: new Map([
           [id(52), { id: id(52), name: "general", type: 0, parentId: id(60), permissionsLocked: false, permissionOverwrites: { cache: new Map([[id(900), { id: id(900), type: 1, allow: perms(P.ManageMessages), deny: perms(0n) }]]) } }],
@@ -775,7 +1261,7 @@ describe("collectSnapshot", () => {
         ]),
       },
       fetchWebhooks: fetcher("webhooks", new Map([["1", { id: "1", name: "Hook", channelId: id(52), type: 1, owner: { id: OWNER, username: "owner", bot: false }, applicationId: null }]])),
-      invites: { fetch: fetcher("invites", new Map([["x", { code: "x", maxAge: 0, maxUses: 0, uses: 2, inviter: { id: OWNER, username: "owner" } }]])) },
+      invites: { fetch: fetcher("invites", new Map([["x", { code: "x", maxAge: 0, maxUses: 0, uses: 2, inviter: { id: OWNER, username: "owner" }, roles: new Map([[id(1), { id: id(1), name: "Admin" }]]) }], ["y", { code: "y", roles: null }]])) },
       autoModerationRules: { fetch: fetcher("automod", new Map([["r", { name: "Spam", enabled: true, triggerType: 3 }]])) },
       fetchOnboarding: fetcher("onboarding", { enabled: true }),
       fetchAuditLogs: fetcher("audit log", { entries: new Map([["1", { action: 22, executorId: OWNER, executor: { username: "owner" }, targetId: id(77), target: { username: "spammer" }, createdTimestamp: 5, changes: [] }]]) }),
@@ -798,7 +1284,10 @@ describe("collectSnapshot", () => {
     expect(snapshot.rabble.featuresOn).toEqual([]);
     expect(snapshot.bot).toEqual({ id: BOT, highestPosition: 8, permissions: P.ManageRoles });
     expect(snapshot.webhooks[0]).toMatchObject({ ownerName: "owner", ownerIsBot: false });
-    expect(snapshot.invites[0]).toMatchObject({ code: "x", inviterId: OWNER });
+    expect(snapshot.invites[0]).toMatchObject({ code: "x", inviterId: OWNER, roles: [{ id: id(1), name: "Admin" }] });
+    expect(snapshot.invites[1].roles).toEqual([]);
+    expect(snapshot.roleCountsKnown).toBe(true);
+    expect(snapshot.incidents).toEqual({ raidDetectedAt: 7000, dmSpamDetectedAt: null, dmsDisabledUntil: null, invitesDisabledUntil: null });
     expect(snapshot.autoModRules).toEqual([{ name: "Spam", enabled: true, triggerType: 3 }]);
     expect(snapshot.onboarding).toEqual({ enabled: true });
     // The audit runs on it as is.
@@ -810,7 +1299,17 @@ describe("collectSnapshot", () => {
     const snapshot = await collectSnapshot(guild, { guildSettings: new GuildSettings(), memberLoader });
     expect(snapshot).toMatchObject({ webhooks: null, invites: null, autoModRules: null, onboarding: null, auditLog: null, admins: null, staff: null, memberStats: null, memberIds: null });
     expect(snapshot.roles.every((entry) => entry.members === null)).toBe(true);
-    expect(auditServer(snapshot).facts.membersKnown).toBe(false);
+    expect(snapshot.roleCountsKnown).toBe(false);
+    expect(auditServer(snapshot).facts).toMatchObject({ membersKnown: false, roleCountsKnown: false });
+  });
+
+  it("counts each role's members from Discord when the member list won't load", async () => {
+    const { guild, memberLoader } = fakeGuild({ loaded: false, counts: new Map([[id(1), 2]]) });
+    const snapshot = await collectSnapshot(guild, { guildSettings: new GuildSettings(), memberLoader });
+    // Who holds a role stays unknown; how many is known. A role Discord leaves out has nobody.
+    expect(snapshot.roles.map((entry) => [entry.name, entry.members])).toEqual([["@everyone", 3], ["Admin", 2], ["Rabble", 0]]);
+    expect(snapshot).toMatchObject({ roleCountsKnown: true, staff: null, memberIds: null });
+    expect(auditServer(snapshot).facts).toMatchObject({ membersKnown: false, roleCountsKnown: true });
   });
 });
 
@@ -824,31 +1323,54 @@ describe("audit report", () => {
     }
     return snapshot;
   };
+  const home = { id: GUILD, name: "Messy" };
+  // A page as the message Discord gets, with a Fix button for every finding that has one.
+  const shown = (audit, page) => card({ color: auditColor(audit), parts: page.parts({ fixButton: (number) => fixButton("abcdef123456", number) }) });
+  // What the command puts under the widest page: page buttons, the section menu and the overview's row.
+  const ROWS_BELOW = 6 + 2 + 5;
 
-  it("builds a summary page and finding pages within Discord's limits", () => {
+  it("builds an overview and finding pages within Discord's limits", () => {
     const audit = auditServer(messy());
-    const embeds = auditEmbeds(audit, { id: GUILD, name: "Messy" });
-    expect(embeds.length).toBeGreaterThan(1);
-    expect(embeds[0].title).toBe("Server audit: Messy");
-    expect(embeds[0].description).toContain(`Score ${audit.score}/100`);
-    expect(embeds[0].description).toContain("🟥 1. @everyone has server-control permissions");
-    expect(embeds[0].fields.map((field) => field.name)).toContain("How to read this");
-    for (const [index, embed] of embeds.entries()) {
-      expect(embed.description.length).toBeLessThanOrEqual(4096);
-      expect(embed.footer.text).toContain(`Page ${index + 1} of ${embeds.length}`);
+    const pages = auditPages(audit, home);
+    expect(pages.length).toBeGreaterThan(1);
+    const overview = shown(audit, pages[0]);
+    expect(textOf(overview)).toContain("## Server audit: Messy");
+    expect(textOf(overview)).toContain(`Score ${audit.score}/100`);
+    expect(textOf(overview)).toContain("🟥 1. @everyone has server-control permissions 🔧");
+    expect(fold(overview, "📖 How to read this").text).toContain("Check again");
+    for (const [index, page] of pages.entries()) {
+      const message = shown(audit, page);
+      for (const layout of [message, plainLayout(message)]) {
+        const size = cardSize(layout);
+        expect(size.text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+        expect(size.parts).toBeLessThanOrEqual(PAGE_PARTS + 1);
+        expect(size.parts + ROWS_BELOW).toBeLessThanOrEqual(MAX_CARD_PARTS);
+      }
+      expect(textOf(message)).toContain(`-# Page ${index + 1} of ${pages.length} · ${page.sectionLabel}`);
     }
-    expect(embeds[1].title).toBe("🎭 Roles and permissions: Messy");
-    expect(embeds[1].description).toContain("**Fix:**");
-    expect(embeds[1].description).toContain("*Critical · costs 20 points*");
-    expect(embeds[1].footer.text).toContain("Roles and permissions");
+    const rolesPage = shown(audit, pages.find((page) => page.sectionLabel === "Roles and permissions"));
+    expect(textOf(rolesPage)).toContain("## 🎭 Roles and permissions: Messy");
+    // Each finding is a fold: its number and title, how bad it is, and the worst unfolded.
+    const first = fold(rolesPage, "1. @everyone has server-control permissions");
+    expect(first).toMatchObject({ description: "🟥 Critical · costs 20 points · 🔧 Fix button inside", expanded: true });
+    expect(first.text).toContain("**Fix:**");
+    expect(foldsOf(rolesPage).find((item) => item.description.startsWith("🟦 Low")).expanded).toBe(false);
+    // Its Fix button sits beside it.
+    expect(buttonsOf(rolesPage).map((button) => button.label)).toContain("Fix 1");
+    expect(colorOf(rolesPage)).toBe(0xed4245);
   });
 
-  it("shows a few items per finding in the embed and all of them in the file", () => {
+  it("shows a few places per finding on the card and all of them in the file", () => {
     const audit = auditServer(messy());
     const empty = find(audit, "empty-roles");
-    expect(findingBlock(empty)).toContain("and 24 more in the report files");
-    expect(findingBlock(empty)).toContain("**Where (30)**");
-    const markdown = auditMarkdown(audit, { id: GUILD, name: "Messy" }, { takenAt: Date.UTC(2026, 11, 7, 1, 5) });
+    expect(findingBody(empty)).toContain("• and 24 more in the report files");
+    expect(findingBody(empty)).toContain("**Where (30)**");
+    // Long lines: fewer places are named, so the finding still fits its fold.
+    const long = { ...empty, items: Array.from({ length: 6 }, (_, n) => `${n} ${"x".repeat(300)}`) };
+    expect(findingBody(long, 1000).length).toBeLessThanOrEqual(1000);
+    expect(findingBody(long, 1000)).toContain("in the report files");
+    expect(findingBody(long, 1000)).toContain("**Fix:**");
+    const markdown = auditMarkdown(audit, home, { takenAt: Date.UTC(2026, 11, 7, 1, 5) });
     expect(markdown).toContain("# Server audit: Messy");
     expect(markdown).toContain("2026-12-07 01:05 UTC");
     expect(markdown).toContain("- @Unused 29");
@@ -859,9 +1381,9 @@ describe("audit report", () => {
   it("adds the full inventory to the file", () => {
     const snapshot = messy();
     snapshot.staff = [{ id: OWNER, name: "owner", owner: true, permissions: P.Administrator, topRole: "Admin", joinedAt: Date.UTC(2025, 0, 2) }];
-    snapshot.channels.push(channel(60, "Staff", { type: 4, position: 9, overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }, { id: id(2), type: "role", allow: P.ViewChannel, deny: 0n }] }), channel(61, "mod|chat", { parentId: id(60), slowmode: 30, overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }, { id: id(2), type: "role", allow: P.ViewChannel, deny: 0n }] }));
+    snapshot.channels.push(channel(60, "Staff", { type: 4, position: 9, overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }, { id: id(2), type: "role", allow: P.ViewChannel, deny: 0n }] }), channel(61, "mod|chat", { parentId: id(60), slowmode: 30, position: 1, overwrites: [{ id: GUILD, type: "role", allow: 0n, deny: P.ViewChannel }, { id: id(2), type: "role", allow: P.ViewChannel, deny: 0n }] }));
     snapshot.webhooks = [{ id: "1", name: "Deploys", channelId: id(52), type: 1, ownerId: OWNER, ownerName: "owner", ownerIsBot: false }];
-    const markdown = auditMarkdown(auditServer(snapshot), { id: GUILD, name: "Messy" }, { snapshot });
+    const markdown = auditMarkdown(auditServer(snapshot), home, { snapshot });
     for (const heading of ["# Inventory", "## Server settings", "## What @everyone can do", "## Roles (35)", "## Staff (1)", "## Bots (1)", "## Channels (5)", "## Invites (1)", "## Webhooks (1)", "## Discord AutoMod rules (0)", "## Rabble setup"]) {
       expect(markdown).toContain(heading);
     }
@@ -876,58 +1398,174 @@ describe("audit report", () => {
     expect(markdown).toContain("| Logs channel | #bot-logs |");
     expect(markdown).toContain("`everyone-critical` · 20 points");
     // Without a snapshot the file is the findings alone.
-    expect(auditMarkdown(auditServer(snapshot), { id: GUILD, name: "Messy" })).not.toContain("# Inventory");
+    expect(auditMarkdown(auditServer(snapshot), home)).not.toContain("# Inventory");
   });
 
-  it("breaks the summary down by area", () => {
-    const embeds = auditEmbeds(auditServer(messy()), { id: GUILD, name: "Messy" });
-    const areas = embeds[0].fields.find((field) => field.name === "By area").value;
-    expect(areas).toContain("**Roles and permissions:** 1 critical");
+  it("breaks the overview down by area, with the points each one lost", () => {
+    const audit = auditServer(messy());
+    const areas = fold(shown(audit, auditPages(audit, home)[0]), "📊 By area").text;
+    expect(areas).toMatch(/\*\*Roles and permissions:\*\* \d+ points lost · 1 critical/);
     expect(areas).toContain("**Staff and members:** nothing found");
   });
 
-  it("splits the pages into sections: overview, each area with findings, the permissions and what passed", () => {
+  it("splits the pages into sections: overview, the questions, each area with findings, the permissions and what passed", () => {
     const snapshot = messy();
     const audit = auditServer(snapshot);
-    const pages = auditPages(audit, { id: GUILD, name: "Messy" }, snapshot);
+    const pages = auditPages(audit, home, snapshot);
     const sections = auditSections(pages);
-    expect(sections.map((section) => section.label)).toEqual(["Overview", "Roles and permissions", "Safety settings", "Permissions, one by one", "Checked and fine"]);
+    expect(sections.map((section) => section.label)).toEqual(["Overview", "How the server is run", "Roles and permissions", "Safety settings", "Permissions, one by one", "Checked and fine"]);
     expect(sections[0]).toMatchObject({ key: "overview", first: 0, pages: 1 });
     expect(sections.reduce((count, section) => count + section.pages, 0)).toBe(pages.length);
-    // Each finding sits in its own area's section, under its number.
+    // Each finding sits in its own area's section, as a fold under its number.
     for (const [index, finding] of audit.findings.entries()) {
-      const home = pages.filter((page) => page.sectionLabel === finding.area).map((page) => page.embed.description).join("\n");
-      expect(home).toContain(`**${index + 1}. ${finding.title}**`);
+      const labels = pages.filter((page) => page.sectionLabel === finding.area).flatMap((page) => foldsOf(shown(audit, page)).map((item) => item.label));
+      expect(labels).toContain(`${index + 1}. ${finding.title}`);
     }
-    // Every permission is listed once, with who holds it.
-    const permissions = pages.filter((page) => page.section === "permissions").map((page) => page.embed.description).join("\n");
+    // Every permission is listed once, with who holds it, in a fold per kind of risk.
+    const permissionPages = pages.filter((page) => page.section === "permissions").map((page) => shown(audit, page));
+    const permissions = permissionPages.map(textOf).join("\n");
     for (const node of PERMISSION_NODES) {
       expect(permissions.split(`**${node.label}:**`)).toHaveLength(2);
     }
-    expect(permissions).toContain("**Server control** · can take the server over or empty it");
+    expect(permissionPages.flatMap(foldsOf).find((item) => item.label === "Server control")).toMatchObject({ description: "can take the server over or empty it", expanded: true });
     expect(permissions).toContain("**Administrator roles hold all of them:** @Admin");
-    for (const page of pages) {
-      expect(page.embed.description.length).toBeLessThanOrEqual(4096);
-    }
-    expect(pages.at(-1).embed.description).toContain("✅ ");
+    expect(textOf(shown(audit, pages.at(-1)))).toContain("✅ ");
     // Without the snapshot there is no permissions section.
-    expect(auditSections(auditPages(audit, { id: GUILD, name: "Messy" })).map((section) => section.key)).not.toContain("permissions");
+    expect(auditSections(auditPages(audit, home)).map((section) => section.key)).not.toContain("permissions");
   });
 
-  it("puts at most 15 fixable findings on a page, leaving a row for the section menu", () => {
-    expect(FIXES_PER_PAGE).toBe(15);
-    const blocks = Array.from({ length: 45 }, () => "x");
-    expect(pageGroups(blocks, 3600, { counted: (index) => index % 2 === 0, perPage: 15 }).map((group) => group.length)).toEqual([30, 15]);
-    const pages = auditPages(auditServer(messy()), { id: GUILD, name: "Messy" });
+  it("packs folds into pages by Discord's limit on text and on parts", () => {
+    // 3 parts each (text, and a button beside it): seven fit under a heading, the small print and one folding section.
+    expect(packFolds(Array.from({ length: 45 }, () => ({ text: 10, parts: 3 })), { text: 0, parts: 2 }).map((group) => group.length)).toEqual([7, 7, 7, 7, 7, 7, 3]);
+    // By text alone.
+    expect(packFolds(Array.from({ length: 7 }, () => ({ text: 1000, parts: 1 })), { text: 100, parts: 2 }).map((group) => group.length)).toEqual([3, 3, 1]);
+    // Every tenth fold starts another folding section, which is a part too.
+    expect(packFolds(Array.from({ length: 25 }, () => ({ text: 1, parts: 1 })), { text: 0, parts: 2 }).map((group) => group.length)).toEqual([21, 4]);
+    // One too big for a page still gets a page of its own.
+    expect(packFolds([{ text: 9000, parts: 1 }, { text: 5, parts: 1 }])).toEqual([[0], [1]]);
+    const pages = auditPages(auditServer(messy()), home);
     expect(pages[0].fixable).toEqual([]);
     expect(pages.flatMap((page) => page.fixable)[0]).toBe(1);
   });
 
-  it("keeps blocks whole when paging, and names the file after the server", () => {
-    expect(paginate(["a".repeat(60), "b".repeat(60), "c".repeat(10)], 100)).toEqual(["a".repeat(60), `${"b".repeat(60)}\n\n${"c".repeat(10)}`]);
+  it("keeps lines whole when paging, and names the file after the server", () => {
+    expect(packLines(["a".repeat(60), "b".repeat(60), "c".repeat(10)], 100)).toEqual(["a".repeat(60), `${"b".repeat(60)}\n${"c".repeat(10)}`]);
     expect(reportFileName({ id: GUILD, name: "Moe's Server!" }, Date.UTC(2026, 11, 7))).toBe("audit-moe-s-server-2026-12-07.md");
     expect(reportFileName({ id: GUILD, name: "日本" }, Date.UTC(2026, 11, 7))).toBe(`audit-${GUILD}-2026-12-07.md`);
     expect(reportFileName({ id: GUILD, name: "Home" }, Date.UTC(2026, 11, 7), "html")).toBe("audit-home-2026-12-07.html");
+  });
+
+  it("says what changed since the last audit, on the card and in both files", () => {
+    const before = messy();
+    before.guild.widgetEnabled = true;
+    const previous = auditRecord(auditServer(before), { takenAt: Date.UTC(2026, 11, 4) });
+    const snapshot = messy();
+    snapshot.guild.verificationLevel = 2;
+    snapshot.roles.push(role(200, "Unused extra", 2, 0n, { members: 0 }));
+    snapshot.guild.explicitContentFilter = 0;
+    const audit = auditServer(snapshot);
+    const comparison = compareAudits(previous, audit);
+    const overview = shown(audit, auditPages(audit, home, snapshot, { comparison, trend: [40, previous.score], now: Date.UTC(2026, 11, 7) })[0]);
+    expect(textOf(overview)).toContain("**Since the last audit** (3 days ago)");
+    expect(textOf(overview)).toContain("2 fixed · 1 new · 1 worse");
+    expect(textOf(overview)).toContain(`Score over time: 40 · ${previous.score} · **${audit.score}**`);
+    expect(fold(overview, "🆕 New since the last audit")).toMatchObject({ description: "1 finding", expanded: true });
+    expect(fold(overview, "🆕 New since the last audit").text).toMatch(/🟧 \d+\. Explicit image filter is off/);
+    expect(fold(overview, "✅ Fixed since the last audit").text).toBe("🟧 Verification level is None\n🟦 Server widget is on");
+    expect(fold(overview, "↕️ Changed since the last audit").text).toMatch(/▲ 🟦 \d+\. 31 roles with no members: 31 places, was 30/);
+    // The first audit on record says so instead.
+    expect(textOf(shown(audit, auditPages(audit, home, snapshot)[0]))).toContain("first audit of this server on record");
+    const markdown = auditMarkdown(audit, home, { takenAt: Date.UTC(2026, 11, 7), comparison });
+    expect(markdown).toContain("## Since the last audit (3 days ago)");
+    expect(markdown).toContain("### Fixed (2)\n\n- 🟧 Verification level is None");
+    const html = auditHtml(audit, home, { takenAt: Date.UTC(2026, 11, 7), comparison });
+    expect(html).toContain('<h2 id="changes">Since the last audit');
+    expect(html).toContain("<li>🟧 Verification level is None</li>");
+    expect(auditHtml(audit, home)).not.toContain('id="changes"');
+  });
+
+  it("shortens the lists of what changed until the overview fits", () => {
+    const snapshot = messy();
+    const audit = auditServer(snapshot);
+    const gone = Array.from({ length: 80 }, (_, n) => ({ id: `gone-${n}`, severity: "medium", title: `A finding that was fixed, with a fairly long title to fill the line, number ${n}`, items: 1 }));
+    const comparison = compareAudits({ takenAt: 0, score: 10, grade: "F", complete: true, findings: gone }, audit);
+    const overview = shown(audit, auditPages(audit, home, snapshot, { comparison })[0]);
+    expect(cardSize(overview).text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+    expect(fold(overview, "✅ Fixed since the last audit")).toMatchObject({ description: "80 findings" });
+    expect(fold(overview, "✅ Fixed since the last audit").text).toMatch(/and \d+ more in the report files$/);
+  });
+});
+
+describe("audit history", () => {
+  const record = (score, findings, extra = {}) => ({ takenAt: 1000, score, grade: gradeOf(score), complete: true, findings, ...extra });
+
+  it("remembers an audit in short: the score and the findings by id, nothing else", () => {
+    const snapshot = tidy();
+    snapshot.guild.widgetEnabled = true;
+    const audit = auditServer(snapshot);
+    expect(auditRecord(audit, { takenAt: 5 })).toEqual({
+      takenAt: 5,
+      score: audit.score,
+      grade: audit.grade,
+      complete: true,
+      findings: audit.findings.map((finding) => ({ id: finding.id, severity: finding.severity, title: finding.title, items: finding.items.length })),
+    });
+    expect(JSON.stringify(auditRecord(audit))).not.toContain(OWNER);
+  });
+
+  it("compares an audit with the one before: new, fixed, worse and better", () => {
+    const audit = { score: 80, facts: { membersKnown: true }, findings: [{ id: "a", severity: "high", title: "A", items: [] }, { id: "b", severity: "low", title: "B", items: ["x", "y"] }, { id: "c", severity: "medium", title: "C", items: ["x"] }, { id: "d", severity: "low", title: "D", items: [] }] };
+    const previous = record(70, [{ id: "b", severity: "medium", title: "B", items: 2 }, { id: "c", severity: "medium", title: "C", items: 3 }, { id: "d", severity: "info", title: "D", items: 0 }, { id: "e", severity: "low", title: "E", items: 1 }, { id: "f", severity: "critical", title: "F", items: 0 }]);
+    const comparison = compareAudits(previous, audit);
+    expect(comparison).toMatchObject({ takenAt: 1000, score: 70, grade: "C", scoreChange: 10, sameCover: true });
+    expect(comparison.fresh.map((finding) => finding.id)).toEqual(["a"]);
+    // Worst first.
+    expect(comparison.gone.map((finding) => finding.id)).toEqual(["f", "e"]);
+    expect(comparison.better.map((entry) => [entry.finding.id, entry.was])).toEqual([["b", { severity: "medium", items: 2 }], ["c", { severity: "medium", items: 3 }]]);
+    expect(comparison.worse.map((entry) => entry.finding.id)).toEqual(["d"]);
+    expect(compareAudits(undefined, audit)).toBeNull();
+    // Two audits that couldn't read the same things say so.
+    expect(compareAudits({ ...previous, complete: false }, audit).sameCover).toBe(false);
+    expect(compareAudits(record(70, [{ id: "unchecked-invites", severity: "info", title: "Couldn't check invites", items: 0 }]), audit).sameCover).toBe(false);
+  });
+
+  it("keeps the newest audits per server, and the answers to its questions", () => {
+    const db = openDatabase(":memory:");
+    const history = new AuditHistory(db);
+    expect(history.latest(GUILD)).toBeUndefined();
+    expect(history.recent(GUILD)).toEqual([]);
+    for (let n = 0; n < KEEP_AUDITS + 5; n += 1) {
+      history.save(GUILD, record(n, [{ id: "a", severity: "low", title: "A", items: n }], { takenAt: 1000 + n }));
+    }
+    history.save(id(1), record(99, []));
+    expect(history.recent(GUILD)).toHaveLength(KEEP_AUDITS);
+    expect(history.latest(GUILD)).toEqual(record(KEEP_AUDITS + 4, [{ id: "a", severity: "low", title: "A", items: KEEP_AUDITS + 4 }], { takenAt: 1000 + KEEP_AUDITS + 4 }));
+    expect(history.recent(GUILD, 3).map((entry) => entry.score)).toEqual([34, 33, 32]);
+    expect(history.latest(id(1)).score).toBe(99);
+    // The same audit judged again takes the place of the newest record.
+    history.save(GUILD, record(50, [], { takenAt: 2000 }), { replace: true });
+    expect(history.recent(GUILD, 2).map((entry) => entry.score)).toEqual([50, 33]);
+    // A row nobody can read counts as an audit that found nothing.
+    db.prepare("INSERT INTO server_audits (guild_id, taken_at, score, grade, complete, findings) VALUES (?, 9000, 12, 'F', 0, 'not json')").run(GUILD);
+    expect(history.latest(GUILD)).toEqual({ takenAt: 9000, score: 12, grade: "F", complete: false, findings: [] });
+
+    expect(history.answers(GUILD)).toEqual({});
+    history.saveAnswers(GUILD, { profile: { value: "private", offered: [], at: 5 }, titles: { chosen: [id(1)], offered: [id(1), id(2)], at: 6 }, nonsense: { value: "x" } }, 7);
+    expect(history.answers(GUILD)).toEqual({ profile: { value: "private", offered: [], at: 5 }, titles: { chosen: [id(1)], offered: [id(1), id(2)], at: 6 } });
+    history.saveAnswers(GUILD, { profile: { value: "public", offered: [], at: 8 } });
+    expect(history.answers(GUILD)).toEqual({ profile: { value: "public", offered: [], at: 8 } });
+    expect(history.answers(id(1))).toEqual({});
+    db.prepare("UPDATE server_audit_answers SET answers = 'broken'").run();
+    expect(history.answers(GUILD)).toEqual({});
+  });
+
+  it("says how long ago in whole hours, then days", () => {
+    const HOUR = 60 * 60 * 1000;
+    expect(ago(HOUR, HOUR - 5)).toBe("less than an hour ago");
+    expect(ago(2 * HOUR, HOUR)).toBe("1 hour ago");
+    expect(ago(48 * HOUR, HOUR)).toBe("47 hours ago");
+    expect(ago(73 * HOUR, HOUR)).toBe("3 days ago");
+    expect(ago(0, HOUR)).toBe("less than an hour ago");
   });
 });
 
@@ -942,7 +1580,9 @@ function fakeInteraction({ userId = DEV, server = null, guild, guilds = [], isPu
     deferReply: vi.fn(async () => {}),
     deferUpdate: vi.fn(async () => {}),
     editReply: vi.fn(async () => {}),
+    followUp: vi.fn(async () => {}),
     update: vi.fn(async () => {}),
+    showModal: vi.fn(async () => {}),
     respond: vi.fn(async () => {}),
   };
   return interaction;
@@ -974,7 +1614,12 @@ describe("/serveraudit", () => {
     }
   });
 
-  it("answers a developer privately with the summary, page buttons and the report file", async () => {
+  // The buttons of the nth row under a card, and the audit's id in their custom ids.
+  const row = (message, n) => rowsBelow(message)[n].components;
+  const sessionOf = (message) => row(message, 0)[0].custom_id.split(":")[1];
+  const CARD = 32768;
+
+  it("answers a developer privately with the overview card, page buttons and the report files", async () => {
     const snapshot = tidy();
     snapshot.roles[0].permissions |= P.Administrator;
     for (let n = 0; n < 40; n += 1) {
@@ -987,34 +1632,48 @@ describe("/serveraudit", () => {
     expect(outcome.status).toBe("success");
     expect(interaction.deferReply.mock.calls[0][0].flags).toBe(64);
     const sent = interaction.editReply.mock.calls[0][0];
-    expect(sent.embeds).toHaveLength(1);
-    expect(sent.embeds[0].title).toBe("Server audit: Home");
-    expect(sent.files.map((file) => file.name)).toEqual([expect.stringMatching(/^audit-home-\d{4}-\d\d-\d\d\.html$/), expect.stringMatching(/^audit-home-\d{4}-\d\d-\d\d\.md$/)]);
-    expect(sent.files[0].attachment.toString("utf8")).toContain("<title>Server audit: Home</title>");
-    expect(sent.files[1].attachment.toString("utf8")).toContain("# Server audit: Home");
-    const buttons = sent.components[0].toJSON().components;
-    expect(buttons.map((button) => [button.label, Boolean(button.disabled)])).toEqual([["Previous", true], [`1 / ${buttons[1].label.split(" / ")[1]}`, true], ["Next", false], ["Post in channel", false]]);
+    // A card: no embeds, no text of its own, and no files (they follow in their own message).
+    expect(sent.flags).toBe(CARD);
+    expect(sent).not.toHaveProperty("embeds");
+    expect(sent).not.toHaveProperty("files");
+    expect(sent.allowedMentions).toEqual({ parse: [] });
+    expect(textOf(sent)).toContain("## Server audit: Home");
+    expect(cardSize(sent).parts).toBeLessThanOrEqual(MAX_CARD_PARTS);
+    expect(cardSize(sent).text).toBeLessThanOrEqual(MAX_CARD_TEXT);
+    const files = interaction.followUp.mock.calls[0][0];
+    expect(files.flags).toBe(64);
+    expect(files.content).toContain("The whole audit as files");
+    expect(files.files.map((file) => file.name)).toEqual([expect.stringMatching(/^audit-home-\d{4}-\d\d-\d\d\.html$/), expect.stringMatching(/^audit-home-\d{4}-\d\d-\d\d\.md$/)]);
+    expect(files.files[0].attachment.toString("utf8")).toContain("<title>Server audit: Home</title>");
+    expect(files.files[1].attachment.toString("utf8")).toContain("# Server audit: Home");
+    const buttons = row(sent, 0);
+    expect(buttons.map((button) => [button.label, Boolean(button.disabled)])).toEqual([["Previous", true], [`1 / ${buttons[1].label.split(" / ")[1]}`, true], ["Next", false], ["Post in channel", false], ["Check again", false]]);
 
     // Next page, by the same developer.
     const next = { ...fakeInteraction({ guild: here }), customId: buttons[2].custom_id };
     expect(next.customId.startsWith(PREFIX)).toBe(true);
     await command.componentPrefixes[PREFIX].handle(next);
-    expect(next.update.mock.calls[0][0].embeds[0].title).toContain("Roles and permissions");
-    expect(next.update.mock.calls[0][0].embeds[0].title).toContain(": Home");
-    expect(next.update.mock.calls[0][0].files).toBeUndefined();
+    const second = next.update.mock.calls[0][0];
+    expect(second.flags).toBe(CARD);
+    expect(textOf(second)).toContain("## 🗣️ How the server is run");
+    expect(textOf(second)).toContain(": Home");
+    expect(second.files).toBeUndefined();
+    // Only the overview has the row with the report files and the questions.
+    expect(rowsBelow(sent)).toHaveLength(3);
+    expect(rowsBelow(second)).toHaveLength(2);
 
     // The section menu jumps to a section's first page; an unknown section goes nowhere.
-    const menu = sent.components[1].toJSON().components[0];
-    expect(menu.custom_id).toBe(`${buttons[0].custom_id.split(":").slice(0, 2).join(":")}:section`);
-    expect(menu.options.map((option) => option.label)).toEqual(["Overview", "Roles and permissions", "Channels", "Rabble setup", "Permissions, one by one", "Checked and fine"]);
+    const menu = row(sent, 1)[0];
+    expect(menu.custom_id).toBe(`${PREFIX}${sessionOf(sent)}:section`);
+    expect(menu.options.map((option) => option.label)).toEqual(["Overview", "How the server is run", "Roles and permissions", "Channels", "Rabble setup", "Permissions, one by one", "Checked and fine"]);
     expect(menu.options.find((option) => option.default).value).toBe("overview");
-    expect(menu.options[1].description).toMatch(/^\d+ pages? · \d+ findings?$/);
+    expect(menu.options[2].description).toMatch(/^\d+ pages? · \d+ findings?$/);
     const jump = { ...fakeInteraction({ guild: here }), customId: menu.custom_id, values: ["permissions"] };
     await command.componentPrefixes[PREFIX].handle(jump);
     const jumped = jump.update.mock.calls[0][0];
-    expect(jumped.embeds[0].title).toContain("Permissions, one by one");
-    expect(jumped.embeds[0].description).toContain("⚠️ **Administrator:** every member");
-    expect(jumped.components[1].toJSON().components[0].options.find((option) => option.default).value).toBe("permissions");
+    expect(textOf(jumped)).toContain("## 🔑 Permissions, one by one");
+    expect(textOf(jumped)).toContain("⚠️ **Administrator:** every member");
+    expect(row(jumped, 1)[0].options.find((option) => option.default).value).toBe("permissions");
     const lost = { ...fakeInteraction({ guild: here }), customId: menu.custom_id, values: ["nowhere"] };
     await command.componentPrefixes[PREFIX].handle(lost);
     expect(lost.update).not.toHaveBeenCalled();
@@ -1026,25 +1685,57 @@ describe("/serveraudit", () => {
     expect(stranger.reply.mock.calls[0][0].content).toContain("Only the developer who ran this audit");
     expect(stranger.reply.mock.calls[0][0].flags).toBe(64);
 
-    // Post in channel: a new, public message with the same summary and file, and no share button.
+    // Post in channel: a new, public card with the same overview, its files after it, and no share button.
     const share = { ...fakeInteraction({ guild: here }), customId: buttons[3].custom_id };
     const shared = await command.componentPrefixes[PREFIX].handle(share);
     expect(shared.status).toBe("success");
     const posted = share.reply.mock.calls[0][0];
-    expect(posted.flags).toBeUndefined();
-    expect(posted.embeds[0].title).toBe("Server audit: Home");
-    expect(posted.files[1].attachment.toString("utf8")).toContain("# Server audit: Home");
+    expect(posted.flags).toBe(CARD);
+    expect(textOf(posted)).toContain("## Server audit: Home");
     expect(posted.allowedMentions).toEqual({ parse: [] });
-    const publicButtons = posted.components[0].toJSON().components;
-    expect(publicButtons.map((button) => button.label)).not.toContain("Post in channel");
+    expect(share.followUp.mock.calls[0][0].flags).toBeUndefined();
+    expect(share.followUp.mock.calls[0][0].files[1].attachment.toString("utf8")).toContain("# Server audit: Home");
+    const publicButtons = row(posted, 0);
+    expect(publicButtons.map((button) => button.label)).toEqual(["Previous", buttons[1].label, "Next", "Check again"]);
     // Its pages turn for the developer only.
     const publicNext = { ...fakeInteraction({ guild: here }), customId: publicButtons[2].custom_id };
     await command.componentPrefixes[PREFIX].handle(publicNext);
-    expect(publicNext.update.mock.calls[0][0].components[0].toJSON().components).toHaveLength(3);
-    expect(publicNext.update.mock.calls[0][0].components[1].toJSON().components[0].type).toBe(3);
+    expect(row(publicNext.update.mock.calls[0][0], 0)).toHaveLength(4);
+    expect(row(publicNext.update.mock.calls[0][0], 1)[0].type).toBe(3);
     const onlooker = { ...fakeInteraction({ userId: OWNER, guild: here }), customId: publicButtons[2].custom_id };
     await command.componentPrefixes[PREFIX].handle(onlooker);
     expect(onlooker.update).not.toHaveBeenCalled();
+
+    // "Report files" sends both again, as the audit stands now: privately from a private audit, in the channel from a public one.
+    const filesButton = row(sent, 2).find((button) => button.label === "Report files");
+    const again = { ...fakeInteraction({ guild: here }), customId: filesButton.custom_id };
+    expect((await command.componentPrefixes[PREFIX].handle(again)).status).toBe("success");
+    expect(again.reply.mock.calls[0][0]).toMatchObject({ flags: 64, allowedMentions: { parse: [] } });
+    expect(again.reply.mock.calls[0][0].files.map((file) => file.name)).toEqual(files.files.map((file) => file.name));
+    const publicFiles = { ...fakeInteraction({ guild: here }), customId: row(posted, 2).find((button) => button.label === "Report files").custom_id };
+    await command.componentPrefixes[PREFIX].handle(publicFiles);
+    expect(publicFiles.reply.mock.calls[0][0].flags).toBeUndefined();
+  });
+
+  it("sends the card in the plain layout when Discord turns its folds down, and still shows the audit when the files fail", async () => {
+    resetCardFallback();
+    const warn = vi.fn();
+    const command = make({ logger: { ...logger, warn } });
+    const interaction = fakeInteraction({ guild: here });
+    interaction.editReply = vi.fn(async (message) => {
+      if (message.components.some((part) => (part.components ?? []).some((child) => child.type === ComponentType.Collapsible))) {
+        throw Object.assign(new Error("Invalid Form Body"), { code: 50035 });
+      }
+    });
+    interaction.followUp = vi.fn(async () => Promise.reject(new Error("Request entity too large")));
+    expect((await command.execute(interaction)).status).toBe("success");
+    expect(interaction.editReply).toHaveBeenCalledTimes(2);
+    const plain = interaction.editReply.mock.calls[1][0];
+    expect(foldsOf(plain)).toEqual([]);
+    // What was in the folds is still on the card, under headings.
+    expect(textOf(plain)).toContain("### 📖 How to read this");
+    expect(warn.mock.calls.map((call) => call[0])).toEqual(expect.arrayContaining(["Couldn't attach the server audit's report files"]));
+    resetCardFallback();
   });
 
   it("posts in the channel straight away with public: true, and still refuses non-developers", async () => {
@@ -1052,36 +1743,46 @@ describe("/serveraudit", () => {
     const interaction = fakeInteraction({ guild: here, isPublic: true });
     await command.execute(interaction);
     expect(interaction.deferReply.mock.calls[0][0]).toEqual({});
-    const labels = interaction.editReply.mock.calls[0][0].components[0].toJSON().components.map((button) => button.label);
+    const labels = row(interaction.editReply.mock.calls[0][0], 0).map((button) => button.label);
     expect(labels).not.toContain("Post in channel");
+    expect(interaction.followUp.mock.calls[0][0].flags).toBeUndefined();
     const other = fakeInteraction({ userId: OWNER, guild: here, isPublic: true });
     expect((await command.execute(other)).status).toBe("refused");
     expect(other.reply.mock.calls[0][0].flags).toBe(64);
     expect(other.deferReply).not.toHaveBeenCalled();
   });
 
+  const adminOf = (guild) => ({ ...guild, ownerId: OWNER, members: { me: { id: BOT }, cache: new Map([[DEV, { permissions: new PermissionsBitField(P.Administrator) }]]) } });
+  const presser = (command, guild) => async (customId, extra = {}) => {
+    const interaction = { ...fakeInteraction({ guild, guilds: [guild], ...extra }), customId };
+    interaction.user.username = "moe";
+    return { interaction, outcome: await command.componentPrefixes[PREFIX].handle(interaction) };
+  };
+  // The page of the audit that holds the Fix button for finding `number`.
+  const pageWithFix = async (press, sent, number) => {
+    let page = sent;
+    for (let turn = 0; turn < 20 && !buttonsOf(page).some((button) => button.label?.endsWith(` ${number}`) && button.custom_id?.includes(":fix:")); turn += 1) {
+      page = (await press(row(page, 0)[2].custom_id)).interaction.update.mock.calls[0][0];
+    }
+    return page;
+  };
+
   it("fixes a finding only after a preview and Apply, and can undo it", async () => {
     const snapshot = tidy();
     snapshot.roles.push(role(5, "Regular", 2, P.SendMessages));
     const repair = vi.fn(async () => ({ done: 1, unchanged: 0, failed: [], undo: [{ op: "roleSet", roleId: id(5), permissions: P.SendMessages }] }));
     const command = make({ collect: async () => snapshot, repair });
-    const admin = { ...here, ownerId: OWNER, members: { me: { id: BOT }, cache: new Map([[DEV, { permissions: new PermissionsBitField(P.Administrator) }]]) } };
-    const press = async (customId, extra = {}) => {
-      const interaction = { ...fakeInteraction({ guild: admin, guilds: [admin], ...extra }), customId };
-      interaction.user.username = "moe";
-      return { interaction, outcome: await command.componentPrefixes[PREFIX].handle(interaction) };
-    };
+    const admin = adminOf(here);
+    const press = presser(command, admin);
     const first = fakeInteraction({ guild: admin, guilds: [admin] });
     await command.execute(first);
     const sent = first.editReply.mock.calls[0][0];
-    expect(sent.embeds[0].footer.text).toContain("Nothing changes until you press one and confirm");
-    // The Fix button is on the findings page.
-    const next = await press(sent.components[0].toJSON().components[2].custom_id);
-    const page = next.interaction.update.mock.calls[0][0];
-    expect(page.embeds[0].description).toContain("**1. 1 role repeat permissions @everyone already gives** 🔧");
-    expect(page.embeds[0].description).toContain("*Low · costs 1 points*");
-    const fix = page.components[2].toJSON().components[0];
-    expect(fix.label).toBe("Fix 1");
+    expect(textOf(sent)).toContain("Nothing changes until you press one and confirm");
+    // The Fix button is inside the finding's fold, on its area's page.
+    const page = await pageWithFix(press, sent, 1);
+    expect(fold(page, "1. 1 role repeat permissions @everyone already gives")).toMatchObject({ description: "🟦 Low · costs 1 point · 🔧 Fix button inside", expanded: false });
+    const fix = buttonsOf(page).find((button) => button.label === "Fix 1");
+    expect(fix).toMatchObject({ custom_id: `${PREFIX}${sessionOf(sent)}:fix:1`, style: 3 });
 
     // Fix: a private preview, nothing changed yet.
     const preview = await press(fix.custom_id);
@@ -1111,7 +1812,9 @@ describe("/serveraudit", () => {
     expect(repair.mock.calls[0][1]).toEqual([{ op: "roleRemove", roleId: id(5), remove: P.SendMessages, safe: true }]);
     expect(repair.mock.calls[0][2].reason).toBe(`Server audit fix by moe (${DEV}): 1 role repeat permissions @everyone already gives`);
     const done = applied.interaction.editReply.mock.calls[0][0];
+    expect(done.content).toContain("**Fix 1: 1 role repeat permissions @everyone already gives**");
     expect(done.content).toContain("1 changed, 0 already fine, 0 failed.");
+    expect(done.content).toContain("Press **Check again**");
     const undo = done.components[0].toJSON().components[0];
     expect(undo.label).toBe("Undo");
 
@@ -1119,16 +1822,216 @@ describe("/serveraudit", () => {
     const again = await press(apply.custom_id);
     expect(again.interaction.update.mock.calls[0][0].content).toContain("already applied");
     expect(repair).toHaveBeenCalledTimes(1);
-    const refreshed = await press(sent.components[0].toJSON().components[2].custom_id);
-    expect(refreshed.interaction.update.mock.calls[0][0].components[2].toJSON().components[0]).toMatchObject({ label: "Fixed 1", disabled: true });
+    const refreshed = await pageWithFix(press, sent, 1);
+    expect(buttonsOf(refreshed).find((button) => button.custom_id === fix.custom_id)).toMatchObject({ label: "Fixed 1", disabled: true });
 
-    // Undo runs the saved operations.
+    // Undo runs the saved operations, and the finding can be fixed again.
     const undone = await press(undo.custom_id);
     expect(repair.mock.calls[1][1]).toEqual([{ op: "roleSet", roleId: id(5), permissions: P.SendMessages }]);
-    expect(repair.mock.calls[1][2].reason).toContain("Server audit undo by moe");
-    expect(undone.interaction.editReply.mock.calls[0][0].components).toEqual([]);
+    expect(repair.mock.calls[1][2].reason).toBe(`Server audit undo by moe (${DEV}): Fix 1: 1 role repeat permissions @everyone already gives`);
+    expect(undone.interaction.editReply.mock.calls[0][0]).toMatchObject({ components: [] });
+    expect(undone.interaction.editReply.mock.calls[0][0].content).toContain("**Undid: Fix 1");
+    expect(buttonsOf(await pageWithFix(press, sent, 1)).find((button) => button.custom_id === fix.custom_id)).toMatchObject({ label: "Fix 1" });
     const nothing = await press(undo.custom_id);
     expect(nothing.interaction.update.mock.calls[0][0].content).toContain("nothing left to undo");
+  });
+
+  it("fixes every safe finding at once, and undoes them together", async () => {
+    const snapshot = tidy();
+    snapshot.roles.push(role(5, "Regular", 2, P.SendMessages));
+    // A channel entry for someone who left: removing it changes nobody's access either.
+    snapshot.channels[1].overwrites.push({ id: id(777), type: "member", allow: P.SendMessages, deny: 0n });
+    // And one fix that does change access, which "Fix all safe" must leave alone.
+    snapshot.guild.widgetEnabled = true;
+    let call = 0;
+    const repair = vi.fn(async (guild, operations) => {
+      call += 1;
+      return { done: operations.length, unchanged: 0, failed: [], undo: [{ op: "undo", of: call }] };
+    });
+    const command = make({ collect: async () => snapshot, repair });
+    const admin = adminOf(here);
+    const press = presser(command, admin);
+    const first = fakeInteraction({ guild: admin, guilds: [admin] });
+    await command.execute(first);
+    const sent = first.editReply.mock.calls[0][0];
+    const all = row(sent, 2).find((button) => button.label.startsWith("Fix all safe"));
+    expect(all).toMatchObject({ label: "Fix all safe (2)", style: 3 });
+    expect(fold(sent, "📖 How to read this").text).toContain("**Fix all safe** applies the 2 fixes that change nobody's access");
+
+    const preview = await press(all.custom_id);
+    const shown = preview.interaction.reply.mock.calls[0][0];
+    expect(shown.flags).toBe(64);
+    expect(shown.content).toContain("**Fix all safe: 2 findings, 2 changes**");
+    expect(shown.content).toContain("Nobody gains or loses access");
+    expect(shown.content).toMatch(/• \d+\. 1 channel permission for people who left \(1 change\)/);
+    expect(shown.content).not.toContain("Server widget");
+    expect(repair).not.toHaveBeenCalled();
+    const [apply] = shown.components[0].toJSON().components;
+    expect(apply).toMatchObject({ label: "Apply 2 fixes", style: 3 });
+
+    const applied = await press(apply.custom_id);
+    expect(applied.outcome.status).toBe("success");
+    expect(repair).toHaveBeenCalledTimes(2);
+    expect(repair.mock.calls.flatMap((entry) => entry[1]).every((operation) => operation.safe === true)).toBe(true);
+    const done = applied.interaction.editReply.mock.calls[0][0];
+    expect(done.content).toContain("**Fixed 2 findings**");
+    expect(done.content).toContain("2 changed, 0 already fine, 0 failed.");
+    const undo = done.components[0].toJSON().components[0];
+    expect(undo.label).toBe("Undo all");
+    // Nothing safe is left, so the button is gone, and pressing Apply again does nothing.
+    const overview = (await press(`${PREFIX}${sessionOf(sent)}:0`)).interaction.update.mock.calls[0][0];
+    expect(row(overview, 2).map((button) => button.label)).not.toContain("Fix all safe (2)");
+    expect((await press(apply.custom_id)).interaction.update.mock.calls[0][0].content).toContain("already applied");
+    expect((await press(all.custom_id)).interaction.reply.mock.calls[0][0].content).toContain("no safe fix left");
+
+    // One Undo puts both back: the last finding's changes first.
+    await press(undo.custom_id);
+    expect(repair).toHaveBeenCalledTimes(3);
+    expect(repair.mock.calls[2][1]).toEqual([{ op: "undo", of: 2 }, { op: "undo", of: 1 }]);
+    expect(repair.mock.calls[2][2].reason).toBe(`Server audit undo by moe (${DEV}): Fixed 2 findings`);
+    const back = (await press(`${PREFIX}${sessionOf(sent)}:0`)).interaction.update.mock.calls[0][0];
+    expect(row(back, 2).map((button) => button.label)).toContain("Fix all safe (2)");
+  });
+
+  it("checks again in place, and says what changed since the audit before", async () => {
+    const history = new AuditHistory();
+    const snapshot = tidy();
+    snapshot.guild.widgetEnabled = true;
+    snapshot.guild.verificationLevel = 0;
+    const collect = vi.fn(async () => structuredClone(snapshot));
+    const command = make({ collect, history });
+    const press = presser(command, here);
+    const first = fakeInteraction({ guild: here, guilds: [here] });
+    await command.execute(first);
+    const sent = first.editReply.mock.calls[0][0];
+    expect(textOf(sent)).toContain("first audit of this server on record");
+    expect(history.recent(GUILD)).toHaveLength(1);
+
+    // The widget was switched off in the meantime.
+    snapshot.guild.widgetEnabled = false;
+    const check = row(sent, 0).find((button) => button.label === "Check again");
+    const { interaction, outcome } = await press(check.custom_id);
+    expect(outcome.status).toBe("success");
+    expect(interaction.deferUpdate).toHaveBeenCalledTimes(1);
+    expect(collect).toHaveBeenCalledTimes(2);
+    const fresh = interaction.editReply.mock.calls[0][0];
+    expect(textOf(fresh)).toContain("**Since the last audit** (less than an hour ago)");
+    expect(textOf(fresh)).toMatch(/Score \d+ → \d+, up 1 · 1 fixed/);
+    expect(fold(fresh, "✅ Fixed since the last audit").text).toBe("🟦 Server widget is on");
+    expect(history.recent(GUILD)).toHaveLength(2);
+    // The files aren't sent again by themselves: "Report files" gives the new ones, with the comparison in them.
+    expect(interaction.followUp).not.toHaveBeenCalled();
+    const files = await press(row(fresh, 2).find((button) => button.label === "Report files").custom_id);
+    expect(files.interaction.reply.mock.calls[0][0].files[1].attachment.toString("utf8")).toContain("## Since the last audit");
+
+    // A server Rabble has left can't be checked again.
+    const gone = { ...fakeInteraction({ guild: here, guilds: [] }), customId: check.custom_id };
+    expect((await command.componentPrefixes[PREFIX].handle(gone)).status).toBe("refused");
+    expect(gone.reply.mock.calls[0][0].content).toContain("no longer in that server");
+    expect(collect).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks its questions in a form, keeps the answers for the server and judges by them from then on", async () => {
+    resetFormFallback();
+    const history = new AuditHistory();
+    const command = make({ collect: vi.fn(async () => condensed()), history });
+    const press = presser(command, here);
+    const first = fakeInteraction({ guild: here, guilds: [here] });
+    await command.execute(first);
+    const sent = first.editReply.mock.calls[0][0];
+    expect(textOf(sent)).toContain("❓ **3 questions** about how this server is run are waiting for you.");
+    const before = history.latest(GUILD);
+    const ask = row(sent, 2).find((button) => button.label === "Answer questions (3 to answer)");
+
+    // The button opens a form with the questions; nothing is saved by opening it.
+    const opened = await press(ask.custom_id);
+    expect(opened.outcome).toBeNull();
+    const form = opened.interaction.showModal.mock.calls[0][0].toJSON();
+    expect(form).toMatchObject({ title: "About this server", custom_id: `${PREFIX}${sessionOf(sent)}:answer:profile,adminPeople,titles` });
+    expect(form.custom_id.length).toBeLessThanOrEqual(100);
+    expect(form.components.map((part) => [part.label, part.component.type])).toEqual([
+      ["What kind of server is this?", ComponentType.RadioGroup],
+      ["Why do this many people hold Administrator?", ComponentType.RadioGroup],
+      ["Which of these roles are staff titles?", ComponentType.CheckboxGroup],
+    ]);
+    expect(history.answers(GUILD)).toEqual({});
+    // Only the developer who ran the audit gets it.
+    const stranger = await press(ask.custom_id, { userId: OWNER });
+    expect(stranger.interaction.showModal).not.toHaveBeenCalled();
+
+    // Sending it: the same reading of the server, judged again by the answers.
+    const submit = (fields) => ({ ...fakeInteraction({ guild: here, guilds: [here] }), customId: form.custom_id, fields: { fields: new Map(fields) } });
+    const sending = submit([["profile", { value: "private" }], ["adminPeople", { value: "needed" }], ["titles", { values: [id(10), id(11)] }]]);
+    expect((await command.componentPrefixes[PREFIX].handle(sending)).status).toBe("success");
+    const judged = sending.update.mock.calls[0][0];
+    expect(judged.flags).toBe(CARD);
+    expect(textOf(judged)).toContain("🗣️ Judged by your answers to 3 questions about how this server is run.");
+    expect(fold(judged, "🗣️ What your answers changed").text).toContain("• Staff titles: @Owner, @Monarch(Admin) show rank");
+    expect(row(judged, 2).map((button) => button.label)).toEqual(["Report files", "Change answers"]);
+    // Kept for the server, without anyone's ID, and the audit on record is this one rather than a second one.
+    const saved = history.answers(GUILD);
+    expect(saved).toMatchObject({ profile: { value: "private" }, adminPeople: { value: "needed" }, titles: { chosen: [id(10), id(11)], offered: [id(10), id(11), id(12)] } });
+    expect(JSON.stringify(saved)).not.toContain(id(900));
+    expect(history.recent(GUILD)).toHaveLength(1);
+    expect(history.latest(GUILD).score).toBeGreaterThan(before.score);
+    // Its pages are the new audit's: the titles are gone from the "roles above staff" finding.
+    const pages = [judged];
+    for (let turn = 0; turn < 12 && !row(pages.at(-1), 0)[2].disabled; turn += 1) {
+      pages.push((await press(row(pages.at(-1), 0)[2].custom_id)).interaction.update.mock.calls[0][0]);
+    }
+    const everything = pages.map((page) => textOf(page)).join("\n");
+    expect(everything).toContain("@Xilent's color (1 member)");
+    expect(everything).not.toContain("@Owner (4 members)");
+
+    // A form that comes back without a usable answer changes nothing.
+    const empty = submit([["profile", { value: "nonsense" }]]);
+    expect((await command.componentPrefixes[PREFIX].handle(empty))?.status).not.toBe("success");
+    expect(empty.update).not.toHaveBeenCalled();
+    expect(history.answers(GUILD)).toEqual(saved);
+
+    // The next audit of this server doesn't ask again.
+    const second = fakeInteraction({ guild: here, guilds: [here] });
+    await command.execute(second);
+    const later = second.editReply.mock.calls[0][0];
+    expect(textOf(later)).toContain("🗣️ Judged by your answers to 3 questions");
+    expect(row(later, 2).map((button) => button.label)).toEqual(["Report files", "Change answers"]);
+    // "Change answers" opens the form with the standing answers ticked.
+    const change = await press(row(later, 2)[1].custom_id);
+    const again = change.interaction.showModal.mock.calls[0][0].toJSON();
+    expect(again.components[0].component.options.find((option) => option.default).value).toBe("private");
+    expect(again.components[2].component.options.map((option) => option.default)).toEqual([true, true, false]);
+  });
+
+  it("opens the questions as plain menus when Discord turns the newest fields down", async () => {
+    resetFormFallback();
+    const warn = vi.fn();
+    const command = make({ collect: vi.fn(async () => condensed()), logger: { ...logger, warn } });
+    const first = fakeInteraction({ guild: here, guilds: [here] });
+    await command.execute(first);
+    const ask = row(first.editReply.mock.calls[0][0], 2)[1];
+    const opening = { ...fakeInteraction({ guild: here, guilds: [here] }), customId: ask.custom_id };
+    opening.showModal = vi.fn(async (modal) => {
+      if (modal.toJSON().components.some((part) => part.component.type !== ComponentType.StringSelect)) {
+        throw Object.assign(new Error("Invalid Form Body"), { code: 50035 });
+      }
+    });
+    await command.componentPrefixes[PREFIX].handle(opening);
+    expect(opening.showModal).toHaveBeenCalledTimes(2);
+    const plain = opening.showModal.mock.calls[1][0].toJSON();
+    expect(plain.components.map((part) => part.component.type)).toEqual([ComponentType.StringSelect, ComponentType.StringSelect, ComponentType.StringSelect]);
+    expect(plain.components[2].component.options.map((option) => option.label)).toEqual(["@Owner", "@Monarch(Admin)", "@Xilent's color"]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    resetFormFallback();
+  });
+
+  it("carries on without a history that can't be read or written", async () => {
+    const warn = vi.fn();
+    const broken = { recent: () => { throw new Error("disk"); }, answers: () => { throw new Error("disk"); }, save: () => { throw new Error("disk"); }, saveAnswers: () => { throw new Error("disk"); } };
+    const command = make({ history: broken, logger: { ...logger, warn } });
+    const interaction = fakeInteraction({ guild: here });
+    expect((await command.execute(interaction)).status).toBe("success");
+    expect(textOf(interaction.editReply.mock.calls[0][0])).toContain("## Server audit: Home");
+    expect(warn).toHaveBeenCalledTimes(3);
   });
 
   it("refuses to fix a server where the developer isn't an administrator", async () => {
@@ -1140,7 +2043,7 @@ describe("/serveraudit", () => {
       const remote = { ...there, ownerId: OWNER, members: { me: { id: BOT }, cache: members, fetch: async () => Promise.reject(new Error("Unknown Member")) } };
       const first = fakeInteraction({ guild: here, guilds: [here, remote], server: remote.id });
       await command.execute(first);
-      const sessionId = first.editReply.mock.calls[0][0].components[0].toJSON().components[0].custom_id.split(":")[1];
+      const sessionId = sessionOf(first.editReply.mock.calls[0][0]);
       const apply = { ...fakeInteraction({ guild: here, guilds: [here, remote] }), customId: `${PREFIX}${sessionId}:apply:1` };
       const outcome = await command.componentPrefixes[PREFIX].handle(apply);
       expect(outcome.status).toBe("refused");
@@ -1156,8 +2059,8 @@ describe("/serveraudit", () => {
     const command = make({ collect: async () => snapshot, repair });
     const first = fakeInteraction({ guild: here });
     await command.execute(first);
-    const sessionId = first.editReply.mock.calls[0][0].components[0].toJSON().components[0].custom_id.split(":")[1];
-    for (const target of ["apply:1", "apply:99", "fix:0", "apply:x"]) {
+    const sessionId = sessionOf(first.editReply.mock.calls[0][0]);
+    for (const target of ["apply:1", "apply:99", "fix:0", "apply:x", "ask:9", "ask:x", "answer:nonsense"]) {
       const interaction = { ...fakeInteraction({ guild: here }), customId: `${PREFIX}${sessionId}:${target}` };
       await command.componentPrefixes[PREFIX].handle(interaction);
       expect(interaction.reply.mock.calls[0][0].content).toContain("expired");
@@ -1172,7 +2075,7 @@ describe("/serveraudit", () => {
     const command = make({ collect: async () => snapshot, now: () => time });
     const interaction = fakeInteraction({ guild: here });
     await command.execute(interaction);
-    const next = interaction.editReply.mock.calls[0][0].components[0].toJSON().components[2].custom_id;
+    const next = row(interaction.editReply.mock.calls[0][0], 0)[2].custom_id;
     time = 31 * 60 * 1000;
     const late = { ...fakeInteraction({ guild: here }), customId: next };
     await command.componentPrefixes[PREFIX].handle(late);
