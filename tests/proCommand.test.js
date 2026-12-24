@@ -23,6 +23,7 @@ function fakeInteraction({ userId = MEMBER_ID, replied = false } = {}) {
     guild: { id: GUILD_ID, name: "Butterflies", ownerId: OWNER_ID },
     user: { id: userId },
     inGuild: () => true,
+    inCachedGuild: () => true,
     replied,
     deferred: false,
     reply: vi.fn(async () => {}),

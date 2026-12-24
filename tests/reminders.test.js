@@ -1,7 +1,7 @@
 import { MessageFlags } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { TimeZoneStore } from "../src/members/timeZones.js";
-import { reminderMoment, createRemindCommand, createRemindMeMenu, MAX_REMINDERS_PER_MEMBER } from "../src/commands/remind.js";
+import { reminderMoment, createRemindCommand, createRemindMeMenu, MAX_REMINDERS_PER_MEMBER, PERSONAL_REMINDERS } from "../src/commands/remind.js";
 import { Status } from "../src/logs/actionLog.js";
 import { createReminderScheduler, parseSnoozeId, SNOOZE_PREFIX, STOP_PREFIX } from "../src/reminders/reminderScheduler.js";
 import { nextRepeat, ReminderStore, SNOOZE_WINDOW_MS } from "../src/reminders/reminderStore.js";
@@ -176,6 +176,48 @@ describe("/remind", () => {
     expect((await set({ in: "10m", about: "a", private: true })).key).toBe("remindSetPrivate");
     expect((await set({ in: "10m", about: "b" }, { canPost: false })).key).toBe("remindSetDmFallback");
     expect(reminders.listForUser(GUILD_ID, USER_ID).map((r) => r.private)).toEqual([true, true]);
+  });
+
+  it("keeps reminders set outside a server with the bot as the person's own, always by DM", async () => {
+    const { reminders, command } = setup();
+    // A DM has no server; a server without the bot has one the bot can't see.
+    const outside = (extra) => ({ inCachedGuild: () => false, guild: null, channel: null, ...extra });
+    const inDm = fakeInteraction({ subcommand: "set", options: { in: "2h", about: "Call home" } });
+    Object.assign(inDm, outside({ guildId: null }));
+    expect(await command.execute(inDm)).toMatchObject({ status: Status.SUCCESS, key: "remindSetPrivate" });
+
+    const elsewhere = fakeInteraction({ subcommand: "set", options: { in: "1h", about: "Stretch" } });
+    Object.assign(elsewhere, outside({ guildId: "999000000000000001" }));
+    expect((await command.execute(elsewhere)).key).toBe("remindSetPrivate");
+
+    // One list wherever they are, and nothing lands in a server's list.
+    const mine = reminders.listForUser(PERSONAL_REMINDERS, USER_ID);
+    expect(mine.map((r) => [r.text, r.private])).toEqual(expect.arrayContaining([["Call home", true], ["Stretch", true]]));
+    expect(mine).toHaveLength(2);
+    expect(reminders.listForUser(GUILD_ID, USER_ID)).toEqual([]);
+
+    const list = fakeInteraction({ subcommand: "list" });
+    Object.assign(list, outside({ guildId: null }));
+    await command.execute(list);
+    expect(list.reply.mock.calls[0][0].content).toContain("Call home");
+
+    const typing = fakeInteraction({ subcommand: "cancel" });
+    Object.assign(typing, outside({ guildId: null }));
+    await command.autocomplete(typing);
+    expect(typing.respond.mock.calls[0][0]).toHaveLength(2);
+  });
+
+  it("sends a personal reminder by DM, without naming a server", async () => {
+    const store = new ReminderStore();
+    let time = 0;
+    const { client, dm } = fakeClient({ guild: false });
+    const scheduler = createReminderScheduler({ client, store, logger, now: () => time });
+    store.add(reminderValues({ guildId: PERSONAL_REMINDERS, channelId: "0", private: true, text: "Call home" }));
+    time = 10 * MINUTE;
+    await scheduler.sweep();
+    expect(dm).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(dm.mock.calls[0])).toContain("Call home");
+    expect(store.listForUser(PERSONAL_REMINDERS, USER_ID)).toEqual([]);
   });
 
   it("refuses bad times, times out of range, empty text and a full list", async () => {

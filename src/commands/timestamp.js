@@ -2,19 +2,20 @@
 // timestamps that show in everyone's own time zone, with the code to copy for
 // each style. Anyone can use it; the reply is private. See utils/timestamps.js.
 
-import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import { isValidTimeZone } from "../birthdays/birthdays.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { discordTimestamp, parseMoment, TIMESTAMP_STYLES } from "../utils/timestamps.js";
 import { withDescription } from "./moderation.js";
+import { worksAnywhere } from "./anywhere.js";
 import { noTimeZones } from "../members/timeZones.js";
 
 const COMMAND_NAME = "timestamp";
 const TIME_ZONES = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
 
 export function buildTimestampCommandData() {
-  return withDescription(new SlashCommandBuilder().setName(COMMAND_NAME).setContexts(InteractionContextType.Guild), "timestampCommandDescription")
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName(COMMAND_NAME)), "timestampCommandDescription")
     .addStringOption((option) => withDescription(option.setName("when"), "timestampWhenOption").setRequired(true).setMaxLength(60))
     .addStringOption((option) => withDescription(option.setName("timezone"), "timestampTimezoneOption").setAutocomplete(true).setMaxLength(64))
     .toJSON();

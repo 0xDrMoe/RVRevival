@@ -23,6 +23,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { beside, block, card, clip, divider, fold, folds, sendCard, thumbnail, withFlags } from "../messages/cards.js";
 import { withDescription } from "./moderation.js";
+import { inRabbleServer, worksAnywhere } from "./anywhere.js";
 
 // The permissions worth showing on a card, in this order, with their names.
 // Administrator alone is shown when someone has it, since it includes the rest.
@@ -105,14 +106,14 @@ const WHOIS_COMMAND_NAME = "whois";
 
 export function buildUserInfoCommandData(name = "userinfo") {
   const descriptionKey = name === WHOIS_COMMAND_NAME ? "whoisAliasCommandDescription" : "userInfoCommandDescription";
-  return withDescription(new SlashCommandBuilder().setName(name).setContexts(InteractionContextType.Guild), descriptionKey)
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName(name)), descriptionKey)
     .addUserOption((option) => withDescription(option.setName("member"), "infoMemberOptionDescription"))
     .addBooleanOption(privateOption)
     .toJSON();
 }
 
 export function buildAvatarCommandData() {
-  return withDescription(new SlashCommandBuilder().setName("avatar").setContexts(InteractionContextType.Guild), "avatarCommandDescription")
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName("avatar")), "avatarCommandDescription")
     .addUserOption((option) => withDescription(option.setName("member"), "infoMemberOptionDescription"))
     .addBooleanOption(privateOption)
     .toJSON();
@@ -146,7 +147,7 @@ export function buildUserInfoCard({ user, member, guild, language, color, timeZo
   const text = (key, values) => translate(language, key, values);
 
   const badges = [];
-  if (member && member.id === guild.ownerId) {
+  if (member && member.id === guild?.ownerId) {
     badges.push(text("userInfoOwner"));
   }
   if (user.bot) {
@@ -169,7 +170,8 @@ export function buildUserInfoCard({ user, member, guild, language, color, timeZo
   if (member?.pending) {
     badges.push(text("userInfoPending"));
   }
-  if (!member) {
+  // Outside a server that has Rabble there is no server to be a member of.
+  if (!member && guild) {
     badges.push(text("userInfoNotMember"));
   }
   const name = member?.nickname ?? user.globalName;
@@ -182,7 +184,7 @@ export function buildUserInfoCard({ user, member, guild, language, color, timeZo
   // The server tag a person wears beside their name, and whether it is this server's.
   const tag = user.primaryGuild?.identityEnabled ? user.primaryGuild.tag : null;
   if (tag) {
-    const here = user.primaryGuild.identityGuildId === guild.id ? ` · ${text("userInfoServerTagHere")}` : "";
+    const here = guild && user.primaryGuild.identityGuildId === guild.id ? ` · ${text("userInfoServerTagHere")}` : "";
     facts.push(["🏷️", text("userInfoServerTag"), `\`${String(tag).replace(/`/g, "'")}\`${here}`]);
   }
   facts.push(["📅", text("userInfoCreated"), dateLine(user.createdTimestamp)]);
@@ -202,7 +204,7 @@ export function buildUserInfoCard({ user, member, guild, language, color, timeZo
   }
 
   const roles = member ? [...(member.roles?.cache?.values?.() ?? [])] : [];
-  const roleCount = roles.filter((role) => role.id !== guild.id).length;
+  const roleCount = roles.filter((role) => role.id !== guild?.id).length;
   const permissions = member ? keyPermissionNames(member.permissions, text) : [];
 
   return card({
@@ -340,41 +342,41 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
     };
     return { language, flags, refuse, ok: interaction.inCachedGuild() };
   };
-  const colorOf = (guild) => accentColor(guildSettings, guild.id, BRAND_COLOR);
+  const colorOf = (guild) => (guild ? accentColor(guildSettings, guild.id, BRAND_COLOR) : BRAND_COLOR);
+  // The member picked (or the person asking), only where Rabble is in the
+  // server: elsewhere Discord sends bare member data, and the card shows the
+  // account alone.
+  const memberOf = (interaction, user, here) => (here ? (interaction.options.getMember("member") ?? (user.id === interaction.user.id ? interaction.member : undefined)) : undefined);
 
+  // Works anywhere (commands/anywhere.js): outside a server that has Rabble
+  // the card is about the account, with nothing from a server.
   async function userinfo(interaction) {
-    const { language, flags, refuse, ok } = begin(interaction);
-    if (!ok) {
-      return refuse();
-    }
+    const { language, flags, ok: here } = begin(interaction);
     const user = interaction.options.getUser("member") ?? interaction.user;
-    const member = interaction.options.getMember("member") ?? (user.id === interaction.user.id ? interaction.member : undefined);
+    const member = memberOf(interaction, user, here);
     const message = buildUserInfoCard({
       user,
       member: member ?? undefined,
-      guild: interaction.guild,
+      guild: here ? interaction.guild : null,
       language,
-      color: colorOf(interaction.guild),
+      color: colorOf(here ? interaction.guild : null),
       timeZone: timeZones.get(user.id),
-      voiceMs: voiceMsOf(voiceTime, guildSettings, interaction.guildId, user),
-      messages: await memberActivity(messageSearch, interaction, user.id),
+      voiceMs: here ? voiceMsOf(voiceTime, guildSettings, interaction.guildId, user) : 0,
+      messages: here ? await memberActivity(messageSearch, interaction, user.id) : null,
     });
     await sendCard((layout) => interaction.reply(withFlags(layout, flags)), message);
     return result(Status.SUCCESS);
   }
 
   async function avatar(interaction) {
-    const { language, flags, refuse, ok } = begin(interaction);
-    if (!ok) {
-      return refuse();
-    }
+    const { language, flags, ok: here } = begin(interaction);
     await interaction.deferReply({ flags });
     const picked = interaction.options.getUser("member") ?? interaction.user;
-    const member = interaction.options.getMember("member") ?? (picked.id === interaction.user.id ? interaction.member : undefined);
+    const member = memberOf(interaction, picked, here);
     // The banner only comes with a fresh fetch of the user. Without it the
     // card still shows the pictures.
     const user = await picked.fetch(true).catch(() => picked);
-    const embeds = buildAvatarEmbeds({ user, member: member ?? undefined, language, color: colorOf(interaction.guild) });
+    const embeds = buildAvatarEmbeds({ user, member: member ?? undefined, language, color: colorOf(here ? interaction.guild : null) });
     await interaction.editReply({ embeds, allowedMentions: { parse: [] } });
     return result(Status.SUCCESS);
   }

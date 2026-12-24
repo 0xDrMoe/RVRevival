@@ -143,6 +143,7 @@ const FEATURE_PARTS = [
             ["**Durations**", "`30s`, `10m`, `2h`, `1d`, `2w`, or combined like `1h30m`. A bare number means minutes."],
             ["**User IDs**", "`/ban`, `/unban`, `/note` and `/modlogs` take a pasted user ID, so they work on people who left. Turn on *Developer Mode*, then right-click a user → *Copy User ID*."],
             ["**Reasons**", "Up to 512 characters. The member gets it by DM, so always give one."],
+            ["**Without a server**", "Added Rabble to your own account instead of a server? A few commands work anywhere, in DMs and in servers that don't have Rabble: `/remind` (your own list, always sent by DM), `/userinfo`, `/whois`, `/avatar`, `/timestamp`, `/time`, `/coinflip`, `/roll`, `/choose`, `/8ball`, `/guide`, `/help`, `/botinfo`, `/ping`, `/mydata` and the **Make it a quote** app (the card is posted but not saved). Everything else needs Rabble in the server."],
           ],
         },
       },

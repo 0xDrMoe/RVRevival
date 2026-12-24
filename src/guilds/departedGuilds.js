@@ -11,6 +11,7 @@
 // login that sees no servers) from marking most servers as gone at once.
 
 import { inTransaction } from "../storage/database.js";
+import { PERSONAL_SCOPE } from "./guildScope.js";
 
 export const DEPARTED_GRACE_DAYS = 30;
 export const PURGE_CHECK_MS = 6 * 60 * 60 * 1000;
@@ -65,7 +66,7 @@ export class DepartedGuilds {
     const ids = new Set();
     for (const table of this.guildTables()) {
       for (const row of this.#db.prepare(`SELECT DISTINCT guild_id FROM ${table}`).all()) {
-        if (row.guild_id) {
+        if (row.guild_id && String(row.guild_id) !== PERSONAL_SCOPE) {
           ids.add(String(row.guild_id));
         }
       }

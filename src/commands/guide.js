@@ -10,7 +10,7 @@
 // Every button and menu carries the page it leads to, so they keep working
 // after a restart.
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, SlashCommandBuilder, StringSelectMenuBuilder } from "discord.js";
 import { aiReady } from "../config.js";
 import { GUIDE } from "../dashboard/public/guide.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -18,6 +18,7 @@ import { result, Status } from "../logs/actionLog.js";
 import { block, card, cardSize, clip, fold, folds, MAX_CARD_TEXT, MAX_FOLD_LABEL, sendCard, withFlags } from "../messages/cards.js";
 import { linkCommands } from "./commandMentions.js";
 import { withDescription } from "./moderation.js";
+import { worksAnywhere } from "./anywhere.js";
 
 const COMMAND_NAME = "guide";
 const PREFIX = "guide:";
@@ -432,7 +433,7 @@ const HELP_COMMAND_NAME = "help";
 
 export function buildGuideCommandData(name = COMMAND_NAME) {
   const descriptionKey = name === HELP_COMMAND_NAME ? "helpAliasCommandDescription" : "guideCommandDescription";
-  return withDescription(new SlashCommandBuilder().setName(name).setContexts(InteractionContextType.Guild), descriptionKey)
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName(name)), descriptionKey)
     .addStringOption((option) => withDescription(option.setName("topic"), "guideTopicOptionDescription").setAutocomplete(true).setMaxLength(100))
     .toJSON();
 }

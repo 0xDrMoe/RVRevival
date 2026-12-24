@@ -9,7 +9,7 @@
 // Everyone can use them. Nothing is saved.
 
 import { readFileSync } from "node:fs";
-import { InteractionContextType, MessageFlags, SlashCommandBuilder, version as discordJsVersion } from "discord.js";
+import { MessageFlags, SlashCommandBuilder, version as discordJsVersion } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { CHANGELOG } from "../dashboard/public/changelog.js";
 import { plainText } from "../dashboard/public/pageMeta.js";
@@ -20,6 +20,7 @@ import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { beside, block, buttonRow, card, clip, divider, fold, folds, linkButton, sendCard, thumbnail, withFlags } from "../messages/cards.js";
 import { withDescription } from "./moderation.js";
+import { worksAnywhere } from "./anywhere.js";
 
 // How many of the latest version's changes show without opening the fold, and
 // how much text the rest may take.
@@ -30,15 +31,13 @@ const MORE_CHANGES_LIMIT = 1500;
 const BOT_VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
 
 export function buildBotInfoCommandData() {
-  return withDescription(new SlashCommandBuilder().setName("botinfo"), "botInfoCommandDescription")
-    .setContexts(InteractionContextType.Guild)
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName("botinfo")), "botInfoCommandDescription")
     .addBooleanOption((option) => withDescription(option.setName("private"), "infoPrivateOptionDescription"))
     .toJSON();
 }
 
 export function buildPingCommandData() {
-  return withDescription(new SlashCommandBuilder().setName("ping"), "pingCommandDescription")
-    .setContexts(InteractionContextType.Guild)
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName("ping")), "pingCommandDescription")
     .toJSON();
 }
 

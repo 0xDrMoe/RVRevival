@@ -373,6 +373,32 @@ describe("quotes in Discord", () => {
     expect(render).toHaveBeenCalledWith(expect.objectContaining({ text: "Pineapple belongs on pizza", mark: "Rabble · #1" }), DEFAULT_STYLE);
   });
 
+  it("makes a card outside a server with the bot, and saves nothing there", async () => {
+    // A DM, or a server the bot isn't in, for people who added it to their account.
+    const outside = (extra = {}) => fakeInteraction(guild, { targetMessage: fakeMessage(guild), inCachedGuild: () => false, guild: null, guildId: null, member: null, channel: null, ...extra });
+    const interaction = outside();
+    const outcome = await quotes.makeFromMessage(interaction);
+    expect(outcome.status).toBe("success");
+    expect(render).toHaveBeenCalledWith(expect.objectContaining({ text: "Pineapple belongs on pizza", mark: "Rabble" }), expect.anything());
+    const reply = interaction.editReply.mock.calls.at(-1)[0];
+    expect(reply.files).toHaveLength(1);
+    expect(reply.components).toBeUndefined();
+    expect(reply.allowedMentions).toEqual({ parse: [] });
+    expect(store.count(GUILD_ID)).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM quotes").get().n).toBe(0);
+
+    // People who asked not to be quoted can't be quoted anywhere.
+    clock += MAKE_COOLDOWN_MS;
+    store.optOut(AUTHOR_ID);
+    expect((await quotes.makeFromMessage(outside())).key).toBe("quoteOptedOut");
+    store.optIn(AUTHOR_ID);
+
+    const empty = outside();
+    empty.targetMessage.content = "";
+    expect((await quotes.makeFromMessage(empty)).key).toBe("quoteNoText");
+    expect(db.prepare("SELECT COUNT(*) AS n FROM quotes").get().n).toBe(0);
+  });
+
   it("refuses quotes the server or the member doesn't allow", async () => {
     const tryIt = async (options, setup = {}) => {
       if (options) {

@@ -95,7 +95,8 @@ describe("command rules", () => {
       expect(registeredCommandData(ban.data.toJSON())).not.toHaveProperty("default_member_permissions");
       expect(registeredCommandData(ban.data.toJSON())).toMatchObject({ name: "ban" });
       expect(registeredCommandData(antinuke.data.toJSON()).default_member_permissions).toBe(String(PermissionFlagsBits.Administrator));
-      expect(registeredCommandData(rank.data.toJSON())).toEqual(rank.data.toJSON());
+      // Nothing else changes, but a command that doesn't say where it can be installed is for servers only.
+      expect(registeredCommandData(rank.data.toJSON())).toEqual({ ...rank.data.toJSON(), integration_types: [0] });
       // The bot still knows what each command needs.
       expect(commandPermission(ban)).toBe(PermissionFlagsBits.BanMembers);
     });

@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.59.0",
+    date: "2026-12-24",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "A set of commands now works anywhere for people who added Rabble to their own account, in DMs and in servers that don't have Rabble: `/remind`, `/userinfo`, `/whois`, `/avatar`, `/timestamp`, `/time`, `/coinflip`, `/roll`, `/choose`, `/8ball`, `/guide`, `/help`, `/botinfo`, `/ping` and `/mydata`.",
+          "**Make it a quote** makes a quote card anywhere. Outside a server with Rabble the card is posted and nothing is saved.",
+          "Reminders set outside a server with Rabble are your own list and always arrive by DM.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["Commands that need Rabble in the server are no longer offered in servers that don't have it."],
+      },
+    ],
+  },
+  {
     version: "3.58.0",
     date: "2026-12-24",
     changes: [

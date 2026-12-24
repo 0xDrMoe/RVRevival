@@ -127,6 +127,7 @@ import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } 
 import { backupSettings, createBackupScheduler, DEFAULT_BACKUP_DIR, DEFAULT_KEEP_DAYS } from "./storage/backups.js";
 import { createOffsiteUploader, offsiteSettings } from "./storage/offsite.js";
 import { autoRegisterOn, commandPayload, registrationPayload, syncCommands } from "./commands/registration.js";
+import { serverOnlyCommandData } from "./permissions/commandRules.js";
 import { createDeveloperCommandSync } from "./commands/developerCommands.js";
 import { createDeveloperCheck } from "./dashboard/developer.js";
 import { AuditHistory } from "./audit/history.js";
@@ -866,7 +867,7 @@ async function start() {
       // Registers the slash commands again when they changed since the last
       // registration (commands/registration.js). A custom bot keeps its own
       // record, under its server's name.
-      syncCommands({ application: readyClient.application, health: isCustom ? customHealth(botHealth, CUSTOM_GUILD_ID) : botHealth, logger, payload: registrationPayload(logger), auto: isCustom || autoRegisterOn() }).catch((error) =>
+      syncCommands({ application: readyClient.application, health: isCustom ? customHealth(botHealth, CUSTOM_GUILD_ID) : botHealth, logger, payload: isCustom ? registrationPayload(logger).map(serverOnlyCommandData) : registrationPayload(logger), auto: isCustom || autoRegisterOn() }).catch((error) =>
         logger.error("Couldn't check the slash command registration", { error }),
       );
       // The developer-only commands, in the servers a developer is in.
@@ -878,7 +879,9 @@ async function start() {
       if (interaction.isChatInputCommand() && !isCustom) {
         countSafely("command count", () => botStats.countCommand());
       }
-      if (interaction.guildId && (interaction.isChatInputCommand() || interaction.isContextMenuCommand())) {
+      // Only servers that have the bot: a command can also come from someone who
+      // added it to their own account, in a server that hasn't (commands/anywhere.js).
+      if (interaction.inCachedGuild() && (interaction.isChatInputCommand() || interaction.isContextMenuCommand())) {
         countSafely("command usage", () => commandUsage.count(interaction.guildId, commandUsageName(interaction)));
         if (!isCustom && isSetupCommand(commandUsageName(interaction))) {
           countSafely("server growth", () => serverGrowth.setUp(interaction.guildId));

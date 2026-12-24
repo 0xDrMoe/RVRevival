@@ -3106,7 +3106,7 @@
   "userInfoServerTag": "Server-Tag",
   "userInfoServerTagHere": "der Tag dieses Servers",
   "myData_voiceTime": "Sprachzeit-Summen (eine pro Server)",
-  "installNudgeHere": "🦋 **Rabble ist noch nicht auf diesem Server.** Du hast Rabble zu deinem eigenen Konto hinzugefügt und siehst deshalb seine Befehle, aber die meisten brauchen Rabble auf dem Server. Füge es einem Server hinzu, den du verwaltest: Moderation, Tickets, Level, Protokolle und ein Dashboard, um alles einzurichten.",
+  "installNudgeHere": "🦋 **Rabble ist noch nicht auf diesem Server.** Du nutzt es über dein eigenes Konto, wo nur wenige Befehle funktionieren. Füge es einem Server hinzu, den du verwaltest, für alles andere: Moderation, Tickets, Level, Protokolle und ein Dashboard, um alles einzurichten.",
   "installNudgeText": "🦋 **Füge Rabble einem Server hinzu, um alles zu nutzen.** Du hast Rabble zu deinem eigenen Konto hinzugefügt. Auf einem Server kann es viel mehr: Moderation, Tickets, Level, Protokolle und ein Dashboard, um alles einzurichten.",
   "installNudgeRare": "Du siehst diesen Hinweis höchstens einmal pro Woche.",
   "installNudgeAdd": "Rabble zu einem Server hinzufügen",

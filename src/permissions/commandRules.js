@@ -28,7 +28,7 @@
 // MOD_ROLE_COMMANDS) the mod role. Commands that need Administrator keep
 // Discord's own gate. Limits a server adds under Integrations still apply.
 
-import { PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { ApplicationIntegrationType, InteractionContextType, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { moderatorRoleIds } from "../moderation/checks.js";
 import { Setting } from "../settings/guildSettings.js";
 
@@ -99,12 +99,33 @@ export function commandPermission(command) {
 // Administrator. Discord would otherwise block members before the bot can
 // apply the server's own roles (see the top of the file).
 export function registeredCommandData(data) {
+  return serverInstallByDefault(withoutMemberPermission(data));
+}
+
+function withoutMemberPermission(data) {
   const bits = data?.default_member_permissions;
   if (bits === undefined || bits === null || (BigInt(bits) & PermissionFlagsBits.Administrator) !== 0n) {
     return data;
   }
   const { default_member_permissions: _dropped, ...rest } = data;
   return rest;
+}
+
+// A command that doesn't say where it can be installed is for servers only.
+// Left out, Discord would offer it to people who added the bot to their own
+// account too, in servers where it can't work. The few that work anywhere
+// say so themselves (commands/anywhere.js).
+function serverInstallByDefault(data) {
+  if (!data || Array.isArray(data.integration_types)) {
+    return data;
+  }
+  return { ...data, integration_types: [ApplicationIntegrationType.GuildInstall] };
+}
+
+// For a server's own custom bot: every command only in servers, since that
+// bot belongs to one server and isn't added to accounts.
+export function serverOnlyCommandData(data) {
+  return { ...data, integration_types: [ApplicationIntegrationType.GuildInstall], contexts: [InteractionContextType.Guild] };
 }
 
 export function roleModeOf(command) {

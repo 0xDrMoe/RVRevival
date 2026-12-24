@@ -29,7 +29,7 @@ import { KeyedLock } from "../utils/keyedLock.js";
 import { createRateLimiter } from "../utils/rateLimits.js";
 import { readableText, renderQuoteCard } from "./card.js";
 import { QuoteGifError, renderQuoteGif } from "./gif.js";
-import { canRemoveQuote, canRestyleQuote, normalizeQuoteOptions, quoteAccess } from "./options.js";
+import { canRemoveQuote, canRestyleQuote, DEFAULT_QUOTE_OPTIONS, normalizeQuoteOptions, quoteAccess } from "./options.js";
 import { QuoteError, QuoteVia } from "./quoteStore.js";
 import { FONT_NAMES, FONTS, normalizeStyle, shownStyle, THEME_NAMES, themesFor } from "./style.js";
 
@@ -335,9 +335,46 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
   // --- Making quotes ---------------------------------------------------------------
 
   // The Make it a quote app, on `interaction.targetMessage`.
+  // Make it a quote outside a server that has Rabble (a DM, or a server
+  // without it, for people who added Rabble to their account): the card is
+  // drawn and posted, and nothing is saved. There is no quote book, number
+  // or buttons there. People who opted out still can't be quoted.
+  async function makeLooseCard(interaction) {
+    const message = interaction.targetMessage;
+    const author = message.author;
+    if (author.id !== interaction.user.id && store.isOptedOut(author.id)) {
+      return answer(interaction, Status.REFUSED, "quoteOptedOut");
+    }
+    const content = messageText(message);
+    const shown = readableText(content, namesIn(null));
+    if (!shown) {
+      return answer(interaction, Status.REFUSED, "quoteNoText");
+    }
+    if (await tooSoon(interaction)) {
+      return result(Status.REFUSED, "quoteTooFast");
+    }
+    await interaction.deferReply();
+    const details = authorDetails(author, null);
+    const style = shownStyle(normalizeStyle(null, DEFAULT_QUOTE_OPTIONS.style), false);
+    let png = null;
+    try {
+      png = await render({ text: shown, name: details.name, username: details.username, mark: BOT_NAME, avatarUrl: details.avatar }, style);
+    } catch (error) {
+      logger?.warn("Couldn't draw a quote card", { error });
+    }
+    if (!png) {
+      return answer(interaction, Status.FAILED, "unexpected");
+    }
+    await interaction.editReply({
+      files: [new AttachmentBuilder(png, { name: "quote.png", description: `${details.name}: ${shown}`.slice(0, 1024) })],
+      allowedMentions: { parse: [] },
+    });
+    return { status: Status.SUCCESS, note: "Made a quote card outside a server with the bot (not saved)." };
+  }
+
   async function makeFromMessage(interaction) {
     if (!interaction.inCachedGuild()) {
-      return answer(interaction, Status.REFUSED, "guildOnly");
+      return makeLooseCard(interaction);
     }
     const guild = interaction.guild;
     const options = optionsFor(guild.id);

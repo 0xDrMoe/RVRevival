@@ -8,6 +8,11 @@
 // servers are dropped (scopeClientEvents) and the schedulers skip their rows.
 // Until then (tests, `npm run register`) every server is served.
 
+// The "server" of things a person keeps outside any server that has the bot
+// (reminders set in a DM, commands/remind.js). Never a real server ID. Rabble
+// itself looks after it, and it is never cleaned up as a server the bot left.
+export const PERSONAL_SCOPE = "0";
+
 let serves = () => true;
 
 // `test(guildId)` → whether this process looks after that server.

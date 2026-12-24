@@ -9,9 +9,10 @@
 // and nothing the member typed can ping anyone.
 
 import { randomInt as cryptoRandomInt } from "node:crypto";
-import { escapeMarkdown, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { escapeMarkdown, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { worksAnywhere } from "./anywhere.js";
 import { withDescription } from "./moderation.js";
 
 export const DICE_LIMITS = Object.freeze({ count: 100, sides: 1000, modifier: 1000 });
@@ -21,29 +22,28 @@ const ROLLS_SHOWN = 50;
 // The classic answers: eightBall_1..eightBall_<n> in the translations.
 export const EIGHT_BALL_ANSWERS = 20;
 
-const contexts = [InteractionContextType.Guild];
 
 export function buildCoinflipCommandData() {
-  return withDescription(new SlashCommandBuilder().setName("coinflip"), "coinflipCommandDescription").setContexts(...contexts).toJSON();
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName("coinflip")), "coinflipCommandDescription").toJSON();
 }
 
 export function buildRollCommandData() {
-  return withDescription(new SlashCommandBuilder().setName("roll"), "rollCommandDescription")
-    .setContexts(...contexts)
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName("roll")), "rollCommandDescription")
+    
     .addStringOption((option) => withDescription(option.setName("dice"), "rollDiceOptionDescription").setMaxLength(20))
     .toJSON();
 }
 
 export function buildChooseCommandData() {
-  return withDescription(new SlashCommandBuilder().setName("choose"), "chooseCommandDescription")
-    .setContexts(...contexts)
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName("choose")), "chooseCommandDescription")
+    
     .addStringOption((option) => withDescription(option.setName("options"), "chooseOptionsOptionDescription").setRequired(true).setMaxLength(1000))
     .toJSON();
 }
 
 export function buildEightBallCommandData() {
-  return withDescription(new SlashCommandBuilder().setName("8ball"), "eightBallCommandDescription")
-    .setContexts(...contexts)
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName("8ball")), "eightBallCommandDescription")
+    
     .addStringOption((option) => withDescription(option.setName("question"), "eightBallQuestionOptionDescription").setRequired(true).setMaxLength(300))
     .toJSON();
 }

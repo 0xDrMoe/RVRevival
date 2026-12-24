@@ -8,16 +8,17 @@
 // One time zone per person, for every server. /remind set at, /timestamp and
 // /userinfo use it too. /mydata lists and deletes it.
 
-import { InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { findTimeZone, localTime, noTimeZones, suggestTimeZones, utcOffsetLabel } from "../members/timeZones.js";
 import { withDescription } from "./moderation.js";
+import { worksAnywhere } from "./anywhere.js";
 
 const COMMAND_NAME = "time";
 
 export function buildTimeCommandData() {
-  return withDescription(new SlashCommandBuilder().setName(COMMAND_NAME).setContexts(InteractionContextType.Guild), "timeCommandDescription")
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName(COMMAND_NAME)), "timeCommandDescription")
     .addSubcommand((sub) =>
       withDescription(sub.setName("set"), "timeSetDescription").addStringOption((option) =>
         withDescription(option.setName("timezone"), "timeZoneOptionDescription").setRequired(true).setAutocomplete(true).setMaxLength(64),
