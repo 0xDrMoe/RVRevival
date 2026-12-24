@@ -38,7 +38,7 @@ try {
   console.log(`\nDone: ${summary.created} created, ${summary.updated} changed${dryRun ? " (dry run: nothing was changed)" : ""}.`);
   if (summary.warnings.length) console.log(`${summary.warnings.length} warning(s) above, marked with !`);
   if (!dryRun && summary.supporterRoleId) {
-    console.log(`\nAdd these to .env so Rabble gives Pro members their role, then pm2 restart rv-bot:\nSUPPORT_GUILD_ID=${guildId}\nSUPPORTER_ROLE_ID=${summary.supporterRoleId}`);
+    console.log(`\nAdd these to .env so Rabble gives Pro members their role, then pm2 restart rabble-bot:\nSUPPORT_GUILD_ID=${guildId}\nSUPPORTER_ROLE_ID=${summary.supporterRoleId}`);
   }
 } catch (error) {
   console.error(`\n${error instanceof SetupError ? error.message : `Setup stopped: ${error.message}`}`);

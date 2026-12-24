@@ -171,8 +171,8 @@ describe("layout routes", () => {
   async function login() {
     const start = await app.inject({ method: "GET", url: "/auth/login" });
     const state = new URL(start.headers.location).searchParams.get("state");
-    const callback = await app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}`, cookies: { rv_oauth_state: start.cookies.find((cookie) => cookie.name === "rv_oauth_state").value } });
-    return { rv_session: callback.cookies.find((cookie) => cookie.name === "rv_session").value };
+    const callback = await app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}`, cookies: { rabble_oauth_state: start.cookies.find((cookie) => cookie.name === "rabble_oauth_state").value } });
+    return { rabble_session: callback.cookies.find((cookie) => cookie.name === "rabble_session").value };
   }
   const send = (cookies, method, url, payload) => app.inject({ method, url, cookies, payload, headers: { origin: ORIGIN } });
 

@@ -331,15 +331,19 @@ function contactHtml(contact) {
   }
   return text;
 }
-const SESSION_COOKIE = "rv_session";
-const STATE_COOKIE = "rv_oauth_state";
+const SESSION_COOKIE = "rabble_session";
+// The cookie's name before 3.57.2. Still read so nobody was logged out by the
+// rename; logins last 7 days, so this can go any time after January 2027.
+const LEGACY_SESSION_COOKIE = "rv_session";
+const sessionTokenOf = (request) => request.cookies[SESSION_COOKIE] ?? request.cookies[LEGACY_SESSION_COOKIE];
+const STATE_COOKIE = "rabble_oauth_state";
 // Where to go after logging in: a transcript link opened while logged out, or
 // the Pro page a visitor pressed Subscribe on. Only these exact shapes, so a
 // link can never send someone to another site.
-const NEXT_COOKIE = "rv_next";
+const NEXT_COOKIE = "rabble_next";
 // Set while someone is adding the bot through /invite, so backing out of
 // Discord's page isn't reported as a failed login.
-const INVITE_COOKIE = "rv_invite";
+const INVITE_COOKIE = "rabble_invite";
 // Also a server's own page right after the bot was added to it (see /auth/callback).
 export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare|\?back=\d{17,20})?|\/g\/\d{17,20}\?added=1)$/;
 const ADDED_NEXT = /^\/g\/\d{17,20}\?added=1$/;
@@ -820,7 +824,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   function loginTroubled(request, reply, reason, { inviting, loginError } = {}) {
     const guildId = DISCORD_ID.test(request.query?.guild_id ?? "") ? request.query.guild_id : null;
     logger.warn("Dashboard login failed", { reason, inviting, addedTo: guildId, error: loginError });
-    const loggedIn = Boolean(sessions.get(request.cookies[SESSION_COOKIE]));
+    const loggedIn = Boolean(sessions.get(sessionTokenOf(request)));
     if (!guildId) {
       // Still logged in from before (the same trip arriving twice, say): no error to show.
       return reply.redirect(loggedIn ? "/servers" : "/?login=failed");
@@ -858,7 +862,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     }
     // Logging in again replaces this browser's old login instead of leaving it behind.
     // (Its Discord token isn't revoked: Discord may end the new one with it.)
-    sessions.delete(request.cookies[SESSION_COOKIE]);
+    sessions.delete(sessionTokenOf(request));
     const sessionToken = sessions.create({
       userId: user.id,
       username: user.global_name ?? user.username,
@@ -867,6 +871,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       expiresInSeconds: token.expiresInSeconds,
     });
     reply.setCookie(SESSION_COOKIE, sessionToken, { ...cookieOptions, maxAge: SESSION_DAYS * 24 * 60 * 60 });
+    reply.clearCookie(LEGACY_SESSION_COOKIE, cookieOptions);
     logger.info("Dashboard login", { userId: user.id });
     const next = request.unsignCookie(request.cookies[NEXT_COOKIE] ?? "");
     reply.clearCookie(NEXT_COOKIE, cookieOptions);
@@ -887,13 +892,14 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   });
 
   app.post("/auth/logout", async (request, reply) => {
-    const token = request.cookies[SESSION_COOKIE];
+    const token = sessionTokenOf(request);
     const session = sessions.get(token);
     if (session) {
       await discord.revokeToken(session.accessToken);
     }
     sessions.delete(token);
     reply.clearCookie(SESSION_COOKIE, cookieOptions);
+    reply.clearCookie(LEGACY_SESSION_COOKIE, cookieOptions);
     return { ok: true };
   });
 
@@ -910,7 +916,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   }
 
   function requireSession(request, reply, { page = false } = {}) {
-    const token = request.cookies[SESSION_COOKIE];
+    const token = sessionTokenOf(request);
     const session = sessions.get(token);
     if (!session) {
       if (page) {
@@ -973,6 +979,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       if (error instanceof DiscordApiError && error.status === 401) {
         sessions.delete(session.token);
         reply.clearCookie(SESSION_COOKIE, cookieOptions);
+        reply.clearCookie(LEGACY_SESSION_COOKIE, cookieOptions);
         return reply.code(401).send({ error: "login" });
       }
       throw error;
@@ -1344,7 +1351,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   app.get("/api/me", async (request, reply) => {
     // Public pages ask "is anyone logged in?" on every visit. A visitor gets
     // a plain 200 there instead of a 401, which browsers log as an error.
-    if (request.query?.quiet === "1" && !sessions.get(request.cookies[SESSION_COOKIE])) {
+    if (request.query?.quiet === "1" && !sessions.get(sessionTokenOf(request))) {
       return { anonymous: true };
     }
     const session = requireSession(request, reply);
@@ -2235,7 +2242,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   app.get("/transcripts/:id/:number", async (request, reply) => {
     // Link readers never log in, so they'd only see Discord's login page.
-    if (!sessions.get(request.cookies[SESSION_COOKIE]) && isLinkPreviewAgent(request.headers["user-agent"])) {
+    if (!sessions.get(sessionTokenOf(request)) && isLinkPreviewAgent(request.headers["user-agent"])) {
       return sendTranscriptPreview(request, reply);
     }
     const access = await requireGuild(request, reply, { page: true });
@@ -3304,7 +3311,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   registerCounterRoutes(app, { discord, guildSettings, requireGuild, logAction });
 
   registerLayoutRoutes(app, { layouts, requireSession });
-  registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(request.cookies[SESSION_COOKIE]) });
+  registerSecretRoutes(app, { secrets, requireSession, currentSession: (request) => sessions.get(sessionTokenOf(request)) });
   registerStickyRoutes(app, { discord, stickies, requireGuild, logAction, POSTABLE, discordRefused });
   registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGuild, logAction, POSTABLE, discordRefused, testLimiter, logger });
 

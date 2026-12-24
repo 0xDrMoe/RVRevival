@@ -13,9 +13,14 @@ const SESSION_MS = SESSION_DAYS * 24 * 60 * 60 * 1000;
 
 const hash = (token) => createHash("sha256").update(token).digest("hex");
 
+// The label the key is derived with. It is the dashboard's old pm2 name and must
+// never change: a new label gives a new key, and everything made with the old
+// one (saved logins, downloaded settings backups) would stop being readable.
+const KEY_LABEL = "rv-dashboard";
+
 // AES-256-GCM: "iv.tag.ciphertext", each base64url.
 function encryptor(secret) {
-  const key = Buffer.from(hkdfSync("sha256", secret, "rv-dashboard", "access-token", 32));
+  const key = Buffer.from(hkdfSync("sha256", secret, KEY_LABEL, "access-token", 32));
   return {
     encrypt(text) {
       const iv = randomBytes(12);

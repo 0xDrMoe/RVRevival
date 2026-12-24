@@ -3,7 +3,7 @@
 //
 // The server's owner pastes the bot's token on the dashboard (Custom bot
 // page). It is checked with Discord, encrypted (vault.js) and saved here. The
-// custom bot runner (runner.js, pm2 app rv-custom) starts one bot process per
+// custom bot runner (runner.js, pm2 app rabble-custom) starts one bot process per
 // enabled row whose server has Pro; that process reports in every minute
 // (heartbeat). While it is running and in its server, it looks after that
 // server and Rabble steps back there (guilds/guildScope.js); if it stops,

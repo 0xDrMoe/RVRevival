@@ -112,17 +112,17 @@ describe("dashboard", () => {
   // Logs in through Discord (faked) and returns the session cookie header.
   async function login() {
     const start = await app.inject({ method: "GET", url: "/auth/login" });
-    const stateCookie = start.cookies.find((cookie) => cookie.name === "rv_oauth_state");
+    const stateCookie = start.cookies.find((cookie) => cookie.name === "rabble_oauth_state");
     const state = new URL(start.headers.location).searchParams.get("state");
     const callback = await app.inject({
       method: "GET",
       url: `/auth/callback?code=abc&state=${state}`,
-      cookies: { rv_oauth_state: stateCookie.value },
+      cookies: { rabble_oauth_state: stateCookie.value },
     });
     expect(callback.headers.location).toBe("/servers");
-    const session = callback.cookies.find((cookie) => cookie.name === "rv_session");
+    const session = callback.cookies.find((cookie) => cookie.name === "rabble_session");
     expect(session).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax" });
-    return { rv_session: session.value };
+    return { rabble_session: session.value };
   }
 
   const write = (cookies, method, url, payload) =>
@@ -146,11 +146,11 @@ describe("dashboard", () => {
     const first = await login();
     const start = await app.inject({ method: "GET", url: "/auth/login" });
     const state = new URL(start.headers.location).searchParams.get("state");
-    const stateCookie = start.cookies.find((cookie) => cookie.name === "rv_oauth_state");
+    const stateCookie = start.cookies.find((cookie) => cookie.name === "rabble_oauth_state");
     await app.inject({
       method: "GET",
       url: `/auth/callback?code=abc&state=${state}`,
-      cookies: { ...first, rv_oauth_state: stateCookie.value },
+      cookies: { ...first, rabble_oauth_state: stateCookie.value },
     });
     expect((await app.inject({ method: "GET", url: "/api/me", cookies: first })).statusCode).toBe(401);
   });
@@ -383,21 +383,30 @@ describe("dashboard", () => {
 
   it("refuses a login whose state doesn't match", async () => {
     const start = await app.inject({ method: "GET", url: "/auth/login" });
-    const stateCookie = start.cookies.find((cookie) => cookie.name === "rv_oauth_state");
+    const stateCookie = start.cookies.find((cookie) => cookie.name === "rabble_oauth_state");
     const callback = await app.inject({
       method: "GET",
       url: "/auth/callback?code=abc&state=forged",
-      cookies: { rv_oauth_state: stateCookie.value },
+      cookies: { rabble_oauth_state: stateCookie.value },
     });
     expect(callback.headers.location).toBe("/?login=failed");
-    expect(callback.cookies.some((cookie) => cookie.name === "rv_session" && cookie.value)).toBe(false);
+    expect(callback.cookies.some((cookie) => cookie.name === "rabble_session" && cookie.value)).toBe(false);
     expect(discord.exchangeCode).not.toHaveBeenCalled();
   });
 
   it("needs a login for the API", async () => {
     expect((await app.inject({ method: "GET", url: "/api/me" })).statusCode).toBe(401);
-    const wrong = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}`, cookies: { rv_session: "made-up" } });
+    const wrong = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}`, cookies: { rabble_session: "made-up" } });
     expect(wrong.statusCode).toBe(401);
+  });
+
+  it("still reads a login cookie saved under its old name", async () => {
+    const { rabble_session: token } = await login();
+    const old = await app.inject({ method: "GET", url: "/api/me", cookies: { rv_session: token } });
+    expect(old.statusCode).toBe(200);
+    const out = await write({ rv_session: token }, "POST", "/auth/logout");
+    expect(out.cookies.filter((cookie) => !cookie.value).map((cookie) => cookie.name).sort()).toEqual(["rabble_session", "rv_session"]);
+    expect((await app.inject({ method: "GET", url: "/api/me", cookies: { rv_session: token } })).statusCode).toBe(401);
   });
 
   it("only opens servers the person manages and the bot is in", async () => {
@@ -1264,11 +1273,11 @@ describe("dashboard", () => {
     const start = await app.inject({ method: "GET", url: `/auth/login?next=${encodeURIComponent(`/transcripts/${GUILD_ID}/1`)}` });
     const cookie = (name) => start.cookies.find((entry) => entry.name === name).value;
     const state = new URL(start.headers.location).searchParams.get("state");
-    const back = await app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}`, cookies: { rv_oauth_state: cookie("rv_oauth_state"), rv_next: cookie("rv_next") } });
+    const back = await app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}`, cookies: { rabble_oauth_state: cookie("rabble_oauth_state"), rabble_next: cookie("rabble_next") } });
     expect(back.headers.location).toBe(`/transcripts/${GUILD_ID}/1`);
     // Only transcript pages can be the way back.
     const sneaky = await app.inject({ method: "GET", url: `/auth/login?next=${encodeURIComponent("https://evil.example.com")}` });
-    expect(sneaky.cookies.find((entry) => entry.name === "rv_next")).toBeUndefined();
+    expect(sneaky.cookies.find((entry) => entry.name === "rabble_next")).toBeUndefined();
 
     const cookies = await login();
     const page = await app.inject({ method: "GET", url: `/transcripts/${GUILD_ID}/1`, cookies });
@@ -1337,7 +1346,7 @@ describe("dashboard", () => {
     expect(browser.statusCode).toBe(302);
     expect(browser.headers.location).toBe(`/auth/login?next=${encodeURIComponent(`/transcripts/${GUILD_ID}/1?k=${key}`)}`);
     const start = await app.inject({ method: "GET", url: browser.headers.location });
-    expect(start.cookies.find((entry) => entry.name === "rv_next")).toBeDefined();
+    expect(start.cookies.find((entry) => entry.name === "rabble_next")).toBeDefined();
 
     // Logged in, even with a link reader's user agent: the transcript, and the dashboard's link carries the key.
     const cookies = await login();
@@ -2604,7 +2613,7 @@ describe("dashboard helpers", () => {
 
 describe("settings shared between the bot and the dashboard", () => {
   it("picks up changes another process saved", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "rumbleverse-shared-"));
+    const folder = await mkdtemp(join(tmpdir(), "rabble-shared-"));
     const file = join(folder, "bot.db");
     const botDb = openDatabase(file);
     const dashboardDb = openDatabase(file);

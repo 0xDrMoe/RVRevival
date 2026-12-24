@@ -1,6 +1,6 @@
 // Runs every custom bot (Pro): one bot process (src/index.js with
 // CUSTOM_BOT_GUILD_ID) per enabled custom bot whose server has Pro. Started
-// as its own pm2 app (`npm run custom`, pm2 name rv-custom) next to rv-bot.
+// as its own pm2 app (`npm run custom`, pm2 name rabble-custom) next to rabble-bot.
 //
 // Every RECHECK_MS it starts bots that were added or turned on, and stops
 // bots that were removed, turned off, or whose server no longer has Pro. A

@@ -242,10 +242,10 @@ describe("the Pro page's tiers", () => {
 
   async function login() {
     const begin = await app.inject({ method: "GET", url: "/auth/login" });
-    const stateCookie = begin.cookies.find((cookie) => cookie.name === "rv_oauth_state");
+    const stateCookie = begin.cookies.find((cookie) => cookie.name === "rabble_oauth_state");
     const state = new URL(begin.headers.location).searchParams.get("state");
-    const callback = await app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}`, cookies: { rv_oauth_state: stateCookie.value } });
-    return { rv_session: callback.cookies.find((cookie) => cookie.name === "rv_session").value };
+    const callback = await app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}`, cookies: { rabble_oauth_state: stateCookie.value } });
+    return { rabble_session: callback.cookies.find((cookie) => cookie.name === "rabble_session").value };
   }
   const send = (cookies, method, url, payload) => app.inject({ method, url, cookies, payload, headers: { origin: URL_ORIGIN } });
   const hook = (body) => {

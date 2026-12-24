@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.57.2",
+    date: "2026-12-24",
+    changes: [
+      {
+        title: "Changed",
+        items: ["The dashboard's login cookies have new names, listed in the **Privacy Policy**. Nobody is logged out by the change."],
+      },
+    ],
+  },
+  {
     version: "3.57.1",
     date: "2026-12-24",
     changes: [

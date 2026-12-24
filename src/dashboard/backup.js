@@ -27,6 +27,10 @@ export const BACKUP_VERSION = 2;
 // checksum (they never had one).
 export const LEGACY_FORMAT = "rvrevival-settings";
 export const LEGACY_VERSION = 1;
+// The label the key is derived with. It is the dashboard's old pm2 name and must
+// never change: a new label gives a new key, and everything made with the old
+// one (saved logins, downloaded settings backups) would stop being readable.
+const KEY_LABEL = "rv-dashboard";
 
 // Upload limits. Real backups are a few KB; these leave plenty of room while
 // keeping a hostile file cheap to refuse.
@@ -92,7 +96,7 @@ export function checksum({ format, version, exportedAt, guild, settings }) {
 // Version 1 files signed the settings as written; version 2 signs them in
 // canonical form.
 function signature(secret, guildId, settings, version = BACKUP_VERSION) {
-  const key = Buffer.from(hkdfSync("sha256", secret, "rv-dashboard", "settings-backup", 32));
+  const key = Buffer.from(hkdfSync("sha256", secret, KEY_LABEL, "settings-backup", 32));
   const body = version === LEGACY_VERSION ? JSON.stringify([LEGACY_FORMAT, LEGACY_VERSION, guildId, settings]) : canonical([BACKUP_FORMAT, BACKUP_VERSION, guildId, settings]);
   return createHmac("sha256", key).update(body).digest("base64url");
 }
