@@ -2,13 +2,14 @@
 // whole panel without running /rolepanel add once per role.
 //
 //   Start      pick a panel to change, create a new one, or delete one (asks first)
-//   Editor     a preview of the panel, its channel, mode and roles, and buttons:
+//   Editor     a preview of the panel, its channel, mode, layout and roles, and buttons:
 //                Add roles      a role menu, to add up to 25 roles at once
 //                Edit a role    pick a role, then set its emoji and button text
 //                Remove roles   pick the roles to take off
 //                Edit message   a form for the title and the text under it
 //                Channel        where the panel is posted
 //                Mode           any number of roles, or only one
+//                Show as        a button per role, or one dropdown
 //                Save           posts the changes (or the new panel)
 //                Cancel         throws every unsaved change away
 //                Delete panel   asks first, then deletes the panel and its message
@@ -37,12 +38,15 @@ import {
 import {
   buildPanelMessage,
   cleanEmoji,
+  layoutOf,
   MAX_DESCRIPTION_LENGTH,
   MAX_LABEL_LENGTH,
   MAX_PANEL_ROLES,
   MAX_TITLE_LENGTH,
+  PanelLayout,
   PanelMode,
   panelsOf,
+  panelTexts,
   roleProblem,
 } from "../community/rolePanels.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -97,6 +101,7 @@ const contentOf = (panel) => ({
   title: panel.title,
   description: panel.description ?? "",
   mode: panel.mode === PanelMode.UNIQUE ? PanelMode.UNIQUE : PanelMode.TOGGLE,
+  layout: layoutOf(panel),
   roles: panel.roles.map((entry) => ({ roleId: entry.roleId, emoji: entry.emoji ?? null, label: entry.label ?? null })),
 });
 
@@ -107,7 +112,7 @@ const roleList = (ids) => ids.map((id) => `<@&${id}>`).join(", ");
 //   guildSettings, logger, forcedLanguage
 //   locks    the KeyedLock /rolepanel uses, so saves and commands take turns
 //   save     (guildId, panels) => saves the server's panels
-//   publish  (panel, guild, emptyText) => the posted panel, or undefined if the bot can't post
+//   publish  (panel, guild, texts) => the posted panel, or undefined if the bot can't post (texts is panelTexts(language))
 //   now      for tests
 export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, locks, save, publish, now = Date.now }) {
   // session ID -> { id, guildId, userId, language, serverLanguage, startChannelId, saved, draft, view, touchedAt }
@@ -148,6 +153,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
       title: translate(session.serverLanguage, "rolePanelWizardDefaultTitle"),
       description: "",
       mode: PanelMode.TOGGLE,
+      layout: PanelLayout.BUTTONS,
       roles: [],
     };
     session.view = View.EDIT;
@@ -204,8 +210,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
     }
 
     const { draft, saved } = session;
-    const emptyText = translate(session.serverLanguage, "rolePanelEmpty");
-    const preview = buildPanelMessage({ id: saved?.id ?? 0, ...draft }, guild, emptyText, accentColor(guildSettings, guild.id)).embeds[0];
+    const preview = buildPanelMessage({ id: saved?.id ?? 0, ...draft }, guild, panelTexts(session.serverLanguage), accentColor(guildSettings, guild.id)).embeds[0];
     const roleLines = draft.roles.map((entry) =>
       [entry.emoji, `<@&${entry.roleId}>`, entry.label ? `· "${entry.label}"` : null].filter(Boolean).join(" "),
     );
@@ -217,6 +222,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
         [
           text("rolePanelWizardChannelLine", { channel: draft.channelId ? `<#${draft.channelId}>` : text("rolePanelWizardNoChannel") }),
           text("rolePanelWizardModeLine", { mode: text(`rolePanelMode_${draft.mode}`) }),
+          text("rolePanelWizardLayoutLine", { layout: text(`rolePanelLayout_${draft.layout}`) }),
           text("rolePanelWizardRolesLine", { count: draft.roles.length, max: MAX_PANEL_ROLES }),
           roleLines.length > 0 ? roleLines.join("\n") : text("rolePanelWizardNoRoles"),
         ].join("\n"),
@@ -291,6 +297,9 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
           button("vchannel", "rolePanelWizardChannelButton"),
           button("mode", "rolePanelWizardModeButton", ButtonStyle.Secondary, false, {
             mode: text(`rolePanelMode_${draft.mode === PanelMode.UNIQUE ? PanelMode.TOGGLE : PanelMode.UNIQUE}`),
+          }),
+          button("layout", "rolePanelWizardLayoutButton", ButtonStyle.Secondary, false, {
+            layout: text(`rolePanelLayout_${draft.layout === PanelLayout.MENU ? PanelLayout.BUTTONS : PanelLayout.MENU}`),
           }),
         ),
         row(
@@ -473,6 +482,11 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
         await show();
         return null;
       }
+      case "layout": {
+        draft.layout = draft.layout === PanelLayout.MENU ? PanelLayout.BUTTONS : PanelLayout.MENU;
+        await show();
+        return null;
+      }
       case "msg": {
         await interaction.showModal(messageForm(session));
         return null;
@@ -644,7 +658,7 @@ export function createRolePanelWizard({ guildSettings, logger, forcedLanguage, l
         ...contentOf(draft),
         messageId: moved ? null : (current?.messageId ?? null),
       };
-      const posted = await publish(panel, guild, translate(session.serverLanguage, "rolePanelEmpty"));
+      const posted = await publish(panel, guild, panelTexts(session.serverLanguage));
       if (!posted) {
         await show([text("rolePanelCannotPost", { channel: `<#${panel.channelId}>` })]);
         return null;

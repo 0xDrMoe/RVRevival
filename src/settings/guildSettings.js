@@ -52,6 +52,7 @@ export const Setting = Object.freeze({
   BOT_AUTOROLES: "botAutoroleIds", // roles given to every new bot, a list of IDs
   AUTOROLES_ON_JOIN: "autorolesOnJoin", // true: give autoroles on join, even before the member accepts the rules (membership screening)
   MILESTONES: "memberMilestones", // member-count milestone posts, { channelId, every, message } (see community/milestones.js)
+  BOOST_THANKS: "boostThanks", // a thank-you posted when a member starts boosting, { channelId, message } (see community/boostThanks.js)
   INVITE_TRACKING: "inviteTracking", // true: remember who invited each new member for /invites (see members/inviteStats.js)
   WELCOME_CARD: "welcomeCard", // true: add a picture card to the welcome message (see community/welcomeCard.js)
   MEMBER_BACKING: "memberBacking", // false: only people who manage the server can put their Pro on it; on by default, members may too (see dashboard/routes/billing.js)

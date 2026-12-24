@@ -194,7 +194,7 @@ const NAV = [
   {
     group: "community",
     pages: [
-      { id: "welcome", icon: "userPlus", tone: "pink", manage: true, on: (s) => Boolean(s.welcomeChannelId || s.welcomeDm || s.welcomeDmEmbed || s.leaveChannelId) },
+      { id: "welcome", icon: "userPlus", tone: "pink", manage: true, on: (s) => Boolean(s.welcomeChannelId || s.welcomeDm || s.welcomeDmEmbed || s.leaveChannelId || s.boostThanks) },
       { id: "roles", icon: "layers", tone: "green", manage: true, on: (s) => Boolean(s.rolePersist?.enabled) || (s.autoroleIds ?? []).length > 0 || (s.rolePanels ?? []).length > 0 },
       { id: "colors", icon: "palette", tone: "purple", manage: true, on: (s) => (s.colorRoles ?? []).length > 0 },
       { id: "country", icon: "globe", tone: "cyan", manage: true, on: (s) => Boolean(s.countryChannelId) },

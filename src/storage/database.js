@@ -1352,6 +1352,18 @@ const MIGRATIONS = [
   (db) => {
     addColumns(db, "message_reports", { category: "TEXT" });
   },
+  // 83: members that staff have stopped from opening tickets (/tickets
+  // block): who did it, when and why. Kept until they're unblocked.
+  `
+  CREATE TABLE IF NOT EXISTS ticket_blocks (
+    guild_id     TEXT    NOT NULL,
+    user_id      TEXT    NOT NULL,
+    moderator_id TEXT    NOT NULL,
+    reason       TEXT,
+    created_at   INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

@@ -49,6 +49,7 @@ const SUBCOMMANDS = [
   ["logs", TestKind.LOGS, "testLogsDescription"],
   ["bump", TestKind.BUMP, "testBumpDescription"],
   ["milestone", TestKind.MILESTONE, "testMilestoneDescription"],
+  ["boost", TestKind.BOOST, "testBoostDescription"],
   ["raid", TestKind.RAID, "testRaidDescription"],
 ];
 const KIND_OF = Object.fromEntries(SUBCOMMANDS.map(([name, kind]) => [name, kind]));

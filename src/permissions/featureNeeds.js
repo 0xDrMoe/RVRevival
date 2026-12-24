@@ -20,6 +20,7 @@ import { normalizeAutomation } from "../channels/automation.js";
 import { normalizeColorOptions } from "../colors/options.js";
 import { normalizeCalendars } from "../events/options.js";
 import { normalizeMilestones } from "../community/milestones.js";
+import { normalizeBoostThanks } from "../community/boostThanks.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeStarboard } from "../community/starboard.js";
 import { Announce, normalizeLeveling } from "../leveling/config.js";
@@ -93,6 +94,10 @@ export function featureNeeds(settings = {}) {
     const milestones = normalizeMilestones(settings[Setting.MILESTONES]);
     if (milestones) {
       add("welcome", POST, milestones.channelId);
+    }
+    const boostThanks = normalizeBoostThanks(settings[Setting.BOOST_THANKS]);
+    if (boostThanks) {
+      add("welcome", POST, boostThanks.channelId);
     }
     if (settings[Setting.INVITE_TRACKING] === true) {
       add("welcome", ["ManageGuild"]);

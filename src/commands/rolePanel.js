@@ -1,7 +1,8 @@
 // The /rolepanel command and its buttons: admins post messages with a button
-// per role, and members click to give themselves the role (or take it away).
+// per role (or one dropdown), and members pick to give themselves the role (or
+// take it away).
 //
-//   /rolepanel create channel:#roles title:<…> description:<…> mode:<…>   post a new, empty panel
+//   /rolepanel create channel:#roles title:<…> description:<…> mode:<…> layout:<…>   post a new, empty panel
 //   /rolepanel add panel:<…> role:@PC emoji:🖥️ label:<…>                  add a button to it
 //   /rolepanel remove panel:<…> role:@PC                                   remove a button
 //   /rolepanel delete panel:<…>                                            delete the panel and its message
@@ -23,17 +24,27 @@ import {
   cleanEmoji,
   CONFIRM_PREFIX,
   confirmId,
+  layoutOf,
   MAX_DESCRIPTION_LENGTH,
   MAX_LABEL_LENGTH,
   MAX_PANEL_ROLES,
   MAX_TITLE_LENGTH,
+  MENU_CONFIRM_PREFIX,
+  MENU_PREFIX,
+  menuConfirmId,
+  panelCheck,
+  PanelLayout,
   PanelMode,
   panelsOf,
+  panelTexts,
   parseButtonId,
   parseConfirmId,
+  parseMenuConfirmId,
+  parseMenuId,
   PickAction,
   publishPanel,
   roleProblem,
+  rolesAtPlaces,
 } from "../community/rolePanels.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { limitOf, limitValues } from "../plans/plans.js";
@@ -42,6 +53,7 @@ import { Setting } from "../settings/guildSettings.js";
 import { accentColor } from "../branding/branding.js";
 import { isPermissionError } from "../utils/discordErrors.js";
 import { KeyedLock } from "../utils/keyedLock.js";
+import { addRoles, removeRoles } from "../utils/memberRoles.js";
 import { createRolePanelWizard, WIZARD_PREFIX } from "./rolePanelWizard.js";
 
 const COMMAND_NAME = "rolepanel";
@@ -87,6 +99,15 @@ export function buildRolePanelCommandData() {
               value: mode,
             })),
           ),
+        )
+        .addStringOption((option) =>
+          withDescription(option.setName("layout"), "rolePanelLayoutOptionDescription").addChoices(
+            ...Object.values(PanelLayout).map((layout) => ({
+              name: translate("en", `rolePanelLayout_${layout}`),
+              name_localizations: discordLocalizations(`rolePanelLayout_${layout}`),
+              value: layout,
+            })),
+          ),
         ),
     )
     .addSubcommand((sub) =>
@@ -117,9 +138,9 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
   const save = (guildId, panels) =>
     panels.length > 0 ? guildSettings.set(guildId, Setting.ROLE_PANELS, panels) : guildSettings.clear(guildId, Setting.ROLE_PANELS);
   // Posts or edits the panel's message; undefined if the bot can't post there.
-  const publish = async (panel, guild, emptyText) => {
+  const publish = async (panel, guild, texts) => {
     try {
-      return await publishPanel(panel, guild, emptyText, accentColor(guildSettings, guild.id));
+      return await publishPanel(panel, guild, texts, accentColor(guildSettings, guild.id));
     } catch (error) {
       if (isPermissionError(error) || error.code === "NO_CHANNEL") {
         return undefined;
@@ -153,7 +174,7 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
     const guild = interaction.guild;
     const guildId = interaction.guildId;
     // Panels in the server's language; the reply in the admin's.
-    const emptyText = translate(pickLanguage(guild.preferredLocale, forcedLanguage), "rolePanelEmpty");
+    const panelWords = panelTexts(pickLanguage(guild.preferredLocale, forcedLanguage));
     const subcommand = interaction.options.getSubcommand();
 
     if (subcommand === "setup") {
@@ -173,6 +194,7 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
           channel: `<#${panel.channelId}>`,
           roles: panel.roles.map((entry) => `<@&${entry.roleId}>`).join(" ") || "-",
           mode: text(`rolePanelMode_${panel.mode}`),
+          layout: text(`rolePanelLayout_${layoutOf(panel)}`),
         }),
       );
       await interaction.reply({ content: lines.join("\n").slice(0, 2000), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
@@ -195,9 +217,10 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
           title: interaction.options.getString("title", true).trim(),
           description: interaction.options.getString("description")?.replace(/\\n/g, "\n").trim() || "",
           mode: interaction.options.getString("mode") === PanelMode.UNIQUE ? PanelMode.UNIQUE : PanelMode.TOGGLE,
+          layout: interaction.options.getString("layout") === PanelLayout.MENU ? PanelLayout.MENU : PanelLayout.BUTTONS,
           roles: [],
         };
-        const posted = await publish(panel, guild, emptyText);
+        const posted = await publish(panel, guild, panelWords);
         if (!posted) {
           return answer(Status.FAILED, "rolePanelCannotPost", { channel: `<#${channel.id}>` });
         }
@@ -252,7 +275,7 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
         }
         next = { ...panel, roles: panel.roles.filter((entry) => entry.roleId !== role.id) };
       }
-      const posted = await publish(next, guild, emptyText);
+      const posted = await publish(next, guild, panelWords);
       if (!posted) {
         return answer(Status.FAILED, "rolePanelCannotPost", { channel: `<#${panel.channelId}>` });
       }
@@ -312,9 +335,7 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
       await member.roles.remove(role.id, "Role panel");
       return ["rolePanelYouLost", values];
     }
-    if (swapped.length > 0) {
-      await member.roles.remove(swapped, "Role panel");
-    }
+    await removeRoles(member, swapped, "Role panel");
     await member.roles.add(role.id, "Role panel");
     return swapped.length > 0
       ? ["rolePanelYouSwapped", { ...values, old: swapped.map((id) => `<@&${id}>`).join(", ") }]
@@ -399,6 +420,146 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
     }
   }
 
+  // The panel's roles a member picked that can still be given, and the ones
+  // that can't any more (deleted, or the bot may no longer give them).
+  function sortPicked(guild, panel, roleIds) {
+    const me = guild.members.me;
+    const onPanel = [...new Set(roleIds)].filter((roleId) => panel.roles.some((entry) => entry.roleId === roleId));
+    const usable = onPanel.filter((roleId) => {
+      const role = guild.roles.cache.get(roleId);
+      return role && !roleProblem(role, { guild, bot: me });
+    });
+    return { usable, broken: onPanel.filter((roleId) => !usable.includes(roleId)) };
+  }
+
+  const mentions = (roleIds) => roleIds.map((id) => `<@&${id}>`).join(", ");
+
+  // Gives and takes the roles, one request each. Returns what to tell the
+  // member (`content`; `broken` are roles that couldn't be changed) and what
+  // the log says (`values`).
+  async function applyMany(member, { add, remove }, language, broken = []) {
+    const removed = await removeRoles(member, remove, "Role panel");
+    const added = await addRoles(member, add, "Role panel");
+    const lines = [
+      added.length > 0 ? translate(language, "rolePanelMenuAdded", { roles: mentions(added) }) : null,
+      removed.length > 0 ? translate(language, "rolePanelMenuRemoved", { roles: mentions(removed) }) : null,
+      added.length + removed.length === 0 ? translate(language, "rolePanelMenuNothing") : null,
+      broken.length > 0 ? translate(language, "rolePanelMenuSkipped", { roles: mentions(broken) }) : null,
+    ].filter(Boolean);
+    return { content: lines.join("\n"), values: { added: mentions(added) || "–", removed: mentions(removed) || "–" } };
+  }
+
+  // A member picking from a panel's dropdown. Each role picked is given, or
+  // taken away if they have it, as its button would. The dropdown is shown
+  // again as it was, so the pick doesn't stay selected, and the answer follows
+  // privately.
+  async function handleMenu(interaction) {
+    const language = pickLanguage(interaction.locale, forcedLanguage);
+    // Puts the panel's message back as it is, which clears the member's selection.
+    const shown = interaction.message?.components ?? [];
+    await (shown.length > 0 ? interaction.update({ components: shown }) : interaction.deferUpdate());
+    const say = async (status, key, values = {}, { content = translate(language, key, values), components = [] } = {}) => {
+      await interaction.followUp({ content, components, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+      return result(status, key, values);
+    };
+    const parsed = parseMenuId(interaction.customId);
+    const panel = parsed && interaction.inCachedGuild() ? panelsOf(guildSettings, interaction.guildId).find((entry) => entry.id === parsed.panelId) : undefined;
+    if (!panel) {
+      return say(Status.REFUSED, "rolePanelMenuGone");
+    }
+    const guild = interaction.guild;
+    const member = interaction.member;
+    const { usable, broken } = sortPicked(guild, panel, interaction.values ?? []);
+    if (usable.length === 0) {
+      return say(broken.length > 0 ? Status.FAILED : Status.REFUSED, broken.length > 0 ? "rolePanelMenuBroken" : "rolePanelMenuGone");
+    }
+    if (!guild.members.me.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      return say(Status.FAILED, "rolePanelMenuBroken");
+    }
+    const asking = confirmations?.isOn(interaction.guildId, member.id) ?? false;
+
+    // One role (always, on a pick-only-one panel): exactly what its button does.
+    if (panel.mode === PanelMode.UNIQUE || (usable.length === 1 && broken.length === 0)) {
+      const role = guild.roles.cache.get(usable[0]);
+      const plan = planPick(member, panel, role);
+      if (asking) {
+        const values = { role: `<@&${role.id}>`, old: mentions(plan.swapped) };
+        const key = plan.action === PickAction.REMOVE ? "roleConfirmRemove" : plan.swapped.length > 0 ? "roleConfirmSwap" : "roleConfirmAdd";
+        await say(Status.SUCCESS, key, values, {
+          components: [confirmations.promptRow(language, confirmId(panel.id, role.id, plan.action), { danger: plan.action === PickAction.REMOVE })],
+        });
+        return null;
+      }
+      try {
+        const [key, values] = await applyPick(member, role, plan);
+        return say(Status.SUCCESS, key, values, { components: confirmations ? [confirmations.toggleRow(language, false)] : [] });
+      } catch (error) {
+        if (isPermissionError(error)) {
+          return say(Status.FAILED, "rolePanelButtonBroken");
+        }
+        throw error;
+      }
+    }
+
+    // Several roles: each one picked is toggled.
+    const change = { add: usable.filter((id) => !member.roles.cache.has(id)), remove: usable.filter((id) => member.roles.cache.has(id)) };
+    if (asking) {
+      const content = [
+        translate(language, "roleConfirmMenu"),
+        change.add.length > 0 ? translate(language, "rolePanelMenuWillAdd", { roles: mentions(change.add) }) : null,
+        change.remove.length > 0 ? translate(language, "rolePanelMenuWillRemove", { roles: mentions(change.remove) }) : null,
+      ].filter(Boolean).join("\n");
+      await say(Status.SUCCESS, "roleConfirmMenu", {}, {
+        content,
+        components: [confirmations.promptRow(language, menuConfirmId(panel, change), { danger: change.add.length === 0 })],
+      });
+      return null;
+    }
+    try {
+      const { content, values } = await applyMany(member, change, language, broken);
+      return say(Status.SUCCESS, "rolePanelMenuChanged", values, { content, components: confirmations ? [confirmations.toggleRow(language, false)] : [] });
+    } catch (error) {
+      if (isPermissionError(error)) {
+        return say(Status.FAILED, "rolePanelMenuBroken");
+      }
+      throw error;
+    }
+  }
+
+  // Confirm, under "Change your roles?". The roles are named by their place
+  // on the panel, so the question only stands while the panel is unchanged.
+  // What it said it would add is added and what it said it would remove is
+  // removed, whatever the member's roles are by now.
+  async function handleMenuConfirm(interaction) {
+    const language = pickLanguage(interaction.locale, forcedLanguage);
+    const answer = async (status, key, values = {}, { content = translate(language, key, values), components = [] } = {}) => {
+      await interaction.update({ content, components, allowedMentions: { parse: [] } });
+      return result(status, key, values);
+    };
+    const parsed = parseMenuConfirmId(interaction.customId);
+    const panel = parsed && interaction.inCachedGuild() ? panelsOf(guildSettings, interaction.guildId).find((entry) => entry.id === parsed.panelId) : undefined;
+    // Several roles at once is never right on a pick-only-one panel.
+    if (!panel || panel.mode === PanelMode.UNIQUE || panelCheck(panel) !== parsed.check) {
+      return answer(Status.REFUSED, "rolePanelMenuStale");
+    }
+    const guild = interaction.guild;
+    if (!guild.members.me.permissions.has(PermissionFlagsBits.ManageRoles)) {
+      return answer(Status.FAILED, "rolePanelMenuBroken");
+    }
+    const add = sortPicked(guild, panel, rolesAtPlaces(panel, parsed.add));
+    const remove = sortPicked(guild, panel, rolesAtPlaces(panel, parsed.remove));
+    try {
+      const { content, values } = await applyMany(interaction.member, { add: add.usable, remove: remove.usable }, language, [...add.broken, ...remove.broken]);
+      const on = confirmations?.isOn(interaction.guildId, interaction.member.id) ?? false;
+      return answer(Status.SUCCESS, "rolePanelMenuChanged", values, { content, components: confirmations ? [confirmations.toggleRow(language, on)] : [] });
+    } catch (error) {
+      if (isPermissionError(error)) {
+        return answer(Status.FAILED, "rolePanelMenuBroken");
+      }
+      throw error;
+    }
+  }
+
   return {
     name: COMMAND_NAME,
     data: buildRolePanelCommandData(),
@@ -409,6 +570,8 @@ export function createRolePanelCommand({ guildSettings, logger, forcedLanguage, 
     componentPrefixes: {
       [BUTTON_PREFIX]: { label: "Role panel button", handle: handleButton },
       [CONFIRM_PREFIX]: { label: "Role panel button", handle: handleConfirm },
+      [MENU_PREFIX]: { label: "Role panel dropdown", handle: handleMenu },
+      [MENU_CONFIRM_PREFIX]: { label: "Role panel dropdown", handle: handleMenuConfirm },
       [WIZARD_PREFIX]: { label: "Role panel setup", handle: wizard.handle },
     },
     // For tests.

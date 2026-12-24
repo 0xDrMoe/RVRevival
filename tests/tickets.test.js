@@ -210,7 +210,27 @@ describe("tickets", () => {
     const data = buildTicketsCommandData();
     expect(data.name).toBe("tickets");
     expect(data.default_member_permissions).toBe(String(PermissionFlagsBits.ManageGuild));
-    expect(data.options.map((option) => option.name)).toEqual(["panel", "off", "close", "add", "remove", "list", "claim", "transfer", "subrep-add", "subrep-remove", "rename", "close-request", "auto-close", "ratings", "log", "log-event"]);
+    expect(data.options.map((option) => option.name)).toEqual([
+      "panel",
+      "off",
+      "close",
+      "add",
+      "remove",
+      "list",
+      "block",
+      "unblock",
+      "blocked",
+      "claim",
+      "transfer",
+      "subrep-add",
+      "subrep-remove",
+      "rename",
+      "close-request",
+      "auto-close",
+      "ratings",
+      "log",
+      "log-event",
+    ]);
   });
 
   it("posts the panel and saves it", async () => {
@@ -492,6 +512,94 @@ describe("tickets", () => {
     expect(flags).toBe(MessageFlags.Ephemeral);
     expect(content).toContain("**Open tickets (1)**");
     expect(content).toContain(`#1 <#${t.threads[0].id}> · <@${MEMBER_ID}>`);
+  });
+
+  describe("the block list", () => {
+    const block = (t, options = {}, who = { manageThreads: true }) => t.interaction({ subcommand: "block", options: { member: { id: MEMBER_ID, bot: false }, ...options }, ...who });
+
+    it("stops a blocked member from opening tickets until they're unblocked", async () => {
+      const t = setup();
+      await t.postPanel();
+      const blocked = block(t, { reason: "Opens joke tickets" });
+      expect(await t.command.execute(blocked)).toMatchObject({ status: "success", key: "ticketBlockDone" });
+      expect(t.lastText(blocked)).toBe(`<@${MEMBER_ID}> can no longer open tickets. Undo it with \`/tickets unblock\`.`);
+      expect(t.tickets.blockOf(GUILD_ID, MEMBER_ID)).toMatchObject({ moderatorId: ADMIN_ID, reason: "Opens joke tickets" });
+
+      // The button says so without opening the form, and a form sent anyway is refused too.
+      const click = t.interaction({ customId: OPEN_BUTTON, userId: MEMBER_ID });
+      expect((await t.command.components[OPEN_BUTTON].handle(click)).key).toBe("ticketOpenBlocked");
+      expect(click.showModal).not.toHaveBeenCalled();
+      expect(t.lastText(click)).not.toContain("joke");
+      const form = t.interaction({ customId: FORM_ID, userId: MEMBER_ID, subject: "Let me in" });
+      expect((await t.command.components[FORM_ID].handle(form)).key).toBe("ticketOpenBlocked");
+      expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID)).toBeUndefined();
+
+      const unblock = t.interaction({ subcommand: "unblock", options: { member: { id: MEMBER_ID } }, manageThreads: true });
+      expect((await t.command.execute(unblock)).key).toBe("ticketUnblockDone");
+      expect((await t.openTicket()).outcome.key).toBe("ticketOpened");
+      // Unblocking twice says so.
+      const again = t.interaction({ subcommand: "unblock", options: { member: { id: MEMBER_ID } }, manageThreads: true });
+      expect((await t.command.execute(again)).key).toBe("ticketUnblockNotBlocked");
+    });
+
+    it("leaves an open ticket open, and says which one", async () => {
+      const t = setup();
+      await t.postPanel();
+      await t.openTicket();
+      const blocked = block(t);
+      expect((await t.command.execute(blocked)).key).toBe("ticketBlockDoneOpen");
+      expect(t.lastText(blocked)).toContain(`<#${t.threads[0].id}>`);
+      expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID)).toBeDefined();
+    });
+
+    it("is for ticket staff, and refuses yourself, bots and a second block", async () => {
+      const t = setup();
+      await t.postPanel();
+      expect((await t.command.execute(block(t, {}, { userId: STRANGER_ID }))).key).toBe("ticketStaffOnly");
+      expect((await t.command.execute(t.interaction({ subcommand: "blocked", userId: STRANGER_ID }))).key).toBe("ticketStaffOnly");
+      expect((await t.command.execute(t.interaction({ subcommand: "unblock", userId: STRANGER_ID, options: { member: { id: MEMBER_ID } } }))).key).toBe("ticketStaffOnly");
+      expect(t.tickets.countBlocks(GUILD_ID)).toBe(0);
+
+      expect((await t.command.execute(block(t, { member: { id: ADMIN_ID } }))).key).toBe("ticketBlockSelf");
+      expect((await t.command.execute(block(t, { member: { id: MEMBER_ID, bot: true } }))).key).toBe("ticketBlockBot");
+      await t.command.execute(block(t, { reason: "first" }));
+      const second = block(t, { reason: "second" });
+      expect((await t.command.execute(second)).key).toBe("ticketBlockAlready");
+      expect(t.lastText(second)).toContain(`by <@${ADMIN_ID}>`);
+      // The first block stands, with its reason.
+      expect(t.tickets.blockOf(GUILD_ID, MEMBER_ID).reason).toBe("first");
+    });
+
+    it("lists who is blocked, newest first, in whole lines that fit one message", async () => {
+      const t = setup();
+      const empty = t.interaction({ subcommand: "blocked", manageThreads: true });
+      expect((await t.command.execute(empty)).key).toBe("ticketsBlockedEmpty");
+
+      await t.command.execute(block(t, { reason: "Spams *tickets*" }));
+      t.advance(60_000);
+      await t.command.execute(block(t, { member: { id: STRANGER_ID, bot: false } }));
+      const list = t.interaction({ subcommand: "blocked", manageThreads: true });
+      await t.command.execute(list);
+      const { content, flags, allowedMentions } = list.reply.mock.calls[0][0];
+      expect(flags).toBe(MessageFlags.Ephemeral);
+      expect(allowedMentions).toEqual({ parse: [] });
+      const lines = content.split("\n");
+      expect(lines[0]).toBe("**Blocked from tickets (2)**");
+      expect(lines[1]).toMatch(new RegExp(`^<@${STRANGER_ID}> · by <@${ADMIN_ID}> · <t:\\d+:R>$`));
+      // The reason can't add formatting of its own.
+      expect(lines[2]).toMatch(new RegExp(`^<@${MEMBER_ID}> · by <@${ADMIN_ID}> · <t:\\d+:R> · Spams \\\\\\*tickets\\\\\\*$`));
+
+      // Too many to fit: whole lines only, and it says how many are shown.
+      for (let index = 0; index < 60; index += 1) {
+        t.tickets.block(GUILD_ID, `4000000000000000${String(index).padStart(2, "0")}`, { moderatorId: ADMIN_ID, reason: "x".repeat(200), createdAt: 1 });
+      }
+      const long = t.interaction({ subcommand: "blocked", manageThreads: true });
+      await t.command.execute(long);
+      const text = long.reply.mock.calls[0][0].content;
+      expect(text.length).toBeLessThanOrEqual(2000);
+      expect(text.split("\n").at(-1)).toMatch(/^Showing the newest \d+ of 62\.$/);
+      expect(text).not.toContain("…");
+    });
   });
 
   it("closes a ticket whose thread was deleted", async () => {

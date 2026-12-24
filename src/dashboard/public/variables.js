@@ -45,6 +45,15 @@ export const VARIABLE_CONTEXTS = Object.freeze({
     aliases: { count: "members" },
   },
   levelUp: { where: "level-up messages", variables: ["user", "username", "level", "server"] },
+  boost: {
+    where: "boost thank-you messages",
+    variables: ["user", "username", "server", "boosts", "tier"],
+    notes: {
+      user: "A mention of the member who boosted, like @Moe. It pings them.",
+      username: "The display name of the member who boosted, as plain text.",
+      boosts: "How many boosts the server has, counting the new one.",
+    },
+  },
   birthday: {
     where: "birthday messages",
     variables: ["user", "server"],

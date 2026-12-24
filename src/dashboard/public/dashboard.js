@@ -3952,15 +3952,17 @@ function variableTools(box, context, { preview = true, examples = {} } = {}) {
 
 const textValue = (id) => (form) => form.querySelector(`#${id}`).value.replace(/\r\n?/g, "\n").trim() || null;
 
-// Role panels: messages with a button per role, where members pick their own
-// roles. The same panels /rolepanel makes; saving posts or edits the message.
+// Role panels: messages with a button per role (or one dropdown), where
+// members pick their own roles. The same panels /rolepanel makes; saving posts
+// or edits the message.
 const MAX_PANEL_ROLES = 25;
 const ROLE_PANEL_TITLE_LENGTH = 100;
 const ROLE_PANEL_TEXT_LENGTH = 1000;
 const ROLE_PANEL_LABEL_LENGTH = 80;
 const ROLE_PANEL_COLOR = 0x5865f2;
 
-// The panel as Discord would show it: the embed, then rows of five buttons.
+// The panel as Discord would show it: the embed, then rows of five buttons or
+// the dropdown with its choices open.
 function rolePanelPreview(panel, data) {
   const roleName = (id) => data.roles.find((role) => role.id === id)?.name ?? t("unknownOption", { id });
   const message = embedPreview(
@@ -3980,6 +3982,32 @@ function rolePanelPreview(panel, data) {
     },
     data,
   );
+  if (panel.layout === "menu" && panel.roles.length > 0) {
+    message.querySelector(".discord-body").append(
+      h(
+        "div",
+        { class: "discord-buttons" },
+        h(
+          "div",
+          { class: "discord-select" },
+          h("span", { class: "discord-select-box" }, h("span", {}, t(panel.mode === "unique" ? "rolePanelMenuPickOne" : "rolePanelMenuPick")), icon("chevronDown", "icon small")),
+          h(
+            "ul",
+            { class: "discord-select-options" },
+            panel.roles.map((entry) =>
+              h(
+                "li",
+                {},
+                entry.emoji ? h("span", { class: "discord-select-emoji", "aria-hidden": "true" }, entry.emoji.startsWith("<") ? "🙂" : entry.emoji) : null,
+                h("span", {}, h("strong", {}, entry.label || roleName(entry.roleId))),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return message;
+  }
   const rows = [];
   for (let index = 0; index < panel.roles.length; index += 5) {
     rows.push(
@@ -4041,6 +4069,7 @@ function rolePanelManager(guildId, data) {
               { class: "toolbar" },
               h("strong", { class: "grow" }, `#${panel.id} ${panel.title}`),
               h("span", { class: "badge" }, t(`rolePanelMode_${panel.mode === "unique" ? "unique" : "toggle"}`)),
+              panel.layout === "menu" ? h("span", { class: "badge" }, t("rolePanelLayout_menu")) : null,
               h("span", { class: "muted" }, channelName(panel.channelId)),
               panel.messageId
                 ? h("a", { class: "button ghost small", href: `https://discord.com/channels/${guildId}/${panel.channelId}/${panel.messageId}`, target: "_blank", rel: "noopener noreferrer" }, t("rolePanelOpen"))
@@ -4078,8 +4107,15 @@ function rolePanelManager(guildId, data) {
   // The editor. `saved` is the panel being changed, or null for a new one.
   function edit(saved) {
     const draft = saved
-      ? { channelId: saved.channelId, title: saved.title, description: saved.description ?? "", mode: saved.mode === "unique" ? "unique" : "toggle", roles: saved.roles.map((entry) => ({ ...entry })) }
-      : { channelId: "", title: "", description: "", mode: "toggle", roles: [] };
+      ? {
+          channelId: saved.channelId,
+          title: saved.title,
+          description: saved.description ?? "",
+          mode: saved.mode === "unique" ? "unique" : "toggle",
+          layout: saved.layout === "menu" ? "menu" : "buttons",
+          roles: saved.roles.map((entry) => ({ ...entry })),
+        }
+      : { channelId: "", title: "", description: "", mode: "toggle", layout: "buttons", roles: [] };
     newButton.hidden = true;
     const preview = h("div", { class: "embed-preview role-panel-preview" });
     const roleRows = h("ul", { class: "role-panel-roles" });
@@ -4175,9 +4211,19 @@ function rolePanelManager(guildId, data) {
       { id: "rolePanelMode" },
       ["toggle", "unique"].map((value) => h("option", { value, selected: draft.mode === value }, t(`rolePanelMode_${value}`))),
     );
+    // Both change the preview: a dropdown says "Pick a role" when only one is allowed.
     mode.addEventListener("change", () => {
       draft.mode = mode.value;
-      state.unsaved = true;
+      touched();
+    });
+    const layout = h(
+      "select",
+      { id: "rolePanelLayout" },
+      ["buttons", "menu"].map((value) => h("option", { value, selected: draft.layout === value }, t(`rolePanelLayout_${value}`))),
+    );
+    layout.addEventListener("change", () => {
+      draft.layout = layout.value;
+      touched();
     });
 
     const saveButton = h("button", { class: "primary", type: "submit" }, icon("check", "icon small"), t(saved ? "rolePanelSaveChanges" : "rolePanelPost"));
@@ -4191,7 +4237,7 @@ function rolePanelManager(guildId, data) {
           try {
             const result = await api(saved ? `/api/guilds/${guildId}/role-panels/${saved.id}` : `/api/guilds/${guildId}/role-panels`, {
               method: saved ? "PUT" : "POST",
-              body: { channelId: draft.channelId, title: draft.title, description: draft.description, mode: draft.mode, roles: draft.roles },
+              body: { channelId: draft.channelId, title: draft.title, description: draft.description, mode: draft.mode, layout: draft.layout, roles: draft.roles },
             });
             savedSettings(result.settings);
             toast(t(saved ? "rolePanelSaved" : "rolePanelPosted"));
@@ -4214,6 +4260,7 @@ function rolePanelManager(guildId, data) {
           field("rolePanelTitle", null, title),
           field("rolePanelDescription", "rolePanelDescriptionHelp", description),
           field("rolePanelModeLabel", "rolePanelModeHelp", mode),
+          field("rolePanelLayoutLabel", "rolePanelLayoutHelp", layout),
           h(
             "div",
             { class: "field wide" },
@@ -4790,6 +4837,8 @@ export async function showWelcome(guildId) {
   const leaveEmbed = editor("leaveEmbed", leaveBox);
   const milestones = settings.memberMilestones ?? null;
   const milestoneBox = messageBox("milestoneMessage", milestones?.message ?? "", defaults.milestoneMessage ?? "", MAX_MESSAGE_LENGTH, "welcome", serverExample);
+  const boostThanks = settings.boostThanks ?? null;
+  const boostBox = messageBox("boostMessage", boostThanks?.message ?? "", defaults.boostMessage ?? "", MAX_MESSAGE_LENGTH, "boost", serverExample);
   const views = pageViews("welcome");
   const welcomeLook = cardLookPicker(guildId, data, "welcome");
   settingsPage({
@@ -4839,6 +4888,15 @@ export async function showWelcome(guildId) {
         testRow(guildId, data, "milestone", "testMilestoneHelp"),
       )),
       onlyIn("advanced", card(
+        t("sectionBoostThanks"),
+        "zap",
+        "pink",
+        h("p", { class: "help" }, t("boostThanksHelp")),
+        field("boostChannel", "boostChannelHelp", offPicker(data, "boostChannel", boostThanks?.channelId ?? null)),
+        field("boostMessage", "boostMessageHelp", boostBox),
+        testRow(guildId, data, "boost", "testBoostHelp"),
+      )),
+      onlyIn("advanced", card(
         t("sectionInviteTracking"),
         "users",
         "green",
@@ -4861,6 +4919,7 @@ export async function showWelcome(guildId) {
       leaveMessage: textValue("leaveMessage"),
       leaveEmbed: leaveEmbed.read,
       memberMilestones: readMilestones,
+      boostThanks: readBoostThanks,
       inviteTracking: (form) => form.querySelector("#inviteTracking").checked || null,
       welcomeCard: (form) => form.querySelector("#welcomeCard").checked || null,
       cardLook: welcomeLook.read,
@@ -5007,6 +5066,12 @@ function readMilestones(form) {
   const every = Number(form.querySelector("#milestoneEvery").value);
   const message = form.querySelector("#milestoneMessage").value.trim() || null;
   return { channelId, every: Number.isInteger(every) ? every : MILESTONE_EVERY.default, message };
+}
+
+// The boost thank-you on the Welcome page, or null without a channel.
+function readBoostThanks(form) {
+  const channelId = form.querySelector("#boostChannel").value || null;
+  return channelId ? { channelId, message: form.querySelector("#boostMessage").value.trim() || null } : null;
 }
 
 // Role persistence on the Roles & panels page, or null when it's off with nothing ignored.
