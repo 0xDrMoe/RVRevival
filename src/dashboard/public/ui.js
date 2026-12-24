@@ -131,3 +131,31 @@ export function icon(name, className = "icon") {
 
 // A colored square with an icon in it, for cards and page headers.
 export const iconChip = (name, tone, size = "") => h("span", { class: `chip-icon tone-${tone} ${size}`.trim(), "aria-hidden": "true" }, icon(name));
+
+// Makes `box`, a switch in a page's Basic view, stand for the switches that
+// are really saved (`targets()`, usually under Advanced): flipping the box
+// flips them, then `changed()` tells the page, once.
+//
+// Flipping a switch fires "input" and then "change" at it, and both travel up
+// to the page's form. A page that redraws its Basic view from the real
+// switches whenever the form hears either would put the box back before a
+// "change" listener could copy it across, and the switch would never move.
+// So the copy is made on "input", the first of the two, and neither event
+// goes further: the page hears `changed()` instead, with everything in step.
+export function mirrorSwitch(box, targets, changed) {
+  const copyAcross = (event) => {
+    event.stopPropagation();
+    const behind = targets().filter((target) => target.checked !== box.checked);
+    if (behind.length === 0) {
+      return;
+    }
+    for (const target of behind) {
+      target.checked = box.checked;
+    }
+    changed();
+  };
+  box.addEventListener("input", copyAcross);
+  // Also on "change", for anything that fires it alone. After "input" it finds nothing left to copy.
+  box.addEventListener("change", copyAcross);
+  return box;
+}
