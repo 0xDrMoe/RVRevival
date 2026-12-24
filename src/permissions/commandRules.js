@@ -77,6 +77,8 @@ export const MOD_ROLE_COMMANDS = new Set([
   "temprole",
   "calendar",
   "Moderation history",
+  "Moderate member",
+  "Moderate message",
 ]);
 
 export class InvalidCommandRules extends Error {

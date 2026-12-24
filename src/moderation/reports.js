@@ -26,6 +26,8 @@ const toReport = (row) =>
         authorId: row.author_id,
         reporterId: row.reporter_id,
         reason: row.reason ?? null,
+        // What the reporter said is wrong ("spam", "harassment", …); null on older reports.
+        category: row.category ?? null,
         createdAt: row.created_at,
         status: row.status,
         handledBy: row.handled_by ?? null,
@@ -42,8 +44,8 @@ export class ReportStore {
     const db = typeof database === "string" ? openDatabase(database) : database;
     this.#statements = {
       insert: db.prepare(`
-        INSERT INTO message_reports (guild_id, channel_id, message_id, author_id, reporter_id, reason, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`),
+        INSERT INTO message_reports (guild_id, channel_id, message_id, author_id, reporter_id, reason, category, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING *`),
       get: db.prepare("SELECT * FROM message_reports WHERE id = ?"),
       openForMessage: db.prepare("SELECT * FROM message_reports WHERE guild_id = ? AND message_id = ? AND status = 'open' LIMIT 1"),
       byReporterSince: db.prepare("SELECT COUNT(*) AS total FROM message_reports WHERE guild_id = ? AND reporter_id = ? AND created_at >= ?"),
@@ -54,8 +56,8 @@ export class ReportStore {
     };
   }
 
-  add({ guildId, channelId, messageId, authorId, reporterId, reason = null, createdAt = Date.now() }) {
-    return toReport(this.#statements.insert.get(guildId, channelId, messageId, authorId, reporterId, reason, createdAt));
+  add({ guildId, channelId, messageId, authorId, reporterId, reason = null, category = null, createdAt = Date.now() }) {
+    return toReport(this.#statements.insert.get(guildId, channelId, messageId, authorId, reporterId, reason, category, createdAt));
   }
 
   get(id) {

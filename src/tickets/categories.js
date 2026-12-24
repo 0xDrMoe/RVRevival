@@ -29,11 +29,19 @@ export const MAX_NAME_FORMAT_LENGTH = 90;
 export const MAX_TICKET_ROLES = 10;
 
 export const BUTTON_STYLES = ["primary", "secondary", "success", "danger"];
-// "choice" is a pick-one list (`choices`) instead of a text box.
-export const QUESTION_STYLES = ["short", "paragraph", "choice"];
+// Besides the two sizes of text box: "choice" is a pick-one list, "multi" a
+// pick-several list (both with `choices`), and "file" asks for files.
+export const QUESTION_STYLES = ["short", "paragraph", "choice", "multi", "file"];
+// The styles that come with a list of choices.
+export const LIST_STYLES = ["choice", "multi"];
 export const MIN_QUESTION_CHOICES = 2;
 export const MAX_QUESTION_CHOICES = 10;
 export const MAX_CHOICE_LENGTH = 80;
+// A pick-one question shows up to this many choices all at once; a longer
+// list folds into a dropdown.
+export const MAX_SHOWN_CHOICES = 5;
+// How many files a "file" question takes.
+export const MAX_QUESTION_FILES = 5;
 
 const ID = /^[a-z0-9]{1,12}$/;
 const SNOWFLAKE = /^\d{17,20}$/;
@@ -72,8 +80,11 @@ function readQuestion(value, problem, where) {
   if (question.style !== undefined && question.style !== null && !QUESTION_STYLES.includes(question.style)) {
     problem(`${where}: "${label}" has an unknown answer size.`);
   }
-  if (style === "choice") {
-    // The choices, tidied and without repeats (the member's pick is matched by position).
+  if (style === "file") {
+    return { label, placeholder: placeholder && placeholder.length <= MAX_PLACEHOLDER_LENGTH ? placeholder : null, style, required: question.required !== false, minLength: null, maxLength: null };
+  }
+  if (LIST_STYLES.includes(style)) {
+    // The choices, tidied and without repeats (the member's picks are matched by position).
     const choices = [...new Set((Array.isArray(question.choices) ? question.choices : []).map(clean).filter(Boolean))];
     if (choices.length < MIN_QUESTION_CHOICES || choices.length > MAX_QUESTION_CHOICES || choices.some((choice) => choice.length > MAX_CHOICE_LENGTH)) {
       problem(`${where}: "${label}" needs ${MIN_QUESTION_CHOICES} to ${MAX_QUESTION_CHOICES} choices of up to ${MAX_CHOICE_LENGTH} characters each.`);

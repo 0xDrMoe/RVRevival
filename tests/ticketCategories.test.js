@@ -50,6 +50,9 @@ describe("ticket categories", () => {
       [{ ...bug, questions: [{ label: "Platform", style: "choice", choices: Array.from({ length: 11 }, (_, n) => `c${n}`) }] }],
       [{ ...bug, questions: [{ label: "Platform", style: "choice", choices: ["PC", "x".repeat(81)] }] }],
       [{ ...bug, questions: [{ label: "Platform", style: "choice" }] }],
+      [{ ...bug, questions: [{ label: "Modes", style: "multi", choices: ["Solo"] }] }],
+      [{ ...bug, questions: [{ label: "Modes", style: "multi" }] }],
+      [{ ...bug, questions: [{ label: "Proof", style: "file", placeholder: "x".repeat(101) }] }],
       Array.from({ length: MAX_CATEGORIES + 1 }, (_, index) => ({ ...bug, id: `c${index}` })),
     ];
     for (const value of bad) {
@@ -84,6 +87,25 @@ describe("ticket categories", () => {
   it("keeps a pick-one question's choices, tidied and without repeats", () => {
     const [category] = checkCategories([{ ...bug, questions: [{ label: "Platform", style: "choice", minLength: 3, choices: [" PC ", "Xbox", "PC", "", "Play  Station"] }] }], { isRole });
     expect(category.questions).toEqual([{ label: "Platform", placeholder: null, style: "choice", required: true, minLength: null, maxLength: null, choices: ["PC", "Xbox", "Play Station"] }]);
+  });
+
+  it("keeps a pick-several question's choices and a file question without lengths or choices", () => {
+    const [category] = checkCategories(
+      [
+        {
+          ...bug,
+          questions: [
+            { label: "Modes", style: "multi", required: false, maxLength: 9, choices: ["Solo", " Duos ", "Solo"] },
+            { label: "Screenshots", style: "file", placeholder: " What you saw ", minLength: 2, maxLength: 9, choices: ["ignored"] },
+          ],
+        },
+      ],
+      { isRole },
+    );
+    expect(category.questions).toEqual([
+      { label: "Modes", placeholder: null, style: "multi", required: false, minLength: null, maxLength: null, choices: ["Solo", "Duos"] },
+      { label: "Screenshots", placeholder: "What you saw", style: "file", required: true, minLength: null, maxLength: null },
+    ]);
   });
 
   it("allows up to 25 categories, for five rows of buttons or one dropdown", () => {

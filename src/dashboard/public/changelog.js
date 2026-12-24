@@ -17,6 +17,29 @@
 
 export const CHANGELOG = [
   {
+    version: "3.55.0",
+    date: "2026-12-24",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Moderate from a right-click**: staff can right-click a member or a message, choose **Apps**, then **Moderate member** or **Moderate message**, and warn, time out, kick, ban or add a note from one short form. It does the same as the slash commands, and only lists what that moderator may do.",
+          "**Moderate message** can delete the message in the same step.",
+          "**Reports say what is wrong**: **Report message** asks the member to pick what the problem is, and they can add up to 3 screenshots. Staff see both on the report.",
+          "**Ticket forms can ask for files**: a question can take up to 5 files, which are posted in the new ticket.",
+          "**Pick-several questions** in ticket forms, with boxes to tick.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "**Pick-one questions** in ticket forms show every choice at once when there are up to 5, instead of a dropdown.",
+          "A hint on a list or file question now shows under the question.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.54.0",
     date: "2026-12-23",
     changes: [

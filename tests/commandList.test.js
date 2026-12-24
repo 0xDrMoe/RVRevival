@@ -94,6 +94,8 @@ describe("command list", () => {
       "Report message",
       "User info",
       "Moderation history",
+      "Moderate member",
+      "Moderate message",
       "Remind me",
       "quote",
       "Make it a quote",

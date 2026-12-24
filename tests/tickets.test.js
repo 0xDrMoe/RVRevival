@@ -1,7 +1,8 @@
-import { ChannelType, MessageFlags, PermissionFlagsBits } from "discord.js";
+import { ChannelType, ComponentType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildTicketsCommandData, CLOSE_REQUEST_PREFIX, createTicketsCommand, OPEN_GRACE_MS } from "../src/commands/tickets.js";
 import { Status } from "../src/logs/actionLog.js";
+import { resetFormFallback } from "../src/messages/forms.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { CLAIM_BUTTON, CLOSE_BUTTON, FORM_ID, MAX_OPEN_TICKETS, MENU_ID, OPEN_BUTTON, RATE_PREFIX, threadName } from "../src/tickets/tickets.js";
 import { checkTicketSupport, idleStep, normalizeTicketSupport } from "../src/tickets/support.js";
@@ -53,7 +54,7 @@ function fakeFetch(all) {
   });
 }
 
-function setup({ canPost = true, mentionable = true, staffMembers = [], threadMessages = fakeMessages(3), canAttach = true, ticketAssistant, memberReplyDelayMs } = {}) {
+function setup({ canPost = true, mentionable = true, staffMembers = [], threadMessages = fakeMessages(3), canAttach = true, ticketAssistant, memberReplyDelayMs, fetchFile } = {}) {
   let threadCount = 0;
   const threads = [];
   const guild = {
@@ -119,6 +120,7 @@ function setup({ canPost = true, mentionable = true, staffMembers = [], threadMe
     now: () => clock,
     sleep: async () => {},
     memberReplyDelayMs,
+    ...(fetchFile ? { fetchFile } : {}),
   });
 
   function interaction({
@@ -1066,24 +1068,178 @@ describe("customized ticket panels", () => {
     expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Platform**\n—\n\n**What happened?**\nIt crashed");
   });
 
-  it("asks a pick-one question as a dropdown and saves the chosen text", async () => {
+  // What a sent form holds, the way discord.js gives it: each field by its id.
+  const sentFields = ({ picks = {}, texts = {}, files = {} }) => ({
+    fields: new Map([
+      ...Object.entries(picks).map(([id, values]) => [id, Array.isArray(values) ? { values } : { value: values }]),
+      ...Object.keys(texts).map((id) => [id, { value: texts[id] }]),
+      ...Object.keys(files).map((id) => [id, { attachments: files[id] }]),
+    ]),
+    getTextInputValue: (id) => texts[id],
+    getUploadedFiles: (id) => files[id] ?? null,
+  });
+  const upload = (id, name, link, size = 3) => [id, { id, name, size, contentType: "image/png", url: `https://cdn.example/${link}/${name}`, proxyURL: `https://media.example/${link}/${name}` }];
+
+  it("asks a pick-one question with every choice shown, or as a dropdown for a long list, and saves the chosen text", async () => {
+    resetFormFallback();
     const t = setup();
     await t.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [
-      { ...bugs, questions: [{ label: "Platform", style: "choice", placeholder: "Pick one", choices: ["PC", "Xbox", "PlayStation"] }, { label: "Region", style: "choice", required: false, choices: ["EU", "NA"] }, "What happened?"] },
+      {
+        ...bugs,
+        questions: [
+          { label: "Platform", style: "choice", placeholder: "Where you play", choices: ["PC", "Xbox", "PlayStation"] },
+          { label: "Region", style: "choice", required: false, choices: ["EU", "NA"] },
+          { label: "Country", style: "choice", placeholder: "Pick one", choices: ["CA", "US", "MX", "BR", "UK", "DE"] },
+          "What happened?",
+        ],
+      },
     ]);
     await t.postPanel();
     const click = t.interaction({ customId: "tk:open:bugs", userId: MEMBER_ID });
     await t.command.componentPrefixes["tk:open:"].handle(click);
-    const [platform, region, happened] = click.showModal.mock.calls[0][0].toJSON().components.map((label) => label.component);
-    expect(platform).toMatchObject({ type: 3, required: true, min_values: 1, max_values: 1, placeholder: "Pick one" });
+    const labels = click.showModal.mock.calls[0][0].toJSON().components;
+    const [platform, region, country, happened] = labels.map((label) => label.component);
+    // Up to five choices: a radio group, with the hint under the question.
+    expect(platform).toMatchObject({ type: ComponentType.RadioGroup, custom_id: "q0", required: true });
     expect(platform.options).toEqual([{ label: "PC", value: "0" }, { label: "Xbox", value: "1" }, { label: "PlayStation", value: "2" }]);
-    expect(region).toMatchObject({ type: 3, required: false, min_values: 0 });
-    expect(happened.type).toBe(4);
+    expect(labels[0]).toMatchObject({ label: "Platform", description: "Where you play" });
+    expect(region).toMatchObject({ type: ComponentType.RadioGroup, required: false });
+    expect(labels[1].description).toBeUndefined();
+    // More than five: a dropdown, with the hint in it.
+    expect(country).toMatchObject({ type: ComponentType.StringSelect, required: true, min_values: 1, max_values: 1, placeholder: "Pick one" });
+    expect(country.options).toHaveLength(6);
+    expect(happened.type).toBe(ComponentType.TextInput);
 
     const form = t.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
-    form.fields = { getTextInputValue: () => "It crashed", getStringSelectValues: (id) => (id === "q0" ? ["1"] : []) };
+    form.fields = sentFields({ picks: { q0: "1", q1: [], q2: ["5"] }, texts: { q3: "It crashed" } });
     await t.command.componentPrefixes["tk:form:"].handle(form);
-    expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Platform**\nXbox\n\n**Region**\n—\n\n**What happened?**\nIt crashed");
+    expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Platform**\nXbox\n\n**Region**\n—\n\n**Country**\nDE\n\n**What happened?**\nIt crashed");
+  });
+
+  it("asks a pick-several question with boxes to tick and saves every pick", async () => {
+    resetFormFallback();
+    const t = setup();
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [
+      { ...bugs, questions: [{ label: "Which modes?", style: "multi", placeholder: "Tick all that apply", choices: ["Solo", "Duos", "Trios"] }, { label: "Extras", style: "multi", required: false, choices: ["Voice", "Text"] }] },
+    ]);
+    await t.postPanel();
+    const click = t.interaction({ customId: "tk:open:bugs", userId: MEMBER_ID });
+    await t.command.componentPrefixes["tk:open:"].handle(click);
+    const labels = click.showModal.mock.calls[0][0].toJSON().components;
+    expect(labels[0]).toMatchObject({ label: "Which modes?", description: "Tick all that apply" });
+    expect(labels[0].component).toMatchObject({ type: ComponentType.CheckboxGroup, custom_id: "q0", required: true, min_values: 1, max_values: 3 });
+    expect(labels[0].component.options).toEqual([{ label: "Solo", value: "0" }, { label: "Duos", value: "1" }, { label: "Trios", value: "2" }]);
+    expect(labels[1].component).toMatchObject({ type: ComponentType.CheckboxGroup, required: false, min_values: 0, max_values: 2 });
+
+    const form = t.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
+    // A pick that is no longer on the list is left out.
+    form.fields = sentFields({ picks: { q0: ["0", "2", "9"], q1: [] } });
+    await t.command.componentPrefixes["tk:form:"].handle(form);
+    expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Which modes?**\nSolo, Trios\n\n**Extras**\n—");
+  });
+
+  it("takes files in the form and posts them in the new ticket", async () => {
+    resetFormFallback();
+    const fetchFile = vi.fn(async (url) => (String(url).includes("ok") ? new Response(new Uint8Array([1, 2, 3])) : new Response("gone", { status: 404 })));
+    const t = setup({ fetchFile });
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [
+      { ...bugs, questions: [{ label: "Screenshots", style: "file", placeholder: "What you saw on screen" }, { label: "Logs", style: "file", required: false }, "What happened?"] },
+    ]);
+    await t.postPanel();
+    const click = t.interaction({ customId: "tk:open:bugs", userId: MEMBER_ID });
+    await t.command.componentPrefixes["tk:open:"].handle(click);
+    const labels = click.showModal.mock.calls[0][0].toJSON().components;
+    expect(labels[0]).toMatchObject({ label: "Screenshots", description: "What you saw on screen" });
+    expect(labels[0].component).toMatchObject({ type: ComponentType.FileUpload, custom_id: "q0", required: true, min_values: 1, max_values: 5 });
+    expect(labels[1].component).toMatchObject({ type: ComponentType.FileUpload, required: false, min_values: 0, max_values: 5 });
+
+    const form = t.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
+    form.fields = sentFields({ texts: { q2: "It crashed" }, files: { q0: new Map([upload("1", "crash shot.png", "ok"), upload("2", "later.png", "expired")]), q1: new Map() } });
+    const outcome = await t.command.componentPrefixes["tk:form:"].handle(form);
+    expect(outcome.status).toBe("success");
+    // The first message names the files; a question left without files shows a dash.
+    expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Screenshots**\n📎 crash shot.png\n📎 later.png\n\n**Logs**\n—\n\n**What happened?**\nIt crashed");
+    // Then the files themselves, uploaded again. The one that couldn't be fetched is named, and the member asked for it.
+    const sends = t.threads[0].send.mock.calls.map(([message]) => message);
+    expect(sends).toHaveLength(2);
+    expect(sends[1].content).toBe(`📎 **Screenshots**\nThese files from the form couldn't be posted here: later.png. <@${MEMBER_ID}>, please send them in this ticket.`);
+    expect(sends[1].files.map((file) => file.name)).toEqual(["1-crash_shot.png"]);
+    expect([...sends[1].files[0].attachment]).toEqual([1, 2, 3]);
+    expect(sends[1].allowedMentions).toEqual({ users: [MEMBER_ID] });
+  });
+
+  it("still opens the ticket when the files can't be posted in it", async () => {
+    resetFormFallback();
+    const fetchFile = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
+    const t = setup({ fetchFile });
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [{ ...bugs, questions: [{ label: "Proof", style: "file" }] }]);
+    await t.postPanel();
+    const create = t.channel.threads.create;
+    // A ticket where the bot may not attach files.
+    t.channel.threads.create = vi.fn(async (options) => {
+      const thread = await create(options);
+      thread.send = vi.fn(async (message) => (message.files?.length > 0 ? Promise.reject(Object.assign(new Error("Missing Permissions"), { code: 50013 })) : {}));
+      return thread;
+    });
+    const form = t.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
+    form.fields = sentFields({ files: { q0: new Map([upload("1", "receipt.png", "ok")]) } });
+    expect((await t.command.componentPrefixes["tk:form:"].handle(form)).status).toBe("success");
+    const sends = t.threads[0].send.mock.calls.map(([message]) => message);
+    expect(sends).toHaveLength(3);
+    expect(sends[1].files).toHaveLength(1);
+    // The second try carries no files and says which are missing.
+    expect(sends[2]).toMatchObject({ files: [], content: `📎 **Proof**\nThese files from the form couldn't be posted here: receipt.png. <@${MEMBER_ID}>, please send them in this ticket.` });
+    // All good with files that all arrive: nobody is pinged about them.
+    const fine = setup({ fetchFile });
+    await fine.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [{ ...bugs, questions: [{ label: "Proof", style: "file" }] }]);
+    await fine.postPanel();
+    const sent = fine.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
+    sent.fields = sentFields({ files: { q0: new Map([upload("1", "receipt.png", "ok")]) } });
+    await fine.command.componentPrefixes["tk:form:"].handle(sent);
+    expect(fine.threads[0].send.mock.calls[1][0]).toMatchObject({ content: "📎 **Proof**", allowedMentions: { users: [] } });
+  });
+
+  it("asks with dropdowns and leaves file questions out when Discord turns the newer fields down", async () => {
+    resetFormFallback();
+    const t = setup();
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [
+      { ...bugs, questions: [{ label: "Platform", style: "choice", placeholder: "Pick one", choices: ["PC", "Xbox"] }, { label: "Modes", style: "multi", choices: ["Solo", "Duos"] }, { label: "Screenshots", style: "file" }] },
+      { id: "proof", label: "Proof", questions: [{ label: "Receipt", style: "file" }] },
+    ]);
+    await t.postPanel();
+    const newer = [ComponentType.RadioGroup, ComponentType.CheckboxGroup, ComponentType.FileUpload];
+    const picky = (interaction) => {
+      interaction.showModal = vi.fn(async (modal) => {
+        if (modal.toJSON().components.some((label) => newer.includes(label.component.type))) {
+          throw Object.assign(new Error("Invalid Form Body"), { code: 50035 });
+        }
+      });
+      return interaction;
+    };
+    const click = picky(t.interaction({ customId: "tk:open:bugs", userId: MEMBER_ID }));
+    await t.command.componentPrefixes["tk:open:"].handle(click);
+    expect(click.showModal).toHaveBeenCalledTimes(2);
+    const plain = click.showModal.mock.calls[1][0].toJSON().components;
+    expect(plain.map((label) => [label.label, label.component.type])).toEqual([["Platform", ComponentType.StringSelect], ["Modes", ComponentType.StringSelect]]);
+    expect(plain[0].component).toMatchObject({ min_values: 1, max_values: 1, placeholder: "Pick one" });
+    expect(plain[1].component).toMatchObject({ min_values: 1, max_values: 2 });
+    // The dropdowns answer the same way.
+    const form = t.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
+    form.fields = sentFields({ picks: { q0: ["1"], q1: ["0", "1"] } });
+    await t.command.componentPrefixes["tk:form:"].handle(form);
+    expect(t.tickets.openForUser(GUILD_ID, MEMBER_ID).subject).toBe("**Platform**\nXbox\n\n**Modes**\nSolo, Duos");
+    expect(t.threads[0].send).toHaveBeenCalledTimes(1);
+
+    // A type that only asks for files falls back to "What do you need help with?".
+    const proof = picky(t.interaction({ customId: "tk:open:proof", userId: STRANGER_ID }));
+    await t.command.componentPrefixes["tk:open:"].handle(proof);
+    const general = proof.showModal.mock.calls.at(-1)[0].toJSON().components;
+    expect(general.map((label) => [label.label, label.component.type, label.component.custom_id])).toEqual([["What do you need help with?", ComponentType.TextInput, "subject"]]);
+    const answered = t.interaction({ customId: "tk:form:proof", userId: STRANGER_ID });
+    answered.fields = sentFields({ texts: { subject: "I paid twice" } });
+    await t.command.componentPrefixes["tk:form:"].handle(answered);
+    expect(t.tickets.openForUser(GUILD_ID, STRANGER_ID).subject).toBe("I paid twice");
+    resetFormFallback();
   });
 
   it("starts a ticket with the category's intro and thread name, falling back to the panel's", async () => {

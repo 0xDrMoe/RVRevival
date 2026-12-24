@@ -93,7 +93,9 @@ const discordTime = (ms, style = TimestampStyles.ShortDateTime) => time(Math.flo
 
 // Each command: its Discord permission, its options, and what it does once the
 // moderator and target have been checked. `prepare` can refuse (return a key)
-// or add values for `run`; `run` returns { case, key, values }.
+// or add values for `run`; `run` returns { case, key, values }. `inputs` is
+// what the moderator typed ({ reason, duration, deleteMessageSeconds }),
+// whether in a slash command or in the right-click form.
 const COMMANDS = [
   {
     name: "ban",
@@ -106,8 +108,8 @@ const COMMANDS = [
         .addStringOption(reasonOption(false))
         .addStringOption(durationOption(false, "banDurationOptionDescription"))
         .addIntegerOption(deleteMessagesOption),
-    async prepare({ interaction, user }) {
-      const text = interaction.options.getString("duration");
+    async prepare({ interaction, user, inputs }) {
+      const text = inputs.duration;
       const durationMs = text ? parseDuration(text) : undefined;
       if (text && (!durationMs || durationMs > MAX_TEMP_BAN_MS)) {
         return { refuse: "modInvalidDuration", values: { max: "365d" } };
@@ -115,7 +117,7 @@ const COMMANDS = [
       if (await isBanned(interaction.guild, user.id)) {
         return { refuse: "modAlreadyBanned" };
       }
-      return { durationMs, deleteMessageSeconds: interaction.options.getInteger("delete-messages") ?? 0 };
+      return { durationMs, deleteMessageSeconds: inputs.deleteMessageSeconds ?? 0 };
     },
     async run(moderation, { guild, user, member, moderator, reason, durationMs, deleteMessageSeconds }) {
       const moderationCase = await moderation.ban({ guild, user, member, moderator, reason, durationMs, deleteMessageSeconds });
@@ -160,8 +162,8 @@ const COMMANDS = [
         .addUserOption(memberOption)
         .addStringOption(durationOption(true, "timeoutDurationOptionDescription"))
         .addStringOption(reasonOption(false)),
-    prepare({ interaction }) {
-      const durationMs = parseDuration(interaction.options.getString("duration", true));
+    prepare({ inputs }) {
+      const durationMs = inputs.duration ? parseDuration(inputs.duration) : undefined;
       if (!durationMs || durationMs > MAX_TIMEOUT_MS) {
         return { refuse: "modInvalidDuration", values: { max: "28d" } };
       }
@@ -191,9 +193,9 @@ const COMMANDS = [
     descriptionKey: "softbanCommandDescription",
     build: (command) =>
       command.addUserOption(memberOption).addStringOption(reasonOption(false)).addIntegerOption(deleteMessagesOption),
-    prepare({ interaction }) {
+    prepare({ inputs }) {
       // Clearing messages is the point of a softban, so default to the last day.
-      return { deleteMessageSeconds: interaction.options.getInteger("delete-messages") ?? 24 * 60 * 60 };
+      return { deleteMessageSeconds: inputs.deleteMessageSeconds ?? 24 * 60 * 60 };
     },
     async run(moderation, { guild, member, moderator, reason, deleteMessageSeconds }) {
       const moderationCase = await moderation.softban({ guild, member, moderator, reason, deleteMessageSeconds });
@@ -247,13 +249,27 @@ function buildData(spec) {
   return spec.build(withDescription(command, spec.descriptionKey)).toJSON();
 }
 
+// The command called `name` ("warn", "ban", …), for the right-click form.
+export const moderationAction = (name) => COMMANDS.find((spec) => spec.name === name);
+// The translation key naming the permission an action needs.
+export const permissionNameKey = (permission) => PERMISSION_NAMES.get(permission);
+
+// Carries out one action for a moderator and answers them, however they
+// started it: a slash command, or the "Moderate" form on a member or a message.
+//
+//   act(spec, interaction, { user, member, inputs, also })
+//
+// `member` is null when `user` isn't in the server. `inputs` is what they typed
+// ({ reason, duration, deleteMessageSeconds }). `also`, if given, runs once the
+// action is done and returns more lines for the answer.
+//
 // Options:
 //   guildSettings    for the staff role (GuildSettings)
 //   moderation       carries out the actions (see moderation/moderationService.js)
 //   forcedLanguage   reply in this language for everyone (BOT_LANGUAGE)
 //   logger
-function createModerationCommand(spec, { guildSettings, moderation, forcedLanguage, logger }) {
-  async function execute(interaction) {
+export function createModerationRunner({ guildSettings, moderation, forcedLanguage, logger }) {
+  return async function act(spec, interaction, { user, member = null, inputs = {}, also = null }) {
     const language = pickLanguage(interaction.locale, forcedLanguage);
     const text = (key, values) => translate(language, key, values);
     const answer = async (status, key, values = {}) => {
@@ -274,8 +290,6 @@ function createModerationCommand(spec, { guildSettings, moderation, forcedLangua
     }
 
     const guild = interaction.guild;
-    const user = interaction.options.getUser(spec.targetsOutsiders ? "user" : "member", true);
-    const member = interaction.options.getMember(spec.targetsOutsiders ? "user" : "member");
     const values = { user: `<@${user.id}>` };
 
     if (!member && !spec.targetsOutsiders) {
@@ -296,9 +310,11 @@ function createModerationCommand(spec, { guildSettings, moderation, forcedLangua
     }
 
     // Talking to Discord several times can take longer than its 3-second limit.
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    if (!interaction.deferred && !interaction.replied) {
+      await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    }
 
-    const context = { interaction, guild, user, member, moderator: interaction.user };
+    const context = { interaction, guild, user, member, moderator: interaction.user, inputs };
     const prepared = (await spec.prepare?.(context)) ?? {};
     if (prepared.refuse) {
       return answer(Status.REFUSED, prepared.refuse, { ...values, ...prepared.values });
@@ -306,11 +322,7 @@ function createModerationCommand(spec, { guildSettings, moderation, forcedLangua
 
     let outcome;
     try {
-      outcome = await spec.run(moderation, {
-        ...context,
-        ...prepared,
-        reason: interaction.options.getString(spec.reasonOption ?? "reason")?.trim() || undefined,
-      });
+      outcome = await spec.run(moderation, { ...context, ...prepared, reason: inputs.reason?.trim() || undefined });
     } catch (error) {
       if (!isPermissionError(error)) {
         throw error;
@@ -347,9 +359,28 @@ function createModerationCommand(spec, { guildSettings, moderation, forcedLangua
         lines.push(text("modWarnThresholdFailed"));
       }
     }
+    if (also) {
+      lines.push(...((await also({ moderationCase, text })) ?? []));
+    }
     await interaction.editReply({ content: lines.join("\n"), allowedMentions: { parse: [] } });
     return result(Status.SUCCESS, outcome.key, replyValues);
-  }
+  };
+}
+
+function createModerationCommand(spec, { guildSettings, moderation, forcedLanguage, logger }) {
+  const act = createModerationRunner({ guildSettings, moderation, forcedLanguage, logger });
+  const execute = (interaction) => {
+    const option = spec.targetsOutsiders ? "user" : "member";
+    return act(spec, interaction, {
+      user: interaction.options.getUser(option, true),
+      member: interaction.options.getMember(option),
+      inputs: {
+        reason: interaction.options.getString(spec.reasonOption ?? "reason"),
+        duration: interaction.options.getString("duration"),
+        deleteMessageSeconds: interaction.options.getInteger("delete-messages"),
+      },
+    });
+  };
 
   // The reasons this server's moderators used most, matching what's typed so far.
   async function autocomplete(interaction) {

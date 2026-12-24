@@ -1,5 +1,6 @@
 // Right-click apps (Apps menu on a message or a member):
-//   Report message       anyone: sends the message to staff with a reason
+//   Report message       anyone: sends the message to staff with what's wrong,
+//                        a note and up to three screenshots
 //   User info            anyone: the same card as /userinfo, only for you
 //   Moderation history   moderators: the same list as /modlogs, only for you
 //
@@ -9,15 +10,19 @@
 import {
   ActionRowBuilder,
   ApplicationCommandType,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   ContextMenuCommandBuilder,
   EmbedBuilder,
+  FileUploadBuilder,
   InteractionContextType,
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
+  RadioGroupBuilder,
+  StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
 } from "discord.js";
@@ -25,7 +30,9 @@ import { accentColor } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { isImage, saveAttachments } from "../logs/messageMedia.js";
 import { sendCard, withFlags } from "../messages/cards.js";
+import { pickedValues, showForm } from "../messages/forms.js";
 import { hierarchyProblem, isModerator } from "../moderation/checks.js";
 import { ReportStatus } from "../moderation/reports.js";
 import { limitOf } from "../plans/plans.js";
@@ -39,7 +46,22 @@ export const HISTORY_COMMAND = "Moderation history";
 export const REPORT_FORM_PREFIX = "report:form:";
 export const REPORT_ACTION_PREFIX = "report:act:";
 const REPORT_REASON = "reason";
+const REPORT_CATEGORY = "category";
+const REPORT_FILES = "files";
 const MAX_REPORT_REASON = 300;
+export const MAX_REPORT_FILES = 3;
+// What a report can be about. The value is what's saved; members read the
+// translated label, staff the English one.
+export const REPORT_CATEGORIES = Object.freeze([
+  { value: "spam", labelKey: "reportCategorySpam", staff: "Spam or a scam" },
+  { value: "harassment", labelKey: "reportCategoryHarassment", staff: "Harassment or hate" },
+  { value: "nsfw", labelKey: "reportCategoryNsfw", staff: "Sexual or graphic content" },
+  { value: "danger", labelKey: "reportCategoryDanger", staff: "Threats, or someone in danger" },
+  { value: "other", labelKey: "reportCategoryOther", staff: "Something else" },
+]);
+// Discord's limits for a form.
+const MAX_FORM_LABEL = 45;
+const MAX_FORM_TEXT = 100;
 const REPORT_TIMEOUT_MS = 10 * 60 * 1000;
 const REPORT_COLOR = 0xf0b232;
 // Report channels, most specific first.
@@ -57,8 +79,42 @@ function menuData(name, nameKey, type, permission) {
   return builder.toJSON();
 }
 
+// The form a report opens with: what's wrong (one of REPORT_CATEGORIES), a
+// note, and screenshots. `plain` builds it without the newer fields, for when
+// Discord turns them down: a menu for what's wrong, and no screenshots.
+export function reportForm({ customId, language, plain = false }) {
+  const text = (key) => translate(language, key);
+  const options = REPORT_CATEGORIES.map((category) => ({ label: text(category.labelKey).slice(0, MAX_FORM_TEXT), value: category.value }));
+  const category = new LabelBuilder().setLabel(text("reportCategoryLabel").slice(0, MAX_FORM_LABEL));
+  if (plain) {
+    category.setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId(REPORT_CATEGORY).setRequired(true).setMinValues(1).setMaxValues(1).addOptions(options));
+  } else {
+    category.setRadioGroupComponent(new RadioGroupBuilder().setCustomId(REPORT_CATEGORY).setRequired(true).addOptions(options));
+  }
+  const reason = new LabelBuilder().setLabel(text("reportReasonLabel").slice(0, MAX_FORM_LABEL)).setTextInputComponent(
+    new TextInputBuilder()
+      .setCustomId(REPORT_REASON)
+      .setStyle(TextInputStyle.Paragraph)
+      .setRequired(false)
+      .setMaxLength(MAX_REPORT_REASON)
+      .setPlaceholder(text("reportReasonPlaceholder").slice(0, MAX_FORM_TEXT)),
+  );
+  const form = new ModalBuilder().setCustomId(customId).setTitle(text("reportFormTitle").slice(0, MAX_FORM_LABEL)).addLabelComponents(category, reason);
+  if (!plain) {
+    form.addLabelComponents(
+      new LabelBuilder()
+        .setLabel(text("reportFilesLabel").slice(0, MAX_FORM_LABEL))
+        .setDescription(text("reportFilesAbout").slice(0, MAX_FORM_TEXT))
+        .setFileUploadComponent(new FileUploadBuilder().setCustomId(REPORT_FILES).setRequired(false).setMinValues(0).setMaxValues(MAX_REPORT_FILES).setFileTypes("image")),
+    );
+  }
+  return form;
+}
+
 // The report as staff see it. `handled` = { status, by } once someone acted.
-export function buildReportMessage({ report, message, reporter, timesReported, handled = null, days = limitOf(report.guildId, "reportDays") }) {
+// `screenshots` are the reporter's pictures as saveAttachments() returned
+// them; `canAttach` is whether the report channel takes files.
+export function buildReportMessage({ report, message, reporter, timesReported, handled = null, days = limitOf(report.guildId, "reportDays"), screenshots = [], canAttach = true }) {
   const content = message?.content ? message.content.slice(0, 1024) : null;
   const embed = new EmbedBuilder()
     .setColor(handled ? 0x99aab5 : REPORT_COLOR)
@@ -78,8 +134,27 @@ export function buildReportMessage({ report, message, reporter, timesReported, h
   if (attachments > 0) {
     embed.addFields({ name: "Attachments", value: String(attachments), inline: true });
   }
+  const category = REPORT_CATEGORIES.find((entry) => entry.value === report.category);
+  if (category) {
+    embed.addFields({ name: "What's wrong", value: category.staff, inline: true });
+  }
   if (report.reason) {
-    embed.addFields({ name: "Reason", value: report.reason.slice(0, 1024) });
+    embed.addFields({ name: category ? "Reporter's note" : "Reason", value: report.reason.slice(0, 1024) });
+  }
+  // The reporter's screenshots: uploaded again with the report, since the
+  // copies Discord keeps for a form don't last.
+  const kept = canAttach ? screenshots.filter((entry) => entry.data) : [];
+  const files = kept.map((entry) => new AttachmentBuilder(entry.data, { name: entry.name }));
+  if (screenshots.length > 0) {
+    const lost = screenshots.length - kept.length;
+    const why = canAttach ? "couldn't be kept" : "not shown: I can't attach files in this channel";
+    embed.addFields({
+      name: "Screenshots from the reporter",
+      value: [kept.length > 0 ? `${kept.length} attached` : null, lost > 0 ? `${lost} ${why}` : null].filter(Boolean).join(" · "),
+    });
+    if (kept.length > 0) {
+      embed.setImage(`attachment://${kept[0].name}`);
+    }
   }
   if (reporter?.tag) {
     embed.setAuthor({ name: `Report from ${reporter.tag}` });
@@ -95,14 +170,15 @@ export function buildReportMessage({ report, message, reporter, timesReported, h
     button("timeout", ButtonStyle.Primary, "Time out 10 min"),
     button("dismiss", ButtonStyle.Secondary, "Dismiss"),
   );
-  return { embeds: [embed], components: [row], allowedMentions: { parse: [] } };
+  return { embeds: [embed], components: [row], allowedMentions: { parse: [] }, ...(files.length > 0 ? { files } : {}) };
 }
 
 // Options: guildSettings, reports (moderation/reports.js ReportStore),
 // moderation (moderation/moderationService.js), forcedLanguage, logger, now.
 // Without `reports` and `moderation` (registering) only the data is used.
 // `dashboardUrl` (may be unset) adds the dashboard link to case details.
-export function createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl, messageSearch = null, now = Date.now }) {
+// `fetchFile` downloads a reporter's screenshots (fetch by default).
+export function createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl, messageSearch = null, fetchFile = fetch, now = Date.now }) {
   // The same pages and case details as /modlogs, whose buttons it answers.
   const modlogsView = moderation ? createModlogsView({ store: moderation.store, dashboardUrl, now }) : null;
   const replyPrivately = async (interaction, key, values = {}, status = Status.REFUSED) => {
@@ -147,17 +223,8 @@ export function createContextMenus({ guildSettings, reports, moderation, forcedL
       return replyPrivately(interaction, "reportAlreadyOpen", {}, Status.SUCCESS);
     }
     const language = pickLanguage(interaction.locale, forcedLanguage);
-    const input = new TextInputBuilder()
-      .setCustomId(REPORT_REASON)
-      .setStyle(TextInputStyle.Paragraph)
-      .setRequired(false)
-      .setMaxLength(MAX_REPORT_REASON)
-      .setPlaceholder(translate(language, "reportReasonPlaceholder"));
-    const form = new ModalBuilder()
-      .setCustomId(`${REPORT_FORM_PREFIX}${message.channelId}:${message.id}`)
-      .setTitle(translate(language, "reportFormTitle").slice(0, 45))
-      .addLabelComponents(new LabelBuilder().setLabel(translate(language, "reportReasonLabel")).setTextInputComponent(input));
-    await interaction.showModal(form);
+    const build = ({ plain }) => reportForm({ customId: `${REPORT_FORM_PREFIX}${message.channelId}:${message.id}`, language, plain });
+    await showForm(interaction, build, { logger });
     return undefined;
   }
 
@@ -192,10 +259,21 @@ export function createContextMenus({ guildSettings, reports, moderation, forcedL
     } catch {
       // The form had no reason box.
     }
-    const saved = reports.add({ guildId: guild.id, channelId, messageId, authorId: message.author.id, reporterId: interaction.user.id, reason, createdAt: now() });
+    const category = REPORT_CATEGORIES.find((entry) => entry.value === pickedValues(interaction, REPORT_CATEGORY)?.[0])?.value ?? null;
+    // Screenshots the reporter added, downloaded now to post them with the report.
+    let uploaded = [];
+    try {
+      // The form only takes pictures; anything else that arrives is left out.
+      uploaded = [...(interaction.fields.getUploadedFiles(REPORT_FILES)?.values() ?? [])].filter(isImage).slice(0, MAX_REPORT_FILES);
+    } catch {
+      // The form had no place for files.
+    }
+    const canAttach = Boolean(target.permissionsFor(guild.members.me)?.has(PermissionFlagsBits.AttachFiles));
+    const screenshots = uploaded.length > 0 && canAttach ? await saveAttachments(uploaded, { guild, fetchFile, reserved: 0 }) : uploaded.map((attachment) => ({ attachment }));
+    const saved = reports.add({ guildId: guild.id, channelId, messageId, authorId: message.author.id, reporterId: interaction.user.id, reason, category, createdAt: now() });
     const timesReported = reports.recentAgainst(guild.id, message.author.id, now());
     try {
-      const posted = await target.send(buildReportMessage({ report: saved, message, reporter: interaction.user, timesReported }));
+      const posted = await target.send(buildReportMessage({ report: saved, message, reporter: interaction.user, timesReported, screenshots, canAttach }));
       reports.setPost(saved.id, target.id, posted.id);
     } catch (error) {
       reports.remove(saved.id);
