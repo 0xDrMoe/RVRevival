@@ -2,20 +2,21 @@
 // to delete all of it (asked twice). Anyone can use it; only you see it.
 // See members/personalData.js.
 
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
 import { noAccountPrefs } from "../members/accountPrefs.js";
 import { createPersonalData } from "../members/personalData.js";
 import { createNewsButtons, newsButton } from "../news/newsButtons.js";
 import { withDescription } from "./moderation.js";
+import { worksAnywhere } from "./anywhere.js";
 
 const COMMAND_NAME = "mydata";
 // mydata:<ask|yes|no>:<user ID>
 const PREFIX = "mydata:";
 
 export function buildMyDataCommandData() {
-  return withDescription(new SlashCommandBuilder().setName(COMMAND_NAME).setContexts(InteractionContextType.Guild), "myDataCommandDescription").toJSON();
+  return withDescription(worksAnywhere(new SlashCommandBuilder().setName(COMMAND_NAME)), "myDataCommandDescription").toJSON();
 }
 
 const button = (action, userId, style, label) => new ButtonBuilder().setCustomId(`${PREFIX}${action}:${userId}`).setStyle(style).setLabel(label);

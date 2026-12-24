@@ -17,6 +17,7 @@ import { discordLocalizations, translate } from "../i18n/i18n.js";
 import { Status } from "../logs/actionLog.js";
 import { MAX_QUOTE_LENGTH } from "../quotes/quoteStore.js";
 import { QUOTE_PREFIX } from "../quotes/quotes.js";
+import { ANYWHERE_CONTEXTS, ANYWHERE_INSTALLS } from "./anywhere.js";
 
 export const COMMAND_NAME = "quote";
 export const MAKE_QUOTE_COMMAND = "Make it a quote";
@@ -67,7 +68,8 @@ export function buildMakeQuoteMenuData() {
     .setName(MAKE_QUOTE_COMMAND)
     .setNameLocalizations(discordLocalizations("contextMakeQuote"))
     .setType(ApplicationCommandType.Message)
-    .setContexts(InteractionContextType.Guild)
+    .setContexts(...ANYWHERE_CONTEXTS)
+    .setIntegrationTypes(...ANYWHERE_INSTALLS)
     .toJSON();
 }
 

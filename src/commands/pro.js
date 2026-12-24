@@ -140,7 +140,7 @@ export function createProCommand({ plans = null, guildSettings, forcedLanguage, 
   // then. Never throws.
   async function upsell(interaction, outcome) {
     try {
-      if (outcome?.status !== Status.REFUSED || !outcome.values?.note || !interaction.inGuild?.() || !(interaction.replied || interaction.deferred)) {
+      if (outcome?.status !== Status.REFUSED || !outcome.values?.note || !interaction.inCachedGuild?.() || !(interaction.replied || interaction.deferred)) {
         return false;
       }
       const state = stateOf(interaction.guildId);

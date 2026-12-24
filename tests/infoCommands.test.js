@@ -296,6 +296,52 @@ describe("/userinfo", () => {
   });
 });
 
+describe("/userinfo and /avatar outside a server with the bot", () => {
+  // A DM, or a server the bot isn't in, for people who added it to their account.
+  const outside = (user, overrides = {}) => ({
+    locale: "en-US",
+    guildId: null,
+    guild: null,
+    user,
+    member: null,
+    inCachedGuild: () => false,
+    options: { getUser: () => null, getMember: () => null, getBoolean: () => null },
+    reply: vi.fn(async () => {}),
+    deferReply: vi.fn(async () => {}),
+    editReply: vi.fn(async () => {}),
+    ...overrides,
+  });
+
+  it("shows the account alone, with nothing from a server", async () => {
+    const user = fakeUser();
+    const messageSearch = { activityOf: vi.fn(async () => ({ total: 40, lastAt: null })) };
+    const [userinfo] = createInfoCommands({ guildSettings: { get: () => undefined }, messageSearch });
+    const interaction = outside(user);
+    expect((await userinfo.execute(interaction)).status).toBe("success");
+    const reply = interaction.reply.mock.calls[0][0];
+    expect(textOf(reply)).toContain("Player One");
+    expect(textOf(reply)).not.toContain(text("userInfoNotMember"));
+    expect(factOf(reply, "Messages")).toBeUndefined();
+    expect(messageSearch.activityOf).not.toHaveBeenCalled();
+    expect(reply.allowedMentions).toEqual({ parse: [] });
+
+    // Someone else's account, in a server the bot isn't in: Discord's bare member data is left alone.
+    const other = fakeUser({ id: OWNER_ID, globalName: "Somebody" });
+    const elsewhere = outside(user, { guildId: "999000000000000009", options: { getUser: () => other, getMember: () => ({ nick: "raw" }), getBoolean: () => null } });
+    await userinfo.execute(elsewhere);
+    expect(textOf(elsewhere.reply.mock.calls[0][0])).toContain("Somebody");
+  });
+
+  it("shows a profile picture there too", async () => {
+    const user = fakeUser({ fetch: vi.fn(async () => fakeUser({ banner: "bnr" })) });
+    const avatar = createInfoCommands({ guildSettings: { get: () => undefined } }).find((command) => command.name === "avatar");
+    const interaction = outside(user);
+    expect((await avatar.execute(interaction)).status).toBe("success");
+    const { embeds } = interaction.editReply.mock.calls[0][0];
+    expect(embeds.map((embed) => embed.data.title)).toEqual(["Player One's profile picture", "Player One's banner"]);
+  });
+});
+
 describe("/avatar", () => {
   it("shows the profile picture, then the server picture and banner when there are some", () => {
     const user = fakeUser({ avatar: "a_anim", banner: "bnr" });

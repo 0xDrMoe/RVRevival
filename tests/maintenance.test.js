@@ -148,6 +148,14 @@ describe("servers that removed the bot", () => {
     expect(store.list()).toEqual([]);
   });
 
+  it("never treats people's own reminders as a server that left", () => {
+    const db = openDatabase();
+    seed(db, GUILD_ID);
+    db.prepare("UPDATE guild_settings SET guild_id = '0' WHERE guild_id = ?").run(GUILD_ID);
+    const store = new DepartedGuilds(db);
+    expect(store.guildsWithData().has("0")).toBe(false);
+  });
+
   it("forgets a server that added the bot back", () => {
     const db = openDatabase();
     seed(db, GUILD_ID);

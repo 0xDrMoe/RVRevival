@@ -30,6 +30,8 @@ import { ceilingFor } from "../dashboard/public/planLimits.js";
 import { limitOf, limitValues } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { DAY_MS, parseDuration } from "../utils/duration.js";
+import { inRabbleServer, worksAnywhere } from "./anywhere.js";
+import { PERSONAL_SCOPE } from "../guilds/guildScope.js";
 
 export const MIN_REMINDER_MS = 60 * 1000;
 export const MAX_REMINDER_MS = 365 * 24 * 60 * 60 * 1000;
@@ -43,7 +45,7 @@ function withDescription(builder, key) {
 }
 
 export function buildRemindCommandData() {
-  const command = new SlashCommandBuilder().setName("remind").setContexts(InteractionContextType.Guild);
+  const command = worksAnywhere(new SlashCommandBuilder().setName("remind"));
   return withDescription(command, "remindCommandDescription")
     .addSubcommand((sub) =>
       withDescription(sub.setName("set"), "remindSetDescription")
@@ -85,6 +87,9 @@ export function reminderMoment(text, { timeZone = "UTC", now = Date.now() } = {}
   return timeOfDay && moment <= now ? parseMoment(text, { timeZone, now: now + DAY_MS }) : moment;
 }
 
+// The "server" of reminders set outside a server that has Rabble.
+export const PERSONAL_REMINDERS = PERSONAL_SCOPE;
+
 // Options:
 //   reminders   the ReminderStore (only needed to run the command, not to register it)
 //   timeZones   each person's time zone (members/timeZones.js), for `at`
@@ -97,10 +102,12 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
       await interaction.reply({ content: text(key, values), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
       return result(status, key, values);
     };
-    if (!interaction.inCachedGuild()) {
-      return answer(Status.REFUSED, "guildOnly");
-    }
-    const guildId = interaction.guildId;
+    // In a server that has Rabble, reminders belong to that server and can be
+    // posted in the channel. Anywhere else (DMs, or a server without Rabble,
+    // for people who added it to their account) they are the person's own:
+    // one list wherever they are, always sent by DM.
+    const here = inRabbleServer(interaction);
+    const guildId = here ? interaction.guildId : PERSONAL_REMINDERS;
     const userId = interaction.user.id;
 
     switch (interaction.options.getSubcommand()) {
@@ -137,14 +144,14 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
           return answer(Status.REFUSED, "remindFull", limitValues(pickLanguage(interaction.locale, forcedLanguage), guildId, "remindersPerMember"));
         }
         // If the bot can't post in this channel, the reminder comes by DM instead.
-        const me = interaction.guild.members.me;
+        const me = here ? interaction.guild.members.me : null;
         const canPost = Boolean(me && interaction.channel?.permissionsFor?.(me)?.has(POST_PERMISSIONS));
-        const wantsPrivate = interaction.options.getBoolean("private") ?? false;
+        const wantsPrivate = !here || (interaction.options.getBoolean("private") ?? false);
         const repeat = interaction.options.getString("repeat") ?? null;
         const createdAt = startedAt;
         const reminder = reminders.add({
           guildId,
-          channelId: interaction.channelId,
+          channelId: interaction.channelId ?? PERSONAL_REMINDERS,
           userId,
           text: about,
           private: wantsPrivate || !canPost,
@@ -181,7 +188,7 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
           }) + (reminder.repeat ? ` · 🔁 ${text(`remindRepeat_${reminder.repeat}`)}` : ""),
         );
         await interaction.reply({
-          content: [text("remindListTitle", { count: mine.length, max: limitOf(interaction.guildId, "remindersPerMember") }), ...lines].join("\n").slice(0, 2000),
+          content: [text("remindListTitle", { count: mine.length, max: limitOf(guildId, "remindersPerMember") }), ...lines].join("\n").slice(0, 2000),
           flags: MessageFlags.Ephemeral,
           allowedMentions: { parse: [] },
         });
@@ -201,7 +208,7 @@ export function createRemindCommand({ reminders, timeZones = noTimeZones, forced
   async function autocomplete(interaction) {
     const typed = String(interaction.options.getFocused() ?? "").toLowerCase();
     const choices = reminders
-      .listForUser(interaction.guildId, interaction.user.id)
+      .listForUser(inRabbleServer(interaction) ? interaction.guildId : PERSONAL_REMINDERS, interaction.user.id)
       .filter((reminder) => !typed || String(reminder.id) === typed || reminder.text.toLowerCase().includes(typed))
       .slice(0, 25)
       .map((reminder) => ({ name: `#${reminder.id} ${preview(reminder.text, 90)}`.slice(0, 100), value: reminder.id }));
