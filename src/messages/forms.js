@@ -42,3 +42,18 @@ export async function showForm(interaction, build, { logger = defaultLogger, now
     return shown;
   }
 }
+
+// What a submitted form holds for the field `customId`, as a list of values:
+// the pick of a radio group, the ticks of a checkbox group or the picks of a
+// menu. Null when the form didn't have the field. Reading it this way works
+// for the newest fields and for the plain layout alike.
+export function pickedValues(interaction, customId) {
+  const field = interaction.fields?.fields?.get(customId);
+  if (!field) {
+    return null;
+  }
+  if (Array.isArray(field.values) || typeof field.values?.[Symbol.iterator] === "function") {
+    return [...field.values];
+  }
+  return typeof field.value === "string" && field.value !== "" ? [field.value] : [];
+}

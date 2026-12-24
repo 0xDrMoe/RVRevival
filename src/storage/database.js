@@ -1347,6 +1347,11 @@ const MIGRATIONS = [
     updated_at INTEGER NOT NULL
   ) WITHOUT ROWID;
   `,
+  // 82: what a member said is wrong with a message they reported
+  // (moderation/reports.js): "spam", "harassment", and so on.
+  (db) => {
+    addColumns(db, "message_reports", { category: "TEXT" });
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

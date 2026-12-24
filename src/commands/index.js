@@ -56,6 +56,7 @@ import { createMassRoleCommand } from "./massRole.js";
 import { createMemberLoader } from "../guilds/memberCache.js";
 import { createRoleCounts } from "../members/roleCounts.js";
 import { createContextMenus } from "./contextMenus.js";
+import { createModerateMenus } from "./moderateMenus.js";
 import { createEmojiCommands } from "./emoji.js";
 import { createInvitesCommand } from "./invites.js";
 import { createDehoistCommand } from "./dehoist.js";
@@ -246,6 +247,8 @@ export function createCommands({
     ...createMusicCommands({ guildSettings, forcedLanguage, logger, music, playlists: musicPlaylists }),
     // Right-click apps: Report message, User info, Moderation history.
     ...createContextMenus({ guildSettings, reports, moderation, forcedLanguage, logger, timeZones, voiceTime, dashboardUrl, messageSearch }),
+    // Right-click moderation: Moderate member, Moderate message.
+    ...createModerateMenus({ guildSettings, moderation, forcedLanguage, logger }),
     createRemindMeMenu({ reminders, forcedLanguage }),
     // /quote and the Make it a quote app.
     ...createQuoteCommands({ quotes }),

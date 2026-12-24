@@ -39,15 +39,19 @@
 
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   AuditLogEvent,
   ButtonBuilder,
   ButtonStyle,
   ChannelType,
+  CheckboxGroupBuilder,
+  FileUploadBuilder,
   InteractionContextType,
   LabelBuilder,
   MessageFlags,
   ModalBuilder,
   PermissionFlagsBits,
+  RadioGroupBuilder,
   SlashCommandBuilder,
   StringSelectMenuBuilder,
   TextInputBuilder,
@@ -57,6 +61,8 @@ import {
 } from "discord.js";
 import { discordLocalizations, pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { saveAttachments } from "../logs/messageMedia.js";
+import { pickedValues, showForm as showFormWithFallback } from "../messages/forms.js";
 import { limitOf, limitValues } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import {
@@ -109,7 +115,7 @@ import {
 } from "../tickets/panels.js";
 import { normalizeLook } from "../tickets/panel.js";
 import { idleStep, MAX_AUTO_CLOSE_HOURS, normalizeTicketSupport, warningHours } from "../tickets/support.js";
-import { findCategory, subjectFromAnswers } from "../tickets/categories.js";
+import { findCategory, MAX_QUESTION_FILES, MAX_SHOWN_CHOICES, subjectFromAnswers } from "../tickets/categories.js";
 import { createReplyPinger } from "../tickets/replyPing.js";
 import { closeLockedOut, createClaimLock, lockedOut, MAX_SUB_REPS } from "../tickets/claimLock.js";
 import { buildTicketTranscript, fetchThreadMessages } from "../tickets/transcript.js";
@@ -263,8 +269,17 @@ const MAX_TICKET_NAME_LENGTH = 100;
 export const CLOSE_REQUEST_PREFIX = "tcr:";
 
 // The form a ticket opens with: the category's questions, or "What do you
-// need help with?".
-function buildTicketForm(language, category, panelId) {
+// need help with?". A question is a text box, a list to pick one or several
+// from, or a place for files:
+//   pick one       every choice shown at once (a radio group) for up to
+//                  MAX_SHOWN_CHOICES, a dropdown for a longer list
+//   pick several   boxes to tick
+//   files          up to MAX_QUESTION_FILES
+// A list's or a file question's hint goes under the question, since those
+// have no box to put it in. `plain` builds the form with text boxes and
+// dropdowns only, for when Discord turns the newer fields down: lists become
+// dropdowns and file questions are left out (staff can ask in the ticket).
+export function buildTicketForm(language, category, panelId, { plain = false } = {}) {
   const answerInput = (customId, question = {}) => {
     const input = new TextInputBuilder()
       .setCustomId(customId)
@@ -277,41 +292,92 @@ function buildTicketForm(language, category, panelId) {
   const form = new ModalBuilder()
     .setCustomId(panelCustomId(panelId, "form", category?.id))
     .setTitle((category?.label ?? translate(language, "ticketFormTitle")).slice(0, 45));
-  // A pick-one question: the choices as a dropdown, each one's value its position.
-  const choiceInput = (customId, question) => {
+  // The choices of a list, each one's value its position.
+  const optionsOf = (question) => question.choices.map((choice, index) => ({ label: choice, value: String(index) }));
+  const required = (question) => question.required ?? true;
+  // A dropdown: one pick, or as many as there are choices.
+  const menuInput = (customId, question, most = 1) => {
     const menu = new StringSelectMenuBuilder()
       .setCustomId(customId)
-      .setRequired(question.required ?? true)
-      .setMinValues(question.required === false ? 0 : 1)
-      .setMaxValues(1)
-      .addOptions(question.choices.map((choice, index) => ({ label: choice, value: String(index) })));
+      .setRequired(required(question))
+      .setMinValues(required(question) ? 1 : 0)
+      .setMaxValues(most)
+      .addOptions(optionsOf(question));
     return question.placeholder ? menu.setPlaceholder(question.placeholder) : menu;
   };
-  if (category?.questions.length > 0) {
-    return form.addLabelComponents(
-      category.questions.map((question, index) => {
-        const label = new LabelBuilder().setLabel(question.label);
-        return question.style === "choice" && question.choices?.length > 0
-          ? label.setStringSelectMenuComponent(choiceInput(questionInput(index), question))
-          : label.setTextInputComponent(answerInput(questionInput(index), question));
-      }),
-    );
+  const hinted = (label, question) => (question.placeholder ? label.setDescription(question.placeholder) : label);
+  const field = (question, index) => {
+    const customId = questionInput(index);
+    const label = new LabelBuilder().setLabel(question.label);
+    const choices = question.choices ?? [];
+    if (question.style === "file") {
+      return plain
+        ? null
+        : hinted(label, question).setFileUploadComponent(
+            new FileUploadBuilder().setCustomId(customId).setRequired(required(question)).setMinValues(required(question) ? 1 : 0).setMaxValues(MAX_QUESTION_FILES),
+          );
+    }
+    if (question.style === "multi" && choices.length > 0) {
+      return plain
+        ? label.setStringSelectMenuComponent(menuInput(customId, question, choices.length))
+        : hinted(label, question).setCheckboxGroupComponent(
+            new CheckboxGroupBuilder()
+              .setCustomId(customId)
+              .setRequired(required(question))
+              .setMinValues(required(question) ? 1 : 0)
+              .setMaxValues(choices.length)
+              .addOptions(optionsOf(question)),
+          );
+    }
+    if (question.style === "choice" && choices.length > 0) {
+      return !plain && choices.length <= MAX_SHOWN_CHOICES
+        ? hinted(label, question).setRadioGroupComponent(new RadioGroupBuilder().setCustomId(customId).setRequired(required(question)).addOptions(optionsOf(question)))
+        : label.setStringSelectMenuComponent(menuInput(customId, question));
+    }
+    return label.setTextInputComponent(answerInput(customId, question));
+  };
+  const fields = (category?.questions ?? []).map(field).filter(Boolean);
+  if (fields.length > 0) {
+    return form.addLabelComponents(fields);
   }
   return form.addLabelComponents(new LabelBuilder().setLabel(translate(language, "ticketFormLabel")).setTextInputComponent(answerInput(FORM_INPUT)));
 }
 
-// A question's answer, or undefined if the form didn't have it. A pick-one
-// question answers with the choice's text ("" when nothing was picked); a
-// choice that is no longer on the list is treated as no answer.
+// A question's answer, or undefined if the form didn't have it. A list
+// answers with the text of what was picked ("" when nothing was; several
+// picks are joined with commas); a choice that is no longer on the list is
+// left out. A file question answers with the files' names, and the files
+// themselves are posted in the ticket (formFiles below).
 function formValue(interaction, customId, question = null) {
   try {
-    if (question?.style === "choice") {
-      const [picked] = interaction.fields.getStringSelectValues(customId);
-      return picked === undefined ? "" : (question.choices?.[Number(picked)] ?? "");
+    if (question?.style === "choice" || question?.style === "multi") {
+      const picked = pickedValues(interaction, customId);
+      if (picked === null) {
+        return undefined;
+      }
+      const texts = picked.map((value) => question.choices?.[Number(value)]).filter(Boolean);
+      return question.style === "choice" ? (texts[0] ?? "") : texts.join(", ");
+    }
+    if (question?.style === "file") {
+      const files = formFiles(interaction, customId);
+      return files === null ? undefined : files.map((file) => `📎 ${file.name ?? "file"}`).join("\n");
     }
     return interaction.fields.getTextInputValue(customId);
   } catch {
     return undefined;
+  }
+}
+
+// The files a form's file question came back with: a list (empty when the
+// member added none), or null if the form didn't have the question.
+function formFiles(interaction, customId) {
+  if (!interaction.fields?.fields?.has?.(customId)) {
+    return null;
+  }
+  try {
+    return [...(interaction.fields.getUploadedFiles(customId)?.values() ?? [])].slice(0, MAX_QUESTION_FILES);
+  } catch {
+    return [];
   }
 }
 
@@ -333,6 +399,7 @@ function categoryOf(panel, categoryId) {
 //                runs it in tickets): triage, Staff assist, close summaries,
 //                answers to members
 //   memberReplyDelayMs  how long the AI waits after a member writes (tests use 0)
+//   fetchFile    downloads the files of a form's file questions (fetch by default)
 //   guildSettings, logger, forcedLanguage, now, sleep
 export function createTicketsCommand({
   tickets,
@@ -344,6 +411,7 @@ export function createTicketsCommand({
   now = Date.now,
   sleep = sleepFor,
   memberReplyDelayMs,
+  fetchFile = fetch,
 }) {
   const ticketAi = createTicketAi({ tickets, assistant: ticketAssistant, ticketLog, guildSettings, logger, forcedLanguage, now, memberReplyDelayMs });
   // "<thread id>:<user id>" -> when a change made by a command stops being expected.
@@ -1292,8 +1360,36 @@ export function createTicketsCommand({
     if (open) {
       return answer(Status.REFUSED, "ticketAlreadyOpen", { thread: `<#${open.threadId}>` });
     }
-    await interaction.showModal(buildTicketForm(language, category, panel.id));
+    await showFormWithFallback(interaction, ({ plain }) => buildTicketForm(language, category, panel.id, { plain }), { logger });
     return undefined;
+  }
+
+  // Posts the files a member added to the form in their new ticket: one
+  // message per file question, the files uploaded again (the copies Discord
+  // keeps for a form don't last). Files that can't be posted (too large for
+  // this server, or the bot may not attach files here) are named, and the
+  // member is asked to send them in the ticket. Never throws: the ticket is
+  // already open.
+  async function postFormFiles({ thread, guild, uploads, userId }) {
+    const language = serverLanguage(guild, forcedLanguage);
+    for (const { question, files } of uploads) {
+      const saved = await saveAttachments(files, { guild, fetchFile, reserved: 0 });
+      const kept = saved.filter((entry) => entry.data);
+      const lost = (entries) => translate(language, "ticketFormFilesLost", { files: entries.map((entry) => entry.attachment.name ?? "file").join(", "), user: `<@${userId}>` });
+      const send = (entries) =>
+        thread.send({
+          content: [`📎 **${question}**`, entries.length < saved.length ? lost(saved.filter((entry) => !entries.includes(entry))) : null].filter(Boolean).join("\n").slice(0, 2000),
+          files: entries.map((entry) => new AttachmentBuilder(entry.data, { name: entry.name })),
+          allowedMentions: { users: entries.length < saved.length ? [userId] : [] },
+        });
+      try {
+        await send(kept);
+      } catch (error) {
+        logger.warn("Couldn't post a ticket form's files in the ticket", { guildId: guild.id, threadId: thread.id, error });
+        // Most likely no Attach Files here: say which files are missing instead.
+        await send([]).catch(() => {});
+      }
+    }
   }
 
   // The form: opens the ticket, as a private thread in its panel's channel or
@@ -1341,15 +1437,23 @@ export function createTicketsCommand({
     }
     // The form was built from the questions when the button was pressed; read
     // what came back rather than trusting the questions haven't changed since.
-    const answers =
-      category?.questions.length > 0
-        ? category.questions
-            .map((question, index) => {
-              const value = formValue(interaction, questionInput(index), question);
-              return value === undefined ? null : { question: question.label, answer: cleanAnswer(value) || "—" };
-            })
-            .filter(Boolean)
-        : [{ question: null, answer: cleanAnswer(formValue(interaction, FORM_INPUT)) || "—" }];
+    const hasQuestions = category?.questions.length > 0;
+    const asked = hasQuestions
+      ? category.questions
+          .map((question, index) => {
+            const value = formValue(interaction, questionInput(index), question);
+            return value === undefined ? null : { question: question.label, answer: cleanAnswer(value) || "—" };
+          })
+          .filter(Boolean)
+      : [];
+    // "What do you need help with?": what the form asks for a type without
+    // questions, and what the plain form asks when it could ask none of them.
+    const general = formValue(interaction, FORM_INPUT);
+    const answers = asked.length > 0 || (hasQuestions && general === undefined) ? asked : [{ question: null, answer: cleanAnswer(general) || "—" }];
+    // The files of the form's file questions, posted in the ticket once it exists.
+    const uploads = (category?.questions ?? [])
+      .map((question, index) => (question.style === "file" ? { question: question.label, files: formFiles(interaction, questionInput(index)) ?? [] } : null))
+      .filter((upload) => upload?.files.length > 0);
     const ticket = tickets.open({
       guildId: guild.id,
       userId: interaction.user.id,
@@ -1418,6 +1522,7 @@ export function createTicketsCommand({
       extraButtons: ticketAi.assistShown(guild.id, ticket.panelId) ? [assistButton(serverLanguage(guild, forcedLanguage))] : [],
     });
     await thread.send(welcome);
+    await postFormFiles({ thread, guild, uploads, userId: interaction.user.id });
     logger.info("Ticket opened", { guildId: guild.id, ticket: ticket.number });
     const outcome = await answer(Status.SUCCESS, "ticketOpened", { thread: `<#${thread.id}>`, number: ticket.number });
     // After answering, since it can take a while on a big staff team. A

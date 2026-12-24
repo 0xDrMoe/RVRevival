@@ -8,6 +8,7 @@
 // turns the newer fields down (messages/forms.js showForm).
 
 import { CheckboxGroupBuilder, CheckboxGroupOptionBuilder, LabelBuilder, ModalBuilder, RadioGroupBuilder, RadioGroupOptionBuilder, StringSelectMenuBuilder, StringSelectMenuOptionBuilder } from "discord.js";
+import { pickedValues } from "../messages/forms.js";
 
 // How many checkboxes one group holds.
 const MAX_CHECKBOXES = 10;
@@ -64,12 +65,5 @@ export function questionForm({ customId, title, questions, plain = false }) {
 // What a submitted form holds for `question`: the values left ticked, or null
 // when the form didn't ask it. Reads a radio group, checkboxes and a menu alike.
 export function formValues(interaction, question) {
-  const answered = interaction.fields?.fields?.get(question.id);
-  if (!answered) {
-    return null;
-  }
-  if (Array.isArray(answered.values) || typeof answered.values?.[Symbol.iterator] === "function") {
-    return [...answered.values];
-  }
-  return typeof answered.value === "string" && answered.value !== "" ? [answered.value] : [];
+  return pickedValues(interaction, question.id);
 }

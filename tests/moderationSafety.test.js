@@ -1,9 +1,10 @@
-import { MessageFlags, PermissionFlagsBits } from "discord.js";
+import { ComponentType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createContextMenus, REPORT_ACTION_PREFIX, REPORT_FORM_PREFIX } from "../src/commands/contextMenus.js";
+import { createContextMenus, REPORT_ACTION_PREFIX, REPORT_CATEGORIES, REPORT_FORM_PREFIX, reportForm } from "../src/commands/contextMenus.js";
 import { createModerationCommands } from "../src/commands/moderation.js";
 import { translate } from "../src/i18n/i18n.js";
 import { Status } from "../src/logs/actionLog.js";
+import { resetFormFallback } from "../src/messages/forms.js";
 import { buildMemberJoinedEmbed } from "../src/logs/serverLog.js";
 import { AltHints, nameKey } from "../src/moderation/altHints.js";
 import { CaseAction, CaseStore } from "../src/moderation/caseStore.js";
@@ -252,6 +253,7 @@ describe("right-click apps", () => {
   let modLog;
   let reported;
   let apps;
+  let fetchFile;
 
   beforeEach(async () => {
     guildSettings = new GuildSettings();
@@ -268,10 +270,16 @@ describe("right-click apps", () => {
       ["c1", source],
     ]);
     const moderation = createModerationService({ store, logger: fakeLogger() });
-    apps = new Map(createContextMenus({ guildSettings, reports, moderation, logger: fakeLogger() }).map((app) => [app.name, app]));
+    // Screenshots download from "ok" links; anything else is gone.
+    fetchFile = vi.fn(async (url) => (String(url).includes("ok") ? new Response(new Uint8Array([1, 2, 3])) : new Response("gone", { status: 404 })));
+    apps = new Map(createContextMenus({ guildSettings, reports, moderation, logger: fakeLogger(), fetchFile }).map((app) => [app.name, app]));
+    resetFormFallback();
   });
 
-  afterEach(() => store.close());
+  afterEach(() => {
+    store.close();
+    resetFormFallback();
+  });
 
   const reportedMember = fakeMember(TARGET_ID, { position: 2 });
 
@@ -327,6 +335,84 @@ describe("right-click apps", () => {
     // The same message is only reported once while the report is open.
     const again = base({ targetMessage: reported });
     expect(await apps.get("Report message").execute(again)).toMatchObject({ key: "reportAlreadyOpen" });
+  });
+
+  it("asks what's wrong with a radio group, a note and screenshots", async () => {
+    const opened = base({ targetMessage: reported });
+    await apps.get("Report message").execute(opened);
+    const form = opened.showModal.mock.calls[0][0].toJSON();
+    expect(form.title).toBe("Report this message to staff");
+    expect(form.components.map((part) => [part.label, part.component.type, part.component.custom_id, part.component.required])).toEqual([
+      ["What's wrong with it?", ComponentType.RadioGroup, "category", true],
+      ["Anything staff should know? (optional)", ComponentType.TextInput, "reason", false],
+      ["Screenshots (optional)", ComponentType.FileUpload, "files", false],
+    ]);
+    expect(form.components[0].component.options.map((option) => [option.value, option.label])).toEqual([
+      ["spam", "Spam or a scam"],
+      ["harassment", "Harassment or hate"],
+      ["nsfw", "Sexual or graphic content"],
+      ["danger", "Threats, or someone in danger"],
+      ["other", "Something else"],
+    ]);
+    expect(form.components[2]).toMatchObject({ description: "Up to 3 pictures that show what happened. Only staff see them.", component: { min_values: 0, max_values: 3, file_types: ["image"] } });
+    // Every language fits Discord's limits (the builders check them).
+    for (const language of ["es", "de", "fr", "pt", "it", "ar"]) {
+      expect(reportForm({ customId: "x", language }).toJSON().components).toHaveLength(3);
+    }
+    // If Discord turns the newer fields down: a menu, the note, and no files.
+    const plain = reportForm({ customId: "x", language: "en", plain: true }).toJSON();
+    expect(plain.components.map((part) => part.component.type)).toEqual([ComponentType.StringSelect, ComponentType.TextInput]);
+    const fallback = base({ targetMessage: reported });
+    fallback.showModal = vi.fn(async (modal) => {
+      if (modal.toJSON().components.some((part) => part.component.type === ComponentType.RadioGroup)) {
+        throw Object.assign(new Error("Invalid Form Body"), { code: 50035 });
+      }
+    });
+    await apps.get("Report message").execute(fallback);
+    expect(fallback.showModal).toHaveBeenCalledTimes(2);
+    expect(fallback.showModal.mock.calls[1][0].toJSON().components).toHaveLength(2);
+  });
+
+  it("shows staff what's wrong and the reporter's screenshots", async () => {
+    const shot = (id, name, link) => [id, { id, name, size: 3, contentType: "image/png", url: `https://cdn.example/${link}/${name}`, proxyURL: `https://media.example/${link}/${name}` }];
+    const sent = (fields, files) =>
+      base({
+        customId: `${REPORT_FORM_PREFIX}c1:m1`,
+        fields: { fields: new Map(Object.entries(fields)), getTextInputValue: () => fields.reason?.value ?? "", getUploadedFiles: () => files },
+      });
+    const form = sent({ category: { value: "harassment" }, reason: { value: "third time today" } }, new Map([shot("1", "proof one.png", "ok"), shot("2", "later.png", "expired")]));
+    expect(await apps.get("Report message").componentPrefixes[REPORT_FORM_PREFIX].handle(form)).toMatchObject({ status: Status.SUCCESS, key: "reportSent" });
+    expect(reports.get(1)).toMatchObject({ category: "harassment", reason: "third time today" });
+    const post = modLog.send.mock.calls[0][0];
+    const embed = post.embeds[0].toJSON();
+    expect(embed.fields.find((field) => field.name === "What's wrong").value).toBe("Harassment or hate");
+    expect(embed.fields.find((field) => field.name === "Reporter's note").value).toBe("third time today");
+    // One picture came down and is uploaded again with the report; the other was gone.
+    expect(embed.fields.find((field) => field.name === "Screenshots from the reporter").value).toBe("1 attached · 1 couldn't be kept");
+    expect(post.files.map((file) => file.name)).toEqual(["1-proof_one.png"]);
+    expect([...post.files[0].attachment]).toEqual([1, 2, 3]);
+    expect(embed.image.url).toBe("attachment://1-proof_one.png");
+    // Once handled, the report keeps what's wrong and adds no files of its own.
+    const dismiss = { ...base({ customId: `${REPORT_ACTION_PREFIX}1:dismiss` }), memberPermissions: { has: () => true } };
+    await apps.get("Report message").componentPrefixes[REPORT_ACTION_PREFIX].handle(dismiss);
+    const handled = dismiss.update.mock.calls[0][0];
+    expect(handled.embeds[0].toJSON().fields.map((field) => field.name)).toEqual(expect.arrayContaining(["What's wrong", "Handled"]));
+    expect(handled).not.toHaveProperty("files");
+
+    // A channel that takes no files: the report still goes out, and says so. Nothing is downloaded.
+    fetchFile.mockClear();
+    reported = { ...reported, id: "m2" };
+    guild.channels.cache.get("c1").messages.fetch = vi.fn(async () => reported);
+    modLog.permissionsFor = () => ({ has: (permission) => permission !== PermissionFlagsBits.AttachFiles });
+    const noFiles = { ...sent({ category: { values: ["spam"] } }, new Map([shot("3", "a.png", "ok"), shot("4", "b.png", "ok")])), customId: `${REPORT_FORM_PREFIX}c1:m2` };
+    expect(await apps.get("Report message").componentPrefixes[REPORT_FORM_PREFIX].handle(noFiles)).toMatchObject({ status: Status.SUCCESS });
+    const second = modLog.send.mock.calls[1][0];
+    expect(second).not.toHaveProperty("files");
+    expect(second.embeds[0].toJSON().fields.find((field) => field.name === "Screenshots from the reporter").value).toBe("2 not shown: I can't attach files in this channel");
+    expect(second.embeds[0].toJSON().fields.find((field) => field.name === "What's wrong").value).toBe("Spam or a scam");
+    expect(fetchFile).not.toHaveBeenCalled();
+    // Something that isn't one of the choices is not saved.
+    expect(REPORT_CATEGORIES.map((category) => category.value)).not.toContain("made-up");
   });
 
   it("refuses own and bot messages, and servers with no report channel", async () => {

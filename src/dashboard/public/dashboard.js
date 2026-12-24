@@ -11446,6 +11446,10 @@ async function fillTicketNames(guildId, list, ids) {
 
 const MAX_CATEGORY_QUESTIONS = 5;
 const TICKET_BUTTON_STYLES = ["primary", "secondary", "success", "danger"];
+// How a form question is answered (tickets/categories.js QUESTION_STYLES):
+// typed, picked from the question's choices, or as files.
+const TICKET_TEXT_STYLES = ["short", "paragraph"];
+const TICKET_LIST_STYLES = ["choice", "multi"];
 const newCategoryId = () => Math.random().toString(36).slice(2, 10) || "c1";
 
 // Saved questions used to be plain text.
@@ -11481,13 +11485,15 @@ function ticketQuestionRow(question, onRemove) {
           "select",
           { class: "question-style" },
           h("option", { value: "short", selected: value.style === "short" }, t("ticketQuestionShort")),
-          h("option", { value: "paragraph", selected: value.style !== "short" && value.style !== "choice" }, t("ticketQuestionParagraph")),
+          h("option", { value: "paragraph", selected: !["short", "choice", "multi", "file"].includes(value.style) }, t("ticketQuestionParagraph")),
           h("option", { value: "choice", selected: value.style === "choice" }, t("ticketQuestionChoice")),
+          h("option", { value: "multi", selected: value.style === "multi" }, t("ticketQuestionMulti")),
+          h("option", { value: "file", selected: value.style === "file" }, t("ticketQuestionFile")),
         ),
       ),
       ticketField("ticketQuestionMin", number("question-min", value.minLength, 0), "question-number"),
       ticketField("ticketQuestionMax", number("question-max", value.maxLength, 1), "question-number"),
-      // A pick-one question lists its choices instead of answer lengths.
+      // A list question has choices instead of answer lengths; a file question has neither.
       ticketField(
         "ticketQuestionChoices",
         h("textarea", { class: "question-choices", rows: 4, placeholder: t("ticketQuestionChoicesPlaceholder") }, (value.choices ?? []).join("\n")),
@@ -11504,10 +11510,9 @@ function ticketQuestionRow(question, onRemove) {
   );
   const style = row.querySelector(".question-style");
   const showFor = () => {
-    const choice = style.value === "choice";
-    row.querySelector(".question-choices-field").hidden = !choice;
+    row.querySelector(".question-choices-field").hidden = !TICKET_LIST_STYLES.includes(style.value);
     for (const field of row.querySelectorAll(".question-number")) {
-      field.hidden = choice;
+      field.hidden = !TICKET_TEXT_STYLES.includes(style.value);
     }
   };
   style.addEventListener("change", showFor);
@@ -11524,11 +11529,11 @@ function readTicketQuestions(container) {
       placeholder: row.querySelector(".question-hint").value.trim() || null,
       style,
       required: row.querySelector(".question-required").checked,
-      minLength: style === "choice" ? null : number(row.querySelector(".question-min")),
-      maxLength: style === "choice" ? null : number(row.querySelector(".question-max")),
+      minLength: TICKET_TEXT_STYLES.includes(style) ? number(row.querySelector(".question-min")) : null,
+      maxLength: TICKET_TEXT_STYLES.includes(style) ? number(row.querySelector(".question-max")) : null,
     };
     // One choice per line.
-    return style === "choice" ? { ...question, choices: row.querySelector(".question-choices").value.split("\n").map((line) => line.trim()).filter(Boolean) } : question;
+    return TICKET_LIST_STYLES.includes(style) ? { ...question, choices: row.querySelector(".question-choices").value.split("\n").map((line) => line.trim()).filter(Boolean) } : question;
   });
 }
 
