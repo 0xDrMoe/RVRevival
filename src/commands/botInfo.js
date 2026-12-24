@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { InteractionContextType, MessageFlags, SlashCommandBuilder, version as discordJsVersion } from "discord.js";
 import { accentColor } from "../branding/branding.js";
 import { CHANGELOG } from "../dashboard/public/changelog.js";
+import { plainText } from "../dashboard/public/pageMeta.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { voteUrl } from "../config.js";
 import { inviteLink } from "../guilds/invite.js";
@@ -81,8 +82,28 @@ export function botInfoButtons({ clientId, dashboardUrl, language, voteLink = nu
   ].filter(Boolean);
 }
 
+// One change as a list line. A change too long for the card keeps the whole
+// sentences that fit. A cut anywhere else could split a **bold** or `code`
+// pair and leave its marks showing, so text that has to be cut mid-sentence
+// loses its marks first.
+const marksPaired = (text) => text.split("**").length % 2 === 1 && text.split("`").length % 2 === 1;
+function changeLine(item) {
+  if (item.length <= CHANGE_LIMIT) {
+    return `- ${item}`;
+  }
+  let kept = "";
+  for (const sentence of item.split(/(?<=[.!?])\s+/)) {
+    const longer = kept ? `${kept} ${sentence}` : sentence;
+    if (longer.length > CHANGE_LIMIT) {
+      break;
+    }
+    kept = longer;
+  }
+  return `- ${kept && marksPaired(kept) ? kept : clip(plainText(item), CHANGE_LIMIT)}`;
+}
+
 // A release's changes as one list, the way the changelog page orders them.
-const changesOf = (release) => (release?.changes ?? []).flatMap((group) => group.items).map((item) => `- ${clip(item, CHANGE_LIMIT)}`);
+const changesOf = (release) => (release?.changes ?? []).flatMap((group) => group.items).map(changeLine);
 
 // As many of `lines` as fit in `limit` characters.
 function fitLines(lines, limit) {

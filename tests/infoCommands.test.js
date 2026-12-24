@@ -446,6 +446,26 @@ describe("/botinfo and /ping", () => {
     expect(textOf(short)).toContain("- Only thing.");
   });
 
+  it("never leaves half a bold or code pair when a change is too long for the card", () => {
+    const paired = (line) => line.split("**").length % 2 === 1 && line.split("`").length % 2 === 1;
+    // Whole sentences are kept while they fit.
+    const sentences = `**Feature pages**: one page each. ${"Each says what you get. ".repeat(14)}Find them with \`/guide\` under **Features**.`;
+    // One sentence that can only be cut in the middle of its bold words.
+    const unbroken = `Now with **${"a very long name ".repeat(24)}** and \`/command\``;
+    const message = cardFor({ release: { ...release, changes: [{ title: "Added", items: [sentences, unbroken, "**Short** `one`."] }] } });
+    const [first, second, third] = linesOf(message).filter((line) => line.startsWith("- "));
+    expect(first.startsWith("- **Feature pages**: one page each. Each says what you get.")).toBe(true);
+    expect(first.endsWith("Each says what you get.")).toBe(true);
+    expect(first.length).toBeLessThanOrEqual(302);
+    expect(second.startsWith("- Now with a very long name a very long name")).toBe(true);
+    expect(second).not.toContain("*");
+    expect(second.length).toBeLessThanOrEqual(302);
+    expect(third).toBe("- **Short** `one`.");
+    for (const line of [first, second, third]) {
+      expect(paired(line), line).toBe(true);
+    }
+  });
+
   it("shows the real changelog's newest version by default", async () => {
     const { CHANGELOG } = await import("../src/dashboard/public/changelog.js");
     const message = buildBotInfoCard({ client, language: "en", color: 5, commandCount: 60, stats: botStats(client, { memoryBytes: 0 }), dashboardUrl: "https://rabble.example", buttons: buttons() });

@@ -44,6 +44,28 @@ const DESCRIPTION_LENGTH = 160;
 // Guide text shorter than this gets a closing line (see describeGuide).
 const SHORT_DESCRIPTION = 100;
 
+// Guide and changelog text as pieces, so a page can draw them: plain strings,
+// and { mark, parts } for `code`, **bold** and *italic* ("code", "strong" or
+// "em"). Bold and italic can hold code, as in **`/whois`**.
+const MARKED = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/;
+export function textParts(text) {
+  return String(text ?? "")
+    .split(MARKED)
+    .filter(Boolean)
+    .map((part) => {
+      if (part.length > 2 && part.startsWith("`") && part.endsWith("`")) {
+        return { mark: "code", parts: [part.slice(1, -1)] };
+      }
+      if (part.length > 4 && part.startsWith("**") && part.endsWith("**")) {
+        return { mark: "strong", parts: textParts(part.slice(2, -2)) };
+      }
+      if (part.length > 2 && part.startsWith("*") && part.endsWith("*")) {
+        return { mark: "em", parts: textParts(part.slice(1, -1)) };
+      }
+      return part;
+    });
+}
+
 // Guide text without its `code`, **bold** and *italic* marks.
 export function plainText(text) {
   return String(text ?? "")
