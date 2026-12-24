@@ -104,7 +104,8 @@ describe("message media helpers", () => {
   });
 
   it("keeps images first within the upload room and file count", async () => {
-    const big = attachment("1", { name: "movie.mp4", contentType: "video/mp4", size: 9 * 1024 * 1024 });
+    // Room for 19 MB: the image goes first, and the 18 MB video no longer fits beside it.
+    const big = attachment("1", { name: "movie.mp4", contentType: "video/mp4", size: 18 * 1024 * 1024 });
     const image = attachment("2", { size: 2 * 1024 * 1024 });
     const saved = await saveAttachments([big, image], { fetchFile: async () => ok(2 * 1024 * 1024) });
     expect(saved[0].reason).toBe("too large to keep");

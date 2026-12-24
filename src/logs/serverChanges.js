@@ -20,12 +20,16 @@ const ACTIONS = new Map([
   [A.ChannelCreate, [LogEvent.CHANNEL_CREATE, "Channel", "created"]],
   [A.ChannelUpdate, [LogEvent.CHANNEL_UPDATE, "Channel", "changed"]],
   [A.ChannelDelete, [LogEvent.CHANNEL_DELETE, "Channel", "deleted"]],
+  // Dragging channels or roles into a new order. Discord names who did it,
+  // not which ones moved, and folds a quick run of moves into one entry.
+  [A.ChannelPositionUpdate, [LogEvent.CHANNEL_UPDATE, "Channels", "reordered"]],
   [A.ChannelOverwriteCreate, [LogEvent.CHANNEL_UPDATE, "Channel permissions", "added"]],
   [A.ChannelOverwriteUpdate, [LogEvent.CHANNEL_UPDATE, "Channel permissions", "changed"]],
   [A.ChannelOverwriteDelete, [LogEvent.CHANNEL_UPDATE, "Channel permissions", "removed"]],
   [A.RoleCreate, [LogEvent.ROLE_CREATE, "Role", "created"]],
   [A.RoleUpdate, [LogEvent.ROLE_UPDATE, "Role", "changed"]],
   [A.RoleDelete, [LogEvent.ROLE_DELETE, "Role", "deleted"]],
+  [A.RolePositionUpdate, [LogEvent.ROLE_UPDATE, "Roles", "reordered"]],
   [A.InviteCreate, [LogEvent.INVITE_UPDATE, "Invite", "created"]],
   [A.InviteUpdate, [LogEvent.INVITE_UPDATE, "Invite", "changed"]],
   [A.InviteDelete, [LogEvent.INVITE_UPDATE, "Invite", "deleted"]],
@@ -370,8 +374,13 @@ export function buildServerChangeEmbed(entry, guild, options = DEFAULT_LOG_OPTIO
   }
   const [, what, verb] = known;
   const created = ["created", "added", "scheduled"].includes(verb);
-  const subject = subjectOf(entry, guild);
+  // A reorder is about the whole list, not the one channel or role in the entry.
+  const reordered = verb === "reordered";
+  const subject = reordered ? "" : subjectOf(entry, guild);
   const lines = [];
+  if (reordered && entry.extra?.count > 0) {
+    lines.push(`**Moved:** ${entry.extra.count}`);
+  }
 
   // Whose permissions a channel overwrite is for.
   if (entry.action === A.ChannelOverwriteCreate || entry.action === A.ChannelOverwriteUpdate || entry.action === A.ChannelOverwriteDelete) {
@@ -402,7 +411,7 @@ export function buildServerChangeEmbed(entry, guild, options = DEFAULT_LOG_OPTIO
   if (entry.executorId) {
     ids.push(`By ID ${entry.executorId}`);
   }
-  if (entry.targetId && entry.targetType !== "Guild") {
+  if (entry.targetId && entry.targetType !== "Guild" && !reordered) {
     ids.push(`${entry.targetType === "Message" ? "Author" : what.split(" ")[0]} ID ${entry.targetId}`);
   }
   return buildLogEntry(

@@ -58,8 +58,9 @@ export const MAX_CONTENT_LENGTH = 3500;
 // Embed description limit.
 const MAX_DESCRIPTION = 4096;
 // Attachments are re-uploaded to the log, since their links die with the
-// message. Discord lets bots upload 10 MB per message and 10 files.
-const MAX_SAVED_BYTES = 8 * 1024 * 1024;
+// message. Discord lets bots upload 20 MB per message and 10 files; a
+// little is left for the rest of the message.
+const MAX_SAVED_BYTES = 18 * 1024 * 1024;
 const MAX_SAVED_FILES = 10;
 const DOWNLOAD_TIMEOUT_MS = 15_000;
 

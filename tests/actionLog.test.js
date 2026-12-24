@@ -202,7 +202,8 @@ describe("saveAttachments", () => {
     const fetchFile = vi.fn(async () => {
       throw new Error("network down");
     });
-    const message = fakeMessage({ attachments: [fakeAttachment("1", 9 * 1024 * 1024), fakeAttachment("2")] });
+    // Room for 18 MB: a 19 MB file is too large, and files of up to 18 MB are tried.
+    const message = fakeMessage({ attachments: [fakeAttachment("1", 19 * 1024 * 1024), fakeAttachment("2")] });
     const saved = await saveAttachments(message, { fetchFile });
     expect(saved).toEqual([
       { id: "1", reason: "too large to keep" },

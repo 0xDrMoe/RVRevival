@@ -132,8 +132,8 @@ export function roleProblem({ role, moderator, bot, guild, giving = false }) {
 //   roleInfo         /roleinfo's execute (commands/infoCommands.js), which runs /role info
 //   memberLoader     loads the member list for /role list
 //   onModeratorAction  tells anti-nuke about roles deleted through the bot
-export function createMemberToolCommands({ guildSettings, modLog = noModLog, forcedLanguage, massRole, roleInfo, memberLoader, onModeratorAction, logger }) {
-  const roleManager = createRoleManager({ modLog, forcedLanguage, memberLoader, onModeratorAction, logger });
+export function createMemberToolCommands({ guildSettings, modLog = noModLog, forcedLanguage, massRole, roleInfo, memberLoader, roleCounts = null, onModeratorAction, logger }) {
+  const roleManager = createRoleManager({ modLog, forcedLanguage, memberLoader, roleCounts, onModeratorAction, logger });
 
   // /role change: gives one role and takes another. The role is given first,
   // so the member is never left with neither; if taking the other one then

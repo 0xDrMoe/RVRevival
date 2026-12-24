@@ -44,6 +44,9 @@ export const MAX_ROLE_NAME_LENGTH = 100;
 export const MAX_ROLES = 250;
 export const MAX_ICON_BYTES = 256 * 1024;
 const ICON_TYPES = ["image/png", "image/jpeg", "image/webp"];
+// The same, as the file picker's filter. The picker is a convenience: the
+// file is still checked when it arrives.
+const ICON_FILE_TYPES = [".png", ".jpg", ".jpeg", ".webp"];
 const ICON_FEATURE = "ROLE_ICONS";
 const MAX_CHOICES = 25;
 
@@ -110,7 +113,7 @@ export function addRoleManageSubcommands(command) {
       withDescription(sub.setName("icon"), "roleIconDescription")
         .addRoleOption(roleOption)
         .addStringOption((option) => withDescription(option.setName("emoji"), "roleIconEmojiOptionDescription").setMaxLength(80))
-        .addAttachmentOption((option) => withDescription(option.setName("image"), "roleIconImageOptionDescription"))
+        .addAttachmentOption((option) => withDescription(option.setName("image"), "roleIconImageOptionDescription").setFileTypes(...ICON_FILE_TYPES))
         .addBooleanOption((option) => withDescription(option.setName("remove"), "roleIconRemoveOptionDescription")),
     )
     .addSubcommand((sub) =>
@@ -237,11 +240,13 @@ export function readIconEmoji(text) {
 // Options:
 //   modLog             posts each change in the mod-log channel
 //   forcedLanguage     reply in this language for everyone (BOT_LANGUAGE)
-//   memberLoader       loads the member list for /role list's counts
+//   memberLoader       loads the member list for /role list's counts, when
+//                      Discord's own counts (roleCounts) can't be read
+//   roleCounts         members per role from Discord (members/roleCounts.js)
 //   onModeratorAction  (guild, moderatorId, "roleDelete") after a role is
 //                      deleted, so anti-nuke counts deletions done through the bot
 //   now                the clock (replaceable in tests)
-export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoader, onModeratorAction, logger, now = Date.now }) {
+export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoader, roleCounts = null, onModeratorAction, logger, now = Date.now }) {
   // token -> { guildId, userId, roleId, reason, createdAt }
   const pending = new Map();
 
@@ -338,7 +343,9 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
       return outcome;
     }
     const token = remember({ guildId: interaction.guildId, userId: interaction.user.id, roleId: role.id, reason: reasonOf(interaction) });
-    const values = { role: mention(role), count: role.members?.size ?? 0 };
+    // Discord's own count is exact; the members the bot happens to hold are not.
+    const holders = roleCounts ? await roleCounts.count(interaction.guild, role.id) : null;
+    const values = { role: mention(role), count: holders ?? role.members?.size ?? 0 };
     await interaction.reply({
       content: translate(language, "roleDeleteConfirm", values),
       components: [
@@ -388,7 +395,7 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
       return answer(Status.REFUSED, problem, { role: mention(role) });
     }
     const name = role.name;
-    const members = role.members?.size ?? 0;
+    const members = (roleCounts ? await roleCounts.count(guild, role.id) : null) ?? role.members?.size ?? 0;
     const { outcome } = await attempt(answer, () => role.delete(auditReason(interaction.user, entry.reason ?? "Role deleted")));
     if (outcome) {
       return outcome;
@@ -645,14 +652,18 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
     const guild = interaction.guild;
     const text = (key, values) => translate(language, key, values);
     await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-    const complete = memberLoader ? await memberLoader.loadAll(guild, { timeMs: 10_000 }) : false;
+    // Discord counts every role in one request. Only if it can't does the bot
+    // load the member list and count that.
+    const counts = roleCounts ? await roleCounts.of(guild) : null;
+    const complete = counts ? true : memberLoader ? await memberLoader.loadAll(guild, { timeMs: 10_000 }) : false;
+    const membersOf = (role) => (counts ? (counts.get(role.id) ?? 0) : (role.members?.size ?? 0));
     const roles = [...guild.roles.cache.values()].filter((role) => role.id !== guild.id).sort((a, b) => b.position - a.position || (BigInt(a.id) < BigInt(b.id) ? -1 : 1));
     if (roles.length === 0) {
       await interaction.editReply({ content: text("roleListEmpty") });
       return result(Status.SUCCESS, "roleListEmpty");
     }
     const number = new Intl.NumberFormat(language);
-    const lines = roles.map((role, index) => `${index + 1}. ${mention(role)} · ${number.format(role.members?.size ?? 0)}`);
+    const lines = roles.map((role, index) => `${index + 1}. ${mention(role)} · ${number.format(membersOf(role))}`);
     // Whole lines only: what doesn't fit is in the attached file.
     const shown = [];
     let length = 0;
@@ -670,7 +681,7 @@ export function createRoleManager({ modLog = noModLog, forcedLanguage, memberLoa
     const files = [];
     if (shown.length < lines.length) {
       notes.push(text("roleListMore", { shown: shown.length, total: lines.length }));
-      const file = roles.map((role, index) => `${index + 1}. ${role.name} (${role.id}) · ${role.members?.size ?? 0}`).join("\n");
+      const file = roles.map((role, index) => `${index + 1}. ${role.name} (${role.id}) · ${membersOf(role)}`).join("\n");
       files.push(new AttachmentBuilder(Buffer.from(file, "utf8"), { name: "roles.txt" }));
     }
     const embed = new EmbedBuilder()

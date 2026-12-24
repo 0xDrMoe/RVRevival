@@ -27,8 +27,9 @@ export const GIF_LIMITS = Object.freeze({
   smallWidth: 560,
   smallFps: 10,
   colors: 128,
-  // Discord's upload limit for a server with no boosts.
-  maxBytes: 10 * 1024 * 1024,
+  // Discord's upload limit for a server with no boosts (20 MB since
+  // September 2026).
+  maxBytes: 20 * 1024 * 1024,
   avatarBytes: 4 * 1024 * 1024,
   timeoutMs: 25_000,
 });

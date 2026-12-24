@@ -3021,5 +3021,7 @@
   "userInfoVoiceTime": "Time in voice",
   "userInfoMessages": "Messages",
   "userInfoLastMessage": "last one {when}",
+  "userInfoServerTag": "Server tag",
+  "userInfoServerTagHere": "this server's tag",
   "myData_voiceTime": "Voice time totals (one per server)"
 }

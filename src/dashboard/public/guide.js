@@ -759,7 +759,7 @@ const FEATURE_PARTS = [
             ["**Server log: messages**", "Edits (before, after, and the changed words: ~~removed~~ and **added**), deletions (text, attachments, stickers, when it was sent, what it replied to, and who deleted it), bulk deletions with a transcript page, and pins. Nothing in the server log is posted until a channel is set."],
             ["**Server log: members**", "Joins (account age, look-alike warnings, the invite used and who made it), leaves (how long they stayed, roles, nickname), nickname, role and timeout changes (and who made them), username, display name and avatar changes, and boosts."],
             ["**Server log: voice**", "Joins, leaves (with time spent), moves between channels (and who moved them), server mutes and deafens (and who did them), and a voice channel's status being set, changed or cleared (and who did it)."],
-            ["**Server log: server changes**", "Channels and categories, permission overwrites, roles (each permission added or removed), server settings, emojis, stickers and sounds, invites, webhooks, threads, scheduled events, bots and apps, and Discord AutoMod rules. Each says what changed, before → after, and who did it."],
+            ["**Server log: server changes**", "Channels and categories, permission overwrites, roles (each permission added or removed), server settings, emojis, stickers and sounds, invites, webhooks, threads, scheduled events, bots and apps, and Discord AutoMod rules. Each says what changed, before → after, and who did it. Dragging channels or roles into a new order is logged too, with who did it."],
             ["**Weekly report** (optional)", "Every Monday (UTC), last week's numbers in a staff channel you pick on the Logging page: members joined and left, cases by action, tickets opened and closed, and the most used commands. Counts only. A week with nothing to report isn't posted."],
           ],
         },
@@ -1429,7 +1429,7 @@ const FEATURE_PARTS = [
         summary: "Cards about a member, their avatar or a role, the way most bots have them.",
         who: "Everyone.",
         commands: [
-          ["/userinfo [member] [private]", "Also `/whois`. Account age, when they joined, time in voice channels, messages sent, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out, server muted or deafened in voice, or still to accept the rules. The bot's owner gets a **Bot owner** line."],
+          ["/userinfo [member] [private]", "Also `/whois`. Account age, when they joined, the server tag they wear, time in voice channels, messages sent, nickname, roles, key permissions, and whether they're the owner, a bot, boosting, timed out, server muted or deafened in voice, or still to accept the rules. The bot's owner gets a **Bot owner** line."],
           ["/avatar [member] [private]", "Their profile picture, server picture and banner, full size, with PNG, JPG, WebP and GIF links."],
           ["/roleinfo role [private]", "The role's colour, members, position, when it was made, whether it shows separately or anyone can mention it, what manages it and its key permissions."],
         ],
@@ -1439,7 +1439,8 @@ const FEATURE_PARTS = [
           "Roles and key permissions sit under folding sections. Their headings already name the top roles and the permissions; open one for the full list.",
           "Mentions on the cards never ping, so looking up a role doesn't ping its members.",
           "`/userinfo` also works for someone who left: pick them by ID and it shows their account, marked *Not in this server*.",
-          "`/roleinfo` loads the member list to count members; on big servers the first count can take a few seconds.",
+          "`/roleinfo` and `/role list` take the member counts from Discord, so they are exact on a server of any size.",
+          "A **server tag** is the short tag a person shows beside their name. The card says when it is this server's own tag.",
         ],
       },
       {

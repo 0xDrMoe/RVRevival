@@ -3021,5 +3021,7 @@
   "userInfoVoiceTime": "الوقت في الصوت",
   "userInfoMessages": "الرسائل",
   "userInfoLastMessage": "آخرها {when}",
+  "userInfoServerTag": "وسم الخادم",
+  "userInfoServerTagHere": "وسم هذا الخادم",
   "myData_voiceTime": "إجماليات وقت الصوت (واحد لكل خادم)"
 }

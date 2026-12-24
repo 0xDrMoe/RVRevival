@@ -108,6 +108,18 @@ describe("/userinfo", () => {
     expect(textOf(message)).toContain(`-# ID: ${USER_ID}`);
   });
 
+  it("shows the server tag a person wears, and whether it is this server's", () => {
+    const tagged = (primaryGuild) => buildUserInfoCard({ user: fakeUser({ primaryGuild }), member: undefined, guild, language: "en", color: 1 });
+    expect(factOf(tagged({ identityEnabled: true, identityGuildId: "1", tag: "RBL", badge: null }), "Server tag")).toBe("`RBL`");
+    expect(factOf(tagged({ identityEnabled: true, identityGuildId: GUILD_ID, tag: "RBL", badge: null }), "Server tag")).toBe("`RBL` · this server's tag");
+    // A tag that is switched off, missing or cleared shows nothing.
+    for (const primaryGuild of [null, undefined, { identityEnabled: false, identityGuildId: "1", tag: "RBL" }, { identityEnabled: true, identityGuildId: "1", tag: null }]) {
+      expect(textOf(tagged(primaryGuild))).not.toContain("Server tag");
+    }
+    // Typed text can't break out of the code mark.
+    expect(factOf(tagged({ identityEnabled: true, identityGuildId: "1", tag: "A`B" }), "Server tag")).toBe("`A'B`");
+  });
+
   it("folds the roles and key permissions away, with a summary on each fold", () => {
     const user = fakeUser();
     const message = buildUserInfoCard({ user, member: fakeMember(user), guild, language: "en", color: 1 });
@@ -325,8 +337,45 @@ describe("/roleinfo", () => {
     expect(factOf(buildRoleInfoCard({ role: role("5", 1), guild, language: "en", memberCount: null, complete: false }), "Members")).toBe("Unknown");
   });
 
+  it("takes Discord's own count of a role, and loads the member list only when that fails", async () => {
+    const loadAll = vi.fn(async () => false);
+    const helper = role("5", 1, { members: { size: 4 } });
+    const everyone = role(GUILD_ID, 0);
+    const interactionIn = (guild) => {
+      const interaction = {
+        locale: "en-US",
+        guild,
+        deferred: false,
+        inCachedGuild: () => true,
+        options: { getRole: () => helper, getBoolean: () => true },
+        reply: vi.fn(async () => {}),
+        editReply: vi.fn(async () => {}),
+        deferReply: vi.fn(async () => {
+          interaction.deferred = true;
+        }),
+      };
+      return interaction;
+    };
+    const guildWith = (fetchMemberCounts) => ({ id: GUILD_ID, memberCount: 9, roles: { fetchMemberCounts, cache: new Map([[GUILD_ID, everyone], ["5", helper]]) } });
+    const roleinfoOf = () => createInfoCommands({ guildSettings: { get: () => undefined }, memberLoader: { loadAll } }).find((command) => command.name === "roleinfo");
+
+    // Discord says 250, whatever the bot has loaded: exact, and no member list.
+    const exact = interactionIn(guildWith(async () => new Map([["5", 250]])));
+    await roleinfoOf().execute(exact);
+    expect(factOf(exact.editReply.mock.calls[0][0], "Members")).toBe("250");
+    expect(loadAll).not.toHaveBeenCalled();
+
+    // Discord can't say: the member list is loaded, and a short list says so.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fallback = interactionIn(guildWith(async () => Promise.reject(new Error("Missing Access"))));
+    await roleinfoOf().execute(fallback);
+    expect(loadAll).toHaveBeenCalledTimes(1);
+    expect(factOf(fallback.editReply.mock.calls[0][0], "Members")).toBe("At least 4");
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
   it("answers right away for @everyone and after loading members for other roles", async () => {
-    const commands = createInfoCommands({ guildSettings: { get: () => undefined }, memberLoader: { loadAll: async () => true } });
+    const commands = createInfoCommands({ guildSettings: { get: () => undefined }, memberLoader: { loadAll: async () => true }, roleCounts: { count: async () => null } });
     const roleinfo = commands.find((command) => command.name === "roleinfo");
     const everyone = role(GUILD_ID, 0);
     const helper = role("5", 1, { members: { size: 4 } });

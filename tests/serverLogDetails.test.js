@@ -169,6 +169,22 @@ describe("server changes from the audit log", () => {
     expect(overwrite.description).toContain("**Denied added:** Send Messages");
   });
 
+  it("logs channels and roles being reordered, with who did it", () => {
+    const channels = buildServerChangeEmbed({ action: AuditLogEvent.ChannelPositionUpdate, targetType: "Channel", targetId: CHANNEL_ID, executorId: MOD_ID, changes: [] }, guild).toJSON();
+    expect(channels.description).toContain("**Channels reordered**");
+    // Discord names who did it, not which ones moved: no channel in the title or the IDs.
+    expect(channels.description).not.toContain(`<#${CHANNEL_ID}>`);
+    expect(JSON.stringify(channels)).toContain(`By ID ${MOD_ID}`);
+    expect(JSON.stringify(channels)).not.toContain(`ID ${CHANNEL_ID}`);
+    expect(eventOfAuditEntry({ action: AuditLogEvent.ChannelPositionUpdate })).toBe(LogEvent.CHANNEL_UPDATE);
+
+    const roles = buildServerChangeEmbed({ action: AuditLogEvent.RolePositionUpdate, targetType: "Role", targetId: ROLE_ID, executorId: MOD_ID, extra: { count: 3 }, changes: [] }, guild).toJSON();
+    expect(roles.description).toContain("**Roles reordered**");
+    expect(roles.description).toContain("**Moved:** 3");
+    expect(roles.description).not.toContain(`<@&${ROLE_ID}>`);
+    expect(eventOfAuditEntry({ action: AuditLogEvent.RolePositionUpdate })).toBe(LogEvent.ROLE_UPDATE);
+  });
+
   it("logs pins with a link, and skips actions the server log doesn't post", () => {
     const pin = buildServerChangeEmbed(
       { action: AuditLogEvent.MessagePin, targetType: "Message", targetId: USER_ID, executorId: MOD_ID, extra: { channel: { id: CHANNEL_ID }, messageId: "5" }, changes: [] },

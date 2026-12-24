@@ -3,7 +3,7 @@
 
 // Enough for any real ticket; a thread with more keeps the newest ones.
 export const MAX_TRANSCRIPT_MESSAGES = 1000;
-// Kept well under Discord's 8 MB upload limit and small in the database.
+// Kept well under Discord's upload limit and small in the database.
 export const MAX_TRANSCRIPT_LENGTH = 1_000_000;
 
 const FETCH_PAGE = 100;

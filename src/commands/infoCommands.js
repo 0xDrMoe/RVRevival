@@ -13,6 +13,7 @@
 
 import { formatVoiceTime, voiceTimeOn } from "../voice/voiceTime.js";
 import { botOwnerId } from "../members/botOwner.js";
+import { createRoleCounts } from "../members/roleCounts.js";
 import { localTime, noTimeZones } from "../members/timeZones.js";
 import { EmbedBuilder, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { accentColor } from "../branding/branding.js";
@@ -178,6 +179,12 @@ export function buildUserInfoCard({ user, member, guild, language, color, timeZo
   if (user.id === ownerId) {
     facts.push([null, text("userInfoBotOwner"), text("userInfoBotOwnerAbout")]);
   }
+  // The server tag a person wears beside their name, and whether it is this server's.
+  const tag = user.primaryGuild?.identityEnabled ? user.primaryGuild.tag : null;
+  if (tag) {
+    const here = user.primaryGuild.identityGuildId === guild.id ? ` · ${text("userInfoServerTagHere")}` : "";
+    facts.push(["🏷️", text("userInfoServerTag"), `\`${String(tag).replace(/`/g, "'")}\`${here}`]);
+  }
   facts.push(["📅", text("userInfoCreated"), dateLine(user.createdTimestamp)]);
   if (member?.joinedTimestamp) {
     facts.push(["📥", text("userInfoJoined"), dateLine(member.joinedTimestamp)]);
@@ -322,7 +329,7 @@ export async function memberActivity(messageSearch, interaction, userId) {
 // memberLoader (guilds/memberCache.js; one is made if left out),
 // voiceTime (voice/voiceTime.js, for the time in voice on /userinfo),
 // messageSearch (moderation/messageSearch.js, for the messages sent on /userinfo)
-export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader = createMemberLoader(), timeZones = noTimeZones, voiceTime, messageSearch = null }) {
+export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader = createMemberLoader(), timeZones = noTimeZones, voiceTime, messageSearch = null, roleCounts = createRoleCounts() }) {
   // Checks the server and works out the reply's language and visibility.
   const begin = (interaction) => {
     const language = pickLanguage(interaction.locale, forcedLanguage);
@@ -384,10 +391,14 @@ export function createInfoCommands({ guildSettings, forcedLanguage, memberLoader
     if (role.id === guild.id) {
       memberCount = guild.memberCount;
     } else {
-      // Counting needs the member list, which can take a few seconds to load.
       await interaction.deferReply({ flags });
-      complete = await memberLoader.loadAll(guild, { timeMs: 10_000 });
-      memberCount = guild.roles.cache.get(role.id)?.members?.size ?? null;
+      // Discord counts the role itself. Only if it can't does the bot count
+      // the member list, which can take a few seconds to load.
+      memberCount = await roleCounts.count(guild, role.id);
+      if (memberCount === null) {
+        complete = await memberLoader.loadAll(guild, { timeMs: 10_000 });
+        memberCount = guild.roles.cache.get(role.id)?.members?.size ?? null;
+      }
     }
     const message = buildRoleInfoCard({ role: guild.roles.cache.get(role.id) ?? role, guild, language, memberCount, complete });
     // A deferred reply already has its visibility; only the card flag is new.
