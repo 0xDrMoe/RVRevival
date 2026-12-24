@@ -38,7 +38,7 @@
 // (names, reasons) is always set as text, never as HTML.
 
 import { butterfly, foundSecrets, initFun, loader, markLogos, notePage, reducedMotion, SECRET_STYLES, SECRETS, setFunText, syncSecrets } from "./fun.js";
-import { PAGE_ALIASES, pageMeta, usePageContent } from "./pageMeta.js";
+import { PAGE_ALIASES, pageMeta, textParts, usePageContent } from "./pageMeta.js";
 import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
 import { PARTNERS } from "./partners.js";
 import { TESTIMONIALS } from "./testimonials.js";
@@ -2097,6 +2097,8 @@ function statusContent(data, incidents = null) {
 // older ones fold into one line each (their first item) so the page stays
 // short on phones, and "Show all" opens them for reading straight through.
 // Each version groups its items under Added, Changed, Fixed and Security.
+// Items are written like Guide text, so they are drawn with guideText: put
+// one on the page as it is and its ** and ` marks show.
 const CHANGELOG_OPEN = 3;
 async function showChangelog() {
   // changelog.js only matters here, so it loads with the page.
@@ -2119,7 +2121,7 @@ async function showChangelog() {
       h("time", { datetime: entry.date, class: "muted" }, dateFormat.format(new Date(`${entry.date}T00:00:00Z`))),
     );
   const body = (entry) =>
-    entry.changes.map((change) => h("section", { class: "changelog-change" }, h("h3", {}, change.title), h("ul", {}, change.items.map((item) => h("li", {}, item)))));
+    entry.changes.map((change) => h("section", { class: "changelog-change" }, h("h3", {}, change.title), h("ul", {}, change.items.map((item) => h("li", {}, guideText(item))))));
   const versions = CHANGELOG.map((entry, index) =>
     index < CHANGELOG_OPEN
       ? h("li", { class: "card changelog-entry", id: anchor(entry.version) }, h("h2", {}, head(entry)), body(entry))
@@ -2129,7 +2131,7 @@ async function showChangelog() {
           h(
             "details",
             { class: "card changelog-entry" },
-            h("summary", {}, h("h2", {}, head(entry)), h("span", { class: "changelog-titles muted" }, entry.changes[0].items[0])),
+            h("summary", {}, h("h2", {}, head(entry)), h("span", { class: "changelog-titles muted" }, guideText(entry.changes[0].items[0]))),
             body(entry),
           ),
         ),
@@ -3492,20 +3494,13 @@ const guideLink = (_guildId, topicId) => `${guideRoot()}${topicId ? `?topic=${to
 const commandPageOf = (usage) => COMMAND_PAGES.get(usage.split(" ")[0]);
 const guidePartLink = (_guildId, partId) => `${guideRoot()}?part=${partId}`;
 
-// Guide text: `code`, **bold** and *italic* become elements, everything else stays text.
+// Guide and changelog text: `code`, **bold** and *italic* become elements
+// (pageMeta.js textParts finds them), everything else stays text.
+function markedText(parts) {
+  return parts.map((part) => (typeof part === "string" ? part : h(part.mark, {}, markedText(part.parts))));
+}
 function guideText(text) {
-  return text.split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/).filter(Boolean).map((part) => {
-    if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-      return h("code", {}, part.slice(1, -1));
-    }
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return h("strong", {}, part.slice(2, -2));
-    }
-    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
-      return h("em", {}, part.slice(1, -1));
-    }
-    return part;
-  });
+  return markedText(textParts(text));
 }
 
 // Everything a topic says, lowercased, for the filter box.

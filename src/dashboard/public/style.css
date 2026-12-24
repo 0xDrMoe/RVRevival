@@ -7873,6 +7873,7 @@ a.tk-row:hover {
 .guide-body p code,
 .guide-topic-about code,
 .guide-lead code,
+.changelog-entry code,
 .hero p code {
   padding: 1px 5px;
   border-radius: 5px;

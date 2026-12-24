@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.53.2",
+    date: "2026-12-23",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["Fixed an issue where the changelog page showed formatting marks around bold text and command names."],
+      },
+    ],
+  },
+  {
     version: "3.53.1",
     date: "2026-12-23",
     changes: [
