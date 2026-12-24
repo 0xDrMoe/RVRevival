@@ -1,6 +1,7 @@
 import { ChannelType } from "discord.js";
 import { describe, expect, it } from "vitest";
 import { BACKUP_FORMAT, BACKUP_LIMITS, BACKUP_VERSION, buildBackup, checksum, InvalidBackup, LEGACY_FORMAT, LEGACY_VERSION, planRestore, readBackupFile, settingLabel } from "../src/dashboard/backup.js";
+import { defaultAutomod, withPath } from "../src/automod/config.js";
 import { Setting } from "../src/settings/guildSettings.js";
 
 const GUILD_ID = "900000000000000001";
@@ -58,6 +59,20 @@ describe("settings backup", () => {
       expect.objectContaining({ setting: Setting.MOD_LOG_CHANNEL, reason: "invalid", message: expect.any(String) }),
       { setting: Setting.ANTI_NUKE, reason: "owner-only" },
     ]);
+  });
+
+  it("brings back the automod of a backup made before a newer rule existed", () => {
+    // The file knows nothing about the flagged media rule.
+    const { flaggedMedia, ...olderRules } = withPath({ ...defaultAutomod(), enabled: true }, ["rules", "caps", "enabled"], true).rules;
+    const older = backupOf({ [Setting.AUTOMOD]: { ...defaultAutomod(), enabled: true, rules: olderRules } });
+    // A server that has switched the newer rule on since keeps it that way.
+    const current = { [Setting.AUTOMOD]: withPath({ ...defaultAutomod(), enabled: true }, ["rules", "flaggedMedia"], { ...flaggedMedia, enabled: true, action: "timeout" }) };
+    const plan = planRestore(older, server({ current }));
+    expect(plan.skipped).toEqual([]);
+    expect(plan.apply[Setting.AUTOMOD].rules.caps.enabled).toBe(true);
+    expect(plan.apply[Setting.AUTOMOD].rules.flaggedMedia).toMatchObject({ enabled: true, action: "timeout" });
+    // Without one saved, the rule comes back switched off.
+    expect(planRestore(older, server()).apply[Setting.AUTOMOD].rules.flaggedMedia.enabled).toBe(false);
   });
 
   it("brings back the one staff role and mod role of an older backup as lists", () => {

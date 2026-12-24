@@ -1856,7 +1856,7 @@
   "testAutomodWouldBreak": "Würde gegen **{rule}** ({detail}) verstoßen und {action}.",
   "testAutomodRuleOff": "Würde gegen **{rule}** ({detail}) verstoßen, aber diese Regel ist aus.",
   "testAutomodOwnInvite": "(Einladungen zu diesem Server sind erlaubt.)",
-  "testAutomodUntested": "Hier nicht geprüft (brauchen mehrere Nachrichten): {rules}.",
+  "testAutomodUntested": "Hier nicht geprüft (brauchen mehrere Nachrichten oder ein Bild): {rules}.",
   "testAutomodRule_bannedWords": "Verbotene Wörter",
   "testAutomodRule_invites": "Einladungslinks",
   "testAutomodRule_links": "Links",
@@ -2098,6 +2098,9 @@
   "testAutomodRule_emojis": "Zu viele Emojis",
   "testAutomodRule_lines": "Zu viele Zeilen",
   "testAutomodRule_zalgo": "Verzerrter Text",
+  "automodRule_flaggedMedia": "Markierte Medien",
+  "testAutomodRule_flaggedMedia": "Markierte Medien",
+  "automodNotice_flaggedMedia": "{user}, deine Nachricht wurde entfernt: Discord hat ihr Bild, Video oder ihre Linkvorschau als sensiblen Inhalt markiert.",
   "automodShowLimitsMore": "Weitere Grenzen: {emojis} Emojis pro Nachricht, {lines} Zeilen pro Nachricht.",
   "automodShowWarnSteps": "Verwarnungen von Automod zählen für die automatischen Strafen des Servers (Dashboard, Seite Moderation).",
 

@@ -625,6 +625,7 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
         return checkAutomod(value, {
           isRole: roleOk,
           isChannel: (id) => typeof id === "string" && channelOk(id, IGNORABLE_CHANNELS),
+          saved: saved(setting),
         });
       } catch (error) {
         if (error instanceof InvalidAutomod) {

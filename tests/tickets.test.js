@@ -54,7 +54,7 @@ function fakeFetch(all) {
   });
 }
 
-function setup({ canPost = true, mentionable = true, staffMembers = [], threadMessages = fakeMessages(3), canAttach = true, ticketAssistant, memberReplyDelayMs, fetchFile } = {}) {
+function setup({ canPost = true, mentionable = true, staffMembers = [], threadMessages = fakeMessages(3), canAttach = true, ticketAssistant, memberReplyDelayMs, fetchFile, automod } = {}) {
   let threadCount = 0;
   const threads = [];
   const guild = {
@@ -121,6 +121,7 @@ function setup({ canPost = true, mentionable = true, staffMembers = [], threadMe
     sleep: async () => {},
     memberReplyDelayMs,
     ...(fetchFile ? { fetchFile } : {}),
+    ...(automod ? { automod } : {}),
   });
 
   function interaction({
@@ -1197,6 +1198,38 @@ describe("customized ticket panels", () => {
     sent.fields = sentFields({ files: { q0: new Map([upload("1", "receipt.png", "ok")]) } });
     await fine.command.componentPrefixes["tk:form:"].handle(sent);
     expect(fine.threads[0].send.mock.calls[1][0]).toMatchObject({ content: "📎 **Proof**", allowedMentions: { users: [] } });
+  });
+
+  it("has automod check the files it passes on, as the member's own", async () => {
+    resetFormFallback();
+    const fetchFile = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
+    const automod = { handleRepost: vi.fn(async () => false) };
+    const t = setup({ fetchFile, automod });
+    await t.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [{ ...bugs, questions: [{ label: "Proof", style: "file" }, { label: "More", style: "file", required: false }] }]);
+    await t.postPanel();
+    const posted = { id: "900000000000000123" };
+    const create = t.channel.threads.create;
+    t.channel.threads.create = vi.fn(async (options) => {
+      const thread = await create(options);
+      thread.send = vi.fn(async (message) => (message.files?.length > 0 ? posted : {}));
+      return thread;
+    });
+    const form = t.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
+    form.fields = sentFields({ files: { q0: new Map([upload("1", "receipt.png", "ok")]) } });
+    expect((await t.command.componentPrefixes["tk:form:"].handle(form)).status).toBe("success");
+
+    // Only the message that carries files, with the member who sent the form.
+    expect(automod.handleRepost).toHaveBeenCalledTimes(1);
+    expect(automod.handleRepost).toHaveBeenCalledWith(posted, form.member);
+
+    // A check that fails doesn't cost the member their ticket.
+    automod.handleRepost.mockRejectedValue(new Error("boom"));
+    const again = setup({ fetchFile, automod });
+    await again.guildSettings.set(GUILD_ID, Setting.TICKET_CATEGORIES, [{ ...bugs, questions: [{ label: "Proof", style: "file" }] }]);
+    await again.postPanel();
+    const second = again.interaction({ customId: "tk:form:bugs", userId: MEMBER_ID });
+    second.fields = sentFields({ files: { q0: new Map([upload("1", "receipt.png", "ok")]) } });
+    expect((await again.command.componentPrefixes["tk:form:"].handle(second)).status).toBe("success");
   });
 
   it("asks with dropdowns and leaves file questions out when Discord turns the newer fields down", async () => {

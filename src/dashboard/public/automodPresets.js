@@ -19,6 +19,7 @@ const PRESETS = {
   light: {
     rules: {
       scamLinks: rule(true, "delete"),
+      flaggedMedia: rule(false, "delete"),
       bannedWords: rule(true, "delete"),
       invites: rule(true, "delete"),
       links: rule(false, "delete"),
@@ -36,6 +37,7 @@ const PRESETS = {
   balanced: {
     rules: {
       scamLinks: rule(true, "timeout"),
+      flaggedMedia: rule(true, "delete"),
       bannedWords: rule(true, "warn"),
       invites: rule(true, "warn"),
       links: rule(false, "delete"),
@@ -53,6 +55,7 @@ const PRESETS = {
   strict: {
     rules: {
       scamLinks: rule(true, "timeout"),
+      flaggedMedia: rule(true, "delete"),
       bannedWords: rule(true, "warn"),
       invites: rule(true, "warn"),
       links: rule(true, "delete"),
@@ -70,6 +73,12 @@ const PRESETS = {
 
 // What a preset resets on every rule, so the result is exactly the preset.
 const RULE_EXTRAS = { notify: true, timeoutMinutes: null, exemptRoleIds: [], exemptChannelIds: [] };
+
+// Rules that joined the presets after servers had already picked one. A
+// server set up before then has the rule switched off: it still counts as
+// that preset, instead of every such server turning "custom" overnight.
+// Picking the preset again switches the rule on.
+const LATER_RULES = new Set(["flaggedMedia"]);
 
 // A copy of `config` set up like `preset`.
 export function applyPreset(config, preset) {
@@ -94,9 +103,10 @@ export function matchingPreset(config) {
       const values = PRESETS[preset];
       const rulesMatch = Object.entries(values.rules).every(([name, settings]) => {
         const current = config.rules?.[name];
+        const wanted = LATER_RULES.has(name) && current?.enabled === false ? { ...settings, enabled: false } : settings;
         return (
           current &&
-          Object.entries(settings).every(([key, value]) => current[key] === value) &&
+          Object.entries(wanted).every(([key, value]) => current[key] === value) &&
           current.notify !== false &&
           (current.timeoutMinutes ?? null) === null &&
           sameList(current.exemptRoleIds) &&

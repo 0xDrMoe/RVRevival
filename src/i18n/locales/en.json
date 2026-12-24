@@ -1856,7 +1856,7 @@
   "testAutomodWouldBreak": "Would break **{rule}** ({detail}) and {action}.",
   "testAutomodRuleOff": "Would break **{rule}** ({detail}), but that rule is off.",
   "testAutomodOwnInvite": "(Invites to this server are allowed.)",
-  "testAutomodUntested": "Not checked here (they need several messages): {rules}.",
+  "testAutomodUntested": "Not checked here (they need several messages or a picture): {rules}.",
   "testAutomodRule_bannedWords": "Banned words",
   "testAutomodRule_invites": "Invite links",
   "testAutomodRule_links": "Links",
@@ -2098,6 +2098,9 @@
   "testAutomodRule_emojis": "Too many emoji",
   "testAutomodRule_lines": "Too many lines",
   "testAutomodRule_zalgo": "Glitched text",
+  "automodRule_flaggedMedia": "Flagged media",
+  "testAutomodRule_flaggedMedia": "Flagged media",
+  "automodNotice_flaggedMedia": "{user}, your message was removed: Discord marked its picture, video or link preview as sensitive content.",
   "automodShowLimitsMore": "More limits: {emojis} emoji per message, {lines} lines per message.",
   "automodShowWarnSteps": "Automod's warnings count toward the server's automatic punishments for warnings (dashboard, Moderation page).",
 

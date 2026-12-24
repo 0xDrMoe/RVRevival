@@ -451,9 +451,10 @@ export function buildTestMessages(kind, { now = Date.now, ...context }) {
 
 // --- Automod -----------------------------------------------------------------------
 
-// The rules a single message can be checked against; spam and repeated
-// messages need several messages, so a test only lists them.
-const NEEDS_SEVERAL = new Set([AutomodRule.SPAM, AutomodRule.DUPLICATES]);
+// The rules a line of text can't be checked against, so a test only lists
+// them: spam and repeated messages need several messages, and flagged media
+// needs a picture that Discord has scanned.
+const NOT_FROM_TEXT = new Set([AutomodRule.FLAGGED_MEDIA, AutomodRule.SPAM, AutomodRule.DUPLICATES]);
 
 // Which automod rules a message breaks, without posting or deleting anything.
 // `config` is the saved setting or the dashboard's unsaved one (normalized
@@ -467,7 +468,7 @@ export function checkAutomodText(savedConfig, text) {
   const content = String(text ?? "").slice(0, MAX_AUTOMOD_TEST_LENGTH);
   const hits = [];
   for (const rule of AUTOMOD_RULES) {
-    if (NEEDS_SEVERAL.has(rule)) {
+    if (NOT_FROM_TEXT.has(rule)) {
       continue;
     }
     const settings = config.rules[rule];
@@ -506,6 +507,6 @@ export function checkAutomodText(savedConfig, text) {
     enabled: config.enabled,
     hits,
     acted: hits.find((hit) => hit.on)?.rule ?? null,
-    untested: [...NEEDS_SEVERAL].filter((rule) => active.has(rule)),
+    untested: [...NOT_FROM_TEXT].filter((rule) => active.has(rule)),
   };
 }

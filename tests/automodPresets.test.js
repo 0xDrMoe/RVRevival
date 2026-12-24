@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUTOMOD_RULES, checkAutomod, defaultAutomod, withPath } from "../src/automod/config.js";
+import { AUTOMOD_RULES, checkAutomod, defaultAutomod, normalizeAutomod, withPath } from "../src/automod/config.js";
 import {
   applyPreset,
   AUTOMOD_PRESETS,
@@ -47,6 +47,24 @@ describe("automod presets", () => {
     expect(matchingPreset(withPath(balanced, ["rules", "spam", "timeoutMinutes"], 5))).toBe(CUSTOM_PRESET);
     expect(matchingPreset(withPath(balanced, ["rules", "invites", "exemptChannelIds"], [CHANNEL_ID]))).toBe(CUSTOM_PRESET);
     expect(matchingPreset(withPath(balanced, ["timeoutMinutes"], 11))).toBe(CUSTOM_PRESET);
+  });
+
+  it("still calls a server by its preset when it was set up before a later rule existed", () => {
+    // What such a server has saved: the preset as it was, without the flagged media rule.
+    const saved = structuredClone(applyPreset(defaultAutomod(), "balanced"));
+    delete saved.rules.flaggedMedia;
+    const before = normalizeAutomod(saved);
+    expect(before.rules.flaggedMedia.enabled).toBe(false);
+    expect(matchingPreset(before)).toBe("balanced");
+    // Picking the preset again switches the rule on, and that matches too.
+    expect(applyPreset(before, "balanced").rules.flaggedMedia).toMatchObject({ enabled: true, action: "delete" });
+    // Off but changed some other way is the server's own setup.
+    expect(matchingPreset(withPath(before, ["rules", "flaggedMedia", "action"], "warn"))).toBe(CUSTOM_PRESET);
+    expect(matchingPreset(withPath(before, ["rules", "flaggedMedia", "notify"], false))).toBe(CUSTOM_PRESET);
+    // A preset that keeps the rule off doesn't match once it's on.
+    const light = applyPreset(defaultAutomod(), "light");
+    expect(light.rules.flaggedMedia.enabled).toBe(false);
+    expect(matchingPreset(withPath(light, ["rules", "flaggedMedia", "enabled"], true))).toBe(CUSTOM_PRESET);
   });
 
   it("refuses an unknown preset", () => {

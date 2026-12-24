@@ -17,6 +17,30 @@
 
 export const CHANGELOG = [
   {
+    version: "3.56.0",
+    date: "2026-12-24",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Flagged media rule in automod**: removes pictures, videos and link previews that Discord itself marks as explicit, gore or self-harm, and can warn or time out like any other rule. The bot never opens the files. Explicit media is left alone in age-restricted channels.",
+          "The rule also acts when Discord marks a picture a few seconds after it was posted, and on files sent with a ticket form.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "**Automod reads forwarded messages and polls**: a forward is checked as the message it carries, and a poll's question and answers are checked for scam links, banned words, invites and links.",
+          "The **Balanced** and **Strict** automod presets switch the new rule on when you pick them. Servers already on a preset keep their setup until they do.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["Fixed an issue with restoring automod from older settings backups."],
+      },
+    ],
+  },
+  {
     version: "3.55.0",
     date: "2026-12-24",
     changes: [

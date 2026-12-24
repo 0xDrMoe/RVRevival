@@ -1856,7 +1856,7 @@
   "testAutomodWouldBreak": "Quebraria **{rule}** ({detail}) e faria isto: {action}.",
   "testAutomodRuleOff": "Quebraria **{rule}** ({detail}), mas essa regra está desativada.",
   "testAutomodOwnInvite": "(Convites para este servidor são permitidos.)",
-  "testAutomodUntested": "Não verificado aqui (precisam de várias mensagens): {rules}.",
+  "testAutomodUntested": "Não verificado aqui (precisam de várias mensagens ou de uma imagem): {rules}.",
   "testAutomodRule_bannedWords": "Palavras proibidas",
   "testAutomodRule_invites": "Links de convite",
   "testAutomodRule_links": "Links",
@@ -2098,6 +2098,9 @@
   "testAutomodRule_emojis": "Emojis demais",
   "testAutomodRule_lines": "Linhas demais",
   "testAutomodRule_zalgo": "Texto distorcido",
+  "automodRule_flaggedMedia": "Mídia sinalizada",
+  "testAutomodRule_flaggedMedia": "Mídia sinalizada",
+  "automodNotice_flaggedMedia": "{user}, sua mensagem foi removida: o Discord marcou a imagem, o vídeo ou a prévia do link como conteúdo sensível.",
   "automodShowLimitsMore": "Mais limites: {emojis} emojis por mensagem, {lines} linhas por mensagem.",
   "automodShowWarnSteps": "Os avisos do automod contam para as punições automáticas do servidor (painel, página Moderação).",
 
