@@ -17,6 +17,9 @@
 //   { op: "overwritesSet", channelId, overwrites }    replace all of a channel's entries
 //   { op: "guildSet", key, value }                    verificationLevel, explicitContentFilter,
 //                                                     defaultMessageNotifications
+//   { op: "widgetSet", enabled }                      the server widget, on or off
+//   { op: "featureSet", feature, on }                 a switch Discord keeps as a server feature:
+//                                                     RAID_ALERTS_DISABLED
 // `safe: true` on an operation means nobody gains or loses anything by it.
 //
 // applyRepair() reads the live server before each change, so a fix made from a
@@ -33,6 +36,11 @@ const GUILD_VALUE = {
   explicitContentFilter: ["Off", "Members without roles", "All members"],
   defaultMessageNotifications: ["All messages", "Only @mentions"],
 };
+
+// The server features a fix may switch, with what each one is called when it is on.
+const FEATURE_LABEL = { RAID_ALERTS_DISABLED: "Discord's raid alerts" };
+// Features named for what they switch off: on means the thing is off.
+const INVERTED_FEATURES = new Set(["RAID_ALERTS_DISABLED"]);
 
 const big = (value) => BigInt(value ?? 0n);
 const bitNames = (bits) =>
@@ -72,6 +80,10 @@ export function describeOperation(op, label) {
       return `${label.channel(op.channelId)}: ${op.restore ? "restore its permissions" : `set its permissions to the ${op.overwrites.length} entries most of its channels share`}`;
     case "guildSet":
       return `Server: set ${GUILD_LABEL[op.key] ?? op.key} to ${GUILD_VALUE[op.key]?.[op.value] ?? op.value}`;
+    case "widgetSet":
+      return `Server: switch the server widget ${op.enabled ? "on" : "off"}`;
+    case "featureSet":
+      return `Server: switch ${FEATURE_LABEL[op.feature] ?? op.feature} ${op.on !== INVERTED_FEATURES.has(op.feature) ? "on" : "off"}`;
     default:
       return String(op.op);
   }
@@ -182,6 +194,27 @@ async function applyOne(guild, op, reason) {
       }
       await guild.edit({ [op.key]: op.value, reason });
       return { op: "guildSet", key: op.key, value: before };
+    }
+    case "widgetSet": {
+      const before = guild.widgetEnabled === true;
+      if (before === Boolean(op.enabled)) {
+        return null;
+      }
+      // The widget's channel stays as it is.
+      await guild.setWidgetSettings({ enabled: Boolean(op.enabled), channel: guild.widgetChannelId ?? null }, reason);
+      return { op: "widgetSet", enabled: before };
+    }
+    case "featureSet": {
+      if (!Object.hasOwn(FEATURE_LABEL, op.feature)) {
+        throw new Skipped("not a setting the audit may change");
+      }
+      const features = [...(guild.features ?? [])];
+      const before = features.includes(op.feature);
+      if (before === Boolean(op.on)) {
+        return null;
+      }
+      await guild.edit({ features: op.on ? [...features, op.feature] : features.filter((feature) => feature !== op.feature), reason });
+      return { op: "featureSet", feature: op.feature, on: before };
     }
     default:
       throw new Skipped("unknown operation");

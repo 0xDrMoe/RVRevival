@@ -68,6 +68,8 @@ export function nodeChecks({ snapshot, add, pass, Severity, Area, h }) {
   }
 
   const leaky = [];
+  // role ID -> the statistics permissions to take off it
+  const leakyBits = new Map();
   for (const [name, why] of [
     ["ViewGuildInsights", "can read the server's statistics"],
     ["ViewCreatorMonetizationAnalytics", "can read subscription earnings"],
@@ -75,10 +77,22 @@ export function nodeChecks({ snapshot, add, pass, Severity, Area, h }) {
     const holders = [everyone, ...human].filter((role) => !h.isAdmin(role.permissions) && !elevated(role) && h.has(role.permissions, name));
     if (holders.length > 0) {
       leaky.push(`${h.en(name)}: ${holders.map((role) => (role.id === guild.id ? "@everyone" : h.roleLabel(role))).join(", ")} ${why}`);
+      for (const role of holders) {
+        leakyBits.set(role.id, (leakyBits.get(role.id) ?? 0n) | bit(name));
+      }
     }
   }
   if (leaky.length > 0) {
-    add(Severity.LOW, Area.ROLES, "analytics-open", "Server statistics are readable by ordinary roles", "These are meant for the people who run the server.", "Switch them off on these roles.", leaky);
+    add(
+      Severity.LOW,
+      Area.ROLES,
+      "analytics-open",
+      "Server statistics are readable by ordinary roles",
+      "These are meant for the people who run the server.",
+      "Switch them off on these roles.",
+      leaky,
+      [...leakyBits].map(([roleId, remove]) => ({ op: "roleRemove", roleId, remove })),
+    );
   }
 
   // --- Channels: each permission as it ends up -------------------------------------------

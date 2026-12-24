@@ -114,6 +114,7 @@ import { createServerAuditCommand } from "./serverAudit.js";
 // `developers` ({ isDeveloper(userId) }, dashboard/developer.js) adds the
 // developer-only commands (/serveraudit). They're left out without it, so the
 // global registration, the Guide and the dashboard's command list never have them.
+// `auditHistory` (audit/history.js) lets /serveraudit say what changed since its last run.
 export function createCommands({
   logger,
   guildSettings,
@@ -165,6 +166,7 @@ export function createCommands({
   raidStore,
   lockdowns,
   developers,
+  auditHistory = null,
   roleConfirmations = createRoleConfirmations({ guildSettings, store: new RoleConfirmStore(), forcedLanguage }),
   dashboardUrl,
   memberLoader = createMemberLoader(),
@@ -254,7 +256,7 @@ export function createCommands({
     ...createEventCommands({ calendars, guildSettings, logger, forcedLanguage }),
   ];
   if (developers) {
-    commands.push(createServerAuditCommand({ developers, guildSettings, memberLoader, logger }));
+    commands.push(createServerAuditCommand({ developers, guildSettings, memberLoader, logger, history: auditHistory }));
   }
   // Ban appeal buttons (appeals/appealButtons.js) aren't a command of their own:
   // they're handled with /unban, whose work they do.

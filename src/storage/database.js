@@ -1324,6 +1324,29 @@ const MIGRATIONS = [
   CREATE INDEX IF NOT EXISTS voice_time_top ON voice_time (guild_id, total_ms DESC, user_id);
   CREATE INDEX IF NOT EXISTS voice_time_by_user ON voice_time (user_id);
   `,
+  // 81: what /serveraudit remembers (audit/history.js). A short record of
+  // each run: the score and the findings by id, so the next audit can say what
+  // changed. No report text and nobody's name; the newest 30 per server are
+  // kept. And the answers to the questions it asks about how the server is run.
+  `
+  CREATE TABLE IF NOT EXISTS server_audits (
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    guild_id TEXT    NOT NULL,
+    taken_at INTEGER NOT NULL,
+    score    INTEGER NOT NULL,
+    grade    TEXT    NOT NULL,
+    complete INTEGER NOT NULL DEFAULT 1,
+    findings TEXT    NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS server_audits_by_guild ON server_audits (guild_id, taken_at DESC, id DESC);
+  -- What the people who run a server answered to the audit's questions
+  -- (audit/management.js). Members are kept as short codes, never by ID.
+  CREATE TABLE IF NOT EXISTS server_audit_answers (
+    guild_id   TEXT    PRIMARY KEY,
+    answers    TEXT    NOT NULL,
+    updated_at INTEGER NOT NULL
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;
