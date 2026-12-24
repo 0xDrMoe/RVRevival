@@ -1,7 +1,8 @@
-import { PermissionFlagsBits } from "discord.js";
+import { AttachmentFlags, AttachmentFlagsBitField, Embed, EmbedFlags, PermissionFlagsBits } from "discord.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createAutomod, PUNISH_COOLDOWN_MS } from "../src/automod/automod.js";
+import { createAutomod, PUNISH_COOLDOWN_MS, REPOST_WATCH_MS, textOf, wordsOf } from "../src/automod/automod.js";
 import { defaultAutomod, withPath } from "../src/automod/config.js";
+import { flaggedKinds, isAgeRestricted } from "../src/automod/flaggedMedia.js";
 import { RecentIds } from "../src/logs/recentIds.js";
 import { CaseAction, CaseStore } from "../src/moderation/caseStore.js";
 import { createModerationService } from "../src/moderation/moderationService.js";
@@ -11,6 +12,17 @@ import { BOT_ID, fakeMember, GUILD_ID, STAFF_ROLE_ID, TARGET_ID } from "./helper
 
 const CHANNEL_ID = "800000000000000001";
 const OTHER_GUILD_ID = "900000000000000099";
+
+// A message's files, each with the marks Discord's scanning put on it.
+const files = (...flags) => new Map(flags.map((bits, index) => [String(index + 1), { name: `file-${index + 1}.png`, flags: new AttachmentFlagsBitField(bits).freeze() }]));
+// A link preview with the marks Discord's scanning put on it.
+const preview = (flags) => new Embed({ url: "https://example.com/picture", flags });
+const EXPLICIT = AttachmentFlags.ContainsExplicitContent;
+const GORE = AttachmentFlags.ContainsGoreContent;
+const SELF_HARM = AttachmentFlags.ContainsSelfHarmContent;
+const FLAGGED_NOTICE = `<@${TARGET_ID}>, your message was removed: Discord marked its picture, video or link preview as sensitive content.`;
+// A forward: no text of its own, only the message it carries.
+const carrying = (carried) => new Map([["555", { content: "", attachments: new Map(), embeds: [], ...carried }]]);
 
 // Automod with these rules switched on: { rule: { action?, ...settings } }.
 function automodWith(rules, extra = {}) {
@@ -355,5 +367,253 @@ describe("automod", () => {
     const sent = message("noob", { delete: vi.fn(async () => Promise.reject(Object.assign(new Error("Missing Permissions"), { code: 50013 }))) });
     await automod.handleMessage(sent);
     expect(store.listCases(GUILD_ID, TARGET_ID)).toHaveLength(1);
+  });
+
+  describe("flagged media", () => {
+    it("removes a picture Discord marks as explicit and says why", async () => {
+      await use(automodWith({ flaggedMedia: {} }));
+      const sent = message("", { attachments: files(0, EXPLICIT) });
+      expect(await automod.handleMessage(sent)).toBe(true);
+
+      expect(sent.delete).toHaveBeenCalled();
+      expect(channel.send).toHaveBeenCalledWith({ content: FLAGGED_NOTICE, allowedMentions: { users: [TARGET_ID] } });
+      const { embed } = modLog.post.mock.calls[0][1]();
+      expect(embed.data.title).toBe("Automod: Flagged media");
+      expect(embed.data.description).toContain(`Message by <@${TARGET_ID}> deleted in <#${CHANNEL_ID}>`);
+      expect(embed.data.description).toContain("**Matched:** explicit");
+      expect(store.countGuildCases(GUILD_ID)).toEqual({});
+    });
+
+    it("reads link previews too, and names every kind it found", async () => {
+      await use(automodWith({ flaggedMedia: { action: "warn" } }));
+      const sent = message("look at this", { attachments: files(SELF_HARM), embeds: [preview(EmbedFlags.ContainsGoreContent)] });
+      await automod.handleMessage(sent);
+
+      expect(sent.delete).toHaveBeenCalled();
+      const [warning] = store.listCases(GUILD_ID, TARGET_ID);
+      expect(warning.reason).toBe('Automod · Flagged media (gore, self-harm): "look at this"');
+    });
+
+    it("leaves unmarked media, spoilers and animated pictures alone", async () => {
+      await use(automodWith({ flaggedMedia: {} }));
+      const sent = message("holiday", {
+        attachments: files(0, AttachmentFlags.IsSpoiler | AttachmentFlags.IsAnimated),
+        embeds: [preview(EmbedFlags.IsContentInventoryEntry), preview(undefined)],
+      });
+      expect(await automod.handleMessage(sent)).toBe(false);
+      expect(sent.delete).not.toHaveBeenCalled();
+    });
+
+    it("leaves explicit media alone in an age-restricted channel and its threads, but not gore or self-harm", async () => {
+      await use(automodWith({ flaggedMedia: {} }));
+      const adults = { ...channel, nsfw: true };
+      const explicit = message("", { attachments: files(EXPLICIT), channel: adults });
+      const inThread = message("", { attachments: files(EXPLICIT), channel: { ...channel, id: "1", parentId: CHANNEL_ID, parent: { nsfw: true, parentId: null } }, channelId: "1" });
+      const gore = message("", { attachments: files(EXPLICIT | GORE), channel: adults });
+      await automod.handleMessage(explicit);
+      await automod.handleMessage(inThread);
+      await automod.handleMessage(gore);
+
+      expect(explicit.delete).not.toHaveBeenCalled();
+      expect(inThread.delete).not.toHaveBeenCalled();
+      expect(gore.delete).toHaveBeenCalled();
+      expect(modLog.post.mock.calls[0][1]().embed.data.description).toContain("**Matched:** gore");
+      expect(isAgeRestricted({ nsfw: false, parent: { nsfw: true } })).toBe(false);
+    });
+
+    it("acts when Discord marks the media a moment after the message was sent", async () => {
+      await use(automodWith({ flaggedMedia: {}, bannedWords: { words: ["noob"] } }));
+      const before = message("my cat", { partial: false, attachments: files(0) });
+      const after = message("my cat", { attachments: files(EXPLICIT) });
+      await automod.handleEdit(before, after);
+      expect(after.delete).toHaveBeenCalled();
+      expect(modLog.post.mock.calls[0][1]().embed.data.title).toBe("Automod: Flagged media");
+    });
+
+    it("doesn't act twice on a mark it has already seen, or on an edit that changes nothing", async () => {
+      await use(automodWith({ flaggedMedia: { action: "log" } }));
+      const marked = () => message("my cat", { partial: false, attachments: files(EXPLICIT) });
+      // Pinned, or a link preview loading: the same text and the same marks.
+      await automod.handleEdit(marked(), marked());
+      await automod.handleEdit(message("my cat", { partial: false }), message("my cat"));
+      expect(modLog.post).not.toHaveBeenCalled();
+
+      // A second kind of mark is news.
+      await automod.handleEdit(marked(), message("my cat", { attachments: files(EXPLICIT | GORE) }));
+      expect(modLog.post).toHaveBeenCalledTimes(1);
+      expect(modLog.post.mock.calls[0][1]().embed.data.title).toBe("Automod (log only): Flagged media");
+    });
+
+    it("checks only this rule when the text hasn't changed", async () => {
+      // The rule is off: a late mark must not make the other rules judge the old text again.
+      await use(automodWith({ bannedWords: { words: ["noob"] } }));
+      const after = message("noob", { attachments: files(GORE) });
+      await automod.handleEdit(message("noob", { partial: false, attachments: files(0) }), after);
+      expect(after.delete).not.toHaveBeenCalled();
+    });
+
+    it("can skip its own channels like any other rule", async () => {
+      await use(automodWith({ flaggedMedia: { exemptChannelIds: [CHANNEL_ID] } }));
+      const sent = message("", { attachments: files(GORE) });
+      expect(await automod.handleMessage(sent)).toBe(false);
+      expect(sent.delete).not.toHaveBeenCalled();
+    });
+
+    it("reads the marks whether discord.js wraps them or not", () => {
+      expect(flaggedKinds({ attachments: new Map([["1", { flags: EXPLICIT | SELF_HARM }]]), embeds: [{ data: { flags: GORE } }] })).toEqual(["explicit", "gore", "self-harm"]);
+      expect(flaggedKinds({ attachments: new Map([["1", {}]]), embeds: [{}] })).toEqual([]);
+      expect(flaggedKinds({})).toEqual([]);
+    });
+  });
+
+  describe("forwarded messages", () => {
+    it("reads a forward as the message it carries", async () => {
+      await use(automodWith({ bannedWords: { words: ["noob"] } }));
+      const forward = message("", { messageSnapshots: carrying({ content: "what a noob" }) });
+      expect(textOf(forward)).toBe("what a noob");
+      expect(await automod.handleMessage(forward)).toBe(true);
+
+      expect(forward.delete).toHaveBeenCalled();
+      const { embed } = modLog.post.mock.calls[0][1]();
+      expect(embed.data.title).toBe("Automod: Banned word");
+      expect(embed.data.description).toContain("what a noob");
+    });
+
+    it("catches flagged media, scam links and invites inside a forward", async () => {
+      await use(automodWith({ flaggedMedia: {}, invites: {} }));
+      const media = message("", { messageSnapshots: carrying({ attachments: files(GORE) }) });
+      const invite = message("", { messageSnapshots: carrying({ content: "join discord.gg/other" }) });
+      await automod.handleMessage(media);
+      clock += PUNISH_COOLDOWN_MS + 1;
+      await automod.handleMessage(invite);
+
+      expect(media.delete).toHaveBeenCalled();
+      expect(invite.delete).toHaveBeenCalled();
+    });
+
+    it("doesn't count a forward's mentions, which ping no one", async () => {
+      await use(automodWith({ mentions: { limit: 2 } }));
+      const forward = message("", { messageSnapshots: carrying({ content: "<@1> <@2> <@3>" }) });
+      expect(await automod.handleMessage(forward)).toBe(false);
+      expect(forward.delete).not.toHaveBeenCalled();
+    });
+
+    it("counts the same message forwarded over and over as a repeat", async () => {
+      await use(automodWith({ duplicates: { count: 3 } }));
+      const forwards = [1, 2, 3].map(() => message("", { messageSnapshots: carrying({ content: "buy my course today" }) }));
+      for (const forward of forwards) {
+        await automod.handleMessage(forward);
+      }
+      expect(channel.bulkDelete).toHaveBeenCalledWith(forwards.map((forward) => forward.id), true);
+    });
+
+    it("keeps a member's own text when a message has both", () => {
+      expect(textOf({ content: "mine", messageSnapshots: carrying({ content: "theirs" }) })).toBe("mine");
+      expect(textOf({ content: "", messageSnapshots: new Map() })).toBe("");
+      expect(textOf({})).toBe("");
+    });
+  });
+
+  describe("polls", () => {
+    const poll = (question, ...answers) => ({ question: { text: question }, answers: new Map(answers.map((text, index) => [index + 1, { text }])) });
+
+    it("reads a poll's question and answers for banned words, invites and links", async () => {
+      await use(automodWith({ bannedWords: { words: ["noob"] }, invites: {} }));
+      const rude = message("", { poll: poll("Who carried?", "me", "the noob") });
+      expect(wordsOf(rude)).toBe("Who carried?\nme\nthe noob");
+      expect(await automod.handleMessage(rude)).toBe(true);
+      expect(rude.delete).toHaveBeenCalled();
+      const { embed } = modLog.post.mock.calls[0][1]();
+      expect(embed.data.title).toBe("Automod: Banned word");
+      expect(embed.data.description).toContain("Who carried?");
+
+      clock += PUNISH_COOLDOWN_MS + 1;
+      const advert = message("", { poll: poll("Join us?", "discord.gg/other", "no") });
+      expect(await automod.handleMessage(advert)).toBe(true);
+    });
+
+    it("doesn't judge how a poll looks", async () => {
+      await use(automodWith({ caps: { percent: 50, minLength: 5 }, lines: { limit: 3 }, emojis: { limit: 3 } }));
+      const loud = message("", { poll: poll("BEST GAME EVER?", "CS 🎯", "LOL 🎮", "TFT 🎲", "WOW 🐉") });
+      expect(await automod.handleMessage(loud)).toBe(false);
+      expect(loud.delete).not.toHaveBeenCalled();
+      expect(textOf(loud)).toBe("");
+    });
+  });
+
+  describe("files the bot posts for a member", () => {
+    // What the bot posted in a ticket: the files from the member's form.
+    const posted = (overrides = {}) => message("📎 **Proof**", { author: { id: BOT_ID, bot: true }, member: null, ...overrides });
+
+    it("treats flagged files as the member's own, and leaves a note that stays", async () => {
+      vi.useFakeTimers();
+      try {
+        await use(automodWith({ flaggedMedia: {} }));
+        const notice = { delete: vi.fn(async () => {}) };
+        channel.send.mockResolvedValue(notice);
+        const repost = posted({ attachments: files(EXPLICIT) });
+        expect(await automod.handleRepost(repost, member)).toBe(true);
+
+        expect(repost.delete).toHaveBeenCalled();
+        expect(channel.send).toHaveBeenCalledWith({ content: FLAGGED_NOTICE, allowedMentions: { users: [TARGET_ID] } });
+        const { embed } = modLog.post.mock.calls[0][1]();
+        expect(embed.data.description).toContain(`Files <@${TARGET_ID}> sent with a form deleted in <#${CHANNEL_ID}>`);
+        // The bot's own words aren't quoted as the member's.
+        expect(embed.data.description).not.toContain("Proof");
+        await vi.advanceTimersByTimeAsync(60_000);
+        expect(notice.delete).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("punishes the member, not the bot, when the rule warns", async () => {
+      await use(automodWith({ flaggedMedia: { action: "warn" } }));
+      await automod.handleRepost(posted({ attachments: files(GORE) }), member);
+      const [warning] = store.listCases(GUILD_ID, TARGET_ID);
+      expect(warning).toMatchObject({ action: CaseAction.WARN, moderatorId: BOT_ID, reason: "Automod · Flagged media (gore)" });
+    });
+
+    it("keeps watching for a mark that comes late", async () => {
+      await use(automodWith({ flaggedMedia: {} }));
+      const repost = posted({ attachments: files(0) });
+      expect(await automod.handleRepost(repost, member)).toBe(false);
+      expect(repost.delete).not.toHaveBeenCalled();
+
+      const marked = { ...repost, attachments: files(EXPLICIT), delete: vi.fn(async () => {}) };
+      await automod.handleEdit({ ...repost, partial: false }, marked);
+      expect(guild.members.fetch).toHaveBeenCalledWith(TARGET_ID);
+      expect(marked.delete).toHaveBeenCalled();
+
+      // Once handled it's no longer watched.
+      const again = { ...marked, delete: vi.fn(async () => {}) };
+      await automod.handleEdit({ ...repost, partial: false }, again);
+      expect(again.delete).not.toHaveBeenCalled();
+    });
+
+    it("leaves the bot's other messages, staff and switched-off rules alone", async () => {
+      await use(automodWith({ flaggedMedia: {} }));
+      // Not posted for anyone: an ordinary bot message that gets marked later.
+      const other = posted({ attachments: files(EXPLICIT) });
+      await automod.handleEdit({ ...other, partial: false, attachments: files(0) }, other);
+      expect(other.delete).not.toHaveBeenCalled();
+
+      // Staff opening a ticket with a form.
+      const staff = fakeMember(TARGET_ID, { roleIds: [STAFF_ROLE_ID] });
+      await guildSettings.set(GUILD_ID, Setting.MOD_ROLES, STAFF_ROLE_ID);
+      const byStaff = posted({ attachments: files(EXPLICIT) });
+      expect(await automod.handleRepost(byStaff, staff)).toBe(false);
+      expect(byStaff.delete).not.toHaveBeenCalled();
+
+      await use(automodWith({ bannedWords: { words: ["noob"] } }));
+      const ruleOff = posted({ attachments: files(EXPLICIT) });
+      expect(await automod.handleRepost(ruleOff, member)).toBe(false);
+      expect(ruleOff.delete).not.toHaveBeenCalled();
+      expect(await automod.handleRepost(null, member)).toBe(false);
+    });
+
+    it("stops watching after a while", () => {
+      expect(REPOST_WATCH_MS).toBeGreaterThanOrEqual(60_000);
+    });
   });
 });

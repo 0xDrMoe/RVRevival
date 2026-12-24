@@ -175,11 +175,12 @@ Admins can switch any of these off on the dashboard's Logging page, and stop log
 
 ### Automod
 
-Automod checks every new and edited message and acts on the first rule it breaks. It's off until an admin switches it on, and each rule is off until switched on.
+Automod checks every new, edited and forwarded message and acts on the first rule it breaks. It's off until an admin switches it on, and each rule is off until switched on. A forward is read as what it shows: the text, files and link previews of the message it carries (its mentions ping no one, so they aren't counted). A poll's question and answers are read by the rules about what a message says (scam links, banned words, invites, links), not by the ones about how it looks (capitals, emoji, lines).
 
 | Rule | Catches |
 | --- | --- |
 | Scam links | Look-alike Discord and Steam sites (`dlscord.gift`, `steamcommunlty.com`, `xn--` look-alike letters), masked links whose text shows one website but open another, and "free Nitro" bait next to any outside link. Checked first; times out by default. |
+| Flagged media | Pictures, videos and link previews that Discord's own content scanning marks as explicit, gore or self-harm (the flags on attachments and embeds). The bot never downloads or opens the files. Explicit media is left alone in age-restricted channels; gore and self-harm are caught everywhere. Discord can add the mark a few seconds after a message is sent (it arrives as an edit), and the rule acts then. Files the bot passes on from a ticket form are checked as the member's own. Deletes by default. |
 | Banned words | A word or phrase from the server's list. Whole words only, unless it starts or ends with `*` (`bad*` catches "badly"). Capitals, accents and number swaps (`n00b`) don't hide a word. |
 | Invite links | Discord invites to other servers (`discord.gg`, `discord.com/invite`, `dsc.gg`, `discord.me`). Invites to this server are allowed. |
 | Links | Links to websites that aren't on the allowed list. GIFs from Tenor and Discord's own links are always allowed. |

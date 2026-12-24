@@ -207,10 +207,12 @@ describe("test messages", () => {
         invites: { enabled: false },
         caps: { enabled: true, action: "warn", percent: 50 },
         spam: { enabled: true },
+        flaggedMedia: { enabled: true },
       },
     };
     const check = checkAutomodText(config, "DARN THIS IS LOUD discord.gg/abc");
-    expect(check).toMatchObject({ enabled: true, acted: "bannedWords", untested: ["spam"] });
+    // Text can't show what several messages or a scanned picture would.
+    expect(check).toMatchObject({ enabled: true, acted: "bannedWords", untested: ["flaggedMedia", "spam"] });
     expect(check.hits.map((hit) => [hit.rule, hit.on])).toEqual([
       ["bannedWords", true],
       ["invites", false],

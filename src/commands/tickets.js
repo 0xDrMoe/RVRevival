@@ -412,6 +412,7 @@ export function createTicketsCommand({
   sleep = sleepFor,
   memberReplyDelayMs,
   fetchFile = fetch,
+  automod = null,
 }) {
   const ticketAi = createTicketAi({ tickets, assistant: ticketAssistant, ticketLog, guildSettings, logger, forcedLanguage, now, memberReplyDelayMs });
   // "<thread id>:<user id>" -> when a change made by a command stops being expected.
@@ -1370,7 +1371,10 @@ export function createTicketsCommand({
   // this server, or the bot may not attach files here) are named, and the
   // member is asked to send them in the ticket. Never throws: the ticket is
   // already open.
-  async function postFormFiles({ thread, guild, uploads, userId }) {
+  //
+  // Discord scans what the bot posts like any other message, so the server's
+  // flagged media rule (automod) treats these files as the member's own.
+  async function postFormFiles({ thread, guild, uploads, userId, member }) {
     const language = serverLanguage(guild, forcedLanguage);
     for (const { question, files } of uploads) {
       const saved = await saveAttachments(files, { guild, fetchFile, reserved: 0 });
@@ -1382,12 +1386,19 @@ export function createTicketsCommand({
           files: entries.map((entry) => new AttachmentBuilder(entry.data, { name: entry.name })),
           allowedMentions: { users: entries.length < saved.length ? [userId] : [] },
         });
+      let posted;
       try {
-        await send(kept);
+        posted = await send(kept);
       } catch (error) {
         logger.warn("Couldn't post a ticket form's files in the ticket", { guildId: guild.id, threadId: thread.id, error });
         // Most likely no Attach Files here: say which files are missing instead.
         await send([]).catch(() => {});
+        continue;
+      }
+      if (kept.length > 0) {
+        await Promise.resolve(automod?.handleRepost(posted, member)).catch((error) =>
+          logger.warn("Automod couldn't check a ticket form's files", { guildId: guild.id, threadId: thread.id, error }),
+        );
       }
     }
   }
@@ -1522,7 +1533,7 @@ export function createTicketsCommand({
       extraButtons: ticketAi.assistShown(guild.id, ticket.panelId) ? [assistButton(serverLanguage(guild, forcedLanguage))] : [],
     });
     await thread.send(welcome);
-    await postFormFiles({ thread, guild, uploads, userId: interaction.user.id });
+    await postFormFiles({ thread, guild, uploads, userId: interaction.user.id, member: interaction.member });
     logger.info("Ticket opened", { guildId: guild.id, ticket: ticket.number });
     const outcome = await answer(Status.SUCCESS, "ticketOpened", { thread: `<#${thread.id}>`, number: ticket.number });
     // After answering, since it can take a while on a big staff team. A

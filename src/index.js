@@ -502,7 +502,7 @@ async function start() {
   antiNuke = createAntiNuke({ guildSettings, moderation, quarantine, modLog, logger, forcedLanguage });
   const externalActions = createExternalActionRecorder({ moderation, botActions, logger });
 
-  // Automod (/settings automod): spam, banned words, invites, links, mentions, capitals.
+  // Automod (/settings automod): spam, banned words, invites, links, mentions, capitals, flagged media.
   const guildJoin = createGuildJoinHandler({ guildSettings, logger, dashboardUrl: config.dashboardUrl, forcedLanguage });
   const automod = createAutomod({ guildSettings, moderation, modLog, logger, forcedLanguage, botDeletions });
   // Media-only channels (/mediaonly): text-only messages are deleted.
@@ -595,6 +595,7 @@ async function start() {
     tickets,
     ticketLog,
     ticketAssistant,
+    automod,
     levels,
     leveling,
     tempVoice: tempVoiceChannels,

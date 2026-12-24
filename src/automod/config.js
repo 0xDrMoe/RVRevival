@@ -12,6 +12,7 @@ import { ceilingFor } from "../dashboard/public/planLimits.js";
 // The names are saved in the settings, so never rename one.
 export const AutomodRule = Object.freeze({
   SCAM_LINKS: "scamLinks",
+  FLAGGED_MEDIA: "flaggedMedia",
   BANNED_WORDS: "bannedWords",
   INVITES: "invites",
   LINKS: "links",
@@ -29,6 +30,7 @@ export const AUTOMOD_RULES = Object.values(AutomodRule);
 // How each rule is named in the mod log (English, like the other logs).
 export const RULE_LABELS = {
   [AutomodRule.SCAM_LINKS]: "Scam link",
+  [AutomodRule.FLAGGED_MEDIA]: "Flagged media",
   [AutomodRule.BANNED_WORDS]: "Banned word",
   [AutomodRule.INVITES]: "Invite link",
   [AutomodRule.LINKS]: "Link",
@@ -89,6 +91,8 @@ const RULE_EXTRAS = { notify: true, timeoutMinutes: null, exemptRoleIds: [], exe
 // Each rule's default action and its own settings.
 const RULE_DEFAULTS = {
   [AutomodRule.SCAM_LINKS]: { action: AutomodAction.TIMEOUT },
+  // Discord's scanning can be wrong, so this one only deletes unless the server says more.
+  [AutomodRule.FLAGGED_MEDIA]: { action: AutomodAction.DELETE },
   [AutomodRule.BANNED_WORDS]: { action: AutomodAction.DELETE, words: [] },
   [AutomodRule.INVITES]: { action: AutomodAction.DELETE },
   [AutomodRule.LINKS]: { action: AutomodAction.DELETE, allowedDomains: [] },
@@ -208,14 +212,28 @@ export function normalizeAutomod(saved) {
 // Checks a whole configuration from the dashboard and returns it cleaned (with
 // the same shape as normalizeAutomod). `isRole(id)` and `isChannel(id)` say
 // whether an ID belongs to this server. Throws InvalidAutomod.
-export function checkAutomod(value, { isRole, isChannel }) {
-  if (!isObject(value)) {
+//
+// A rule the sender doesn't mention at all keeps what the server has now
+// (`saved`, the saved setting), so a page opened before a rule existed, or a
+// backup made before it, still saves instead of being refused.
+export function checkAutomod(sent, { isRole, isChannel, saved = null }) {
+  if (!isObject(sent)) {
     throw new InvalidAutomod("Send automod as an object.");
   }
-  if (typeof value.enabled !== "boolean") {
+  if (typeof sent.enabled !== "boolean") {
     throw new InvalidAutomod("Say whether automod is on.");
   }
+  if (!isObject(sent.rules)) {
+    throw new InvalidAutomod("Send automod's rules.");
+  }
+  const unmentioned = AUTOMOD_RULES.filter((rule) => sent.rules[rule] === undefined);
+  const kept = unmentioned.length > 0 ? normalizeAutomod(saved).rules : {};
+  const value = { ...sent, rules: { ...sent.rules, ...Object.fromEntries(unmentioned.map((rule) => [rule, kept[rule]])) } };
   for (const rule of AUTOMOD_RULES) {
+    if (unmentioned.includes(rule)) {
+      // Already checked when it was saved.
+      continue;
+    }
     const entry = readPath(value, ["rules", rule]);
     if (!isObject(entry) || typeof entry.enabled !== "boolean" || !AUTOMOD_ACTIONS.includes(entry.action)) {
       throw new InvalidAutomod(`Say whether the ${rule} rule is on and what it does.`);

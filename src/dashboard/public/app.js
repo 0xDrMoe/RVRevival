@@ -107,7 +107,7 @@ const showProblems = dashboardPage("showProblems");
 
 
 const LANGUAGES = { en: "English", es: "Español", de: "Deutsch", fr: "Français", pt: "Português", it: "Italiano", ar: "العربية" };
-const AUTOMOD_RULES = ["scamLinks", "bannedWords", "invites", "links", "mentions", "spam", "duplicates", "caps", "emojis", "lines", "zalgo"];
+const AUTOMOD_RULES = ["scamLinks", "flaggedMedia", "bannedWords", "invites", "links", "mentions", "spam", "duplicates", "caps", "emojis", "lines", "zalgo"];
 // The starboard's limits and defaults (community/starboard.js).
 const STARBOARD_DEFAULTS = { threshold: 3, emoji: "⭐" };
 const MAX_ROLE_MULTIPLIERS = 10;

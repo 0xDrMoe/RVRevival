@@ -1856,7 +1856,7 @@
   "testAutomodWouldBreak": "Enfreindrait **{rule}** ({detail}) et ferait ceci : {action}.",
   "testAutomodRuleOff": "Enfreindrait **{rule}** ({detail}), mais cette règle est désactivée.",
   "testAutomodOwnInvite": "(Les invitations vers ce serveur sont autorisées.)",
-  "testAutomodUntested": "Non vérifié ici (il faut plusieurs messages) : {rules}.",
+  "testAutomodUntested": "Non vérifié ici (il faut plusieurs messages ou une image) : {rules}.",
   "testAutomodRule_bannedWords": "Mots interdits",
   "testAutomodRule_invites": "Liens d'invitation",
   "testAutomodRule_links": "Liens",
@@ -2098,6 +2098,9 @@
   "testAutomodRule_emojis": "Trop d'emojis",
   "testAutomodRule_lines": "Trop de lignes",
   "testAutomodRule_zalgo": "Texte corrompu",
+  "automodRule_flaggedMedia": "Médias signalés",
+  "testAutomodRule_flaggedMedia": "Médias signalés",
+  "automodNotice_flaggedMedia": "{user}, ton message a été supprimé : Discord a signalé son image, sa vidéo ou son aperçu de lien comme contenu sensible.",
   "automodShowLimitsMore": "Autres limites : {emojis} emojis par message, {lines} lignes par message.",
   "automodShowWarnSteps": "Les avertissements de l'automod comptent pour les sanctions automatiques du serveur (tableau de bord, page Modération).",
 

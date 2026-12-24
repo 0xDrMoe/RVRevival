@@ -132,6 +132,8 @@ export function createCommands({
   tickets,
   ticketLog,
   ticketAssistant,
+  // Checks the files a ticket form passes on against the flagged media rule.
+  automod,
   levels,
   leveling,
   tempVoice,
@@ -216,7 +218,7 @@ export function createCommands({
     createGiveawayCommand({ giveaways, guildSettings, logger, forcedLanguage }),
     createPollCommand({ polls, guildSettings, logger, forcedLanguage }),
     createStarboardCommand({ guildSettings, forcedLanguage }),
-    createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant }),
+    createTicketsCommand({ tickets, guildSettings, logger, forcedLanguage, ticketLog, ticketAssistant, automod }),
     createRaidCommand({ guildSettings, modLog, raidStore, lockdowns, logger, forcedLanguage }),
     createAntiNukeCommand({ guildSettings, forcedLanguage }),
     createQuarantineCommand({ guildSettings, quarantine, forcedLanguage }),

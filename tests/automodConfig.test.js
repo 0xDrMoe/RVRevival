@@ -82,6 +82,19 @@ describe("checkAutomod", () => {
     expect(checkAutomod(value, server).rules.spam.notify).toBe(true);
   });
 
+  it("keeps what the server has for a rule the sender doesn't know yet (an older page or backup)", () => {
+    // A page opened, or a backup made, before the flagged media rule existed.
+    const { flaggedMedia, ...older } = valid().rules;
+    const sent = { ...valid(), rules: older };
+    // Nothing saved: the rule comes back switched off.
+    expect(checkAutomod(sent, server).rules.flaggedMedia).toMatchObject({ enabled: false, action: "delete" });
+    // Saved since then: it stays as the server has it.
+    const saved = withPath(valid(), ["rules", "flaggedMedia"], { ...flaggedMedia, enabled: true, action: "warn", exemptChannelIds: [CHANNEL_ID] });
+    expect(checkAutomod(sent, { ...server, saved }).rules.flaggedMedia).toMatchObject({ enabled: true, action: "warn", exemptChannelIds: [CHANNEL_ID] });
+    // What the sender does mention is still checked.
+    expect(() => checkAutomod(withPath(sent, ["rules", "caps", "action"], "ban"), server)).toThrow(InvalidAutomod);
+  });
+
   it("accepts per-rule extras from this server", () => {
     const value = withPath(valid(), ["rules", "caps"], {
       ...valid().rules.caps,
@@ -96,6 +109,8 @@ describe("checkAutomod", () => {
 
   it.each([
     ["not an object", () => []],
+    ["no rules", () => ({ ...valid(), rules: null })],
+    ["a rule that isn't an object", () => withPath(valid(), ["rules", "caps"], null)],
     ["no on/off", () => ({ ...valid(), enabled: "yes" })],
     ["an unknown action", () => withPath(valid(), ["rules", "caps", "action"], "ban")],
     ["a number out of range", () => withPath(valid(), ["rules", "spam", "seconds"], 1)],

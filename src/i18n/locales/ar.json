@@ -1856,7 +1856,7 @@
   "testAutomodWouldBreak": "ستخالف **{rule}** ({detail}) وسيتم: {action}.",
   "testAutomodRuleOff": "ستخالف **{rule}** ({detail})، لكن هذه القاعدة متوقفة.",
   "testAutomodOwnInvite": "(الدعوات إلى هذا الخادم مسموحة.)",
-  "testAutomodUntested": "لم تُفحص هنا (تحتاج عدة رسائل): {rules}.",
+  "testAutomodUntested": "لم تُفحص هنا (تحتاج عدة رسائل أو صورة): {rules}.",
   "testAutomodRule_bannedWords": "كلمات محظورة",
   "testAutomodRule_invites": "روابط الدعوة",
   "testAutomodRule_links": "الروابط",
@@ -2098,6 +2098,9 @@
   "testAutomodRule_emojis": "رموز تعبيرية كثيرة",
   "testAutomodRule_lines": "أسطر كثيرة",
   "testAutomodRule_zalgo": "نص مشوّه",
+  "automodRule_flaggedMedia": "وسائط مُعلَّمة",
+  "testAutomodRule_flaggedMedia": "وسائط مُعلَّمة",
+  "automodNotice_flaggedMedia": "{user}، حُذفت رسالتك: صنّف ديسكورد صورتها أو الفيديو أو معاينة الرابط فيها كمحتوى حساس.",
   "automodShowLimitsMore": "حدود أخرى: {emojis} رمزًا تعبيريًا في الرسالة، و{lines} سطرًا في الرسالة.",
   "automodShowWarnSteps": "تُحسب تحذيرات الإشراف التلقائي ضمن العقوبات التلقائية للخادم (لوحة التحكم، صفحة الإشراف).",
 

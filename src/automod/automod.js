@@ -11,8 +11,13 @@
 // channel, which deletes everything anyway. Each rule can also skip its own
 // roles and channels, post no notice, and use its own timeout length.
 //
+// A forwarded message is read as what it shows: the text, files and link
+// previews of the message it carries. A poll's question and answers are read
+// by the rules about what a message says (scam links, banned words, invites,
+// links), not by the ones about how it looks (capitals, emoji, lines).
+//
 // Reading what messages say needs the Message Content intent; without it only
-// the spam rule and mention counts work.
+// the spam rule, mention counts and the flagged media rule work.
 
 import { PermissionFlagsBits, RESTJSONErrorCodes } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
@@ -30,6 +35,7 @@ import {
   RULE_LABELS,
   ruleSkips,
 } from "./config.js";
+import { flaggedKinds, unwelcomeKinds } from "./flaggedMedia.js";
 import { countMentions, findBannedWord, findBlockedLink, findInvites, isMostlyCaps, repeatKey, textRuleDetail } from "./rules.js";
 import { LogRoute } from "../logs/logRoutes.js";
 import { deleteMessage } from "../utils/rateLimits.js";
@@ -48,6 +54,35 @@ const MAX_REASON_EXCERPT = 120;
 
 // Rules that look at more than one message. They aren't checked on edits.
 const HISTORY_RULES = new Set([AutomodRule.SPAM, AutomodRule.DUPLICATES]);
+// How long a message the bot posted for a member is watched, in case Discord
+// marks its media after it's sent, and how many are watched at once.
+export const REPOST_WATCH_MS = 10 * 60_000;
+const MAX_WATCHED_REPOSTS = 500;
+
+// What a message says. A forward has no text of its own: it shows the message
+// it carries, so that's what the rules read.
+export function textOf(message) {
+  if (message.content || !message.messageSnapshots?.size) {
+    return message.content ?? "";
+  }
+  return [...message.messageSnapshots.values()].map((carried) => carried.content).filter(Boolean).join("\n");
+}
+
+// A poll's question and answers, one per line ("" without a poll).
+function pollText(message) {
+  const poll = message.poll;
+  if (!poll) {
+    return "";
+  }
+  return [poll.question?.text, ...[...(poll.answers?.values?.() ?? [])].map((answer) => answer.text)].filter(Boolean).join("\n");
+}
+
+// Every word a message shows: its text (textOf) and its poll.
+export const wordsOf = (message) => [textOf(message), pollText(message)].filter(Boolean).join("\n");
+
+// The rules about what a message says. They read polls too; the rest judge
+// how a message looks, which a poll's short answers would trip for no reason.
+const WORD_RULES = new Set([AutomodRule.SCAM_LINKS, AutomodRule.BANNED_WORDS, AutomodRule.INVITES, AutomodRule.LINKS]);
 
 // The server's automod config, or null when automod is off or has no rules on.
 // Worked out once per settings change (GuildSettings.derived), not per message.
@@ -94,6 +129,8 @@ export function createAutomod({
   const lastLogged = new Map();
   // invite code -> { guildId, at }
   const invites = new Map();
+  // message id -> { userId, at }: messages the bot posted for a member (handleRepost).
+  const reposts = new Map();
 
   // Forget what's too old to matter, so memory doesn't grow.
   const sweep = setInterval(() => {
@@ -119,6 +156,11 @@ export function createAutomod({
     for (const [code, entry] of invites) {
       if (entry.at < now() - INVITE_CACHE_MS) {
         invites.delete(code);
+      }
+    }
+    for (const [id, entry] of reposts) {
+      if (entry.at < now() - REPOST_WATCH_MS) {
+        reposts.delete(id);
       }
     }
   }, 60_000);
@@ -189,7 +231,7 @@ export function createAutomod({
     const at = message.createdTimestamp ?? now();
     const cutoff = now() - REPEAT_WINDOW_MS;
     const entries = (history.get(key) ?? []).filter((entry) => entry.at >= cutoff);
-    entries.push({ id: message.id, channelId: message.channelId, at, key: repeatKey(message.content) });
+    entries.push({ id: message.id, channelId: message.channelId, at, key: repeatKey(textOf(message)) });
     history.set(key, entries);
     return entries;
   }
@@ -197,11 +239,21 @@ export function createAutomod({
   // The first rule `message` breaks, as { rule, detail, messages }, or
   // undefined. `messages` lists every message to delete ({ id, channelId }).
   async function findViolation(message, config, { recent, rules = activeRules(config) }) {
-    const content = message.content ?? "";
+    const text = textOf(message);
+    const words = wordsOf(message);
     const only = [{ id: message.id, channelId: message.channelId }];
     for (const rule of rules) {
       const settings = config.rules[rule];
+      const content = WORD_RULES.has(rule) ? words : text;
       switch (rule) {
+        case AutomodRule.FLAGGED_MEDIA: {
+          const kinds = unwelcomeKinds(message);
+          if (kinds.length > 0) {
+            // The mod log says what Discord marked, not what the member wrote.
+            return { rule, detail: kinds.join(", "), messages: only, about: kinds.join(", ") };
+          }
+          break;
+        }
         case AutomodRule.BANNED_WORDS: {
           const word = findBannedWord(content, settings.words);
           if (word) {
@@ -226,12 +278,14 @@ export function createAutomod({
           break;
         }
         case AutomodRule.MENTIONS: {
+          // A forward pings no one, so only the member's own text counts.
+          const own = message.content ?? "";
           // Without the Message Content intent, the text is empty but Discord still lists mentions.
-          const listed = content
+          const listed = own
             ? 0
             : (message.mentions?.users?.filter?.((user) => user.id !== message.mentions.repliedUser?.id).size ?? 0) +
               (message.mentions?.roles?.size ?? 0);
-          const count = Math.max(countMentions(content), listed);
+          const count = Math.max(countMentions(own), listed);
           if (count >= settings.limit) {
             return { rule, detail: `${count} mentions`, messages: only };
           }
@@ -305,14 +359,18 @@ export function createAutomod({
     }
   }
 
-  // "@member, please don't…" in the channel, deleted after a few seconds.
-  async function sendNotice(message, rule) {
+  // "@member, please don't…" in the channel, deleted after a few seconds
+  // unless it `stays`.
+  async function sendNotice(message, member, rule, { stays = false } = {}) {
     const language = pickLanguage(message.guild.preferredLocale, forcedLanguage);
     try {
       const notice = await message.channel.send({
-        content: translate(language, `automodNotice_${rule}`, { user: `<@${message.author.id}>` }),
-        allowedMentions: { users: [message.author.id] },
+        content: translate(language, `automodNotice_${rule}`, { user: `<@${member.id}>` }),
+        allowedMentions: { users: [member.id] },
       });
+      if (stays) {
+        return;
+      }
       const timer = setTimeout(() => notice.delete().catch(() => {}), NOTICE_MS);
       timer.unref?.();
     } catch (error) {
@@ -334,26 +392,30 @@ export function createAutomod({
     }
   }
 
+  // How the mod log names what was caught: the member's message, or what the
+  // bot posted for them.
+  const sentBy = (member, repost) => (repost ? `files <@${member.id}> sent with a form` : `message by <@${member.id}>`);
+
   // A log-only rule: the message stays, and the mod log notes what it would
   // have caught (once per member and rule in PUNISH_COOLDOWN_MS).
-  async function logOnly(message, member, violation) {
+  async function logOnly(message, member, violation, { repost = false } = {}) {
     const { rule } = violation;
     if (HISTORY_RULES.has(rule)) {
-      history.delete(`${message.guildId}:${message.author.id}`);
+      history.delete(`${message.guildId}:${member.id}`);
     }
-    const key = `${message.guildId}:${message.author.id}:${rule}`;
+    const key = `${message.guildId}:${member.id}:${rule}`;
     if ((lastLogged.get(key) ?? -Infinity) > now() - PUNISH_COOLDOWN_MS) {
       return;
     }
     lastLogged.set(key, now());
-    const content = message.content ?? "";
+    const content = repost ? "" : wordsOf(message);
     const link = message.url ? ` · [message](${message.url})` : "";
     logger.info("Automod noted a message (log only)", { guildId: message.guildId, userId: member.id, rule });
     try {
       await modLog.post(message.guild, () => ({
         embed: buildActionLogEmbed({
           moderator: message.client.user,
-          summary: `**Automod (log only): ${RULE_LABELS[rule]}** · message by <@${member.id}> in <#${message.channelId}> was left up${link}`,
+          summary: `**Automod (log only): ${RULE_LABELS[rule]}** · ${sentBy(member, repost)} in <#${message.channelId}> was left up${link}`,
           lines: [`**Matched:** ${violation.detail}`, ...(content ? [codeBlock(content.slice(0, 1500))] : [])],
           color: 0x95a5a6,
         }),
@@ -363,11 +425,14 @@ export function createAutomod({
     }
   }
 
-  async function enforce(message, member, config, violation) {
+  // Acts on a broken rule. `member` is who sent the message, or who the bot
+  // posted it for (`repost`): then the notice stays, because nobody may be
+  // looking at the channel yet. True when the message was removed.
+  async function enforce(message, member, config, violation, { repost = false } = {}) {
     const { rule } = violation;
     const ruleSettings = config.rules[rule];
     if (ruleSettings.action === AutomodAction.LOG) {
-      await logOnly(message, member, violation);
+      await logOnly(message, member, violation, { repost });
       return false;
     }
     const guild = message.guild;
@@ -375,16 +440,16 @@ export function createAutomod({
     await deleteMessages(message, violation.messages);
     if (HISTORY_RULES.has(rule)) {
       // Start counting again, so the next message doesn't trigger it again.
-      history.delete(`${message.guildId}:${message.author.id}`);
+      history.delete(`${message.guildId}:${member.id}`);
     }
 
-    const memberKey = `${message.guildId}:${message.author.id}`;
+    const memberKey = `${message.guildId}:${member.id}`;
     if ((lastPunished.get(memberKey) ?? -Infinity) > now() - PUNISH_COOLDOWN_MS) {
       return true;
     }
     lastPunished.set(memberKey, now());
     if (ruleSettings.notify) {
-      await sendNotice(message, rule);
+      await sendNotice(message, member, rule, { stays: repost });
     }
 
     let action = ruleSettings.action;
@@ -392,8 +457,10 @@ export function createAutomod({
     if (action === AutomodAction.TIMEOUT && member.moderatable === false) {
       action = AutomodAction.WARN;
     }
-    const content = message.content ?? "";
-    const reason = `Automod · ${RULE_LABELS[rule]}${content ? `: "${excerpt(content)}"` : ""}`;
+    // What a repost says is the bot's own words, not the member's.
+    const content = repost ? "" : wordsOf(message);
+    const label = violation.about ? `${RULE_LABELS[rule]} (${violation.about})` : RULE_LABELS[rule];
+    const reason = `Automod · ${label}${content ? `: "${excerpt(content)}"` : ""}`;
     logger.info("Automod acted on a message", { guildId: guild.id, userId: member.id, rule, action });
 
     try {
@@ -406,7 +473,7 @@ export function createAutomod({
         await modLog.post(guild, () => ({
           embed: buildActionLogEmbed({
             moderator,
-            summary: `**Automod: ${RULE_LABELS[rule]}** · message by <@${member.id}> deleted in <#${message.channelId}>`,
+            summary: `**Automod: ${RULE_LABELS[rule]}** · ${sentBy(member, repost)} deleted in <#${message.channelId}>`,
             lines: [`**Matched:** ${violation.detail}`, ...(content ? [codeBlock(content.slice(0, 1500))] : [])],
             color: 0xe67e22,
           }),
@@ -428,6 +495,33 @@ export function createAutomod({
 
   const ignored = (message) => !message.inGuild?.() || message.author?.bot || message.webhookId || message.system;
 
+  // Whether Discord has marked media on `after` that it hadn't on `before`.
+  // Without the message as it was (it wasn't kept), any mark counts.
+  function newlyFlagged(before, after) {
+    const kinds = flaggedKinds(after);
+    if (kinds.length === 0) {
+      return false;
+    }
+    const known = before.partial ? [] : flaggedKinds(before);
+    return kinds.some((kind) => !known.includes(kind));
+  }
+
+  // A message the bot posted for a member, checked against the flagged media
+  // rule as if the member had sent it. True when it was removed.
+  async function judgeRepost(message, member) {
+    const plan = planFor(message.guildId);
+    if (!plan || !member || isExempt(message, member, plan.config)) {
+      return false;
+    }
+    const rules = rulesFor(message, member, plan).filter((rule) => rule === AutomodRule.FLAGGED_MEDIA);
+    const violation = rules.length > 0 ? await findViolation(message, plan.config, { recent: undefined, rules }) : undefined;
+    if (!violation) {
+      return false;
+    }
+    reposts.delete(message.id);
+    return enforce(message, member, plan.config, violation, { repost: true });
+  }
+
   return {
     async handleMessage(message) {
       if (ignored(message)) {
@@ -448,9 +542,25 @@ export function createAutomod({
       return violation ? enforce(message, member, config, violation) : false;
     },
 
-    // Someone editing a message into something automod would have caught.
+    // Someone editing a message into something automod would have caught, or
+    // Discord marking a message's media a moment after it was sent (which
+    // arrives as an edit with the same text: then only that rule is checked).
     async handleEdit(oldMessage, newMessage) {
-      if (newMessage.partial || ignored(newMessage) || (!oldMessage.partial && oldMessage.content === newMessage.content)) {
+      if (newMessage.partial) {
+        return;
+      }
+      const repost = reposts.get(newMessage.id);
+      if (repost) {
+        if (newlyFlagged(oldMessage, newMessage)) {
+          await judgeRepost(newMessage, await newMessage.guild?.members.fetch(repost.userId).catch(() => undefined));
+        }
+        return;
+      }
+      if (ignored(newMessage)) {
+        return;
+      }
+      const sameText = !oldMessage.partial && oldMessage.content === newMessage.content;
+      if (sameText && !newlyFlagged(oldMessage, newMessage)) {
         return;
       }
       const plan = planFor(newMessage.guildId);
@@ -462,10 +572,33 @@ export function createAutomod({
       if (!member || isExempt(newMessage, member, config)) {
         return;
       }
-      const violation = await findViolation(newMessage, config, { recent: undefined, rules: rulesFor(newMessage, member, plan) });
+      const rules = rulesFor(newMessage, member, plan);
+      const violation = await findViolation(newMessage, config, {
+        recent: undefined,
+        rules: sameText ? rules.filter((rule) => rule === AutomodRule.FLAGGED_MEDIA) : rules,
+      });
       if (violation) {
         await enforce(newMessage, member, config, violation);
       }
+    },
+
+    // A message the bot just posted for a member, such as the files from a
+    // ticket form. Discord scans it like any other, so the flagged media rule
+    // treats it as the member's own: now, and for a while after in case the
+    // mark comes late. True when the message was removed.
+    async handleRepost(message, member) {
+      if (!message?.inGuild?.() || !member || !planFor(message.guildId)?.rules.includes(AutomodRule.FLAGGED_MEDIA)) {
+        return false;
+      }
+      if (await judgeRepost(message, member)) {
+        return true;
+      }
+      if (reposts.size >= MAX_WATCHED_REPOSTS) {
+        // Maps keep insertion order, so the first key is the oldest.
+        reposts.delete(reposts.keys().next().value);
+      }
+      reposts.set(message.id, { userId: member.id, at: now() });
+      return false;
     },
 
     stop() {
