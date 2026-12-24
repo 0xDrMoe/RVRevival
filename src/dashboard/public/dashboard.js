@@ -20,7 +20,7 @@ import { Plan, PLAN_LIMITS, PRO_PRICES, proRaises } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
 import { contextsUsing, exampleValues, fillVariables, findVariableProblems, variablesFor } from "./variables.js";
-import { h, icon, iconChip, svg } from "./ui.js";
+import { h, icon, iconChip, mirrorSwitch, svg } from "./ui.js";
 import { createLayoutBoards } from "./layoutBoard.js";
 import { GRID_COLUMNS } from "./layoutModel.js";
 import { createSaveState } from "./saveState.js";
@@ -3195,17 +3195,12 @@ export async function showLogging(guildId) {
     ...LOG_EVENT_GROUPS.map((group) => ({ id: group.id, title: t(`logRoute_${group.id}`), help: t(`logGroupHelp_${group.id}`), name: "logEvent", events: group.events })),
     { id: "tickets", title: t("sectionTicketLog"), help: t("logQuickTicketsHelp"), name: "ticketLogEvent", events: TICKET_EVENTS },
   ].map((group) => {
-    const box = h("input", {
-      type: "checkbox",
-      role: "switch",
-      "aria-label": group.title,
-      onchange: (event) => {
-        event.stopPropagation();
-        targets(group).forEach((target) => (target.checked = box.checked));
-        box.indeterminate = false;
-        box.form.dispatchEvent(new Event("change", { bubbles: true }));
-      },
-    });
+    const box = mirrorSwitch(
+      h("input", { type: "checkbox", role: "switch", "aria-label": group.title }),
+      () => targets(group),
+      // syncQuick hears this and redraws the switch, the dash for "half on" included.
+      () => box.form.dispatchEvent(new Event("change", { bubbles: true })),
+    );
     const count = h("span", { class: "badge" });
     return {
       ...group,
@@ -3674,17 +3669,11 @@ export async function showAutomod(guildId) {
 
   // Simple view: one switch per rule, written into the Advanced switch.
   const quickSwitches = AUTOMOD_RULES.map((rule) => {
-    const box = h("input", {
-      type: "checkbox",
-      role: "switch",
-      "aria-label": t(`amRule_${rule}`),
-      onchange: (event) => {
-        event.stopPropagation();
-        const target = form.querySelector(`[data-path="rules.${rule}.enabled"]`);
-        target.checked = box.checked;
-        form.dispatchEvent(new Event("change", { bubbles: true }));
-      },
-    });
+    const box = mirrorSwitch(
+      h("input", { type: "checkbox", role: "switch", "aria-label": t(`amRule_${rule}`) }),
+      () => [...form.querySelectorAll(`[data-path="rules.${rule}.enabled"]`)],
+      () => form.dispatchEvent(new Event("change", { bubbles: true })),
+    );
     const outcome = h("span", { class: "badge" });
     return {
       rule,

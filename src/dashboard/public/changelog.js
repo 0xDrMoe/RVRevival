@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.57.1",
+    date: "2026-12-24",
+    changes: [
+      {
+        title: "Fixed",
+        items: ["Fixed an issue with the rule switches in the **Basic** view of the dashboard's **Automod** page."],
+      },
+    ],
+  },
+  {
     version: "3.57.0",
     date: "2026-12-24",
     changes: [
