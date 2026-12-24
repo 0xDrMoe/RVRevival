@@ -196,7 +196,7 @@ export function featuresOn(settings, { feeds = 0 } = {}) {
     ["tickets", Boolean(s[Setting.TICKETS]?.channelId) || list(s[Setting.TICKET_PANELS]).length > 0],
     ["ai", Boolean(s[Setting.TICKET_AI]?.enabled)],
     ["appeals", Boolean(s[Setting.APPEALS]?.enabled)],
-    ["welcome", Boolean(s[Setting.WELCOME_CHANNEL] || s[Setting.WELCOME_DM] || s[Setting.WELCOME_DM_EMBED] || s[Setting.LEAVE_CHANNEL])],
+    ["welcome", Boolean(s[Setting.WELCOME_CHANNEL] || s[Setting.WELCOME_DM] || s[Setting.WELCOME_DM_EMBED] || s[Setting.LEAVE_CHANNEL] || s[Setting.BOOST_THANKS])],
     ["roles", Boolean(s[Setting.ROLE_PERSIST]?.enabled) || list(s[Setting.AUTOROLES]).length > 0 || list(s[Setting.ROLE_PANELS]).length > 0],
     ["colors", list(s[Setting.COLORS]).length > 0],
     ["starboard", Boolean(s[Setting.STARBOARD]?.channelId)],

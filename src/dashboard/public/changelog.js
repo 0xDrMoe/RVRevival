@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.57.0",
+    date: "2026-12-24",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Dropdown role panels**: a role panel can show its roles as one dropdown instead of buttons, which keeps a long list tidy, and members can pick several roles in one go. Choose it in `/rolepanel setup`, with `/rolepanel create`, or on the **Roles & panels** page.",
+          "**Ticket block list**: `/tickets block` stops a member from opening tickets, `/tickets unblock` lets them again, and `/tickets blocked` lists who is blocked.",
+          "**Boost thank-you**: the bot thanks members in a channel when they start boosting the server, in your own words. Set it with `/welcome boost` or on the **Welcome & leave** page, and try it with `/test boost`.",
+        ],
+      },
+      {
+        title: "Fixed",
+        items: ["Fixed an issue with swapping roles on a one-role panel."],
+      },
+    ],
+  },
+  {
     version: "3.56.0",
     date: "2026-12-24",
     changes: [

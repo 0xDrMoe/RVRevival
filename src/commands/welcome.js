@@ -10,6 +10,7 @@
 //                                            send that message as an embed (only the parts given change; - removes one)
 //   /welcome autorole role:@Member [bots]    give new members (or, with bots:True, new bots) a role, or stop giving it
 //   /welcome milestones channel [every] [message]  celebrate every Nth member there
+//   /welcome boost channel [message]         thank members there when they start boosting
 //   /welcome persist enabled:<true|false>    give members their roles back when they rejoin
 //   /welcome off what:<…>                    switch one of these off, or reset a message to the default
 //   /welcome test                            preview everything privately, with yourself as the new member
@@ -20,6 +21,7 @@
 import { ChannelType, InteractionContextType, MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { MAX_MESSAGE_LENGTH, renderTemplate, welcomePayload } from "../community/welcome.js";
 import { DEFAULT_MILESTONE_EVERY, MAX_MILESTONE_EVERY, milestoneFor, milestonePayload, MIN_MILESTONE_EVERY, normalizeMilestones } from "../community/milestones.js";
+import { boostPayload, normalizeBoostThanks } from "../community/boostThanks.js";
 import { checkWelcomeEmbed, defaultEmbedColor, describeWelcomeEmbed, EMBED_SETTING, renderWelcomeEmbed, savedEmbed, TEXT_SETTING, WELCOME_EMBED_KINDS } from "../community/welcomeEmbeds.js";
 import { InvalidMessage, LIMITS } from "../messages/embedMessage.js";
 import { parseColor } from "./embed.js";
@@ -40,6 +42,7 @@ const OFF_CHOICES = [
   { value: "dm", nameKey: "welcomeOffDm", settings: [Setting.WELCOME_DM, Setting.WELCOME_DM_EMBED], doneKey: "welcomeOffDmDone" },
   { value: "autoroles", nameKey: "welcomeOffAutoroles", settings: [Setting.AUTOROLES, Setting.BOT_AUTOROLES], doneKey: "welcomeOffAutorolesDone" },
   { value: "milestones", nameKey: "welcomeOffMilestones", settings: [Setting.MILESTONES], doneKey: "welcomeOffMilestonesDone" },
+  { value: "boost", nameKey: "welcomeOffBoost", settings: [Setting.BOOST_THANKS], doneKey: "welcomeOffBoostDone" },
   {
     value: "messages",
     nameKey: "welcomeOffMessages",
@@ -132,6 +135,11 @@ export function buildWelcomeCommandData() {
           withDescription(option.setName("every"), "welcomeMilestonesEveryOption").setMinValue(MIN_MILESTONE_EVERY).setMaxValue(MAX_MILESTONE_EVERY),
         )
         .addStringOption((option) => withDescription(option.setName("message"), "welcomeMilestonesMessageOption").setMaxLength(MAX_MESSAGE_LENGTH)),
+    )
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("boost"), "welcomeBoostDescription")
+        .addChannelOption((option) => channelOption(option, "welcomeBoostChannelOption"))
+        .addStringOption((option) => withDescription(option.setName("message"), "welcomeBoostMessageOption").setMaxLength(MAX_MESSAGE_LENGTH)),
     )
     .addSubcommand((sub) =>
       withDescription(sub.setName("persist"), "welcomePersistDescription").addBooleanOption((option) =>
@@ -358,6 +366,24 @@ export function createWelcomeCommand({ guildSettings, forcedLanguage }) {
           canPost ? [] : ["welcomeCannotPost"],
         );
       }
+      case "boost": {
+        const channel = interaction.options.getChannel("channel", true);
+        const typed = interaction.options.getString("message");
+        // Without a message, the one already saved (or the default) stays.
+        const message = typed === null ? normalizeBoostThanks(guildSettings.get(guildId, Setting.BOOST_THANKS))?.message ?? null : withNewLines(typed) || null;
+        if (message) {
+          const refusal = variableRefusal(message, "boost");
+          if (refusal) {
+            return reply(Status.REFUSED, "variablesRefused", refusal);
+          }
+        }
+        const config = { channelId: channel.id, message };
+        await guildSettings.set(guildId, Setting.BOOST_THANKS, config);
+        const canPost = Boolean(me && channel.permissionsFor?.(me)?.has(POST_PERMISSIONS));
+        const language = pickLanguage(guild.preferredLocale, forcedLanguage);
+        const preview = boostPayload(config, { member: interaction.member, guild, language }).content;
+        return reply(Status.SUCCESS, "welcomeBoostSet", { channel: `<#${channel.id}>`, preview }, canPost ? [] : ["welcomeCannotPost"]);
+      }
       case "persist": {
         const enabled = interaction.options.getBoolean("enabled", true);
         const config = normalizeRolePersist(guildSettings.get(guildId, Setting.ROLE_PERSIST));
@@ -434,6 +460,10 @@ export function createWelcomeCommand({ guildSettings, forcedLanguage }) {
             return milestones
               ? text("welcomeShowMilestones", { every: milestones.every.toLocaleString("en-US"), channel: `<#${milestones.channelId}>` })
               : text("welcomeShowNoMilestones");
+          })(),
+          (() => {
+            const boost = normalizeBoostThanks(guildSettings.get(guildId, Setting.BOOST_THANKS));
+            return boost ? text("welcomeShowBoost", { channel: `<#${boost.channelId}>` }) : text("welcomeShowNoBoost");
           })(),
           text(normalizeRolePersist(guildSettings.get(guildId, Setting.ROLE_PERSIST)).enabled ? "welcomeShowPersistOn" : "welcomeShowPersistOff"),
           text("welcomeShowTestHint"),

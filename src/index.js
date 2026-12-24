@@ -94,6 +94,7 @@ import { createQuotes } from "./quotes/quotes.js";
 import { QuoteStore } from "./quotes/quoteStore.js";
 import { createColorService } from "./colors/colorService.js";
 import { createMilestones } from "./community/milestones.js";
+import { createBoostThanks } from "./community/boostThanks.js";
 import { createDehoist } from "./moderation/dehoist.js";
 import { createLinkPreviews } from "./community/linkPreviews.js";
 import { createMentionHelp } from "./community/mentionHelp.js";
@@ -529,6 +530,8 @@ async function start() {
   const growth = new GrowthStore(db);
   const inviteStats = createInviteStats({ guildSettings, store: growth, inviteTracker, logger });
   const milestones = createMilestones({ guildSettings, store: growth, logger, forcedLanguage });
+  // A thank-you in a channel when a member starts boosting (/welcome boost).
+  const boostThanks = createBoostThanks({ guildSettings, logger, forcedLanguage });
   // Auto-dehoist (/dehoist): names starting with symbols lose them.
   const dehoist = createDehoist({ guildSettings, logger });
   // Previews of links to messages (/automate link-previews), and a hello when someone mentions the bot.
@@ -1024,6 +1027,8 @@ async function start() {
     client.on(Events.GuildMemberRemove, safely("forgetting highlights", (member) => highlights.memberLeft(member)));
     client.on(Events.GuildMemberRemove, safely("forgetting role confirmations", (member) => roleConfirmations.memberLeft(member)));
     client.on(Events.GuildMemberUpdate, safely("autoroles after screening", (before, after) => welcomer.memberUpdated(before, after)));
+    client.on(Events.GuildMemberUpdate, safely("a boost thank-you", (before, after) => boostThanks.memberUpdated(before, after)));
+    client.on(Events.GuildMemberRemove, safely("forgetting a boost", (member) => boostThanks.memberLeft(member)));
     client.on(Events.GuildMemberUpdate, safely("dehoisting a rename", (before, after) => dehoist.memberUpdated(before, after)));
     client.on(
       Events.GuildMemberRemove,

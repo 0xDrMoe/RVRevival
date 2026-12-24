@@ -12,6 +12,7 @@ import { cleanTagContent, cleanTagExtras, cleanTagName, MAX_TAG_LENGTH, MAX_TAGS
 import { MAX_AUTOROLES, MAX_MESSAGE_LENGTH } from "../community/welcome.js";
 import { checkWelcomeEmbed, describeWelcomeEmbed } from "../community/welcomeEmbeds.js";
 import { checkMilestones, describeMilestones, InvalidMilestones, normalizeMilestones } from "../community/milestones.js";
+import { checkBoostThanks, describeBoostThanks, InvalidBoostThanks, normalizeBoostThanks } from "../community/boostThanks.js";
 import { InvalidMessage } from "../messages/embedMessage.js";
 import { checkLeveling, DEFAULT_LEVELING, InvalidLeveling, normalizeLeveling } from "../leveling/config.js";
 import { checkAntiNuke, describeAntiNuke, InvalidAntiNuke, normalizeAntiNuke } from "../raid/antiNuke.js";
@@ -111,6 +112,7 @@ export const SETTING_RULES = Object.freeze({
   [Setting.BOT_AUTOROLES]: { kind: "autoroles", label: "Bot autoroles" },
   [Setting.AUTOROLES_ON_JOIN]: { kind: "flag", label: "Give autoroles right away" },
   [Setting.MILESTONES]: { kind: "milestones", types: POSTING_CHANNELS, label: "Member milestones" },
+  [Setting.BOOST_THANKS]: { kind: "boostThanks", types: POSTING_CHANNELS, label: "Boost thank-you" },
   [Setting.INVITE_TRACKING]: { kind: "flag", label: "Invite tracking" },
   [Setting.DEHOIST]: { kind: "flag", label: "Dehoist names" },
   [Setting.LINK_PREVIEWS]: { kind: "flag", label: "Message link previews" },
@@ -585,6 +587,20 @@ function checkValue(setting, value, { guildId, channels, roles, colors = [], pla
         }
         throw error;
       }
+    case "boostThanks":
+      try {
+        const checked = checkBoostThanks(value, { channelOk: (id) => channelOk(id, rule.types) });
+        const variableProblem = checked?.message && variableError(checked.message, "boost");
+        if (variableProblem) {
+          throw new InvalidSetting(setting, variableProblem);
+        }
+        return checked;
+      } catch (error) {
+        if (error instanceof InvalidBoostThanks) {
+          throw new InvalidSetting(setting, error.message);
+        }
+        throw error;
+      }
     case "onByDefault":
       if (typeof value !== "boolean") {
         throw new InvalidSetting(setting, "Send true or false.");
@@ -728,6 +744,9 @@ export function describeValue(setting, value) {
   if (SETTING_RULES[setting]?.kind === "milestones") {
     return describeMilestones(value);
   }
+  if (SETTING_RULES[setting]?.kind === "boostThanks") {
+    return describeBoostThanks(value);
+  }
   if (SETTING_RULES[setting]?.kind === "logOptions") {
     return describeLogOptions(value);
   }
@@ -847,6 +866,7 @@ const NORMALIZE = {
   quotes: normalizeQuoteOptions,
   channelAutomation: normalizeAutomation,
   milestones: normalizeMilestones,
+  boostThanks: normalizeBoostThanks,
   ticketSupport: normalizeTicketSupport,
   ticketAi: normalizeTicketAi,
   antiNuke: normalizeAntiNuke,

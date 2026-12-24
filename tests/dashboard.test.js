@@ -2092,6 +2092,7 @@ describe("dashboard", () => {
     expect((await write(cookies, "POST", base, panel([{ roleId: ROLE_ID }]))).json().message).toContain("above your highest role");
     expect((await write(cookies, "POST", base, panel([{ roleId: PICK_ID, emoji: "hello" }]))).json().message).toContain("emoji");
     expect((await write(cookies, "POST", base, { ...panel([]), messageId: "1" })).statusCode).toBe(400);
+    expect((await write(cookies, "POST", base, panel([], { layout: "grid" }))).json().message).toContain("buttons or a dropdown");
     expect(discord.postMessage).not.toHaveBeenCalled();
 
     const created = await write(cookies, "POST", base, panel([{ roleId: PICK_ID, emoji: "🖥️", label: " PC players " }]));
@@ -2102,6 +2103,7 @@ describe("dashboard", () => {
       title: "Pick your platform",
       description: "Click a button",
       mode: "toggle",
+      layout: "buttons",
       roles: [{ roleId: PICK_ID, emoji: "🖥️", label: "PC players" }],
       messageId: "820000000000000000",
     });
@@ -2118,6 +2120,24 @@ describe("dashboard", () => {
     expect(edited.json().panel).toMatchObject({ id: 1, title: "Platforms", mode: "unique", messageId: "820000000000000000", roles: [{ roleId: PICK_ID, emoji: null, label: null }] });
     expect(discord.editMessage).toHaveBeenCalledWith(TEXT_ID, "820000000000000000", expect.objectContaining({ embeds: [expect.objectContaining({ title: "Platforms" })] }));
     expect(discord.postMessage.mock.calls.filter(([id]) => id === TEXT_ID)).toHaveLength(0);
+
+    // Shown as a dropdown: one menu with a choice per role. A page opened before
+    // dropdowns existed doesn't say how the panel is shown, and leaves that alone.
+    const asMenu = await write(cookies, "PUT", `${base}/1`, panel([{ roleId: PICK_ID, emoji: "🖥️" }], { mode: "unique", layout: "menu" }));
+    expect(asMenu.json().panel).toMatchObject({ layout: "menu" });
+    const menuPayload = discord.editMessage.mock.calls.at(-1)[2];
+    expect(menuPayload.components).toHaveLength(1);
+    expect(menuPayload.components[0].components[0]).toMatchObject({
+      type: 3,
+      custom_id: "rpm:1",
+      placeholder: "Pick a role",
+      min_values: 1,
+      max_values: 1,
+      options: [{ label: "PC", value: PICK_ID, emoji: { name: "🖥️" } }],
+    });
+    expect((await write(cookies, "PUT", `${base}/1`, panel([{ roleId: PICK_ID }], { mode: "unique" }))).json().panel.layout).toBe("menu");
+    expect(discord.editMessage.mock.calls.at(-1)[2].components[0].components[0].type).toBe(3);
+    expect((await write(cookies, "PUT", `${base}/1`, panel([{ roleId: PICK_ID }], { mode: "unique", layout: "buttons" }))).json().panel.layout).toBe("buttons");
 
     // A deleted message is posted again; moving posts in the new channel and removes the old message.
     discord.editMessage = vi.fn(async () => {

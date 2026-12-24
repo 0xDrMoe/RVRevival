@@ -42,6 +42,7 @@ import { MOD_LOG_SETTINGS } from "../moderation/modLog.js";
 import { Setting } from "../settings/guildSettings.js";
 import { bumpReminderPayload, normalizeAutomation } from "../channels/automation.js";
 import { milestoneFor, milestonePayload, normalizeMilestones } from "../community/milestones.js";
+import { boostPayload, normalizeBoostThanks } from "../community/boostThanks.js";
 import { TICKET_LOG_SETTINGS } from "../tickets/ticketLog.js";
 import { createRateLimiter } from "../utils/rateLimits.js";
 
@@ -59,6 +60,7 @@ export const TestKind = Object.freeze({
   BUMP: "bump",
   MILESTONE: "milestone",
   RAID: "raid",
+  BOOST: "boost",
 });
 export const TEST_KINDS = Object.values(TestKind);
 
@@ -83,6 +85,7 @@ export const TestReason = Object.freeze({
   NOT_FOUND: "notFound", // the feed or scheduled message is gone
   BUMP_OFF: "bumpOff", // bump reminders are off
   MILESTONES_OFF: "milestonesOff", // member milestones are off
+  BOOST_THANKS_OFF: "boostThanksOff", // the boost thank-you is off
 });
 
 export class TestUnavailable extends Error {
@@ -307,6 +310,17 @@ function milestoneTest({ guildSettings, guild, member, language }) {
   return [{ channelId: config.channelId, payload: milestonePayload(config, { member, guild, milestone, language }), mentions: { users: [member.id] } }];
 }
 
+// --- Boost thank-you ----------------------------------------------------------------
+
+// The thank-you, with the tester as the member who boosted.
+function boostTest({ guildSettings, guild, member, language }) {
+  const config = normalizeBoostThanks(guildSettings.get(guild.id, Setting.BOOST_THANKS));
+  if (!config) {
+    throw new TestUnavailable(TestReason.BOOST_THANKS_OFF);
+  }
+  return [{ channelId: config.channelId, payload: boostPayload(config, { member, guild, language }), mentions: { users: [member.id] } }];
+}
+
 // --- Logs -----------------------------------------------------------------------
 
 // The groups only gather the routes under them; nothing is logged as a group.
@@ -423,6 +437,7 @@ const BUILDERS = {
   [TestKind.BUMP]: bumpTest,
   [TestKind.MILESTONE]: milestoneTest,
   [TestKind.RAID]: raidTest,
+  [TestKind.BOOST]: boostTest,
 };
 
 // The messages one test sends, each with the test line on top and allowed

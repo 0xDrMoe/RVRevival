@@ -138,6 +138,7 @@ export const FEATURE_PAGES = [
       ["Starter roles", "Roles every new member gets, after they pass Discord's rules screen if your server has one."],
       ["Roles that come back", "When a member rejoins, Rabble can return the roles they had."],
       ["Member milestones", "Celebrate every 100th or 1,000th member with a message of its own."],
+      ["Boost thank-you", "Thank members in your own words, in the channel you pick, when they start boosting the server."],
       ["Send a test", "A button on the page posts a labelled sample, so you see the real thing without asking a friend to rejoin."],
     ],
     steps: ["Open the Welcome page and pick the welcome channel.", "Write your message, or start from the default.", "Add starter roles on the Roles & panels page, then press Send a test."],

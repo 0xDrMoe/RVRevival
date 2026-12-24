@@ -45,6 +45,7 @@ import {
   ButtonStyle,
   ChannelType,
   CheckboxGroupBuilder,
+  escapeMarkdown,
   FileUploadBuilder,
   InteractionContextType,
   LabelBuilder,
@@ -168,6 +169,11 @@ const EXPECTED_CHANGE_MS = 30_000;
 
 const sleepFor = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// /tickets block: how long the reason may be, and how many members a server
+// can keep blocked.
+export const MAX_BLOCK_REASON_LENGTH = 200;
+export const MAX_TICKET_BLOCKS = 500;
+
 export function buildTicketsCommandData() {
   const command = new SlashCommandBuilder()
     .setName(COMMAND_NAME)
@@ -202,6 +208,13 @@ export function buildTicketsCommandData() {
     .addSubcommand((sub) => withDescription(sub.setName("add"), "ticketsAddDescription").addUserOption(memberOption))
     .addSubcommand((sub) => withDescription(sub.setName("remove"), "ticketsRemoveDescription").addUserOption(memberOption))
     .addSubcommand((sub) => withDescription(sub.setName("list"), "ticketsListDescription"))
+    .addSubcommand((sub) =>
+      withDescription(sub.setName("block"), "ticketsBlockDescription")
+        .addUserOption(memberOption)
+        .addStringOption((option) => withDescription(option.setName("reason"), "ticketsBlockReasonOptionDescription").setMaxLength(MAX_BLOCK_REASON_LENGTH)),
+    )
+    .addSubcommand((sub) => withDescription(sub.setName("unblock"), "ticketsUnblockDescription").addUserOption(memberOption))
+    .addSubcommand((sub) => withDescription(sub.setName("blocked"), "ticketsBlockedDescription"))
     .addSubcommand((sub) => withDescription(sub.setName("claim"), "ticketsClaimDescription"))
     .addSubcommand((sub) =>
       withDescription(sub.setName("transfer"), "ticketsTransferDescription")
@@ -1043,6 +1056,65 @@ export function createTicketsCommand({
     }
   }
 
+  // /tickets block and unblock: stops a member from opening tickets, or lets
+  // them again. A ticket they already have open stays as it is.
+  async function changeBlock(interaction, block) {
+    const { answer } = answerer(interaction);
+    const guildId = interaction.guildId;
+    const user = interaction.options.getUser("member", true);
+    const values = { member: `<@${user.id}>` };
+    if (!block) {
+      return tickets.unblock(guildId, user.id) ? answer(Status.SUCCESS, "ticketUnblockDone", values) : answer(Status.REFUSED, "ticketUnblockNotBlocked", values);
+    }
+    if (user.id === interaction.user.id) {
+      return answer(Status.REFUSED, "ticketBlockSelf");
+    }
+    if (user.bot) {
+      return answer(Status.REFUSED, "ticketBlockBot");
+    }
+    const existing = tickets.blockOf(guildId, user.id);
+    if (existing) {
+      return answer(Status.REFUSED, "ticketBlockAlready", { ...values, moderator: `<@${existing.moderatorId}>`, when: timestamp(existing.createdAt, "R") });
+    }
+    if (tickets.countBlocks(guildId) >= MAX_TICKET_BLOCKS) {
+      return answer(Status.REFUSED, "ticketBlockFull", { max: MAX_TICKET_BLOCKS });
+    }
+    const reason = interaction.options.getString("reason")?.trim() || null;
+    tickets.block(guildId, user.id, { moderatorId: interaction.user.id, reason, createdAt: now() });
+    logger.info("Member blocked from tickets", { guildId, userId: user.id, moderatorId: interaction.user.id });
+    const open = liveTicket(interaction.guild, user.id);
+    return open ? answer(Status.SUCCESS, "ticketBlockDoneOpen", { ...values, thread: `<#${open.threadId}>` }) : answer(Status.SUCCESS, "ticketBlockDone", values);
+  }
+
+  // /tickets blocked: who can't open tickets, newest first. Whole lines only,
+  // as many as fit in one message.
+  async function listBlocked(interaction) {
+    const { text, answer } = answerer(interaction);
+    const guildId = interaction.guildId;
+    const total = tickets.countBlocks(guildId);
+    if (total === 0) {
+      return answer(Status.SUCCESS, "ticketsBlockedEmpty");
+    }
+    const lines = [text("ticketsBlockedTitle", { count: total })];
+    let shown = 0;
+    // Room is kept for the closing "Showing the newest…" line.
+    const budget = 2000 - 120;
+    for (const block of tickets.blocks(guildId)) {
+      const values = { user: `<@${block.userId}>`, moderator: `<@${block.moderatorId}>`, when: timestamp(block.createdAt, "R") };
+      const line = block.reason ? text("ticketsBlockedLineReason", { ...values, reason: escapeMarkdown(block.reason) }) : text("ticketsBlockedLine", values);
+      if ([...lines, line].join("\n").length > budget) {
+        break;
+      }
+      lines.push(line);
+      shown += 1;
+    }
+    if (shown < total) {
+      lines.push(text("ticketsBlockedShown", { shown, count: total }));
+    }
+    await interaction.reply({ content: lines.join("\n"), flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } });
+    return result(Status.SUCCESS);
+  }
+
   async function execute(interaction) {
     const { text, answer } = answerer(interaction);
     if (!interaction.inCachedGuild()) {
@@ -1134,6 +1206,13 @@ export function createTicketsCommand({
         allowedMentions: { parse: [] },
       });
       return result(Status.SUCCESS);
+    }
+
+    if (subcommand === "block" || subcommand === "unblock" || subcommand === "blocked") {
+      if (!isTicketStaff(interaction, guildSettings)) {
+        return answer(Status.REFUSED, "ticketStaffOnly");
+      }
+      return subcommand === "blocked" ? listBlocked(interaction) : changeBlock(interaction, subcommand === "block");
     }
 
     // close, add and remove work inside a ticket.
@@ -1340,6 +1419,10 @@ export function createTicketsCommand({
 
   // Refuses members without one of the roles the category (or panel) asks for.
   function refuseNotAllowed(interaction, answer, panel, category) {
+    // Staff stopped this member from opening tickets (/tickets block).
+    if (tickets.blockOf(interaction.guildId, interaction.user.id)) {
+      return answer(Status.REFUSED, "ticketOpenBlocked");
+    }
     const check = mayOpen(interaction, panel, category);
     return check.allowed ? null : answer(Status.REFUSED, "ticketOpenNotAllowed", { roles: check.roleIds.map((id) => `<@&${id}>`).join(", ") });
   }

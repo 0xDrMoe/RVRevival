@@ -977,6 +977,24 @@ export const COMMAND_PARTS = [
             options: [],
           },
           {
+            usage: "/tickets block member [reason]",
+            what: "Stops a member from opening tickets on every panel, for someone who keeps misusing them. Pressing a panel's button tells them they can't open tickets here; they aren't told why or by whom. A ticket they already have open stays open until someone closes it. Up to 500 members can be blocked. **Ticket staff.**",
+            options: [
+              ["member", "The member to block. Not yourself, and not a bot."],
+              ["reason", "Why, up to 200 characters. Only staff see it, in `/tickets blocked`."],
+            ],
+          },
+          {
+            usage: "/tickets unblock member",
+            what: "Lets a blocked member open tickets again. **Ticket staff.**",
+            options: [["member", "The member to unblock."]],
+          },
+          {
+            usage: "/tickets blocked",
+            what: "Lists the members who can't open tickets, newest first, with who blocked them, when and why. **Ticket staff.**",
+            options: [],
+          },
+          {
             usage: "/tickets claim",
             what: "Claims the ticket you're in, so everyone sees who is handling it, or lets go of it if it's yours. Taking over someone else's claim needs Manage Server. The 🙋 **Claim** button in the ticket does the same. **Ticket staff.**",
             options: [],
@@ -1414,6 +1432,7 @@ export const COMMAND_PARTS = [
           { usage: "/test logs", what: "Posts one entry in every log channel, listing which kinds of log go there, and lists the ones that go nowhere yet.", options: [] },
           { usage: "/test bump", what: "Posts the DISBOARD bump reminder in its channel (or here, if it goes where /bump was used) and pings its roles.", options: [] },
           { usage: "/test milestone", what: "Posts the next member milestone in its channel, with you as the member who reached it.", options: [] },
+          { usage: "/test boost", what: "Posts the boost thank-you in its channel, with you as the member who boosted. You are pinged, as the real member would be.", options: [] },
           { usage: "/test raid", what: "Posts a sample raid alert where raid alerts go, to check the channel.", options: [] },
           {
             usage: "/test automod text",
@@ -1583,6 +1602,14 @@ export const COMMAND_PARTS = [
             ],
           },
           {
+            usage: "/welcome boost channel [message]",
+            what: "Thanks members in a channel when they start boosting the server. Someone who is already boosting and adds another boost isn't thanked again.",
+            options: [
+              ["channel", "Where the thank-you goes."],
+              ["message", "Your own message, up to 1000 characters, with `{user}`, `{username}`, `{server}`, `{boosts}` and `{tier}`. Type `\\n` for a new line. Leave it out to keep the current one (or the default)."],
+            ],
+          },
+          {
             usage: "/welcome persist enabled",
             what: "Gives members their roles back when they leave and rejoin.",
             options: [["enabled", "`True` for on, `False` for off."]],
@@ -1595,7 +1622,7 @@ export const COMMAND_PARTS = [
           {
             usage: "/welcome off what",
             what: "Switches one part off, or puts the messages back to the default.",
-            options: [["what", "Welcome messages, leave messages, the welcome DM (with its embed), autoroles (members and bots), member milestones, or custom messages (back to the default text)."]],
+            options: [["what", "Welcome messages, leave messages, the welcome DM (with its embed), autoroles (members and bots), member milestones, the boost thank-you, or custom messages (back to the default text)."]],
           },
           {
             usage: "/welcome test",
@@ -1631,27 +1658,28 @@ export const COMMAND_PARTS = [
         tone: "green",
         page: "roles",
         related: "roles",
-        summary: "Posts messages with buttons members click to give themselves roles, like platforms, regions or pings.",
+        summary: "Posts messages with buttons, or a dropdown, that members use to give themselves roles, like platforms, regions or pings.",
         who: "**Manage Roles**.",
         usages: [
           {
             usage: "/rolepanel setup [panel]",
-            what: "Opens a private editor. Pick a panel, create a new one, or press **Delete panel** to delete one. In a panel, use its buttons: **Add roles** (up to 25 at once), **Edit a role** (emoji and button text), **Remove roles**, **Edit message**, **Channel** and the mode. Nothing is posted until you press **Save**; **Cancel all changes** throws the draft away. **Delete panel** asks first.",
+            what: "Opens a private editor. Pick a panel, create a new one, or press **Delete panel** to delete one. In a panel, use its buttons: **Add roles** (up to 25 at once), **Edit a role** (emoji and button text), **Remove roles**, **Edit message**, **Channel**, the mode and **Show as** (buttons or a dropdown). Nothing is posted until you press **Save**; **Cancel all changes** throws the draft away. **Delete panel** asks first.",
             options: [["panel", "The panel to open. Leave it out to pick one from a list or create a new one."]],
           },
           {
-            usage: "/rolepanel create channel title [description] [mode]",
+            usage: "/rolepanel create channel title [description] [mode] [layout]",
             what: "Posts a new, empty panel. Add roles with `/rolepanel setup` or `/rolepanel add`. Up to 10 panels.",
             options: [
               ["channel", "Where to post the panel."],
               ["title", "The panel's title, up to 100 characters, like *Pick your platform*."],
               ["description", "Text under the title, up to 1000 characters. Type `\\n` for a new line."],
               ["mode", "Pick any number of roles (the default), or only one (picking a new one swaps the old one out)."],
+              ["layout", "A button per role (the default), or one dropdown that lists the roles, where members can pick several at once."],
             ],
           },
           {
             usage: "/rolepanel add panel role [emoji] [label]",
-            what: "Adds a role button to a panel, or changes the button if the role is already on it. Up to 25 per panel.",
+            what: "Adds a role to a panel as a button (or a choice in its dropdown), or changes it if the role is already on the panel. Up to 25 per panel.",
             options: [
               ["panel", "The panel. Start typing its title."],
               ["role", "The role. Not a staff, admin or bot role, and below the bot's and yours."],

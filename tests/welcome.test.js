@@ -312,6 +312,7 @@ describe("/welcome", () => {
       "embed",
       "autorole",
       "milestones",
+      "boost",
       "persist",
       "card",
       "off",
@@ -328,6 +329,39 @@ describe("/welcome", () => {
     expect(content).toContain("We hit 1,500!");
     await run(guildSettings, "off", { what: "milestones" });
     expect(guildSettings.get(GUILD_ID, Setting.MILESTONES)).toBeUndefined();
+  });
+
+  it("/welcome boost saves the thank-you, previews it and can be switched off", async () => {
+    const guildSettings = new GuildSettings();
+    // Discord gives null for an option that was left out.
+    const first = await run(guildSettings, "boost", { text: null });
+    expect(first.outcome).toMatchObject({ status: Status.SUCCESS, key: "welcomeBoostSet" });
+    expect(guildSettings.get(GUILD_ID, Setting.BOOST_THANKS)).toEqual({ channelId: WELCOME_CHANNEL_ID, message: null });
+    // The preview is the default message, with the admin as the member who boosted.
+    expect(first.content).toContain(`<#${WELCOME_CHANNEL_ID}>`);
+    expect(first.content).toContain(`💎 <@${USER_ID}> just boosted`);
+
+    const own = await run(guildSettings, "boost", { text: "Thanks {user}!\\nThat's boost {boosts}." });
+    expect(guildSettings.get(GUILD_ID, Setting.BOOST_THANKS)).toEqual({ channelId: WELCOME_CHANNEL_ID, message: "Thanks {user}!\nThat's boost {boosts}." });
+    expect(own.content).toContain(`Thanks <@${USER_ID}>!\nThat's boost 0.`);
+    // Without a message, the saved one stays.
+    await run(guildSettings, "boost", { text: null });
+    expect(guildSettings.get(GUILD_ID, Setting.BOOST_THANKS).message).toBe("Thanks {user}!\nThat's boost {boosts}.");
+
+    // A variable from another kind of message is refused, and nothing changes.
+    const refused = await run(guildSettings, "boost", { text: "We have {members} members" });
+    expect(refused.outcome).toMatchObject({ status: Status.REFUSED, key: "variablesRefused" });
+    expect(guildSettings.get(GUILD_ID, Setting.BOOST_THANKS).message).toBe("Thanks {user}!\nThat's boost {boosts}.");
+
+    const blocked = await run(guildSettings, "boost", { text: null, canPost: false });
+    expect(blocked.content).toContain(translate("en", "welcomeCannotPost", { channel: `<#${WELCOME_CHANNEL_ID}>` }));
+
+    const shown = await run(guildSettings, "show");
+    expect(shown.content).toContain(translate("en", "welcomeShowBoost", { channel: `<#${WELCOME_CHANNEL_ID}>` }));
+    const off = await run(guildSettings, "off", { what: "boost" });
+    expect(off.outcome).toMatchObject({ status: Status.SUCCESS, key: "welcomeOffBoostDone" });
+    expect(guildSettings.get(GUILD_ID, Setting.BOOST_THANKS)).toBeUndefined();
+    expect((await run(guildSettings, "show")).content).toContain(translate("en", "welcomeShowNoBoost"));
   });
 
   it("/welcome autorole bots:True manages the bot list", async () => {

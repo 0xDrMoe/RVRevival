@@ -1,4 +1,4 @@
-import { ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits } from "discord.js";
+import { ButtonStyle, ChannelType, ComponentType, MessageFlags, PermissionFlagsBits } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildRolePanelCommandData, createRolePanelCommand } from "../src/commands/rolePanel.js";
 import { createRolePanelWizard, parseWizardId, SESSION_IDLE_MS, wizardId } from "../src/commands/rolePanelWizard.js";
@@ -7,10 +7,19 @@ import {
   buttonId,
   cleanEmoji,
   confirmId,
+  MAX_PANEL_ROLES,
+  menuConfirmId,
+  menuId,
+  panelCheck,
+  PanelLayout,
   PanelMode,
+  panelTexts,
   parseButtonId,
   parseConfirmId,
+  parseMenuConfirmId,
+  parseMenuId,
   roleProblem,
+  rolesAtPlaces,
 } from "../src/community/rolePanels.js";
 import { ConfirmId, createRoleConfirmations, RoleConfirmStore } from "../src/roles/roleConfirmations.js";
 import { translate } from "../src/i18n/i18n.js";
@@ -27,6 +36,7 @@ const PC_ROLE = "700000000000000001";
 const CONSOLE_ROLE = "700000000000000002";
 const MOD_ROLE = "700000000000000003";
 const HIGH_ROLE = "700000000000000004";
+const EVENTS_ROLE = "700000000000000005";
 
 const noPermissions = { has: () => false };
 const role = (id, name, position, overrides = {}) => ({ id, name, position, managed: false, permissions: noPermissions, ...overrides });
@@ -68,6 +78,7 @@ function fakeGuild({ canManageRoles = true, features = [] } = {}) {
           role(CONSOLE_ROLE, "Console", 6),
           role(MOD_ROLE, "Mod", 7, { permissions: { has: (bit) => bit === PermissionFlagsBits.BanMembers } }),
           role(HIGH_ROLE, "High", 60),
+          role(EVENTS_ROLE, "Events", 4),
         ].map((entry) => [entry.id, entry]),
       ),
     },
@@ -129,7 +140,7 @@ describe("role panel helpers", () => {
   it("builds rows of at most five buttons", () => {
     const guild = fakeGuild();
     const roles = Array.from({ length: 7 }, (_, index) => ({ roleId: PC_ROLE, emoji: index === 0 ? "🖥️" : null, label: index === 0 ? null : `R${index}` }));
-    const message = buildPanelMessage({ id: 2, title: "Platforms", description: "", mode: PanelMode.TOGGLE, roles }, guild, "Empty");
+    const message = buildPanelMessage({ id: 2, title: "Platforms", description: "", mode: PanelMode.TOGGLE, roles }, guild, panelTexts("en"));
     expect(message.components.map((row) => row.components.length)).toEqual([5, 2]);
     const first = message.components[0].components[0].toJSON();
     expect(first).toMatchObject({ custom_id: `rp:2:${PC_ROLE}`, label: "PC", style: ButtonStyle.Secondary });
@@ -138,8 +149,58 @@ describe("role panel helpers", () => {
   });
 
   it("shows a hint on an empty panel", () => {
-    const message = buildPanelMessage({ id: 1, title: "T", description: "", roles: [] }, fakeGuild(), "No roles yet");
-    expect(message.embeds[0].toJSON().description).toBe("No roles yet");
+    const message = buildPanelMessage({ id: 1, title: "T", description: "", roles: [] }, fakeGuild(), panelTexts("en"));
+    expect(message.embeds[0].toJSON().description).toBe(translate("en", "rolePanelEmpty"));
+    // A dropdown needs at least one choice, so an empty dropdown panel shows the hint alone.
+    const menu = buildPanelMessage({ id: 1, title: "T", description: "", layout: PanelLayout.MENU, roles: [] }, fakeGuild(), panelTexts("en"));
+    expect(menu.components).toEqual([]);
+    expect(menu.embeds[0].toJSON().description).toBe(translate("en", "rolePanelEmpty"));
+  });
+
+  it("builds one dropdown with a choice per role", () => {
+    const roles = [
+      { roleId: PC_ROLE, emoji: "🖥️", label: null },
+      { roleId: CONSOLE_ROLE, emoji: "<:pad:123456789012345678>", label: "Consoles" },
+      { roleId: EVENTS_ROLE, emoji: null, label: null },
+    ];
+    const build = (mode) => buildPanelMessage({ id: 4, title: "Roles", description: "", mode, layout: PanelLayout.MENU, roles }, fakeGuild(), panelTexts("en"));
+    const message = build(PanelMode.TOGGLE);
+    expect(message.components).toHaveLength(1);
+    const menu = message.components[0].toJSON().components[0];
+    expect(menu).toMatchObject({ type: ComponentType.StringSelect, custom_id: "rpm:4", placeholder: "Pick your roles", min_values: 1, max_values: 3 });
+    expect(menu.options).toEqual([
+      { label: "PC", value: PC_ROLE, emoji: expect.objectContaining({ name: "🖥️" }) },
+      { label: "Consoles", value: CONSOLE_ROLE, emoji: expect.objectContaining({ id: "123456789012345678", name: "pad" }) },
+      { label: "Events", value: EVENTS_ROLE },
+    ]);
+    // Only one role allowed: one pick at a time.
+    expect(build(PanelMode.UNIQUE).components[0].toJSON().components[0]).toMatchObject({ placeholder: "Pick a role", min_values: 1, max_values: 1 });
+    expect(message.allowedMentions).toEqual({ parse: [] });
+  });
+
+  it("round-trips dropdown IDs, and names picked roles by their place on the panel", () => {
+    expect(parseMenuId(menuId(12))).toEqual({ panelId: 12 });
+    expect(parseMenuId("rpm:x")).toBeUndefined();
+    expect(parseMenuId(buttonId(1, PC_ROLE))).toBeUndefined();
+
+    const panel = { id: 7, roles: [PC_ROLE, CONSOLE_ROLE, EVENTS_ROLE].map((roleId) => ({ roleId })) };
+    const id = menuConfirmId(panel, { add: [PC_ROLE, EVENTS_ROLE], remove: [CONSOLE_ROLE] });
+    const parsed = parseMenuConfirmId(id);
+    expect(parsed).toMatchObject({ panelId: 7, check: panelCheck(panel) });
+    expect(rolesAtPlaces(panel, parsed.add)).toEqual([PC_ROLE, EVENTS_ROLE]);
+    expect(rolesAtPlaces(panel, parsed.remove)).toEqual([CONSOLE_ROLE]);
+    expect(parseMenuConfirmId("rpn:7:1")).toBeUndefined();
+    expect(parseConfirmId(id)).toBeUndefined();
+    // The check follows the roles and their order, so an old question can't be answered on a changed panel.
+    expect(panelCheck({ roles: panel.roles.slice(0, 2) })).not.toBe(panelCheck(panel));
+    expect(panelCheck({ roles: [...panel.roles].reverse() })).not.toBe(panelCheck(panel));
+
+    // A full panel still fits in a button's ID (100 characters), with every role picked.
+    const full = { id: 999999, roles: Array.from({ length: MAX_PANEL_ROLES }, (_, index) => ({ roleId: `7000000000000001${String(index).padStart(2, "0")}` })) };
+    const everything = full.roles.map((entry) => entry.roleId);
+    const longest = menuConfirmId(full, { add: everything, remove: everything });
+    expect(longest.length).toBeLessThanOrEqual(100);
+    expect(rolesAtPlaces(full, parseMenuConfirmId(longest).add)).toEqual(everything);
   });
 });
 
@@ -167,7 +228,9 @@ describe("/rolepanel", () => {
       reply: vi.fn(async () => (interaction.replied = true)),
       update: vi.fn(async () => {}),
       deferReply: vi.fn(async () => (interaction.deferred = true)),
+      deferUpdate: vi.fn(async () => (interaction.deferred = true)),
       editReply: vi.fn(async () => {}),
+      followUp: vi.fn(async () => {}),
       respond: vi.fn(async () => {}),
     };
     return interaction;
@@ -216,7 +279,7 @@ describe("/rolepanel", () => {
     const created = await run("create", { options: { title: "Platforms", description: "Pick\\nyours", mode: "unique" } });
     expect(created.outcome).toMatchObject({ status: Status.SUCCESS, key: "rolePanelCreated" });
     expect(panels()).toEqual([
-      { id: 1, channelId: CHANNEL_ID, messageId: guild.sent[0].id, title: "Platforms", description: "Pick\nyours", mode: "unique", roles: [] },
+      { id: 1, channelId: CHANNEL_ID, messageId: guild.sent[0].id, title: "Platforms", description: "Pick\nyours", mode: "unique", layout: "buttons", roles: [] },
     ]);
 
     await run("add", { options: { panel: 1, role: PC_ROLE, emoji: "🖥️" } });
@@ -315,6 +378,186 @@ describe("/rolepanel", () => {
       const member = fakeMember(USER_ID, 1);
       expect((await click(PC_ROLE, member)).outcome.key).toBe("rolePanelButtonBroken");
       expect(member.roles.add).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("dropdown panels", () => {
+    async function withMenu(mode, { withConfirmations = false } = {}) {
+      const context = setup({ withConfirmations });
+      await context.run("create", { options: { title: "Roles", mode, layout: "menu" } });
+      await context.run("add", { options: { panel: 1, role: PC_ROLE, emoji: "🖥️" } });
+      await context.run("add", { options: { panel: 1, role: CONSOLE_ROLE, label: "Consoles" } });
+      await context.run("add", { options: { panel: 1, role: EVENTS_ROLE } });
+      const posted = () => context.guild.sent[0].payload;
+      const pick = async (values, member) => {
+        const interaction = fakeInteraction(context.guild, null, { member });
+        interaction.customId = menuId(1);
+        interaction.values = values;
+        interaction.message = { components: posted().components };
+        const outcome = await context.command.componentPrefixes["rpm:"].handle(interaction);
+        return { outcome, interaction, said: interaction.followUp.mock.calls[0]?.[0] };
+      };
+      const press = async (customId, member) => {
+        const interaction = fakeInteraction(context.guild, null, { member });
+        interaction.customId = customId;
+        const component = Object.entries(context.command.componentPrefixes).find(([prefix]) => customId.startsWith(prefix))[1];
+        const outcome = await component.handle(interaction);
+        return { outcome, update: interaction.update.mock.calls[0]?.[0] };
+      };
+      const ids = (payload) => payload.components.flatMap((row) => row.toJSON().components.map((button) => button.custom_id));
+      return { ...context, posted, pick, press, ids };
+    }
+    const mention = (...roleIds) => roleIds.map((id) => `<@&${id}>`).join(", ");
+
+    it("posts one dropdown, and keeps it up to date as roles are added", async () => {
+      const { posted, panels, guild, run } = await withMenu("toggle");
+      expect(panels()[0]).toMatchObject({ layout: "menu", mode: "toggle" });
+      expect(guild.sent).toHaveLength(1);
+      expect(posted().components).toHaveLength(1);
+      const menu = posted().components[0].toJSON().components[0];
+      expect(menu).toMatchObject({ type: ComponentType.StringSelect, custom_id: "rpm:1", max_values: 3 });
+      expect(menu.options.map((option) => option.label)).toEqual(["PC", "Consoles", "Events"]);
+      const list = await run("list");
+      expect(list.interaction.reply.mock.calls[0][0].content).toContain("Dropdown");
+    });
+
+    it("gives every role picked and takes back the ones the member already has", async () => {
+      const { pick, posted } = await withMenu("toggle");
+      const member = fakeMember(USER_ID, 1, [CONSOLE_ROLE]);
+      const { outcome, interaction, said } = await pick([PC_ROLE, CONSOLE_ROLE, EVENTS_ROLE], member);
+      expect([...member.owned].sort()).toEqual([PC_ROLE, EVENTS_ROLE].sort());
+      // The panel is shown again as it was, so the picks don't stay selected for the member.
+      expect(interaction.update).toHaveBeenCalledWith({ components: posted().components });
+      expect(interaction.reply).not.toHaveBeenCalled();
+      expect(said.flags).toBe(MessageFlags.Ephemeral);
+      expect(said.allowedMentions).toEqual({ parse: [] });
+      expect(said.content).toBe(`Added: ${mention(PC_ROLE, EVENTS_ROLE)}.\nRemoved: ${mention(CONSOLE_ROLE)}.`);
+      expect(outcome).toMatchObject({ status: Status.SUCCESS, key: "rolePanelMenuChanged", values: { added: mention(PC_ROLE, EVENTS_ROLE), removed: mention(CONSOLE_ROLE) } });
+      expect(translate("en", outcome.key, outcome.values)).toBe(
+        `Roles changed from a dropdown. Added: ${mention(PC_ROLE, EVENTS_ROLE)}. Removed: ${mention(CONSOLE_ROLE)}.`,
+      );
+      // One role per request, so nothing else that changes the member's roles is undone.
+      for (const [roleId] of [...member.roles.add.mock.calls, ...member.roles.remove.mock.calls]) {
+        expect(typeof roleId).toBe("string");
+      }
+    });
+
+    it("treats a single pick like the role's button", async () => {
+      const { pick } = await withMenu("toggle");
+      const member = fakeMember(USER_ID, 1);
+      const got = await pick([PC_ROLE], member);
+      expect(got.outcome.key).toBe("rolePanelYouGot");
+      expect(got.said.content).toBe(translate("en", "rolePanelYouGot", { role: mention(PC_ROLE) }));
+      expect((await pick([PC_ROLE], member)).outcome.key).toBe("rolePanelYouLost");
+      expect(member.owned.size).toBe(0);
+    });
+
+    it("swaps roles on a pick-only-one panel", async () => {
+      const { pick, posted } = await withMenu("unique");
+      expect(posted().components[0].toJSON().components[0]).toMatchObject({ max_values: 1, placeholder: "Pick a role" });
+      const member = fakeMember(USER_ID, 1, [CONSOLE_ROLE]);
+      const { outcome, said } = await pick([PC_ROLE], member);
+      expect(outcome.key).toBe("rolePanelYouSwapped");
+      expect(said.content).toBe(translate("en", "rolePanelYouSwapped", { role: mention(PC_ROLE), old: mention(CONSOLE_ROLE) }));
+      expect([...member.owned]).toEqual([PC_ROLE]);
+    });
+
+    it("leaves out roles taken off the panel, and says so when nothing is left", async () => {
+      const { pick, run } = await withMenu("toggle");
+      await run("remove", { options: { panel: 1, role: PC_ROLE } });
+      const member = fakeMember(USER_ID, 1);
+      const gone = await pick([PC_ROLE], member);
+      expect(gone.outcome).toMatchObject({ status: Status.REFUSED, key: "rolePanelMenuGone" });
+      expect(member.roles.add).not.toHaveBeenCalled();
+      await pick([PC_ROLE, CONSOLE_ROLE, EVENTS_ROLE], member);
+      expect([...member.owned].sort()).toEqual([CONSOLE_ROLE, EVENTS_ROLE].sort());
+    });
+
+    it("names a role it can no longer give, and still changes the rest", async () => {
+      const { pick, guild } = await withMenu("toggle");
+      guild.roles.cache.get(PC_ROLE).permissions = { has: (bit) => bit === PermissionFlagsBits.Administrator };
+      const member = fakeMember(USER_ID, 1);
+      const { outcome, said } = await pick([PC_ROLE, CONSOLE_ROLE, EVENTS_ROLE], member);
+      expect(outcome.key).toBe("rolePanelMenuChanged");
+      expect([...member.owned].sort()).toEqual([CONSOLE_ROLE, EVENTS_ROLE].sort());
+      expect(said.content).toBe(`Added: ${mention(CONSOLE_ROLE, EVENTS_ROLE)}.\n${translate("en", "rolePanelMenuSkipped", { roles: mention(PC_ROLE) })}`);
+
+      const only = await pick([PC_ROLE], fakeMember(ADMIN_ID, 1));
+      expect(only.outcome).toMatchObject({ status: Status.FAILED, key: "rolePanelMenuBroken" });
+    });
+
+    it("answers when the bot can no longer manage roles, or the panel is gone", async () => {
+      const { pick, guild, run } = await withMenu("toggle");
+      const member = fakeMember(USER_ID, 1);
+      guild.members.me.permissions = { has: () => false };
+      expect((await pick([PC_ROLE, CONSOLE_ROLE], member)).outcome).toMatchObject({ status: Status.FAILED, key: "rolePanelMenuBroken" });
+      guild.members.me.permissions = { has: () => true };
+      await run("delete", { options: { panel: 1 } });
+      const gone = await pick([PC_ROLE], member);
+      expect(gone.outcome.key).toBe("rolePanelMenuGone");
+      expect(gone.said.content).toBe(translate("en", "rolePanelMenuGone"));
+      expect(member.roles.add).not.toHaveBeenCalled();
+    });
+
+    it("asks once about everything picked, and changes nothing until Confirm", async () => {
+      const { pick, press, ids, panels } = await withMenu("toggle", { withConfirmations: true });
+      const member = fakeMember(USER_ID, 1, [CONSOLE_ROLE]);
+      const asked = await pick([PC_ROLE, CONSOLE_ROLE, EVENTS_ROLE], member);
+      expect(asked.outcome).toBeNull();
+      expect(asked.said.flags).toBe(MessageFlags.Ephemeral);
+      expect(asked.said.content).toBe(
+        [translate("en", "roleConfirmMenu"), `Add: ${mention(PC_ROLE, EVENTS_ROLE)}`, `Remove: ${mention(CONSOLE_ROLE)}`].join("\n"),
+      );
+      const confirm = menuConfirmId(panels()[0], { add: [PC_ROLE, EVENTS_ROLE], remove: [CONSOLE_ROLE] });
+      expect(ids(asked.said)).toEqual([confirm, ConfirmId.CANCEL, ConfirmId.TURN_OFF]);
+      expect([...member.owned]).toEqual([CONSOLE_ROLE]);
+
+      const confirmed = await press(confirm, member);
+      expect(confirmed.outcome.key).toBe("rolePanelMenuChanged");
+      expect([...member.owned].sort()).toEqual([PC_ROLE, EVENTS_ROLE].sort());
+      expect(confirmed.update.content).toBe(`Added: ${mention(PC_ROLE, EVENTS_ROLE)}.\nRemoved: ${mention(CONSOLE_ROLE)}.`);
+      expect(ids(confirmed.update)).toEqual([ConfirmId.TURN_OFF]);
+    });
+
+    it("asks about one pick the way its button does, with a red Confirm when it only takes roles away", async () => {
+      const { pick, ids } = await withMenu("toggle", { withConfirmations: true });
+      const member = fakeMember(USER_ID, 1, [PC_ROLE, CONSOLE_ROLE]);
+      const one = await pick([PC_ROLE], member);
+      expect(one.said.content).toBe(translate("en", "roleConfirmRemove", { role: mention(PC_ROLE), old: "" }));
+      expect(ids(one.said)[0]).toBe(confirmId(1, PC_ROLE, "remove"));
+      const two = await pick([PC_ROLE, CONSOLE_ROLE], member);
+      expect(two.said.content).toBe([translate("en", "roleConfirmMenu"), `Remove: ${mention(PC_ROLE, CONSOLE_ROLE)}`].join("\n"));
+      expect(two.said.components[0].toJSON().components[0].style).toBe(ButtonStyle.Danger);
+      expect(member.roles.remove).not.toHaveBeenCalled();
+    });
+
+    it("won't confirm once the panel has changed, or allows only one role", async () => {
+      const { press, run, panels, guildSettings } = await withMenu("toggle", { withConfirmations: true });
+      const member = fakeMember(USER_ID, 1);
+      const confirm = menuConfirmId(panels()[0], { add: [PC_ROLE, EVENTS_ROLE], remove: [] });
+      await run("remove", { options: { panel: 1, role: CONSOLE_ROLE } });
+      const stale = await press(confirm, member);
+      expect(stale.outcome).toMatchObject({ status: Status.REFUSED, key: "rolePanelMenuStale" });
+      expect(stale.update).toMatchObject({ content: translate("en", "rolePanelMenuStale"), components: [] });
+
+      const again = menuConfirmId(panels()[0], { add: [PC_ROLE, EVENTS_ROLE], remove: [] });
+      guildSettings.set(GUILD_ID, Setting.ROLE_PANELS, [{ ...panels()[0], mode: "unique" }]);
+      expect((await press(again, member)).outcome.key).toBe("rolePanelMenuStale");
+      expect(member.roles.add).not.toHaveBeenCalled();
+    });
+
+    it("on Confirm, only changes what is still left to change", async () => {
+      const { press, panels } = await withMenu("toggle", { withConfirmations: true });
+      // They were asked to add PC and Events and remove Consoles, then got PC and lost Consoles some other way.
+      const member = fakeMember(USER_ID, 1, [PC_ROLE]);
+      const { outcome, update } = await press(menuConfirmId(panels()[0], { add: [PC_ROLE, EVENTS_ROLE], remove: [CONSOLE_ROLE] }), member);
+      expect(outcome.values).toEqual({ added: mention(EVENTS_ROLE), removed: "–" });
+      expect(update.content).toBe(`Added: ${mention(EVENTS_ROLE)}.`);
+      expect([...member.owned].sort()).toEqual([PC_ROLE, EVENTS_ROLE].sort());
+      expect(member.roles.remove).not.toHaveBeenCalled();
+
+      const nothing = await press(menuConfirmId(panels()[0], { add: [PC_ROLE], remove: [] }), member);
+      expect(nothing.update.content).toBe(translate("en", "rolePanelMenuNothing"));
     });
   });
 
@@ -563,6 +806,41 @@ describe("/rolepanel setup", () => {
     // Saved: the editor stays open on the saved panel, with nothing left to save.
     expect(editor.shown().embeds[1].toJSON().footer.text).toBe("No unsaved changes.");
     expect(buttonLabels(editor.shown())).toContain("Delete panel");
+  });
+
+  it("switches a panel between buttons and a dropdown", async () => {
+    const editor = setupEditor();
+    await editor.open();
+    await editor.click("vadd");
+    await editor.click("addroles", { values: [PC_ROLE, CONSOLE_ROLE] });
+    expect(editor.shown().embeds[1].toJSON().description).toContain("**Shown as:** Buttons");
+    expect(buttonLabels(editor.shown())).toContain("Show as: Dropdown");
+    await editor.click("layout");
+    expect(editor.shown().embeds[1].toJSON().description).toContain("**Shown as:** Dropdown");
+    expect(buttonLabels(editor.shown())).toContain("Show as: Buttons");
+    await editor.click("save");
+    expect(editor.panels()[0]).toMatchObject({ layout: "menu" });
+    expect(editor.guild.sent[0].payload.components).toHaveLength(1);
+    expect(editor.guild.sent[0].payload.components[0].toJSON().components[0]).toMatchObject({ type: ComponentType.StringSelect, custom_id: "rpm:1", max_values: 2 });
+
+    // Back to buttons: the same message is edited, and the roles stay as they were.
+    await editor.open(1);
+    expect(editor.shown().embeds[1].toJSON().footer.text).toBe("No unsaved changes.");
+    await editor.click("layout");
+    await editor.click("save");
+    expect(editor.guild.sent).toHaveLength(1);
+    expect(editor.guild.sent[0].payload.components[0].toJSON().components.map((button) => button.custom_id)).toEqual([`rp:1:${PC_ROLE}`, `rp:1:${CONSOLE_ROLE}`]);
+    expect(editor.panels()[0].layout).toBe("buttons");
+  });
+
+  it("opens a panel saved before dropdowns existed as buttons, with nothing to save", async () => {
+    const editor = setupEditor();
+    await editor.guildSettings.set(GUILD_ID, Setting.ROLE_PANELS, [
+      { id: 1, channelId: CHANNEL_ID, messageId: null, title: "Old panel", description: "", mode: "toggle", roles: [{ roleId: PC_ROLE, emoji: null, label: null }] },
+    ]);
+    await editor.open(1);
+    expect(editor.shown().embeds[1].toJSON().description).toContain("**Shown as:** Buttons");
+    expect(editor.shown().embeds[1].toJSON().footer.text).toBe("No unsaved changes.");
   });
 
   it("throws every change away on Cancel", async () => {

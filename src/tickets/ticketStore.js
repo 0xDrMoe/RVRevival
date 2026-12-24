@@ -24,6 +24,9 @@ const TICKET_COLUMNS = `
   idle_warned_at, rating, panel_id, place_gone, ai_triage, ai_summary, ai_replies, ai_stopped, sub_reps,
   transcript IS NOT NULL AS has_transcript`;
 
+const toBlock = (row) =>
+  row ? { guildId: row.guild_id, userId: row.user_id, moderatorId: row.moderator_id, reason: row.reason ?? null, createdAt: row.created_at } : undefined;
+
 const STATUS_WHERE = { open: " AND closed_at IS NULL", closed: " AND closed_at IS NOT NULL", all: "" };
 
 function toTicket(row) {
@@ -122,6 +125,14 @@ export class TicketStore {
         INSERT INTO ticket_events (guild_id, ticket_id, event, actor_id, user_ids, detail, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`),
       events: this.#db.prepare("SELECT * FROM ticket_events WHERE ticket_id = ? ORDER BY id"),
+      // Members who can't open tickets (/tickets block).
+      block: this.#db.prepare(`
+        INSERT INTO ticket_blocks (guild_id, user_id, moderator_id, reason, created_at) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (guild_id, user_id) DO NOTHING RETURNING *`),
+      unblock: this.#db.prepare("DELETE FROM ticket_blocks WHERE guild_id = ? AND user_id = ? RETURNING *"),
+      blockOf: this.#db.prepare("SELECT * FROM ticket_blocks WHERE guild_id = ? AND user_id = ?"),
+      blocks: this.#db.prepare("SELECT * FROM ticket_blocks WHERE guild_id = ? ORDER BY created_at DESC, user_id LIMIT ?"),
+      countBlocks: this.#db.prepare("SELECT COUNT(*) AS total FROM ticket_blocks WHERE guild_id = ?"),
       listForUser: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE guild_id = ? AND user_id = ? ORDER BY number DESC LIMIT ?`),
       byNumber: this.#db.prepare(`SELECT ${TICKET_COLUMNS} FROM tickets WHERE guild_id = ? AND number = ?`),
       setTranscript: this.#db.prepare("UPDATE tickets SET transcript = ?, message_count = ? WHERE id = ?"),
@@ -470,5 +481,30 @@ export class TicketStore {
   // A ticket's history, oldest first.
   events(ticketId) {
     return this.#statements.events.all(ticketId).map(toEvent);
+  }
+
+  // Stops a member from opening tickets. Returns the block, or undefined if
+  // they were blocked already (the first block, with its reason, stands).
+  block(guildId, userId, { moderatorId, reason = null, createdAt = Date.now() }) {
+    return toBlock(this.#statements.block.get(guildId, userId, moderatorId, reason, createdAt));
+  }
+
+  // Lets them open tickets again. Returns the block that was lifted, or undefined.
+  unblock(guildId, userId) {
+    return toBlock(this.#statements.unblock.get(guildId, userId));
+  }
+
+  // The member's block ({ userId, moderatorId, reason, createdAt }), or undefined.
+  blockOf(guildId, userId) {
+    return toBlock(this.#statements.blockOf.get(guildId, userId));
+  }
+
+  // The server's blocked members, newest first.
+  blocks(guildId, limit = 50) {
+    return this.#statements.blocks.all(guildId, limit).map(toBlock);
+  }
+
+  countBlocks(guildId) {
+    return Number(this.#statements.countBlocks.get(guildId).total);
   }
 }

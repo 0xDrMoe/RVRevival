@@ -110,7 +110,7 @@ import { FeedStore } from "../feeds/feedStore.js";
 import { createLiveApis } from "../feeds/liveApis.js";
 import { normalizeMediaOnly } from "../community/mediaOnly.js";
 import { normalizeMusic } from "../music/config.js";
-import { checkPanelInput, InvalidPanel, panelMessage, panelsOf } from "../community/rolePanels.js";
+import { checkPanelInput, InvalidPanel, layoutOf, panelMessage, panelsOf, panelTexts } from "../community/rolePanels.js";
 import { KeyedLock } from "../utils/keyedLock.js";
 import { BACKUP_LIMITS, buildBackup, InvalidBackup, planRestore, readBackupFile, settingLabel, validateBackup } from "./backup.js";
 import { AUTO_BACKUP_EVERY, AUTO_BACKUP_KEEP, AutoBackupStore, backUpNow, InvalidAutoBackup, startAutoBackups } from "./autoBackups.js";
@@ -1299,6 +1299,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       levelUpMessage: translate(language, "levelUpDefault"),
       birthdayMessage: translate(language, "birthdayDefaultMessage"),
       milestoneMessage: translate(language, "milestoneDefault"),
+      boostMessage: translate(language, "boostThanksDefault"),
       // The colour welcome, leave and DM embeds get when they have none of their own.
       embedColor: defaultEmbedColor(guildSettings, guild.id),
       // Per feed kind, what a feed with no message of its own posts.
@@ -2459,7 +2460,14 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const guild = await discord.guild(guildId);
     const feed = body.kind === TestKind.FEED && Number.isSafeInteger(body.feedId) ? feeds.get(body.feedId) : null;
     const scheduled = body.kind === TestKind.SCHEDULED && Number.isSafeInteger(body.scheduledId) ? scheduledMessages.get(guildId, body.scheduledId) : null;
-    const testGuild = { id: guildId, name: guild.name, memberCount: guild.approximate_member_count ?? null, preferredLocale: guild.preferred_locale };
+    const testGuild = {
+      id: guildId,
+      name: guild.name,
+      memberCount: guild.approximate_member_count ?? null,
+      preferredLocale: guild.preferred_locale,
+      premiumSubscriptionCount: guild.premium_subscription_count ?? 0,
+      premiumTier: guild.premium_tier ?? 0,
+    };
     const tester = await testerOf(guildId, session);
     let messages;
     try {
@@ -3336,7 +3344,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   async function publishRolePanel(guildId, guild, panel, previous) {
     const language = pickLanguage(guild.preferred_locale, config.forcedLanguage);
     const roleName = (roleId) => guild.roles.find((role) => role.id === roleId)?.name;
-    const message = panelMessage(panel, roleName, translate(language, "rolePanelEmpty"), brandingOf(guildSettings, guildId).color ?? undefined);
+    const message = panelMessage(panel, roleName, panelTexts(language), brandingOf(guildSettings, guildId).color ?? undefined);
     const payload = { embeds: message.embeds.map((embed) => embed.toJSON()), components: message.components.map((row) => row.toJSON()) };
     const sameChannel = Boolean(previous?.messageId) && previous.channelId === panel.channelId;
     if (sameChannel) {
@@ -3394,7 +3402,10 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       if (!current && panels.length >= limitOf(guildId, "rolePanels")) {
         return reply.code(409).send({ error: "panels-full", ...planLimitMessage(planOf(guildId), "rolePanels") });
       }
-      const draft = { id: current?.id ?? Math.max(0, ...panels.map((panel) => panel.id)) + 1, ...content, messageId: current?.messageId ?? null };
+      // A page opened before dropdown panels existed doesn't say how the panel
+      // is shown: the panel then stays as it is.
+      const layout = request.body.layout === undefined && current ? layoutOf(current) : content.layout;
+      const draft = { id: current?.id ?? Math.max(0, ...panels.map((panel) => panel.id)) + 1, ...content, layout, messageId: current?.messageId ?? null };
       let posted;
       try {
         posted = await publishRolePanel(guildId, context.guild, draft, current);
