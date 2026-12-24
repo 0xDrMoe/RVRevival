@@ -381,6 +381,45 @@ describe("/role management subcommands", () => {
     expect(big.embeds[0].toJSON().description.endsWith("…")).toBe(false);
   });
 
+  it("lists and deletes with Discord's own member counts when it has them", async () => {
+    const roleCounts = { of: vi.fn(async () => new Map([[ROLE_ID, 312]])), count: vi.fn(async () => 312) };
+    const loadAll = vi.fn(async () => false);
+    const counting = createMemberToolCommands({ guildSettings, modLog, massRole: {}, roleCounts, memberLoader: { loadAll } }).find((entry) => entry.name === "role");
+    guild.roles.cache = new Map([
+      [GUILD_ID, fakeRole({ id: GUILD_ID, name: "@everyone", position: 0 })],
+      // The bot has one holder loaded; Discord knows of 312.
+      [ROLE_ID, fakeRole({ position: 2, members: new Map([["1", {}]]) })],
+      [OTHER_ID, fakeRole({ id: OTHER_ID, name: "Staff", position: 7 })],
+    ]);
+    const interaction = interactionFor("list");
+    await counting.execute(interaction);
+    const payload = interaction.editReply.mock.calls[0][0];
+    expect(payload.embeds[0].toJSON().description).toBe(`1. <@&${OTHER_ID}> · 0\n2. <@&${ROLE_ID}> · 312`);
+    // Exact counts: no member list to load, and no "may be short" note.
+    expect(loadAll).not.toHaveBeenCalled();
+    expect(payload.embeds[0].toJSON().footer.text).not.toContain("Some counts may be low");
+
+    // When Discord can't say, the member list is loaded and counted as before.
+    roleCounts.of.mockResolvedValueOnce(null);
+    const fallback = interactionFor("list");
+    await counting.execute(fallback);
+    expect(loadAll).toHaveBeenCalledTimes(1);
+    expect(fallback.editReply.mock.calls[0][0].embeds[0].toJSON().description).toContain(`<@&${ROLE_ID}> · 1`);
+    expect(fallback.editReply.mock.calls[0][0].embeds[0].toJSON().footer.text).toContain("Some counts may be low");
+
+    // The delete question names how many members really hold the role.
+    const role = fakeRole({ members: new Map([["1", {}]]) });
+    guild.roles.cache.set(role.id, role);
+    expect(await counting.execute(interactionFor("delete", { role }))).toMatchObject({ key: "roleDeleteConfirm", values: { count: 312 } });
+    expect(roleCounts.count).toHaveBeenCalledWith(guild, role.id);
+  });
+
+  it("offers only pictures a role icon can be made from", () => {
+    const data = typeof command.data.toJSON === "function" ? command.data.toJSON() : command.data;
+    const icon = data.options.find((option) => option.name === "icon");
+    expect(icon.options.find((option) => option.name === "image").file_types).toEqual([".png", ".jpg", ".jpeg", ".webp"]);
+  });
+
   it("hands /role info to /roleinfo", async () => {
     const roleInfo = vi.fn(async () => "card");
     const withInfo = createMemberToolCommands({ guildSettings, modLog, massRole: {}, roleInfo }).find((entry) => entry.name === "role");

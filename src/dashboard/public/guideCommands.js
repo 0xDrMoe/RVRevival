@@ -3202,7 +3202,7 @@ export const COMMAND_PARTS = [
         icon: "user",
         tone: "blue",
         related: "lookup",
-        summary: "Shows a card about a member: account age, join date, time in voice channels, messages sent, nickname, roles and key permissions.",
+        summary: "Shows a card about a member: account age, join date, server tag, time in voice channels, messages sent, nickname, roles and key permissions.",
         who: "Everyone.",
         usages: [
           {
@@ -3318,7 +3318,7 @@ export const COMMAND_PARTS = [
           },
         ],
         example: ["/roleinfo role:@Moderators"],
-        tips: ["The role mention on the card never pings.", "If the member list can't be loaded in time, the count shows as *at least* that many."],
+        tips: ["The role mention on the card never pings.", "The member count comes from Discord and is exact. Only if Discord can't give it does the bot count the members it has loaded, and then it says *at least* that many."],
       },
       {
         id: "cmdbotinfo",

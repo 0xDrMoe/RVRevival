@@ -17,6 +17,27 @@
 
 export const CHANGELOG = [
   {
+    version: "3.54.0",
+    date: "2026-12-23",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Server tags on `/userinfo`**: the card shows the server tag a person wears beside their name, and says when it is this server's own.",
+          "**Reorders in the server log**: dragging channels or roles into a new order is logged, with who did it.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "**Exact member counts**: `/roleinfo`, `/role list` and `/role delete` take each role's member count from Discord, so the numbers are right on a server of any size and show at once.",
+          "**Bigger files in logs**: deleted and edited messages keep attachments of up to 20 MB in the log, up from 10 MB, and quote GIFs can be larger before they are made smaller.",
+          "The file pickers of `/play` and `/role icon` only offer files of the right kind.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.53.2",
     date: "2026-12-23",
     changes: [

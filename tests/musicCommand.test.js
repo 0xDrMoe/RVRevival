@@ -1,6 +1,6 @@
 import { MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField } from "discord.js";
 import { describe, expect, it, vi } from "vitest";
-import { createMusicCommands } from "../src/commands/music.js";
+import { buildPlayCommandData, createMusicCommands } from "../src/commands/music.js";
 import { MusicError } from "../src/music/net.js";
 import { MusicButton, SEARCH_PREFIX } from "../src/music/nowPlaying.js";
 import { PlaylistStore } from "../src/music/playlistStore.js";
@@ -114,6 +114,13 @@ function setup({ active = null, settings = {}, resolve, search, lyrics, dm } = {
 }
 
 describe("/play", () => {
+  it("offers sound, video and playlist files in its file picker", () => {
+    const file = buildPlayCommandData().options.find((option) => option.name === "file");
+    expect(file.file_types).toEqual(expect.arrayContaining(["audio", "video", ".m3u", ".pls"]));
+    // Discord takes at most 10 kinds.
+    expect(file.file_types.length).toBeLessThanOrEqual(10);
+  });
+
   it("needs a voice channel and something to play", async () => {
     const { commands } = setup();
     const away = fakeInteraction({ command: "play", options: { query: "song" }, voiceChannelId: null });

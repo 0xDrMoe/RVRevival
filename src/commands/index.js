@@ -54,6 +54,7 @@ import { createFunCommands } from "./fun.js";
 import { createEmbedCommand } from "./embed.js";
 import { createMassRoleCommand } from "./massRole.js";
 import { createMemberLoader } from "../guilds/memberCache.js";
+import { createRoleCounts } from "../members/roleCounts.js";
 import { createContextMenus } from "./contextMenus.js";
 import { createEmojiCommands } from "./emoji.js";
 import { createInvitesCommand } from "./invites.js";
@@ -178,7 +179,9 @@ export function createCommands({
   const massRole = createMassRoleCommand({ guildSettings, modLog, forcedLanguage, memberLoader });
   // /role info shows /roleinfo's card.
   const messageSearch = createMessageSearch();
-  const infoCommands = createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones, voiceTime, messageSearch });
+  // One count of members per role for /roleinfo, /role list and /role delete.
+  const roleCounts = createRoleCounts({ logger });
+  const infoCommands = createInfoCommands({ guildSettings, forcedLanguage, memberLoader, timeZones, voiceTime, messageSearch, roleCounts });
   const roleInfo = infoCommands.find((command) => command.name === "roleinfo")?.execute;
   const commands = [
     createCountryCommand({ logger, guildSettings, forcedLanguage, roleService, confirmations: roleConfirmations }),
@@ -198,7 +201,7 @@ export function createCommands({
     createModstatsCommand(moderationOptions),
     createClearWarnsCommand({ moderation, modLog, forcedLanguage }),
     ...createChannelToolCommands({ guildSettings, modLog, forcedLanguage, channelTimers }),
-    ...createMemberToolCommands({ guildSettings, modLog, forcedLanguage, massRole, roleInfo, memberLoader, onModeratorAction, logger }),
+    ...createMemberToolCommands({ guildSettings, modLog, forcedLanguage, massRole, roleInfo, memberLoader, roleCounts, onModeratorAction, logger }),
     massRole,
     createWelcomeCommand({ guildSettings, forcedLanguage }),
     createTestCommand({ guildSettings, forcedLanguage }),

@@ -62,12 +62,17 @@ export function parseTime(text) {
   return parts.reduce((total, part) => total * 60 + Number(part), 0) * 1000;
 }
 const VOICE_TYPES = [ChannelType.GuildVoice, ChannelType.GuildStageVoice];
+// What /play's file picker offers: sound, video (its sound is played),
+// playlist files, and the sound formats a phone's picker may not count as
+// audio. Discord takes 10 entries. The picker is a convenience: the file is
+// still checked when it is played.
+const PLAY_FILE_TYPES = ["audio", "video", ".m3u", ".m3u8", ".pls", ".opus", ".flac", ".ogg", ".oga", ".weba"];
 
 export function buildPlayCommandData() {
   const command = new SlashCommandBuilder().setName("play").setContexts(InteractionContextType.Guild);
   return withDescription(command, "playCommandDescription")
     .addStringOption((option) => withDescription(option.setName("query"), "playQueryOptionDescription").setMaxLength(500))
-    .addAttachmentOption((option) => withDescription(option.setName("file"), "playFileOptionDescription"))
+    .addAttachmentOption((option) => withDescription(option.setName("file"), "playFileOptionDescription").setFileTypes(...PLAY_FILE_TYPES))
     .addBooleanOption((option) => withDescription(option.setName("next"), "playNextOptionDescription"))
     .toJSON();
 }

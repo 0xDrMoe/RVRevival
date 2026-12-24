@@ -21,10 +21,10 @@ import { AttachmentBuilder, EmbedBuilder, StickerFormatType } from "discord.js";
 // Discord lets a message carry 10 files and 10 embeds, and shows 4 pictures in one gallery.
 export const MAX_FILES = 10;
 export const MAX_GALLERY = 4;
-// Upload room per message: 10 MB on most servers, 50 MB from boost level 2.
-// A little is left for message.txt; big servers are capped so a burst of
-// deletions can't hold too much in memory.
-const BUDGET_BYTES = 9 * 1024 * 1024;
+// Upload room per message: 20 MB on most servers (10 MB until September
+// 2026), 50 MB from boost level 2. A little is left for message.txt; big
+// servers are capped so a burst of deletions can't hold too much in memory.
+const BUDGET_BYTES = 19 * 1024 * 1024;
 const BOOSTED_BUDGET_BYTES = 25 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 10_000;
 

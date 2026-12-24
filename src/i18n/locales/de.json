@@ -3021,5 +3021,7 @@
   "userInfoVoiceTime": "Zeit im Sprachchat",
   "userInfoMessages": "Nachrichten",
   "userInfoLastMessage": "zuletzt {when}",
+  "userInfoServerTag": "Server-Tag",
+  "userInfoServerTagHere": "der Tag dieses Servers",
   "myData_voiceTime": "Sprachzeit-Summen (eine pro Server)"
 }
