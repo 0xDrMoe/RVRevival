@@ -3105,5 +3105,17 @@
   "userInfoLastMessage": "last one {when}",
   "userInfoServerTag": "Server tag",
   "userInfoServerTagHere": "this server's tag",
-  "myData_voiceTime": "Voice time totals (one per server)"
+  "myData_voiceTime": "Voice time totals (one per server)",
+  "installNudgeHere": "🦋 **Rabble isn't in this server yet.** You added Rabble to your own account, so you see its commands, but most of them need Rabble in the server. Add it to a server you manage for moderation, tickets, leveling, logs and a dashboard to set it all up.",
+  "installNudgeText": "🦋 **Add Rabble to a server to get everything.** You added Rabble to your own account. In a server it does much more: moderation, tickets, leveling, logs and a dashboard to set it all up.",
+  "installNudgeRare": "You'll see this note at most once a week.",
+  "installNudgeAdd": "Add Rabble to a server",
+  "installNeededHere": "Rabble isn't in this server, so this command can't work here. It works in servers that have added Rabble.",
+  "newsTurnOn": "Get Rabble news by DM",
+  "newsTurnOff": "Stop Rabble news DMs",
+  "newsNowOn": "🔔 Rabble news is on. Now and then I'll DM you about new features and important changes. You can turn it off any time: with the button under a news DM, with /mydata, or in the account menu on the dashboard.",
+  "newsNowOff": "🔕 Rabble news is off. I won't DM you news any more.",
+  "newsFooter": "You get this because you turned on Rabble news.",
+  "newsOpen": "Read more",
+  "myData_news": "Rabble news by DM turned on"
 }

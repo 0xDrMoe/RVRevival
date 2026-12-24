@@ -137,6 +137,8 @@ export const DevAction = Object.freeze({
   APPLICATION: "application",
   // Reported, updated, edited or deleted an incident (routes/incidents.js).
   INCIDENT: "incident",
+  // Queued, tested or cancelled Rabble news (routes/news.js).
+  NEWS: "news",
 });
 
 export class DevActionStore {

@@ -606,6 +606,27 @@ export async function showServers({ refresh = false } = {}) {
     }),
   );
 
+  // Nobody's server has the bot yet: one clear card instead of an empty list.
+  const addCard = () =>
+    h(
+      "section",
+      { class: "card add-bot-card" },
+      h("span", { class: "add-bot-art", "aria-hidden": "true" }, butterfly()),
+      h(
+        "div",
+        { class: "add-bot-text" },
+        h("h2", {}, t("serversAddTitle")),
+        h("p", { class: "muted" }, t(invitable.length > 0 ? "serversAddText" : "serversAddTextNone")),
+        h("ul", { class: "add-bot-points" }, ["serversAddPoint1", "serversAddPoint2", "serversAddPoint3"].map((key) => h("li", {}, icon("check", "icon small"), t(key)))),
+      ),
+      h(
+        "div",
+        { class: "add-bot-actions" },
+        h("a", { class: "button primary", href: state.me.inviteUrl, target: "_blank", rel: "noopener" }, icon("plus", "icon small"), t("serversAddButton")),
+        h("a", { class: "button ghost", href: "/features" }, t("serversAddSee")),
+      ),
+    );
+
   const cards = [...readyCards, ...inviteCards];
   const noMatch = h("p", { class: "muted empty", hidden: true }, t("serversNoMatch"));
   const search = h("input", {
@@ -633,7 +654,7 @@ export async function showServers({ refresh = false } = {}) {
       ),
     ),
     noMatch,
-    readyCards.length > 0 ? h("div", { class: "server-grid" }, readyCards) : h("p", { class: "muted empty" }, t("serversNone")),
+    readyCards.length > 0 ? h("div", { class: "server-grid" }, readyCards) : addCard(),
     // show() would print a null as "null", so the invite part is left out when empty.
     ...(inviteCards.length > 0 ? [h("h2", { class: "section-title" }, t("serversWithoutBot")), h("div", { class: "server-grid" }, inviteCards)] : []),
   );
@@ -686,6 +707,7 @@ const DEV_TABS = [
   { path: "/dev", key: "devTabOverview", iconName: "chart" },
   { path: "/dev/servers", key: "devTabServers", iconName: "layers" },
   { path: "/dev/incidents", key: "devTabIncidents", iconName: "alert" },
+  { path: "/dev/news", key: "devTabNews", iconName: "bell" },
   { path: "/dev/log", key: "devTabLog", iconName: "list" },
 ];
 // The master dashboard reloads its numbers this often while it's open.
@@ -1176,6 +1198,8 @@ function devActionItem(action) {
             ? t(action.details?.to === "pro" ? "devActionPlanPro" : "devActionPlanFree", { who, server: where ?? "?" })
             : action.action === "incident"
               ? t("devActionIncident", { who, title: action.details?.title ?? t("incidentAutoTitle") })
+            : action.action === "news"
+              ? t(action.details?.what === "cancel" ? "devActionNewsCancel" : action.details?.what === "test" ? "devActionNewsTest" : "devActionNews", { who, title: action.details?.title ?? "" })
             : `${who}: ${action.action}`;
   return h(
     "li",
@@ -1383,6 +1407,124 @@ export async function showDevLog() {
     body.replaceChildren(h("section", { class: "card" }, h("p", { class: "help" }, t("devLogHelp")), list, more));
     await load();
   });
+}
+
+// /dev/news: write Rabble news. The bot sends it by DM, only to people who
+// turned Rabble news on for their own account, at most once a day. The server
+// checks everything again (src/dashboard/routes/news.js).
+
+const NEWS_TONES = { queued: "badge-amber", sending: "badge-cyan", sent: "badge-green", cancelled: "" };
+// While a post is going out, the page reads its progress this often.
+const NEWS_REFRESH_MS = 5_000;
+
+export async function showDevNews() {
+  await devPage("/dev/news", t("devNewsIntro"), async (body, page) => {
+    let data = await api("/api/dev/news");
+    let timer;
+    const active = () => data.posts.some((post) => post.status === "queued" || post.status === "sending");
+    // Only the list is redrawn while a post goes out, so a draft being typed stays.
+    const history = h("section", { class: "card" });
+    const facts = h("p", { class: "help" });
+    const drawHistory = () => {
+      facts.textContent = t("devNewsAudience", { count: formatNumber(data.subscribers), hours: formatNumber(data.gapHours) });
+      history.replaceChildren(
+        h("h2", {}, t("devNewsHistory")),
+        data.posts.length === 0 ? h("p", { class: "muted empty" }, t("devNewsNone")) : h("ol", { class: "dev-list dev-news-list" }, data.posts.map((post) => devNewsItem(post, apply))),
+      );
+      clearTimeout(timer);
+      if (active()) {
+        timer = setTimeout(async () => {
+          if (!page.isConnected) {
+            return;
+          }
+          data = await api("/api/dev/news").catch(() => data);
+          drawHistory();
+        }, NEWS_REFRESH_MS);
+      }
+    };
+    // After a change: the server's answer holds the list again.
+    function apply(next) {
+      data = { ...data, ...next };
+      drawHistory();
+    }
+    body.removeAttribute("aria-busy");
+    body.replaceChildren(devNewsForm(() => data, apply, facts), history);
+    drawHistory();
+  });
+}
+
+function devNewsForm(current, apply, facts) {
+  const { max } = current();
+  const title = h("input", { type: "text", maxLength: max.title, placeholder: t("devNewsTitlePlaceholder") });
+  const words = h("textarea", { rows: 6, maxLength: max.body, placeholder: t("devNewsBodyPlaceholder") });
+  const link = h("input", { type: "url", maxLength: max.link, placeholder: "https://rabble.bot/changelog" });
+  const test = h("button", { type: "button", class: "ghost" }, icon("eye", "icon small"), t("devNewsTest"));
+  const send = h("button", { type: "button", class: "primary" }, icon("send", "icon small"), t("devNewsSend"));
+  const queue = async (button, isTest) => {
+    setBusy(button, true);
+    try {
+      apply(await api("/api/dev/news", { method: "POST", body: { title: title.value, body: words.value, link: link.value || undefined, test: isTest } }));
+      toast(t(isTest ? "devNewsTestQueued" : "devNewsQueued"));
+      if (!isTest) {
+        title.value = "";
+        words.value = "";
+        link.value = "";
+      }
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(button, false);
+    }
+  };
+  test.addEventListener("click", () => queue(test, true));
+  send.addEventListener("click", () => {
+    if (confirm(t("devNewsConfirm", { count: formatNumber(current().subscribers) }))) {
+      queue(send, false);
+    }
+  });
+  return h(
+    "section",
+    { class: "card dev-news-new" },
+    h("h2", {}, t("devNewsWrite")),
+    facts,
+    h(
+      "div",
+      { class: "dev-incident-fields" },
+      devField(t("devNewsTitle"), title),
+      devField(t("devNewsLink"), link, t("devNewsLinkHelp")),
+      devField(t("devNewsBody"), words, t("devNewsBodyHelp")),
+    ),
+    h("div", { class: "toolbar" }, test, send),
+  );
+}
+
+function devNewsItem(post, apply) {
+  const going = post.status === "queued" || post.status === "sending";
+  const stop = going ? h("button", { type: "button", class: "ghost small danger" }, t("devNewsCancel")) : null;
+  stop?.addEventListener("click", async () => {
+    setBusy(stop, true);
+    try {
+      apply(await api(`/api/dev/news/${post.id}`, { method: "DELETE" }));
+    } catch (error) {
+      failed(error);
+      setBusy(stop, false);
+    }
+  });
+  return h(
+    "li",
+    {},
+    h(
+      "span",
+      { class: "grow" },
+      h("strong", {}, post.title),
+      " ",
+      h("span", { class: `badge ${NEWS_TONES[post.status] ?? ""}`.trim() }, t(`devNewsStatus_${post.status}`)),
+      post.onlyUser ? h("span", { class: "badge" }, t("devNewsTestBadge")) : null,
+      h("span", { class: "muted dev-news-count" }, t("devNewsCounts", { sent: formatNumber(post.sent), failed: formatNumber(post.failed), audience: formatNumber(post.audience) })),
+    ),
+    stop,
+    h("time", { class: "muted" }, formatDate(post.createdAt)),
+  );
 }
 
 // /dev/incidents: report an incident, post its updates and say why it

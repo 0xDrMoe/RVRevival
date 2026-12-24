@@ -3105,5 +3105,17 @@
   "userInfoLastMessage": "a última {when}",
   "userInfoServerTag": "Tag de servidor",
   "userInfoServerTagHere": "a tag deste servidor",
-  "myData_voiceTime": "Totais de tempo em voz (um por servidor)"
+  "myData_voiceTime": "Totais de tempo em voz (um por servidor)",
+  "installNudgeHere": "🦋 **O Rabble ainda não está neste servidor.** Você adicionou o Rabble à sua própria conta, por isso vê os comandos dele, mas a maioria precisa do Rabble no servidor. Adicione-o a um servidor que você gerencia para ter moderação, tickets, níveis, registros e um painel para configurar tudo.",
+  "installNudgeText": "🦋 **Adicione o Rabble a um servidor para ter tudo.** Você adicionou o Rabble à sua própria conta. Em um servidor ele faz muito mais: moderação, tickets, níveis, registros e um painel para configurar tudo.",
+  "installNudgeRare": "Você verá esta nota no máximo uma vez por semana.",
+  "installNudgeAdd": "Adicionar o Rabble a um servidor",
+  "installNeededHere": "O Rabble não está neste servidor, então este comando não pode funcionar aqui. Ele funciona nos servidores que adicionaram o Rabble.",
+  "newsTurnOn": "Receber novidades do Rabble por DM",
+  "newsTurnOff": "Parar as novidades do Rabble por DM",
+  "newsNowOn": "🔔 As novidades do Rabble estão ativadas. De vez em quando vou enviar uma DM sobre novos recursos e mudanças importantes. Você pode desativar quando quiser: com o botão abaixo de uma DM de novidades, com /mydata ou no menu da conta no painel.",
+  "newsNowOff": "🔕 As novidades do Rabble estão desativadas. Não vou mais enviar novidades por DM.",
+  "newsFooter": "Você recebe isto porque ativou as novidades do Rabble.",
+  "newsOpen": "Ler mais",
+  "myData_news": "Novidades do Rabble por DM ativadas"
 }

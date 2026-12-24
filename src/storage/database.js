@@ -1364,6 +1364,37 @@ const MIGRATIONS = [
     PRIMARY KEY (guild_id, user_id)
   ) WITHOUT ROWID;
   `,
+  // 84: choices that belong to a person's account, not to a server
+  // (members/accountPrefs.js): whether they asked for Rabble news by DM, and
+  // when they were last shown the "Add Rabble to a server" note. And the news
+  // the developers write (news/newsStore.js): each post is sent once, to the
+  // people who asked, and `cursor` is the last person reached so a restart
+  // carries on where it stopped. `only_user` marks a test sent to one person.
+  `
+  CREATE TABLE IF NOT EXISTS account_prefs (
+    user_id      TEXT    PRIMARY KEY,
+    news_dm      INTEGER NOT NULL DEFAULT 0,
+    news_at      INTEGER,
+    add_nudge_at INTEGER
+  ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS account_prefs_news ON account_prefs (user_id) WHERE news_dm = 1;
+  CREATE TABLE IF NOT EXISTS news_posts (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    title           TEXT    NOT NULL,
+    body            TEXT    NOT NULL,
+    link            TEXT,
+    only_user       TEXT,
+    created_by      TEXT    NOT NULL,
+    created_by_name TEXT,
+    created_at      INTEGER NOT NULL,
+    status          TEXT    NOT NULL DEFAULT 'queued',
+    cursor          TEXT,
+    audience        INTEGER NOT NULL DEFAULT 0,
+    sent            INTEGER NOT NULL DEFAULT 0,
+    failed          INTEGER NOT NULL DEFAULT 0,
+    finished_at     INTEGER
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

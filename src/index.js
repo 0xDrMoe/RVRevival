@@ -35,6 +35,10 @@ import { createCalendars } from "./events/calendars.js";
 import { createEventScheduler } from "./events/eventScheduler.js";
 import { EventStore } from "./events/eventStore.js";
 import { createInteractionHandler } from "./interactionHandler.js";
+import { createInstallNudge } from "./guilds/installNudge.js";
+import { AccountPrefStore } from "./members/accountPrefs.js";
+import { createNewsSender } from "./news/newsSender.js";
+import { NewsStore } from "./news/newsStore.js";
 import { createAntiNuke } from "./raid/antiNuke.js";
 import { createQuarantine } from "./moderation/quarantine.js";
 import { SavedRoleStore } from "./members/savedRoleStore.js";
@@ -563,6 +567,8 @@ async function start() {
   const developers = isCustom
     ? null
     : createDeveloperCheck({ discord: { application: () => client.rest.get(Routes.currentApplication()) }, developerIds: config.developerIds, logger });
+  // Per-account choices: Rabble news by DM, and the weekly "Add to a server" note.
+  const accountPrefs = new AccountPrefStore(db);
   const commands = createCommands({
     logger,
     // Anti-nuke also counts roles deleted with /role delete.
@@ -616,6 +622,7 @@ async function start() {
       database: db,
       onDeleted: ({ highlightGuildIds }) => highlightGuildIds.forEach((guildId) => highlights.changed(guildId)),
     }),
+    accountPrefs,
     timeZones: new TimeZoneStore(db),
     remapChannel: createChannelRemap({ database: db, guildSettings }),
     colors,
@@ -627,7 +634,10 @@ async function start() {
     dashboardUrl: config.dashboardUrl,
     memberLoader,
   });
-  const handleInteraction = createInteractionHandler({ commands, logger, forcedLanguage, actionLog, guildSettings });
+  // Someone who added the bot to their own account is shown "Add Rabble to a
+  // server" after a command, at most once a week. A custom bot is one server's own.
+  const installNudge = isCustom ? null : createInstallNudge({ prefs: accountPrefs, dashboardUrl: config.dashboardUrl, forcedLanguage, logger });
+  const handleInteraction = createInteractionHandler({ commands, logger, forcedLanguage, actionLog, guildSettings, installNudge });
   const guardCountryChannel = createCountryChannelGuard({ guildSettings, logger, actionLog, botDeletions });
 
   // If the /country channel is deleted, allow any channel again instead of
@@ -687,6 +697,7 @@ async function start() {
   let raidSweep;
   let livePoller;
   let trialReminders;
+  let newsSender;
   const botLists = createBotListPoster({ token: topggToken(), dblToken: dblToken(), logger });
   for (const listToken of [topggToken(), dblToken()]) {
     if (listToken) {
@@ -846,6 +857,10 @@ async function start() {
         trialReminders?.stop();
         trialReminders = createTrialReminders({ client: readyClient, plans, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
         trialReminders.start();
+        // Rabble news the developers queued on the dashboard, to people who asked for it.
+        newsSender?.stop();
+        newsSender = createNewsSender({ client: readyClient, store: new NewsStore(db), prefs: accountPrefs, logger, forcedLanguage: config.forcedLanguage });
+        newsSender.start();
       }
       inviteTracker.primeAll(servedGuilds(readyClient)).catch((error) => logger.error("Couldn't load invites", { error }));
       // Registers the slash commands again when they changed since the last
@@ -1235,6 +1250,7 @@ async function start() {
       departedGuilds.stop();
       botLists.stop();
       trialReminders?.stop();
+      newsSender?.stop();
       if (isCustom) {
         countSafely("custom bot stop", () => customBots.stopped(CUSTOM_GUILD_ID));
       }

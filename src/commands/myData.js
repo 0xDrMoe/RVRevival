@@ -5,7 +5,9 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, InteractionContextType, MessageFlags, SlashCommandBuilder } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { result, Status } from "../logs/actionLog.js";
+import { noAccountPrefs } from "../members/accountPrefs.js";
 import { createPersonalData } from "../members/personalData.js";
+import { createNewsButtons, newsButton } from "../news/newsButtons.js";
 import { withDescription } from "./moderation.js";
 
 const COMMAND_NAME = "mydata";
@@ -18,8 +20,10 @@ export function buildMyDataCommandData() {
 
 const button = (action, userId, style, label) => new ButtonBuilder().setCustomId(`${PREFIX}${action}:${userId}`).setStyle(style).setLabel(label);
 
-// Options: personalData (members/personalData.js), forcedLanguage, privacyUrl
-export function createMyDataCommand({ personalData = createPersonalData(), forcedLanguage, privacyUrl }) {
+// Options: personalData (members/personalData.js), forcedLanguage, privacyUrl,
+// accountPrefs (members/accountPrefs.js): adds the Rabble news on/off button.
+export function createMyDataCommand({ personalData = createPersonalData(), forcedLanguage, privacyUrl, accountPrefs = null }) {
+  const prefs = accountPrefs ?? noAccountPrefs;
   const text = (interaction, key, values) => translate(pickLanguage(interaction.locale, forcedLanguage), key, values);
 
   function summaryPayload(interaction) {
@@ -33,7 +37,12 @@ export function createMyDataCommand({ personalData = createPersonalData(), force
       text(interaction, "myDataNotListed"),
       ...(privacyUrl ? [text(interaction, "myDataPrivacy", { url: privacyUrl })] : []),
     ];
-    const components = total > 0 ? [new ActionRowBuilder().addComponents(button("ask", userId, ButtonStyle.Danger, text(interaction, "myDataDelete")))] : [];
+    const buttons = [
+      ...(total > 0 ? [button("ask", userId, ButtonStyle.Danger, text(interaction, "myDataDelete"))] : []),
+      // Rabble news by DM: the button offers the opposite of their choice.
+      ...(accountPrefs ? [newsButton(!prefs.newsOn(userId), pickLanguage(interaction.locale, forcedLanguage))] : []),
+    ];
+    const components = buttons.length > 0 ? [new ActionRowBuilder().addComponents(...buttons)] : [];
     return { content: lines.join("\n").slice(0, 2000), components, allowedMentions: { parse: [] } };
   }
 
@@ -73,6 +82,10 @@ export function createMyDataCommand({ personalData = createPersonalData(), force
     name: COMMAND_NAME,
     data: buildMyDataCommandData(),
     execute,
-    componentPrefixes: { [PREFIX]: { label: "My data buttons", handle: pressed } },
+    componentPrefixes: {
+      [PREFIX]: { label: "My data buttons", handle: pressed },
+      // The Rabble news buttons ride along (news/newsButtons.js).
+      ...(accountPrefs ? createNewsButtons({ prefs, forcedLanguage }).componentPrefixes : {}),
+    },
   };
 }

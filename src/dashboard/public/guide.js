@@ -1930,6 +1930,7 @@ const FEATURE_PARTS = [
         example: ["/mydata"],
         tips: [
           "Deleting asks once more first, and can't be undone.",
+          "**Rabble news** is an optional DM, now and then, about new features. It is off unless you turn it on with the button under `/mydata` or in the dashboard's account menu, and the same places turn it off. Every news DM has a stop button too.",
           "Server records like moderation cases, tickets, XP and logs belong to each server's staff and stay. The **Privacy Policy** explains how to ask for those.",
         ],
       },

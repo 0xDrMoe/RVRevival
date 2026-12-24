@@ -65,6 +65,7 @@ const showDevOverview = dashboardPage("showDevOverview");
 const showDevServers = dashboardPage("showDevServers");
 const showDevLog = dashboardPage("showDevLog");
 const showDevIncidents = dashboardPage("showDevIncidents");
+const showDevNews = dashboardPage("showDevNews");
 const showModeration = dashboardPage("showModeration");
 const showRaid = dashboardPage("showRaid");
 const showAntiNuke = dashboardPage("showAntiNuke");
@@ -987,6 +988,26 @@ function renderAccount() {
   }
   const { user } = state.me;
   const url = avatarUrl(user);
+  // Rabble news by DM: off until the person turns it on (routes/news.js).
+  const newsSwitch = h("input", {
+    type: "checkbox",
+    role: "switch",
+    checked: Boolean(state.me.news),
+    "aria-label": t("newsMenu"),
+    onchange: async () => {
+      const on = newsSwitch.checked;
+      newsSwitch.disabled = true;
+      try {
+        state.me.news = (await api("/api/me/news", { method: "PUT", body: { on } })).on;
+        toast(t(state.me.news ? "newsOnToast" : "newsOffToast"));
+      } catch (error) {
+        failed(error);
+      } finally {
+        newsSwitch.checked = Boolean(state.me.news);
+        newsSwitch.disabled = false;
+      }
+    },
+  });
   const avatar = () =>
     url
       ? h("img", { class: "avatar", src: url, alt: "" })
@@ -1006,6 +1027,7 @@ function renderAccount() {
       t("appearanceTitle"),
     ),
     h("label", { class: "menu-item" }, icon("globe"), languageSelect()),
+    h("label", { class: "menu-item menu-switch", title: t("newsMenuHelp") }, icon("bell"), h("span", { class: "grow" }, t("newsMenu")), h("span", { class: "switch" }, newsSwitch)),
     h("button", { class: "menu-item danger-text", type: "button", role: "menuitem", onclick: logout }, icon("logout"), t("logout")),
   );
   const button = h(
@@ -4303,6 +4325,8 @@ async function route() {
       await showDevLog();
     } else if (path === "/dev/incidents") {
       await showDevIncidents();
+    } else if (path === "/dev/news") {
+      await showDevNews();
     } else {
       if (path !== "/") {
         history.replaceState(null, "", `/${location.search}`);

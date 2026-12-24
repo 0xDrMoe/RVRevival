@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.58.0",
+    date: "2026-12-24",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Rabble news**: an opt-in DM, now and then, about new features. It is off unless you turn it on, in the dashboard's account menu or with `/mydata`, and every news DM has a button to stop it.",
+          "People who added Rabble to their own account get an **Add Rabble to a server** button after a command, at most once a week.",
+          "The dashboard's server list shows an **Add Rabble to a server** card when none of your servers has Rabble yet.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["A command used in a server that doesn't have Rabble is now followed by a note saying it needs Rabble there."],
+      },
+    ],
+  },
+  {
     version: "3.57.2",
     date: "2026-12-24",
     changes: [
