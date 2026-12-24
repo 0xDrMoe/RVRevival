@@ -10,7 +10,7 @@ const cookieOf = (response, name) => response.cookies.find((entry) => entry.name
 async function start(dash, url = "/invite") {
   const begin = await dash.app.inject({ method: "GET", url });
   const state = new URL(begin.headers.location).searchParams.get("state");
-  return { begin, state, cookies: { rv_oauth_state: cookieOf(begin, "rv_oauth_state"), rv_invite: cookieOf(begin, "rv_invite") } };
+  return { begin, state, cookies: { rabble_oauth_state: cookieOf(begin, "rabble_oauth_state"), rabble_invite: cookieOf(begin, "rabble_invite") } };
 }
 
 describe("Add to Discord through the site", () => {
@@ -38,10 +38,10 @@ describe("Add to Discord through the site", () => {
     expect(begin.headers.location).toBe(inviteUrl(state, INVITE_PERMISSIONS, G1));
     const callback = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${state}&guild_id=${G1}&permissions=8`, cookies });
     expect(callback.headers.location).toBe(`/g/${G1}?added=1`);
-    expect(cookieOf(callback, "rv_session")).toBeDefined();
+    expect(cookieOf(callback, "rabble_session")).toBeDefined();
     expect(forgetBotGuilds).toHaveBeenCalledOnce();
     // The site's buttons point at /invite.
-    const me = (await dash.send({ rv_session: cookieOf(callback, "rv_session") }, "GET", "/api/me")).json();
+    const me = (await dash.send({ rabble_session: cookieOf(callback, "rabble_session") }, "GET", "/api/me")).json();
     expect(me.inviteUrl).toBe(`${ORIGIN}/invite`);
     await dash.app.close();
     closeDatabase(dash.db);
@@ -52,7 +52,7 @@ describe("Add to Discord through the site", () => {
     // A plain login with guild_id tacked on goes to the server list as usual.
     const login = await dash.app.inject({ method: "GET", url: "/auth/login" });
     const loginState = new URL(login.headers.location).searchParams.get("state");
-    const plain = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${loginState}&guild_id=${G1}`, cookies: { rv_oauth_state: cookieOf(login, "rv_oauth_state") } });
+    const plain = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=${loginState}&guild_id=${G1}`, cookies: { rabble_oauth_state: cookieOf(login, "rabble_oauth_state") } });
     expect(plain.headers.location).toBe("/servers");
     // Not a server ID.
     const bad = await start(dash);
@@ -87,22 +87,22 @@ describe("Add to Discord through the site", () => {
     expect(exchangeCode).not.toHaveBeenCalled();
     const again = new URL(stray.headers.location);
     expect(again.origin + again.pathname).toBe("https://discord.com/oauth2/authorize");
-    expect(cookieOf(stray, "rv_session")).toBeUndefined();
-    const cookies = { rv_oauth_state: cookieOf(stray, "rv_oauth_state"), rv_next: cookieOf(stray, "rv_next") };
+    expect(cookieOf(stray, "rabble_session")).toBeUndefined();
+    const cookies = { rabble_oauth_state: cookieOf(stray, "rabble_oauth_state"), rabble_next: cookieOf(stray, "rabble_next") };
     const callback = await dash.app.inject({ method: "GET", url: `/auth/callback?code=def&state=${again.searchParams.get("state")}`, cookies });
     expect(callback.headers.location).toBe(`/g/${G1}?added=1`);
-    const session = cookieOf(callback, "rv_session");
+    const session = cookieOf(callback, "rabble_session");
     expect(session).toBeDefined();
     expect(forgetBotGuilds).toHaveBeenCalledTimes(2);
 
     // The same trip arriving a second time, now logged in: straight to the
     // server's page, and the login is kept.
-    const twice = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=whatever&guild_id=${G1}`, cookies: { rv_session: session } });
+    const twice = await dash.app.inject({ method: "GET", url: `/auth/callback?code=abc&state=whatever&guild_id=${G1}`, cookies: { rabble_session: session } });
     expect(twice.headers.location).toBe(`/g/${G1}?added=1`);
-    expect(cookieOf(twice, "rv_session")).toBeUndefined();
-    expect((await dash.send({ rv_session: session }, "GET", "/api/me")).statusCode).toBe(200);
+    expect(cookieOf(twice, "rabble_session")).toBeUndefined();
+    expect((await dash.send({ rabble_session: session }, "GET", "/api/me")).statusCode).toBe(200);
     // A repeated plain login while logged in shows no error either.
-    const repeat = await dash.app.inject({ method: "GET", url: "/auth/callback?code=abc&state=whatever", cookies: { rv_session: session } });
+    const repeat = await dash.app.inject({ method: "GET", url: "/auth/callback?code=abc&state=whatever", cookies: { rabble_session: session } });
     expect(repeat.headers.location).toBe("/servers");
 
     // Discord refused the code (it was already used): same way out.
@@ -115,7 +115,7 @@ describe("Add to Discord through the site", () => {
     const odd = await dash.app.inject({ method: "GET", url: "/auth/callback?code=abc&state=x&guild_id=..%2Fdev" });
     expect(odd.headers.location).toBe("/?login=failed");
     // Adding the bot gets an hour, not a login's ten minutes.
-    expect(begun.begin.cookies.find((entry) => entry.name === "rv_oauth_state").maxAge).toBe(3600);
+    expect(begun.begin.cookies.find((entry) => entry.name === "rabble_oauth_state").maxAge).toBe(3600);
     await dash.app.close();
     closeDatabase(dash.db);
   });

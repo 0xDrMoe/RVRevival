@@ -3848,7 +3848,7 @@ function guideContent(data) {
 
 // Which parts are folded open in the sidebar: { partId: true | false }. A part
 // never touched is open, except the command categories.
-const GUIDE_NAV_KEY = "rv-guide-nav";
+const GUIDE_NAV_KEY = "rabble-guide-nav";
 let guideShell = null;
 
 function guideNavOpen(part) {
@@ -4181,7 +4181,7 @@ const SHOW_PAGE = {
 
 // Where to go back to after logging in (the appeal page someone opened while
 // logged out). Session storage can be off, so this is best effort.
-const RETURN_KEY = "rv-return";
+const RETURN_KEY = "rabble-return";
 const APPEAL_PATH = /^\/appeal\/\d{17,20}$/;
 function rememberReturn(path) {
   try {

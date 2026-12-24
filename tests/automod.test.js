@@ -91,7 +91,7 @@ describe("automod", () => {
       member,
       guild,
       channel,
-      client: { user: { id: BOT_ID, tag: "RV Bot#0001" }, fetchInvite: vi.fn(async () => ({ guild: { id: OTHER_GUILD_ID } })) },
+      client: { user: { id: BOT_ID, tag: "Rabble#0001" }, fetchInvite: vi.fn(async () => ({ guild: { id: OTHER_GUILD_ID } })) },
       delete: vi.fn(async () => {}),
       ...overrides,
     };
@@ -136,7 +136,7 @@ describe("automod", () => {
   it("looks up a repeated invite once, even when it arrives in a burst", async () => {
     await use(automodWith({ invites: {} }));
     const fetchInvite = vi.fn(async () => ({ guild: { id: GUILD_ID } }));
-    const client = { user: { id: BOT_ID, tag: "RV Bot#0001" }, fetchInvite };
+    const client = { user: { id: BOT_ID, tag: "Rabble#0001" }, fetchInvite };
     const burst = [message("discord.gg/home", { client }), message("discord.gg/home", { client }), message("discord.gg/home", { client })];
     await Promise.all(burst.map((sent) => automod.handleMessage(sent)));
     await automod.handleMessage(message("discord.gg/home again", { client }));

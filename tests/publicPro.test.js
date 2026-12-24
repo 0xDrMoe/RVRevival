@@ -44,7 +44,7 @@ describe("the Pro page for visitors", () => {
     const callback = await dash.app.inject({
       method: "GET",
       url: `/auth/callback?code=abc&state=${state}`,
-      cookies: { rv_oauth_state: cookie("rv_oauth_state"), rv_next: cookie("rv_next") },
+      cookies: { rabble_oauth_state: cookie("rabble_oauth_state"), rabble_next: cookie("rabble_next") },
     });
     expect(callback.headers.location).toBe("/pro");
     for (const next of ["/pro/../dev", "//evil.example.com/pro", "/pro?section=x", "/prox"]) {

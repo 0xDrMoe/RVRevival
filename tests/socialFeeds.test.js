@@ -333,11 +333,11 @@ describe("Kick and GitHub sources", () => {
   });
 
   it("turns a GitHub repository into its releases feed", async () => {
-    const feed = { url: "https://github.com/0xDrMoe/RVRevival/releases.atom", name: "0xDrMoe/RVRevival" };
-    for (const input of ["0xDrMoe/RVRevival", "https://github.com/0xDrMoe/RVRevival", "github.com/0xDrMoe/RVRevival/releases", "https://github.com/0xDrMoe/RVRevival.git", "https://github.com/0xDrMoe/RVRevival/releases/tag/v1"]) {
+    const feed = { url: "https://github.com/0xDrMoe/Rabble/releases.atom", name: "0xDrMoe/Rabble" };
+    for (const input of ["0xDrMoe/Rabble", "https://github.com/0xDrMoe/Rabble", "github.com/0xDrMoe/Rabble/releases", "https://github.com/0xDrMoe/Rabble.git", "https://github.com/0xDrMoe/Rabble/releases/tag/v1"]) {
       expect(await resolveSource("github", input)).toEqual(feed);
     }
-    for (const bad of ["RVRevival", "https://gitlab.com/a/b", "a/b/c", "-bad/repo", "owner/.."]) {
+    for (const bad of ["Rabble", "https://gitlab.com/a/b", "a/b/c", "-bad/repo", "owner/.."]) {
       await expect(resolveSource("github", bad)).rejects.toMatchObject({ reason: "bad-source" });
     }
   });
@@ -584,7 +584,7 @@ describe("YouTube videos, Shorts and live", () => {
   });
 
   it("posts GitHub releases with their own default message", () => {
-    const post = buildFeedPost({ kind: "github", name: "0xDrMoe/RVRevival", message: null }, { id: "1", title: "v2.0", link: "https://github.com/0xDrMoe/RVRevival/releases/tag/v2.0" }, "en");
-    expect(post.content).toBe("📦 New release of **0xDrMoe/RVRevival**: **v2.0**\nhttps://github.com/0xDrMoe/RVRevival/releases/tag/v2.0");
+    const post = buildFeedPost({ kind: "github", name: "0xDrMoe/Rabble", message: null }, { id: "1", title: "v2.0", link: "https://github.com/0xDrMoe/Rabble/releases/tag/v2.0" }, "en");
+    expect(post.content).toBe("📦 New release of **0xDrMoe/Rabble**: **v2.0**\nhttps://github.com/0xDrMoe/Rabble/releases/tag/v2.0");
   });
 });

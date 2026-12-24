@@ -45,7 +45,7 @@ describe("GuildSettings", () => {
   let databases;
 
   beforeEach(async () => {
-    folder = await mkdtemp(join(tmpdir(), "rumbleverse-bot-"));
+    folder = await mkdtemp(join(tmpdir(), "rabble-bot-"));
     dbFile = join(folder, "data", "bot.db");
     jsonFile = join(folder, "data", "settings.json");
     legacyFile = join(folder, "data", "country-channels.json");
@@ -194,7 +194,7 @@ describe("GuildSettings", () => {
 
 describe("openDatabase", () => {
   it("switches the claim lock on for ticket panels saved before it was on by default", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "rumbleverse-db-"));
+    const folder = await mkdtemp(join(tmpdir(), "rabble-db-"));
     const file = join(folder, "bot.db");
     let db = openDatabase(file);
     const insert = db.prepare("INSERT INTO guild_settings (guild_id, key, value) VALUES (?, ?, ?)");
@@ -215,7 +215,7 @@ describe("openDatabase", () => {
   });
 
   it("upgrades a phase 1 database (cases only) without losing cases", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "rumbleverse-db-"));
+    const folder = await mkdtemp(join(tmpdir(), "rabble-db-"));
     const file = join(folder, "bot.db");
     const { DatabaseSync } = await import("node:sqlite");
     const old = new DatabaseSync(file);
