@@ -67,6 +67,8 @@ export class PlanStore {
       ),
       noteTrial: db.prepare("UPDATE guild_plans SET trial_notice = ? WHERE guild_id = ? AND trial_notice < ?"),
       legacy: db.prepare("SELECT 1 FROM legacy_guilds WHERE guild_id = ?"),
+      kept: db.prepare("SELECT 1 FROM kept_features WHERE guild_id = ? AND feature = ?"),
+      keptAll: db.prepare("SELECT feature FROM kept_features WHERE guild_id = ? ORDER BY feature"),
     };
   }
 
@@ -75,6 +77,17 @@ export class PlanStore {
   // limits for good (planLimits.js `legacy`).
   legacy(guildId) {
     return Boolean(this.#statements.legacy.get(String(guildId)));
+  }
+
+  // Whether the server keeps a Pro feature it already had when the feature
+  // moved to Pro (migration 88).
+  kept(guildId, feature) {
+    return Boolean(this.#statements.kept.get(String(guildId), String(feature)));
+  }
+
+  // The Pro features the server keeps: ["music247", ...].
+  keptFeatures(guildId) {
+    return this.#statements.keptAll.all(String(guildId)).map((row) => row.feature);
   }
 
   // Trials whose owner is due a reminder (plans/trialReminders.js):
@@ -261,6 +274,23 @@ export function supporterBadgeOf(userId) {
     return subscriptions.servers(userId) > 0 ? SupporterBadge.SUPPORTER : null;
   } catch {
     return null;
+  }
+}
+
+// Whether the server can use a Pro feature (dashboard/public/proFeatures.js):
+// it has Pro, or it keeps the feature from before it moved to Pro. A plan
+// source that only knows plans (tests) keeps nothing.
+export function hasFeature(guildId, feature) {
+  if (planOf(guildId) === Plan.PRO) {
+    return true;
+  }
+  if (!guildId) {
+    return false;
+  }
+  try {
+    return typeof source.kept === "function" && Boolean(source.kept(guildId, feature));
+  } catch {
+    return false;
   }
 }
 

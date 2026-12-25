@@ -2820,6 +2820,10 @@
   "permissionReportHelp": "Gib Rabbles Rolle die Berechtigung unter Servereinstellungen > Rollen oder unter Kanal bearbeiten > Berechtigungen des Kanals. Mit `/checkup` siehst du alles, was Rabble fehlt.",
 
   "planProRaises": "Mit Pro sind es bis zu {max}.",
+  "proFeatureOnly": "**{feature}** gehört zu Pro. Nutze `/pro`, um zu sehen, was Pro bringt, oder die kostenlose Testphase zu starten.",
+  "proFeature_lyrics": "Songtexte",
+  "proFeature_musicFilters": "Musikfilter",
+  "proFeature_music247": "24/7-Musik",
   "proCommandDescription": "Sieh den Plan dieses Servers und was Pro hinzufügt",
   "proTryFree": "Pro {days} Tage gratis testen",
   "proPutMine": "Mein Pro hier nutzen",

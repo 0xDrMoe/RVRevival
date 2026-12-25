@@ -231,7 +231,7 @@ const FEATURE_PARTS = [
         icon: "sparkles",
         tone: "purple",
         page: "overview",
-        summary: "Every feature is free, with no ads, and nothing free is ever taken away. **Pro** raises how much of each thing a server can keep, and supports the bot. Safety features (automod, raid protection, anti-nuke, moderation, cases, logs and transcripts) work the same on both.",
+        summary: "The basics and every safety feature are free, with no ads, and nothing a server already uses is taken away. **Pro** raises how much of each thing a server can keep, adds extras (24/7 music, music filters, lyrics, your own level curve and form feeds), and supports the bot. Safety features (automod, raid protection, anti-nuke, moderation, cases, logs and transcripts) work the same on both.",
         who: "Server owners and admins. The plan is per server; the **Plan** card on the Overview shows it.",
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
@@ -248,6 +248,7 @@ const FEATURE_PARTS = [
         },
         tips: [
           "A server with more than its plan allows (say, after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
+          "**Extras that come with Pro.** 24/7 music, music filters, lyrics, a level curve of your own and new form feeds need Pro. A server that already used one before version 3.65 keeps it for good. When Pro ends, what you set up stays saved and other features keep working; these extras pause until Pro is back.",
           "**Grandfathered servers.** Some free limits went down in version 3.63. A server that already had more than a new limit that day keeps every free limit from before, for good; its plan card says so.",
           "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
           "Reaching a limit says so where it happens, in Discord and on the dashboard, with what Pro allows. In Discord, Rabble may add a private note with ways to get Pro, at most once every 10 minutes per person.",

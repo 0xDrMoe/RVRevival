@@ -6159,6 +6159,15 @@ const aiLanguageChoices = () => [
   ...Object.entries(LANGUAGES),
 ];
 
+// A note under a control that comes with Pro, for a server that doesn't have
+// the feature (public/proFeatures.js); nothing when it does.
+function proHint(data, feature) {
+  if (data.plan?.features?.includes(feature) !== false) {
+    return null;
+  }
+  return h("p", { class: "tip pro-hint" }, icon("sparkles"), h("span", {}, t("proOnlyHint")), h("a", { class: "button ghost small", href: `/pro?server=${data.guild.id}` }, t("planGetPro")));
+}
+
 // AI credits on the AI page: what the server has left, where it comes from,
 // and the plans and top-ups it can buy (public/aiCredits.js).
 function aiCreditsCard(guildId, wallet, data) {
@@ -6879,6 +6888,7 @@ export async function showMusic(guildId) {
           field("musicLeave", "musicLeaveHelp", number("musicLeave", music.leaveAfterMinutes, MUSIC_LIMITS.leave)),
         ),
         toggle("musicStay", "musicStay", "musicStayHelp", music.stay247),
+        proHint(data, "music247"),
       ),
       card(
         t("musicSectionSources"),
@@ -8337,7 +8347,7 @@ function curveChart({ curve, standard, mode, upTo, average }) {
 
 // The "XP rates" and "Level curve" cards. The curve card redraws its graph,
 // math and table as the settings change, using the same code as the bot.
-function levelCurveCards(config) {
+function levelCurveCards(config, data) {
   const limits = XP_LIMITS;
   const xpMin = rangeInput("levelsXpMin", config.xpMin ?? 15, limits.xpPerMessage);
   const xpMax = rangeInput("levelsXpMax", config.xpMax ?? 25, limits.xpPerMessage);
@@ -8383,6 +8393,7 @@ function levelCurveCards(config) {
     { class: "curve-advanced", open: presetOf(formula.value) === "custom" },
     h("summary", {}, t("levelsCurveAdvanced")),
     field("levelsFormula", "levelsFormulaHelp", formula),
+    proHint(data, "levelCurve"),
     status,
     h(
       "button",
@@ -8633,7 +8644,7 @@ export async function showLevels(guildId) {
     addKey: "levelsBoostAdd",
   });
 
-  const { ratesCard, curveCard } = levelCurveCards(config);
+  const { ratesCard, curveCard } = levelCurveCards(config, data);
 
   const board = await leaderboardCard(guildId, page, period).catch((error) => {
     failed(error);
@@ -16481,6 +16492,7 @@ export async function showForms(guildId) {
       data,
       "forms",
       pageHero("forms", t("formsIntro"), data),
+      proHint(data, "formFeeds"),
       withGuide(
         "forms",
         data,

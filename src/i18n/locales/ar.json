@@ -2820,6 +2820,10 @@
   "permissionReportHelp": "امنح الصلاحية لدور Rabble من إعدادات الخادم > الأدوار، أو من تعديل القناة > الصلاحيات. استخدم `/checkup` لرؤية كل ما ينقص Rabble.",
 
   "planProRaises": "يرفع Pro هذا الحد إلى {max}.",
+  "proFeatureOnly": "**{feature}** تأتي مع Pro. استخدم `/pro` لترى ما يضيفه Pro أو لبدء التجربة المجانية.",
+  "proFeature_lyrics": "كلمات الأغاني",
+  "proFeature_musicFilters": "فلاتر الموسيقى",
+  "proFeature_music247": "الموسيقى 24/7",
   "proCommandDescription": "اعرف خطة هذا الخادم وما يضيفه Pro",
   "proTryFree": "جرّب Pro مجانًا لمدة {days} أيام",
   "proPutMine": "ضع Pro الخاص بي هنا",

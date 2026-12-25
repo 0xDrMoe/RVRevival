@@ -2,6 +2,7 @@
 // enforces through Discord's option types, checked here against the server's
 // real channels and roles.
 
+import { FEATURE_SETTINGS } from "./public/proFeatures.js";
 import { ChannelType } from "discord.js";
 import { activeRules, checkAutomod, InvalidAutomod, normalizeAutomod, RULE_LABELS } from "../automod/config.js";
 import { isValidTimeZone, MAX_BIRTHDAY_MESSAGE_LENGTH } from "../birthdays/birthdays.js";
@@ -702,6 +703,20 @@ export function checkPlanLimits(setting, value, { plan = Plan.FREE, saved = () =
   }
 }
 
+// Refuses a cleaned value that turns on a Pro feature the server doesn't have
+// (public/proFeatures.js). `features(feature)` says whether it has one; left
+// out, nothing is refused. A value that already had it on can be saved again.
+export function checkProFeatures(setting, value, { features = null, saved = () => null } = {}) {
+  if (!features) {
+    return;
+  }
+  for (const [feature, isOn] of FEATURE_SETTINGS[setting] ?? []) {
+    if (isOn(value) && !isOn(saved(setting)) && !features(feature)) {
+      throw new InvalidSetting(setting, "This is a Pro feature. Get Pro, or start the free trial, to turn it on.", { key: "api_proFeature", values: { feature } });
+    }
+  }
+}
+
 // Checks every setting in `changes` ({ setting: value }) and returns the cleaned
 // values. Nothing is saved if any of them is invalid. `server.plan` (free when
 // left out) and `server.saved(setting)` (the saved value) apply the plan limits.
@@ -713,6 +728,7 @@ export function checkSettingChanges(changes, server) {
     Object.entries(changes).map(([setting, value]) => {
       const checked = checkValue(setting, value, server);
       checkPlanLimits(setting, checked, server);
+      checkProFeatures(setting, checked, server);
       return [setting, checked];
     }),
   );

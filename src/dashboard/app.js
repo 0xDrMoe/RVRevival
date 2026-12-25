@@ -164,7 +164,7 @@ import { QuoteStore } from "../quotes/quoteStore.js";
 
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { ACTIVITY_KEEP, ACTIVITY_SHOWN_FREE, ActivityStore } from "./activityStore.js";
-import { exceedsLimit, limitOf, limitPlanOf, limitsOf, Plan, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
+import { exceedsLimit, hasFeature, limitOf, limitPlanOf, limitsOf, Plan, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
 import { ProApplicationStore } from "../plans/proApplications.js";
 import { registerIncidentRoutes } from "./routes/incidents.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
@@ -181,6 +181,7 @@ import { registerNewsRoutes } from "./routes/news.js";
 import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
+import { PRO_FEATURES } from "./public/proFeatures.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
 import { DBL_HOOK_PATH, registerVoteRoutes, TOPGG_HOOK_PATH } from "./routes/votes.js";
 import { VoteStore } from "../stats/votes.js";
@@ -1132,6 +1133,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       limits: limitsOf(guildId),
       // Grandfathered: it keeps the free limits from before they went down.
       legacy: plans.legacy(guildId),
+      // The Pro features this server can use: all of them with Pro, else the ones it keeps.
+      features: PRO_FEATURES.filter((feature) => hasFeature(guildId, feature)),
       source: state.source,
       expiresAt: state.expiresAt,
       trialAvailable: state.trialAvailable,
@@ -1146,7 +1149,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     };
   };
   // What checkSettingChanges needs for the server's plan limits.
-  const planCheck = (guildId) => ({ plan: limitPlanOf(guildId), saved: (setting) => guildSettings.get(guildId, setting) ?? null });
+  const planCheck = (guildId) => ({ plan: limitPlanOf(guildId), saved: (setting) => guildSettings.get(guildId, setting) ?? null, features: (feature) => hasFeature(guildId, feature) });
 
   // Settings only the owner (anti-nuke) or the owner and whoever added the bot
   // (command permissions) may change. Returns the 403 body, or null.

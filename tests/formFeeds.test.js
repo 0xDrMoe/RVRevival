@@ -235,6 +235,11 @@ describe("dashboard form feeds", () => {
 
   it("adds, lists, edits and removes a form feed", async () => {
     const cookies = await login();
+    // Form feeds come with Pro: a free server that doesn't keep them from before can't add one.
+    const refused = await send(cookies, "POST", base, { name: "Staff application", channelId: CHANNEL_ID });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ error: "pro-feature", key: "api_proFeature" });
+    db.prepare("INSERT INTO kept_features (guild_id, feature, at) VALUES (?, 'formFeeds', 1)").run(GUILD_ID);
     const added = await send(cookies, "POST", base, { name: " Staff   application ", channelId: CHANNEL_ID, roleId: ROLE_ID, color: 0x22aa88, showEmail: true });
     expect(added.statusCode).toBe(200);
     const { form } = added.json();
@@ -261,6 +266,7 @@ describe("dashboard form feeds", () => {
 
   it("refuses bad settings, @everyone and more than the limit", async () => {
     const cookies = await login();
+    db.prepare("INSERT INTO kept_features (guild_id, feature, at) VALUES (?, 'formFeeds', 1)").run(GUILD_ID);
     expect((await send(cookies, "POST", base, { name: "", channelId: CHANNEL_ID })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: "1" })).statusCode).toBe(400);
     expect((await send(cookies, "POST", base, { name: "A", channelId: CHANNEL_ID, roleId: GUILD_ID })).statusCode).toBe(400);
