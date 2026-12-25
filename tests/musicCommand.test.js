@@ -1,4 +1,5 @@
 import { MessageFlags, MessageFlagsBitField, PermissionFlagsBits, PermissionsBitField } from "discord.js";
+import { usePlanStore } from "../src/plans/plans.js";
 import { describe, expect, it, vi } from "vitest";
 import { buildPlayCommandData, createMusicCommands } from "../src/commands/music.js";
 import { MusicError } from "../src/music/net.js";
@@ -273,6 +274,12 @@ describe("/music", () => {
   it("changes the filter and moves around in the song", async () => {
     const active = fakePlayer();
     const { commands } = setup({ active });
+    // Filters come with Pro: refused on a free server, though turning one off always works.
+    const refused = fakeInteraction({ sub: "filter", options: { name: "nightcore" } });
+    await commands.get("music").execute(refused);
+    expect(lastText(refused)).toContain("comes with Pro");
+    expect(active.setFilter).not.toHaveBeenCalled();
+    usePlanStore({ plan: () => "free", kept: () => true });
     const filter = fakeInteraction({ sub: "filter", options: { name: "nightcore" } });
     await commands.get("music").execute(filter);
     expect(active.setFilter).toHaveBeenCalledWith("nightcore");
@@ -293,6 +300,7 @@ describe("/music", () => {
   });
 
   it("finds lyrics for the song playing", async () => {
+    usePlanStore({ plan: () => "free", kept: () => true });
     const find = vi.fn(async () => ({ title: "Song", artist: "Band", lyrics: "la la la", instrumental: false }));
     const { commands } = setup({ active: fakePlayer(), lyrics: { find } });
     const interaction = fakeInteraction({ sub: "lyrics" });

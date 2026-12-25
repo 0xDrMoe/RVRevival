@@ -2820,6 +2820,10 @@
   "permissionReportHelp": "Dê a permissão ao cargo do Rabble em Configurações do servidor > Cargos, ou em Editar canal > Permissões. Use `/checkup` para ver tudo o que falta ao Rabble.",
 
   "planProRaises": "O Pro aumenta isto para {max}.",
+  "proFeatureOnly": "**{feature}** vem com o Pro. Use `/pro` para ver o que o Pro traz ou começar o teste grátis.",
+  "proFeature_lyrics": "Letras",
+  "proFeature_musicFilters": "Filtros de música",
+  "proFeature_music247": "Música 24/7",
   "proCommandDescription": "Vê o plano deste servidor e o que o Pro acrescenta",
   "proTryFree": "Experimentar Pro grátis {days} dias",
   "proPutMine": "Pôr o meu Pro aqui",

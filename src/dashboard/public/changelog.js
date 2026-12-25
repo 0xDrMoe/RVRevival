@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.65.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "Some extras now come with Pro: 24/7 music, music filters, lyrics, a level curve of your own and new form feeds. The basics and every safety feature stay free.",
+          "Servers that already used one of these keep it for good. Nothing you set up is removed.",
+          "The Free and Pro pages say what each plan includes.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.64.0",
     date: "2026-12-25",
     changes: [

@@ -38,7 +38,8 @@ import { MusicError } from "../music/net.js";
 import { grabMessage, LOOP_MODES, lyricsMessage, MusicButton, playlistMessage, QUEUE_PAGE_PREFIX, queueMessage, SEARCH_PREFIX, SEARCH_RESULTS, searchMessage } from "../music/nowPlaying.js";
 import { createMusic } from "../music/player.js";
 import { cleanPlaylistName, MAX_PLAYLIST_NAME, PlaylistError, PlaylistStore } from "../music/playlistStore.js";
-import { exceedsLimit, limitOf, limitValues } from "../plans/plans.js";
+import { ProFeature } from "../dashboard/public/proFeatures.js";
+import { exceedsLimit, hasFeature, limitOf, limitValues } from "../plans/plans.js";
 import { isStationId, stationLabel, stationTrack } from "../music/radio.js";
 import { formatTime, trackLabel } from "../music/track.js";
 import { Setting } from "../settings/guildSettings.js";
@@ -508,6 +509,10 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
       }
       throw error;
     }
+    // Turning 24/7 on needs Pro, unless the server keeps it from before.
+    if (value?.stay247 && !saved.stay247 && !hasFeature(interaction.guildId, ProFeature.MUSIC_247)) {
+      return answer(Status.REFUSED, "proFeatureOnly", { feature: text("proFeature_music247") });
+    }
     if (value && exceedsLimit(value.maxQueue, limitOf(interaction.guildId, "musicQueue"), saved.maxQueue)) {
       return answer(Status.REFUSED, "musicQueueTooBig", limitValues(text, interaction.guildId, "musicQueue"));
     }
@@ -538,6 +543,9 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
   }
 
   function lyricsCommand(interaction, reply, active) {
+    if (!hasFeature(interaction.guildId, ProFeature.LYRICS)) {
+      return reply.answer(Status.REFUSED, "proFeatureOnly", { feature: reply.text("proFeature_lyrics") });
+    }
     const query = interaction.options.getString("query");
     return showLyrics(interaction, reply, query ? { title: query, artist: "" } : active?.current);
   }
@@ -658,6 +666,10 @@ export function createMusicCommands({ guildSettings, forcedLanguage, logger, mus
         const name = interaction.options.getString("name", true);
         if (!isFilter(name)) {
           return answer(Status.REFUSED, "musicSettingsBad");
+        }
+        // Turning a filter off is always allowed.
+        if (name !== "off" && !hasFeature(interaction.guildId, ProFeature.MUSIC_FILTERS)) {
+          return answer(Status.REFUSED, "proFeatureOnly", { feature: reply.text("proFeature_musicFilters") });
         }
         active.setFilter(name);
         return answer(Status.SUCCESS, name === "off" ? "musicFilterOff" : "musicFilterSet", { filter: reply.text(`musicFilter_${name}`), user }, publicly);

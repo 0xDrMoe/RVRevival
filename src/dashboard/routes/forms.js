@@ -13,7 +13,8 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { appsScript, formHookUrl } from "../../forms/appsScript.js";
 import { MAX_FORM_NAME_LENGTH } from "../../forms/formFeedStore.js";
-import { limitOf, limitPlanOf, planOf } from "../../plans/plans.js";
+import { hasFeature, limitOf, limitPlanOf, planOf } from "../../plans/plans.js";
+import { ProFeature } from "../public/proFeatures.js";
 import { buildFormPost, FORM_BODY_LIMIT, parseSubmission, sampleSubmission } from "../../forms/formPost.js";
 import { describePing, inServerOrder, MAX_PING_ROLES, requestedPingRoles, samePingRoles } from "../../utils/pingRoles.js";
 import { createRateLimiter } from "../../utils/rateLimits.js";
@@ -139,6 +140,9 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
     const settings = await readSettings(reply, guildId, request.body ?? {});
     if (!settings) {
       return reply;
+    }
+    if (!hasFeature(guildId, ProFeature.FORM_FEEDS)) {
+      return reply.code(403).send({ error: "pro-feature", ...apiMessage("proFeature") });
     }
     if (formFeeds.count(guildId) >= limitOf(guildId, "formFeeds")) {
       return reply.code(409).send({ error: "forms-full", ...planLimitMessage(limitPlanOf(guildId), "formFeeds") });

@@ -25,7 +25,8 @@ import {
 import { ChannelType, GatewayRequestChannelInfoField } from "discord.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { markOwnVoiceStatus } from "../logs/recentIds.js";
-import { limitOf } from "../plans/plans.js";
+import { ProFeature } from "../dashboard/public/proFeatures.js";
+import { hasFeature, limitOf } from "../plans/plans.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
 import { sendCard } from "../messages/cards.js";
 import { canPost, deleteMessage } from "../utils/rateLimits.js";
@@ -723,7 +724,7 @@ export function createMusic({
     #scheduleLeave(reason) {
       this.#cancelLeave();
       // 24/7: the bot stays (it still pauses while nobody is listening).
-      if (this.settings.stay247) {
+      if (this.settings.stay247 && hasFeature(this.guildId, ProFeature.MUSIC_247)) {
         return;
       }
       const minutes = this.settings.leaveAfterMinutes;

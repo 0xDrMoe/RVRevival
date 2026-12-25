@@ -1483,6 +1483,27 @@ const MIGRATIONS = [
       CREATE INDEX IF NOT EXISTS ai_payments_by_intent ON ai_payments (payment_intent);
     `);
   },
+  // 88: some extras moved to Pro in 3.65.0 (dashboard/public/proFeatures.js).
+  // kept_features: what each server keeps for good because it was already
+  // there. A feature with a switch is kept where it was on; one without
+  // (filters, lyrics) by every server the bot was in that day.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS kept_features (
+        guild_id TEXT    NOT NULL,
+        feature  TEXT    NOT NULL,
+        at       INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, feature)
+      ) WITHOUT ROWID;
+    `);
+    const now = Date.now();
+    const keep = (feature, sql) => db.prepare(`INSERT OR IGNORE INTO kept_features (guild_id, feature, at) SELECT guild_id, ?, ? FROM (${sql})`).run(feature, now);
+    keep("music247", "SELECT guild_id FROM guild_settings WHERE key = 'music' AND json_valid(value) AND json_extract(value, '$.stay247') = 1");
+    keep("levelCurve", "SELECT guild_id FROM guild_settings WHERE key = 'leveling' AND json_valid(value) AND json_type(value, '$.levelFormula') = 'text' AND TRIM(json_extract(value, '$.levelFormula')) <> ''");
+    keep("formFeeds", "SELECT DISTINCT guild_id FROM form_feeds");
+    keep("musicFilters", "SELECT guild_id FROM bot_guilds");
+    keep("lyrics", "SELECT guild_id FROM bot_guilds");
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

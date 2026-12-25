@@ -2820,6 +2820,10 @@
   "permissionReportHelp": "Give the permission to Rabble's role in Server Settings > Roles, or in that channel's Edit Channel > Permissions. Run `/checkup` to see everything Rabble is missing.",
 
   "planProRaises": "Pro raises this to {max}.",
+  "proFeatureOnly": "**{feature}** comes with Pro. Run `/pro` to see what Pro adds or to start the free trial.",
+  "proFeature_lyrics": "Lyrics",
+  "proFeature_musicFilters": "Music filters",
+  "proFeature_music247": "24/7 music",
   "proCommandDescription": "See this server's plan and what Pro adds",
   "proTryFree": "Try Pro free for {days} days",
   "proPutMine": "Put my Pro here",

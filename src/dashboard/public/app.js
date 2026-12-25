@@ -2602,6 +2602,7 @@ function planComparison(prices) {
         {},
         row(t("planComparePriceRow"), t("planCompareFreePrice"), fromPrice),
         row(t("planCompareFeatures"), yes(), yes()),
+        row(t("planCompareExtras"), h("span", { class: "compare-mark unknown" }, "—", h("span", { class: "visually-hidden" }, t("planCompareNo"))), yes()),
         row(t("planCompareSafety"), t("planCompareSame"), t("planCompareSame")),
         row(t("planCompareAds"), yes(), yes()),
         ...(first ? groupRows(first) : []),

@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { usePlanStore } from "../src/plans/plans.js";
 import { PassThrough } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { AudioPlayerStatus, VoiceConnectionStatus } from "@discordjs/voice";
@@ -879,6 +880,7 @@ describe("music player", () => {
   });
 
   it("stays in the channel 24/7", async () => {
+    usePlanStore({ plan: () => "free", kept: () => true });
     const { voice, manager, guild, voiceChannel, textChannel, timers } = setup({ music: { stay247: true, leaveAfterMinutes: 0 } });
     const player = await manager.join({ guild, channel: voiceChannel, textChannel });
     player.add(songs("A"), { requestedBy: "u0" });
