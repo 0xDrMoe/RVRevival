@@ -249,6 +249,7 @@ const FEATURE_PARTS = [
         tips: [
           "A server with more than its plan allows (say, after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
           "**Extras that come with Pro.** 24/7 music, music filters, lyrics, a level curve of your own, new form feeds, the Staff statistics page, To GIF on quotes, the weekly staff report and **Past months** on the Leveling page (each month's top 10 members, saved for good) need Pro. A server that already had one before it moved to Pro keeps it for good. When Pro ends, what you set up stays saved and other features keep working; these extras pause until Pro is back.",
+          "**Priority support.** Where Rabble has a support server, everyone with Pro (a subscription, a gift or a reward) gets a supporter role there and is answered first. There is no promised response time.",
           "**Grandfathered servers.** Some free limits went down in version 3.63. A server that already had more than a new limit that day keeps every free limit from before, for good; its plan card says so.",
           "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
           "Reaching a limit says so where it happens, in Discord and on the dashboard, with what Pro allows. In Discord, Rabble may add a private note with ways to get Pro, at most once every 10 minutes per person.",

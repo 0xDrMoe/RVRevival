@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.68.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Added",
+        items: ["**Priority support** with Pro: people with Pro get a supporter role in the support server and are answered first."],
+      },
+    ],
+  },
+  {
     version: "3.67.0",
     date: "2026-12-25",
     changes: [

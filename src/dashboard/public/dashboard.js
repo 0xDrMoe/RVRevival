@@ -30,7 +30,7 @@ import {
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
   INCIDENT_STAGES, INCIDENT_TONES, incidentBadge, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText, incidentWhen, initials, isMac,
   landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
-  permissionCheck, pickOne, planLimit, presetName, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
+  permissionCheck, pickOne, planLimit, presetName, prioritySupportPerk, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
   searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, warnChannelName, warnPermissionName,
 } from "./app.js";
 
@@ -10282,6 +10282,7 @@ function planCard(data) {
       h("li", {}, t("planPerkLimits")),
       h("li", {}, t("planPerkHistory", { days: formatNumber(PLAN_LIMITS.leaderboardDays.pro) })),
       h("li", {}, t("planPerkPrice", { price: formatMoney(PRO_PRICES.month.amount, PRO_PRICES.month.currency), count: SERVERS_PER_PLAN })),
+      prioritySupportPerk(),
       h("li", {}, t("planPerkSupport")),
     ),
     h(
