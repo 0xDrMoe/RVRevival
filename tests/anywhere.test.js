@@ -14,6 +14,7 @@ const ANYWHERE = [
   "botinfo",
   "choose",
   "coinflip",
+  "colorpreview",
   "guide",
   "help",
   "Make it a quote",

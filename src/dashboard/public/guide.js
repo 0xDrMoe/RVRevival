@@ -102,7 +102,7 @@ const FEATURE_PARTS = [
         table: {
           head: ["Who", "Can use"],
           rows: [
-            ["**Everyone**", "`/guide` (or `/help`), `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` (or `/whois`) `/avatar` `/roleinfo`, `/botinfo` `/ping` `/vote`, `/coinflip` `/roll` `/choose` `/8ball`, `/rank`, `/leaderboard`, `/voicetime member` `top`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
+            ["**Everyone**", "`/guide` (or `/help`), `/dashboard`, `/country`, `/tag`, `/remind`, `/afk`, `/highlight`, `/serverinfo` `/userinfo` (or `/whois`) `/avatar` `/roleinfo`, `/botinfo` `/ping` `/vote`, `/coinflip` `/roll` `/choose` `/8ball`, `/colorpreview`, `/rank`, `/leaderboard`, `/voicetime member` `top`, `/birthday set` `remove` `show` `upcoming`, `/voice` in their own channel, the **Open a ticket** button and the role panel buttons."],
             ["**Mod role**", "`/warn` `/note` `/timeout` `/untimeout` `/kick` `/softban` `/ban` `/unban` `/purge`, `/massban` `/nuke`, `/modlogs` `/modstats` `/case view` `/case reason`, `/lock` `/unlock` `/slowmode` `/role` `/nick` `/massrole`, `/temprole`, `/quarantine add` `release` `list`, `/tags`, `/giveaway`, `/poll`, `/raid lockdown` `end` `status` `history`."],
             ["**Staff role**", "`/country-staff`."],
             ["**Ticket staff**", "`/tickets close` `add` `remove` `list`. That's the staff roles of the ticket's panel or type, the mod role, or anyone with Manage Threads."],
@@ -143,7 +143,7 @@ const FEATURE_PARTS = [
             ["**Durations**", "`30s`, `10m`, `2h`, `1d`, `2w`, or combined like `1h30m`. A bare number means minutes."],
             ["**User IDs**", "`/ban`, `/unban`, `/note` and `/modlogs` take a pasted user ID, so they work on people who left. Turn on *Developer Mode*, then right-click a user → *Copy User ID*."],
             ["**Reasons**", "Up to 512 characters. The member gets it by DM, so always give one."],
-            ["**Without a server**", "Added Rabble to your own account instead of a server? A few commands work anywhere, in DMs and in servers that don't have Rabble: `/remind` (your own list, always sent by DM), `/userinfo`, `/whois`, `/avatar`, `/timestamp`, `/time`, `/coinflip`, `/roll`, `/choose`, `/8ball`, `/guide`, `/help`, `/botinfo`, `/ping`, `/mydata` and the **Make it a quote** app (the card is posted but not saved). Everything else needs Rabble in the server."],
+            ["**Without a server**", "Added Rabble to your own account instead of a server? A few commands work anywhere, in DMs and in servers that don't have Rabble: `/remind` (your own list, always sent by DM), `/userinfo`, `/whois`, `/avatar`, `/timestamp`, `/time`, `/coinflip`, `/roll`, `/choose`, `/8ball`, `/colorpreview`, `/guide`, `/help`, `/botinfo`, `/ping`, `/mydata` and the **Make it a quote** app (the card is posted but not saved). Everything else needs Rabble in the server."],
           ],
         },
       },
@@ -523,6 +523,7 @@ const FEATURE_PARTS = [
           "**Threads or channels:** in the panel editor's *Where tickets go* step, each panel opens tickets as private threads in its channel, or as private channels of their own, like most big ticket bots. Channels go in the category you pick (empty: the panel channel's category); give the bot **Manage Channels** and **Manage Permissions** there. A category holds at most 50 channels.",
           "**When a ticket closes:** *delete it once the transcript is saved* (the default) or *keep it for staff*. Kept threads are locked and archived; kept channels are hidden from the member and can move to a closed tickets category. If the transcript can't be saved, the ticket is kept anyway.",
           "**Old closed tickets still in Discord?** The Tickets page shows how many, with a **Delete them** button. Their transcripts stay.",
+          "**Block list on the dashboard:** the Tickets page has a **Blocked from tickets** card under the list of tickets: who is blocked, by whom, when and why. It is the same list as `/tickets blocked`. People who can manage the server can block someone there by name or user ID (someone who left the server by user ID) and unblock them; dashboard viewers can read it.",
           "**Ticket log:** every ticket opened, closed, reopened, renamed, people added or removed and threads deleted is posted with who did it and when. That counts things done in Discord itself too (renaming or archiving the thread, mentioning someone into it). Without a ticket log channel it goes to the mod log. Each ticket's page on the dashboard shows its full history, even for kinds you switched off.",
           "Archiving a ticket's thread closes the ticket (with its transcript). With *keep it for staff*, unarchiving it reopens the ticket, unless the member has opened another one since. Give the bot **View Audit Log** so the log shows who renamed or archived a thread.",
           "One open ticket per member (across all panels), 50 per server. The staff roles are pinged when one opens, unless you switch that off. Roles that can't be pinged are added person by person (up to 25 people).",
@@ -985,6 +986,7 @@ const FEATURE_PARTS = [
           ["/color add name hex [gradient]", "Makes a new color role. **Color managers.**"],
           ["/color pack pack", "Adds a ready-made set, like Classic (41 colors) or Pastel. **Color managers.**"],
           ["/color panel channel", "Posts menus members pick their color from. It updates itself. **Color managers.**"],
+          ["/colorpreview color [gradient]", "Shows any color as a picture before anyone uses it: a swatch, and your name in it on dark and light chat. No roles involved, and it works anywhere."],
         ],
         steps: [
           "Move the bot's role above the roles that have their own colour (or give those roles no colour), since Discord shows the colour of a member's highest coloured role.",
@@ -999,6 +1001,7 @@ const FEATURE_PARTS = [
           "Gradient colors need Discord's enhanced role styles (boost level 2).",
           "Pasting several colors: one per line, like `Sky #4fc3f7`. A second hex code makes a gradient, and a line with only a hex code is named after the closest colour (like *Red*). Up to 25 at a time; nothing is made until every line is fine.",
           "Up to 100 colors and 5 panels per server. The picture leaves out characters its font can't draw, like emoji.",
+          "**Trying a color first:** `/colorpreview color:#ff8800` shows a swatch and your name in that color on Discord's dark and light backgrounds, and says how easily it reads on each. It takes a hex code, `255, 136, 0`, a name like `teal`, or `random`; add `gradient` for a two-color gradient. It never gives a role, and it also works in DMs and in servers without Rabble for people who added Rabble to their own account.",
         ],
       },
       {

@@ -84,7 +84,7 @@ import { CaseAction } from "../moderation/caseStore.js";
 import { GrowthStore } from "../members/growthStore.js";
 import { FEATURE_PAGES, featurePath } from "./public/features.js";
 import { MemberEventStore } from "../members/memberEventStore.js";
-import { TicketStore } from "../tickets/ticketStore.js";
+import { MAX_BLOCK_REASON_LENGTH, MAX_TICKET_BLOCKS, TicketStore } from "../tickets/ticketStore.js";
 import { buildStaffStats, STAFF_STATS_DAYS, StaffStatsStore } from "../stats/staffStats.js";
 import { SavedRoles, SavedRoleStore } from "../members/savedRoleStore.js";
 import { TempRoleStore } from "../tempRoles/tempRoleStore.js";
@@ -2179,6 +2179,104 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       // After a failure the rest wait for another click, so it doesn't spin.
       return { deleted, failed, remaining: failed > 0 ? 0 : tickets.countLeftOver(guildId), leftOver: tickets.countLeftOver(guildId) };
     });
+  });
+
+  // The ticket block list: members who can't open tickets, the same list as
+  // /tickets block, unblock and blocked. Anyone who can see the tickets can
+  // read it; blocking and unblocking need Manage Server. Like the tickets
+  // list it never waits for Discord: names not known yet come back in
+  // `unnamed` and the page asks /people for them.
+  const blockJson = (block, names = {}) => ({
+    userId: block.userId,
+    userName: names[block.userId] ?? null,
+    moderatorId: block.moderatorId,
+    moderatorName: names[block.moderatorId] ?? null,
+    reason: block.reason,
+    createdAt: block.createdAt,
+  });
+
+  app.get("/api/guilds/:id/tickets/blocks", async (request, reply) => {
+    const access = await requireGuild(request, reply);
+    if (!access) {
+      return reply;
+    }
+    const { guildId } = access;
+    const blocks = tickets.blocks(guildId, MAX_TICKET_BLOCKS);
+    const { names, missing } = knownNames(guildId, blocks.flatMap((block) => [block.userId, block.moderatorId]));
+    return { blocks: blocks.map((block) => blockJson(block, names)), total: tickets.countBlocks(guildId), max: MAX_TICKET_BLOCKS, unnamed: missing };
+  });
+
+  const blockLimit = { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } };
+
+  // Body: { userId, reason? }. The same rules as /tickets block: not
+  // yourself, not a bot, not someone blocked already, and no more than
+  // MAX_TICKET_BLOCKS. A ticket they already have open stays as it is.
+  app.post("/api/guilds/:id/tickets/blocks", blockLimit, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const body = request.body ?? {};
+    const userId = typeof body.userId === "string" ? body.userId.trim() : "";
+    if (!DISCORD_ID.test(userId)) {
+      return reply.code(400).send({ error: "bad-user", ...apiMessage("userIdNeeded") });
+    }
+    if (body.reason !== undefined && body.reason !== null && typeof body.reason !== "string") {
+      return reply.code(400).send({ error: "bad-reason", ...apiMessage("ticketBlockReasonLength", { max: MAX_BLOCK_REASON_LENGTH }) });
+    }
+    const reason = (body.reason ?? "").replace(/\s+/g, " ").trim() || null;
+    if (reason !== null && reason.length > MAX_BLOCK_REASON_LENGTH) {
+      return reply.code(400).send({ error: "bad-reason", ...apiMessage("ticketBlockReasonLength", { max: MAX_BLOCK_REASON_LENGTH }) });
+    }
+    if (userId === session.userId) {
+      return reply.code(400).send({ error: "block-self", ...apiMessage("ticketBlockSelf") });
+    }
+    if (tickets.blockOf(guildId, userId)) {
+      return reply.code(409).send({ error: "blocked-already", ...apiMessage("ticketBlockAlready") });
+    }
+    if (tickets.countBlocks(guildId) >= MAX_TICKET_BLOCKS) {
+      return reply.code(409).send({ error: "block-list-full", ...apiMessage("ticketBlockFull", { max: MAX_TICKET_BLOCKS }) });
+    }
+    // Someone who left can be blocked too (they may come back), but the ID
+    // has to be a real account, and not a bot.
+    const member = await discord.member(guildId, userId).catch(() => null);
+    const user = member?.user ?? (await discord.user(userId).catch(() => null));
+    if (!user) {
+      return reply.code(404).send({ error: "unknown-user", ...apiMessage("ticketBlockUnknown") });
+    }
+    if (user.bot) {
+      return reply.code(400).send({ error: "block-bot", ...apiMessage("ticketBlockBot") });
+    }
+    const block = tickets.block(guildId, userId, { moderatorId: session.userId, reason });
+    if (!block) {
+      // Blocked from Discord in the meantime.
+      return reply.code(409).send({ error: "blocked-already", ...apiMessage("ticketBlockAlready") });
+    }
+    const name = member?.nick ?? user.global_name ?? user.username ?? null;
+    rememberName(`${guildId}:${userId}`, name);
+    logger.info("Member blocked from tickets", { guildId, userId, moderatorId: session.userId, by: "dashboard" });
+    await logAction(guildId, session, `**Blocked from tickets:** <@${userId}>`, reason ? [`Reason: ${reason}`] : []);
+    const { names } = knownNames(guildId, [userId, session.userId]);
+    return { block: blockJson(block, { [session.userId]: session.username, ...names }), total: tickets.countBlocks(guildId), max: MAX_TICKET_BLOCKS };
+  });
+
+  app.delete("/api/guilds/:id/tickets/blocks/:user", blockLimit, async (request, reply) => {
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const { guildId, session } = access;
+    const userId = request.params.user;
+    if (!DISCORD_ID.test(userId)) {
+      return reply.code(400).send({ error: "bad-user", ...apiMessage("userIdNeeded") });
+    }
+    if (!tickets.unblock(guildId, userId)) {
+      return reply.code(404).send({ error: "not-blocked", ...apiMessage("ticketBlockNotBlocked") });
+    }
+    logger.info("Member unblocked from tickets", { guildId, userId, moderatorId: session.userId, by: "dashboard" });
+    await logAction(guildId, session, `**Unblocked from tickets:** <@${userId}>`);
+    return { ok: true, total: tickets.countBlocks(guildId), max: MAX_TICKET_BLOCKS };
   });
 
   // Headers for transcript pages: inline styles only, no scripts, images from

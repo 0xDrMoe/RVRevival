@@ -12781,6 +12781,203 @@ function ticketCleanupCard(guildId) {
   return { card: box, update };
 }
 
+// Names for a long list of people, asked for a batch at a time (the server
+// answers for a limited number per request).
+const PEOPLE_BATCH = 50;
+async function fillManyNames(guildId, list, ids = []) {
+  for (let start = 0; start < ids.length; start += PEOPLE_BATCH) {
+    await fillTicketNames(guildId, list, ids.slice(start, start + PEOPLE_BATCH));
+  }
+}
+
+const USER_ID_PATTERN = /^\d{17,20}$/;
+// How many people a name search offers to pick from.
+const BLOCK_MATCHES_SHOWN = 8;
+
+// The ticket block list: members who can't open tickets, the same list as
+// /tickets block, unblock and blocked. Everyone who sees the page can read
+// it; managers can block someone (by name or user ID) and unblock them. It
+// loads on its own, so the page never waits for it.
+function ticketBlockCard(guildId, canManage) {
+  const count = h("span", { class: "count-pill", hidden: true });
+  const list = h("ul", { class: "block-list" });
+  const empty = h("p", { class: "muted empty", hidden: true }, t("ticketBlocksEmpty"));
+  const status = h("p", { class: "help" }, t("loading"));
+  let total = 0;
+  let max = 0;
+
+  const who = h("input", { type: "search", class: "block-who", placeholder: t("ticketBlocksWho"), "aria-label": t("ticketBlocksWho"), maxLength: 32, required: true, autocomplete: "off" });
+  const reason = h("input", { type: "text", class: "block-reason", placeholder: t("ticketBlocksReason"), "aria-label": t("ticketBlocksReason"), maxLength: 200, autocomplete: "off" });
+  const submit = h("button", { class: "primary", type: "submit" }, icon("userX", "icon small"), h("span", {}, t("ticketBlocksAdd")));
+  const matches = h("div", { class: "block-matches", hidden: true });
+
+  const update = () => {
+    count.hidden = false;
+    count.textContent = t("ticketBlocksCount", { count: formatNumber(total), max: formatNumber(max) });
+    empty.hidden = list.children.length > 0;
+    submit.disabled = max > 0 && total >= max;
+    submit.title = submit.disabled ? t("ticketBlocksFull", { max: formatNumber(max) }) : "";
+  };
+  const clearMatches = () => {
+    matches.hidden = true;
+    matches.replaceChildren();
+  };
+
+  function row(block) {
+    const name = () => item.querySelector(".block-name").textContent;
+    const remove = canManage
+      ? h(
+          "button",
+          {
+            class: "ghost small",
+            type: "button",
+            onclick: async () => {
+              if (!confirm(t("ticketBlocksRemoveConfirm", { name: name() }))) {
+                return;
+              }
+              setBusy(remove, true);
+              try {
+                const result = await api(`/api/guilds/${guildId}/tickets/blocks/${block.userId}`, { method: "DELETE" });
+                toast(t("ticketBlocksRemoved", { name: name() }));
+                item.remove();
+                total = result.total;
+                max = result.max;
+                update();
+              } catch (error) {
+                failed(error);
+                setBusy(remove, false);
+              }
+            },
+          },
+          t("ticketBlocksRemove"),
+        )
+      : null;
+    const item = h(
+      "li",
+      { class: "block-row", "data-user": block.userId },
+      h(
+        "div",
+        { class: "block-who-cell" },
+        h("a", { class: "block-name", href: memberLink(guildId, block.userId), "data-person": block.userName ? null : block.userId }, block.userName ?? block.userId),
+        h("span", { class: "block-id muted" }, block.userId),
+      ),
+      h(
+        "div",
+        { class: "block-meta" },
+        block.reason ? h("p", { class: "block-reason-text" }, block.reason) : null,
+        h(
+          "span",
+          { class: "muted" },
+          t("ticketBlocksBy"),
+          " ",
+          h("span", { "data-person": block.moderatorName ? null : block.moderatorId }, block.moderatorName ?? block.moderatorId),
+          " · ",
+          formatDate(block.createdAt),
+        ),
+      ),
+      remove,
+    );
+    return item;
+  }
+
+  async function block(userId, button) {
+    setBusy(button, true);
+    try {
+      const result = await api(`/api/guilds/${guildId}/tickets/blocks`, { method: "POST", body: { userId, reason: reason.value.trim() || null } });
+      list.prepend(row(result.block));
+      total = result.total;
+      max = result.max;
+      update();
+      toast(t("ticketBlocksAdded", { name: result.block.userName ?? userId }));
+      who.value = "";
+      reason.value = "";
+      clearMatches();
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(button, false);
+    }
+  }
+
+  // A user ID is blocked straight away; a name is looked up first, and the
+  // manager picks who they meant.
+  async function find() {
+    const typed = who.value.trim();
+    clearMatches();
+    if (!typed) {
+      return;
+    }
+    if (USER_ID_PATTERN.test(typed)) {
+      await block(typed, submit);
+      return;
+    }
+    setBusy(submit, true);
+    try {
+      const { members } = await api(`/api/guilds/${guildId}/members?q=${encodeURIComponent(typed)}`);
+      const people = members.filter((member) => !member.bot).slice(0, BLOCK_MATCHES_SHOWN);
+      matches.hidden = false;
+      if (people.length === 0) {
+        matches.replaceChildren(h("p", { class: "help" }, t("ticketBlocksNoMatch")));
+        return;
+      }
+      matches.replaceChildren(
+        h("p", { class: "help" }, t("ticketBlocksPick")),
+        h(
+          "div",
+          { class: "block-picks" },
+          people.map((member) => {
+            const blocked = Boolean(list.querySelector(`[data-user="${member.id}"]`));
+            const pick = h(
+              "button",
+              { class: "ghost block-pick", type: "button", disabled: blocked, onclick: () => block(member.id, pick) },
+              h("strong", {}, member.displayName),
+              h("span", { class: "muted" }, blocked ? t("ticketBlocksAlready") : `@${member.username}`),
+            );
+            return pick;
+          }),
+        ),
+      );
+    } catch (error) {
+      failed(error);
+    } finally {
+      setBusy(submit, false);
+    }
+  }
+
+  const form = canManage
+    ? h(
+        "form",
+        {
+          class: "block-form",
+          onsubmit: (event) => {
+            event.preventDefault();
+            find();
+          },
+        },
+        who,
+        reason,
+        submit,
+      )
+    : null;
+  const box = card(t("ticketBlocksTitle"), "userX", "red", h("p", { class: "help" }, t(canManage ? "ticketBlocksHelp" : "ticketBlocksHelpView")), form, form ? matches : null, status, empty, list);
+  box.classList.add("block-card");
+  box.querySelector(".card-title")?.append(count);
+
+  api(`/api/guilds/${guildId}/tickets/blocks`)
+    .then((result) => {
+      status.hidden = true;
+      total = result.total;
+      max = result.max;
+      list.replaceChildren(...result.blocks.map(row));
+      update();
+      fillManyNames(guildId, list, result.unnamed).catch(() => {});
+    })
+    .catch(() => {
+      status.textContent = t("ticketBlocksLoadFailed");
+    });
+  return box;
+}
+
 const ticketsUrl = (guildId, status, userId, before) => {
   const params = new URLSearchParams({ status });
   if (userId) {
@@ -12918,6 +13115,7 @@ async function showTicketList(guildId, data, query, firstPage) {
       canManageGuild(data) && data.settings ? onlyIn("setup", ticketSupportCard(guildId, data)) : null,
       cleanup?.card ? onlyIn("setup", cleanup.card) : null,
       inList(card(t("page_tickets"), "ticket", "cyan", toolbar, notice, h("div", { class: "tk-table" }, head, list), empty, h("div", { class: "tk-foot" }, summary, more))),
+      inList(ticketBlockCard(guildId, canManageGuild(data))),
     ),
   );
   views?.apply();

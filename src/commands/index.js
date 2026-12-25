@@ -50,6 +50,7 @@ import { createInfoCommands } from "./infoCommands.js";
 import { createMessageSearch } from "../moderation/messageSearch.js";
 import { createVoiceTimeCommand } from "./voiceTime.js";
 import { createBotInfoCommands } from "./botInfo.js";
+import { createColorPreviewCommand } from "./colorPreview.js";
 import { createFunCommands } from "./fun.js";
 import { createEmbedCommand } from "./embed.js";
 import { createMassRoleCommand } from "./massRole.js";
@@ -236,6 +237,7 @@ export function createCommands({
     ...infoCommands,
     ...createBotInfoCommands({ guildSettings, forcedLanguage, dashboardUrl, commandCount: () => commands.filter((command) => !command.devOnly && (!command.data.type || command.data.type === 1)).length }),
     ...createFunCommands({ forcedLanguage }),
+    createColorPreviewCommand({ forcedLanguage, logger }),
     createStickyCommand({ store: stickyStore, stickies, forcedLanguage }),
     createHighlightCommand({ store: highlightStore, highlights, forcedLanguage }),
     createMediaOnlyCommand({ guildSettings, forcedLanguage }),
