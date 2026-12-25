@@ -4096,5 +4096,7 @@
   "boardArchiveTitle": "الأشهر الماضية",
   "boardArchiveHelp": "في بداية كل شهر يُحفظ هنا للأبد أكثر 10 أعضاء كسبوا XP في الشهر السابق. اللوحات الأخرى لا تعود إلا 90 يومًا.",
   "boardArchiveEmpty": "لا شيء محفوظ بعد. يُحفظ أول شهر عند انتهائه.",
-  "boardArchiveXp": "{xp} XP"
+  "boardArchiveXp": "{xp} XP",
+  "planPerkPriority": "دعم ذو أولوية: من لديهم Pro يحصلون على رتبة داعم في خادم الدعم ويُرَدّ عليهم أولًا.",
+  "planComparePriority": "دعم ذو أولوية"
 }

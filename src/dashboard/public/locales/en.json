@@ -4096,5 +4096,7 @@
   "boardArchiveTitle": "Past months",
   "boardArchiveHelp": "At the start of each month, the 10 members who earned the most XP the month before are saved here for good. The other boards only reach back 90 days.",
   "boardArchiveEmpty": "Nothing saved yet. The first month is saved when it ends.",
-  "boardArchiveXp": "{xp} XP"
+  "boardArchiveXp": "{xp} XP",
+  "planPerkPriority": "Priority support: people with Pro get a supporter role in the support server and are answered first.",
+  "planComparePriority": "Priority support"
 }

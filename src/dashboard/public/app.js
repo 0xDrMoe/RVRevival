@@ -2571,6 +2571,21 @@ function botComparison() {
   );
 }
 
+// Shows `element` once the public stats say there is a support server
+// (SUPPORT_INVITE_URL). Priority support is only promised where people with
+// Pro can be answered: there they get the supporter role.
+function whenSupportServer(element) {
+  element.hidden = true;
+  footerStats ??= loadPublicStats().catch(() => null);
+  footerStats.then((stats) => {
+    element.hidden = !stats?.supportServer;
+  });
+  return element;
+}
+
+// "Priority support" among Pro's selling points, with the way to the support server.
+const prioritySupportPerk = () => whenSupportServer(h("li", {}, t("planPerkPriority"), " ", h("a", { href: "/discord", rel: "noopener" }, t("footerSupportServer"))));
+
 // The Free vs Pro table: what both plans share, then every limit by group.
 function planComparison(prices) {
   const yes = () => h("span", { class: "plan-yes" }, icon("check", "icon small"), h("span", { class: "visually-hidden" }, t("planCompareYes")));
@@ -2603,6 +2618,7 @@ function planComparison(prices) {
         row(t("planComparePriceRow"), t("planCompareFreePrice"), fromPrice),
         row(t("planCompareFeatures"), yes(), yes()),
         row(t("planCompareExtras"), h("span", { class: "compare-mark unknown" }, "—", h("span", { class: "visually-hidden" }, t("planCompareNo"))), yes()),
+        whenSupportServer(row(t("planComparePriority"), h("span", { class: "compare-mark unknown" }, "—", h("span", { class: "visually-hidden" }, t("planCompareNo"))), yes())),
         row(t("planCompareSafety"), t("planCompareSame"), t("planCompareSame")),
         row(t("planCompareAds"), yes(), yes()),
         ...(first ? groupRows(first) : []),
@@ -4577,6 +4593,6 @@ export {
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
   INCIDENT_STAGES, INCIDENT_TONES, incidentBadge, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText, incidentWhen, initials, isMac,
   landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
-  permissionCheck, pickOne, planLimit, presetName, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
+  permissionCheck, pickOne, planLimit, presetName, prioritySupportPerk, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
   searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, warnChannelName, warnPermissionName,
 };
