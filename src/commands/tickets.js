@@ -115,6 +115,7 @@ import {
   ticketPanels,
 } from "../tickets/panels.js";
 import { normalizeLook } from "../tickets/panel.js";
+import { MAX_BLOCK_REASON_LENGTH, MAX_TICKET_BLOCKS } from "../tickets/ticketStore.js";
 import { idleStep, MAX_AUTO_CLOSE_HOURS, normalizeTicketSupport, warningHours } from "../tickets/support.js";
 import { findCategory, MAX_QUESTION_FILES, MAX_SHOWN_CHOICES, subjectFromAnswers } from "../tickets/categories.js";
 import { createReplyPinger } from "../tickets/replyPing.js";
@@ -170,9 +171,8 @@ const EXPECTED_CHANGE_MS = 30_000;
 const sleepFor = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // /tickets block: how long the reason may be, and how many members a server
-// can keep blocked.
-export const MAX_BLOCK_REASON_LENGTH = 200;
-export const MAX_TICKET_BLOCKS = 500;
+// can keep blocked (shared with the dashboard's Tickets page).
+export { MAX_BLOCK_REASON_LENGTH, MAX_TICKET_BLOCKS };
 
 export function buildTicketsCommandData() {
   const command = new SlashCommandBuilder()

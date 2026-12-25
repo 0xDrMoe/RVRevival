@@ -10,6 +10,7 @@
 //
 //   /coinflip /roll /choose /8ball   games
 //   /timestamp /time                 times and time zones
+//   /colorpreview                    a color as a picture (no roles involved)
 //   /remind                          reminders, by DM outside a Rabble server
 //   /userinfo /whois /avatar         about an account
 //   /guide /help /botinfo /ping      about Rabble

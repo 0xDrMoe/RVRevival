@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.60.0",
+    version: "3.61.0",
     date: "2026-12-25",
     changes: [
       {
@@ -30,6 +30,20 @@ export const CHANGELOG = [
       {
         title: "Changed",
         items: ["Rabble news by DM is unchanged: it is still off unless you turn it on."],
+      },
+    ],
+  },
+  {
+    version: "3.60.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Ticket block list on the dashboard**: the Tickets page shows who can't open tickets, with who blocked them, when and why. People who can manage the server can block a member by name or user ID and unblock them there. It is the same list as `/tickets block`.",
+          "`/colorpreview`: shows any color as a picture, with a swatch and your name in it on dark and light chat, plus its hex, RGB and HSL values and how easily it reads. Takes a hex code, an RGB value, a color name or `random`, and a second color for a gradient.",
+          "`/colorpreview` works anywhere, including DMs and servers that don't have Rabble, for people who added Rabble to their own account.",
+        ],
       },
     ],
   },
