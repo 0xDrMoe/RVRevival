@@ -12,6 +12,8 @@ export const ProFeature = Object.freeze({
   LYRICS: "lyrics", // /music lyrics
   LEVEL_CURVE: "levelCurve", // a level formula of the server's own
   FORM_FEEDS: "formFeeds", // Google Forms answers posted in a channel
+  STAFF_STATS: "staffStats", // the Staff statistics page
+  QUOTE_GIF: "quoteGif", // To GIF on a quote card
 });
 export const PRO_FEATURES = Object.freeze(Object.values(ProFeature));
 

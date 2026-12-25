@@ -4088,7 +4088,9 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "Questo fa parte di Pro. Prendi Pro, o inizia la prova gratuita nella Panoramica, per attivarlo.",
-  "planCompareExtras": "Extra: musica 24/7, filtri musicali, testi, la tua curva dei livelli, feed dei moduli",
+  "planCompareExtras": "Extra: musica 24/7, filtri musicali, testi, la tua curva dei livelli, feed dei moduli, statistiche dello staff, In GIF",
   "planCompareNo": "Non incluso",
-  "proOnlyHint": "Fa parte di Pro."
+  "proOnlyHint": "Fa parte di Pro.",
+  "proLockedTitle": "Questa pagina fa parte di Pro",
+  "proLockedStaffStats": "Le statistiche dello staff mostrano cosa ha fatto ogni membro dello staff: ticket presi e chiusi, azioni di moderazione, segnalazioni e ricorsi, su qualsiasi periodo. Casi, log e trascrizioni restano gratuiti."
 }

@@ -181,7 +181,7 @@ import { registerNewsRoutes } from "./routes/news.js";
 import { registerSecretRoutes } from "./routes/secrets.js";
 import { registerStickyRoutes } from "./routes/stickies.js";
 import { FORM_HOOK_PREFIX, registerFormRoutes } from "./routes/forms.js";
-import { PRO_FEATURES } from "./public/proFeatures.js";
+import { PRO_FEATURES, ProFeature } from "./public/proFeatures.js";
 import { registerBillingRoutes, STRIPE_HOOK_PATH } from "./routes/billing.js";
 import { DBL_HOOK_PATH, registerVoteRoutes, TOPGG_HOOK_PATH } from "./routes/votes.js";
 import { VoteStore } from "../stats/votes.js";
@@ -2129,6 +2129,9 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       return reply;
     }
     const { guildId } = access;
+    if (!hasFeature(guildId, ProFeature.STAFF_STATS)) {
+      return reply.code(403).send({ error: "pro-feature", ...apiMessage("proFeature") });
+    }
     const days = Number.parseInt(request.query?.days ?? String(STATS_DAYS), 10);
     if (!STAFF_STATS_DAYS.includes(days)) {
       return reply.code(400).send({ error: "bad-days", ...apiMessage("pickDays", { days: STAFF_STATS_DAYS.join(", ") }) });

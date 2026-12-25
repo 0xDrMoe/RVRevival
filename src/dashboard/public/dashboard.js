@@ -13992,7 +13992,13 @@ export async function showStaffStats(guildId) {
   const query = new URLSearchParams(location.search);
   const asked = Number.parseInt(query.get("days") ?? "30", 10);
   const days = STAFF_STATS_RANGES.includes(asked) ? asked : 30;
-  const [data, stats] = await Promise.all([loadGuild(guildId), api(`/api/guilds/${guildId}/staff-stats?days=${days}&tz=${new Date().getTimezoneOffset()}`)]);
+  const data = await loadGuild(guildId);
+  // Staff statistics come with Pro: without it the page says so and asks for nothing.
+  if (data?.plan?.features?.includes("staffStats") === false) {
+    show(guildLayout(data, "staff", pageHero("staff", t("staffIntro"), data), card(t("proLockedTitle"), "sparkles", "purple", h("p", {}, t("proLockedStaffStats")), proHint(data, "staffStats"))));
+    return;
+  }
+  const stats = await api(`/api/guilds/${guildId}/staff-stats?days=${days}&tz=${new Date().getTimezoneOffset()}`);
   const range = segmented(
     t("staffRange"),
     STAFF_STATS_RANGES.map((value) => ({ value, text: t(`ticketsStaffRange_${value}`) })),

@@ -21,7 +21,8 @@ import { accentColor, withBrandFooter } from "../branding/branding.js";
 import { BRAND_COLOR } from "../guilds/guildJoin.js";
 import { canFeature, emojiMatches } from "../community/starboard.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
-import { limitValues, Plan, planOf } from "../plans/plans.js";
+import { ProFeature } from "../dashboard/public/proFeatures.js";
+import { hasFeature, limitValues, Plan, planOf } from "../plans/plans.js";
 import { result, Status } from "../logs/actionLog.js";
 import { moderatorRoleIds } from "../moderation/checks.js";
 import { derivedSetting, Setting } from "../settings/guildSettings.js";
@@ -705,6 +706,9 @@ export function createQuotes({ guildSettings, store, logger, forcedLanguage, now
     }
     if (!canShowIn(quote, interaction.channel, guild)) {
       return answer(interaction, Status.REFUSED, "quoteGifHere");
+    }
+    if (!hasFeature(guild.id, ProFeature.QUOTE_GIF)) {
+      return answer(interaction, Status.REFUSED, "proFeatureOnly", { feature: translate(languageOf(interaction), "proFeature_quoteGif") });
     }
     const member = await guild.members.fetch(quote.authorId).catch(() => null);
     const user = member?.user ?? (await guild.client.users.fetch(quote.authorId).catch(() => null));

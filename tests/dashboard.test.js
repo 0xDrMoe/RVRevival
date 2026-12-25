@@ -1360,6 +1360,11 @@ describe("dashboard", () => {
     const STAFF_ID = "300000000000000009";
     const DAY = 24 * 60 * 60 * 1000;
     const ticketStore = new TicketStore(db);
+    // Staff statistics come with Pro: refused on a free server that doesn't keep them from before.
+    const locked = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/staff-stats`, cookies: await login() });
+    expect(locked.statusCode).toBe(403);
+    expect(locked.json()).toMatchObject({ error: "pro-feature", key: "api_proFeature" });
+    db.prepare("INSERT INTO kept_features (guild_id, feature, at) VALUES (?, 'staffStats', 1)").run(GUILD_ID);
     const now = Date.now();
     const recent = ticketStore.open({ guildId: GUILD_ID, userId: "300000000000000201", subject: "New", createdAt: now - 60_000 });
     ticketStore.claim(recent.id, STAFF_ID, now - 30_000);

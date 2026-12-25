@@ -4088,7 +4088,9 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "This comes with Pro. Get Pro, or start the free trial on the Overview, to turn it on.",
-  "planCompareExtras": "Extras: 24/7 music, music filters, lyrics, your own level curve, form feeds",
+  "planCompareExtras": "Extras: 24/7 music, music filters, lyrics, your own level curve, form feeds, staff statistics, To GIF",
   "planCompareNo": "Not included",
-  "proOnlyHint": "Comes with Pro."
+  "proOnlyHint": "Comes with Pro.",
+  "proLockedTitle": "This page comes with Pro",
+  "proLockedStaffStats": "Staff statistics show what each staff member did: tickets claimed and closed, moderation actions, reports and appeals, over any stretch of time. Cases, logs and transcripts stay free."
 }

@@ -4088,7 +4088,9 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "Isto vem com o Pro. Obtenha o Pro, ou comece o teste grátis na Visão geral, para ativar.",
-  "planCompareExtras": "Extras: música 24/7, filtros de música, letras, sua própria curva de níveis, feeds de formulários",
+  "planCompareExtras": "Extras: música 24/7, filtros de música, letras, sua própria curva de níveis, feeds de formulários, estatísticas da equipe, Para GIF",
   "planCompareNo": "Não incluído",
-  "proOnlyHint": "Vem com o Pro."
+  "proOnlyHint": "Vem com o Pro.",
+  "proLockedTitle": "Esta página vem com o Pro",
+  "proLockedStaffStats": "As estatísticas da equipe mostram o que cada membro da equipe fez: tickets assumidos e fechados, ações de moderação, denúncias e apelações, em qualquer período. Casos, registros e transcrições continuam grátis."
 }

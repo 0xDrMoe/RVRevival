@@ -4088,7 +4088,9 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "Das gehört zu Pro. Hol dir Pro oder starte die kostenlose Testphase in der Übersicht, um es einzuschalten.",
-  "planCompareExtras": "Extras: 24/7-Musik, Musikfilter, Songtexte, eigene Levelkurve, Formular-Feeds",
+  "planCompareExtras": "Extras: 24/7-Musik, Musikfilter, Songtexte, eigene Levelkurve, Formular-Feeds, Team-Statistik, Als GIF",
   "planCompareNo": "Nicht enthalten",
-  "proOnlyHint": "Gehört zu Pro."
+  "proOnlyHint": "Gehört zu Pro.",
+  "proLockedTitle": "Diese Seite gehört zu Pro",
+  "proLockedStaffStats": "Die Team-Statistik zeigt, was jedes Teammitglied getan hat: übernommene und geschlossene Tickets, Moderationsaktionen, Meldungen und Einsprüche, über jeden Zeitraum. Fälle, Logs und Transkripte bleiben kostenlos."
 }

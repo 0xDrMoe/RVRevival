@@ -49,6 +49,8 @@ describe("Pro features", () => {
       [guild(1), "music247"],
       [guild(2), "lyrics"],
       [guild(2), "musicFilters"],
+      [guild(2), "quoteGif"],
+      [guild(2), "staffStats"],
     ]);
     const plans = new PlanStore(db);
     usePlanStore(plans);
@@ -60,7 +62,7 @@ describe("Pro features", () => {
     plans.grant(guild(2), Plan.PRO);
     expect(PRO_FEATURES.every((feature) => hasFeature(guild(2), feature))).toBe(true);
     plans.grant(guild(2), Plan.FREE);
-    expect(PRO_FEATURES.filter((feature) => hasFeature(guild(2), feature))).toEqual(["musicFilters", "lyrics"]);
+    expect(PRO_FEATURES.filter((feature) => hasFeature(guild(2), feature))).toEqual(["musicFilters", "lyrics", "staffStats", "quoteGif"]);
     closeDatabase(db);
   });
 
