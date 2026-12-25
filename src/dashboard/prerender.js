@@ -263,6 +263,15 @@ function status() {
   ].join("");
 }
 
+// /news: what the page is for (the posts themselves are read from the database by the page).
+function news() {
+  return [
+    tag("h1", `${SITE_NAME} news`),
+    tag("p", "New features, changes and announcements from the Rabble team, newest first. Every release is also listed in the changelog."),
+    tag("p", `${link("/", SITE_NAME)} · ${link("/changelog", "Changelog")} · ${link("/status", "Status")}`),
+  ].join("");
+}
+
 // /features: every feature page, with what it covers.
 function features() {
   return [
@@ -313,6 +322,8 @@ export function pageBody(meta, search = "") {
               ? partners()
               : path === "/status"
                 ? status()
+                : path === "/news"
+                  ? news()
                 : path === "/features"
                   ? features()
                   : meta.feature

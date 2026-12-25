@@ -6,7 +6,7 @@ import { AccountPrefStore } from "../src/members/accountPrefs.js";
 import { createPersonalData } from "../src/members/personalData.js";
 import { createNewsButtons, newsButton } from "../src/news/newsButtons.js";
 import { createNewsSender, newsMessage } from "../src/news/newsSender.js";
-import { MAX_NEWS_BODY, NEWS_GAP_MS, newsLink, NewsStatus, NewsStore } from "../src/news/newsStore.js";
+import { MAX_NEWS_BODY, NEWS_GAP_MS, newsLink, NewsStatus, NewsStore, publicPost } from "../src/news/newsStore.js";
 import { closeDatabase, openDatabase } from "../src/storage/database.js";
 import { discordError, fakeLogger } from "./helpers/fakes.js";
 import { OTHER, proDashboard, USER } from "./helpers/proDashboard.js";
@@ -114,6 +114,39 @@ describe("news posts", () => {
     expect(store.cancel(post.id)).toBe(false);
     expect(store.nextAllowedAt()).toBe(0);
     expect(store.next()).toBeNull();
+  });
+});
+
+describe("news on the site", () => {
+  it("shows a site post at once, without a DM, and never a test", () => {
+    const store = new NewsStore();
+    const siteOnly = store.queue({ title: "Site", body: "B", createdBy: A, site: true, dm: false });
+    expect(siteOnly).toMatchObject({ site: true, dm: false, status: NewsStatus.SENT, audience: 0 });
+    // Nothing for the bot to send, and it doesn't use up the day's DM.
+    expect(store.next()).toBeNull();
+    expect(store.nextAllowedAt()).toBe(0);
+    const test = store.queue({ title: "Test", body: "B", onlyUser: A, createdBy: A, site: true });
+    expect(test.site).toBe(false);
+    const both = store.queue({ title: "Both", body: "B", link: "https://rabble.bot/news", createdBy: A, audience: 3, site: true });
+    expect(both).toMatchObject({ site: true, dm: true, status: NewsStatus.QUEUED });
+    expect(store.published().map((post) => post.title)).toEqual(["Both", "Site"]);
+    expect(publicPost(both)).toEqual({ id: both.id, title: "Both", body: "B", link: "https://rabble.bot/news", at: both.createdAt });
+  });
+
+  it("takes a post off the site and puts it back, but never a test", () => {
+    const store = new NewsStore();
+    const post = store.queue({ title: "T", body: "B", createdBy: A, dm: false, site: true });
+    const test = store.queue({ title: "T", body: "B", onlyUser: A, createdBy: A });
+    expect(store.setSite(post.id, false)).toBe(true);
+    expect(store.published()).toEqual([]);
+    expect(store.setSite(post.id, true)).toBe(true);
+    expect(store.published()).toHaveLength(1);
+    expect(store.setSite(test.id, true)).toBe(false);
+    expect(store.setSite(999, true)).toBe(false);
+    // Stopping the DM of a post leaves it on the site.
+    const both = store.queue({ title: "Both", body: "B", createdBy: A, audience: 1, site: true });
+    store.cancel(both.id);
+    expect(store.published().map((entry) => entry.id)).toContain(both.id);
   });
 });
 
@@ -226,6 +259,7 @@ describe("news on the dashboard", () => {
     const routes = [
       ["GET", "/api/dev/news"],
       ["POST", "/api/dev/news"],
+      ["PATCH", "/api/dev/news/1"],
       ["DELETE", "/api/dev/news/1"],
     ];
     for (const [method, url] of routes) {
@@ -271,5 +305,36 @@ describe("news on the dashboard", () => {
     expect((await send(cookies, "POST", "/api/dev/news", { ...post, test: true })).statusCode).toBe(200);
     const actions = (await send(cookies, "GET", "/api/dev/actions")).json().actions.filter((action) => action.action === "news");
     expect(actions.map((action) => action.details.what).sort()).toEqual(["cancel", "send", "test", "test"]);
+  });
+
+  it("puts news on the site for everyone, with or without a DM", async () => {
+    dashboard = await proDashboard({ developerIds: [USER] });
+    const { send, login, db } = dashboard;
+    const cookies = await login();
+    // The public list needs no login and starts empty.
+    expect((await send({}, "GET", "/api/public/news")).json()).toEqual({ posts: [] });
+    expect((await send(cookies, "POST", "/api/dev/news", { ...post, site: false, dm: false })).json().error).toBe("nowhere");
+    // Site only: nobody needs to have asked for DMs, and it doesn't wait behind a DM.
+    const first = (await send(cookies, "POST", "/api/dev/news", { ...post, dm: false })).json();
+    expect(first.post).toMatchObject({ site: true, dm: false, status: "sent", audience: 0 });
+    const second = (await send(cookies, "POST", "/api/dev/news", { ...post, title: "Second", dm: false })).json();
+    expect(second.post.site).toBe(true);
+    const shown = (await send({}, "GET", "/api/public/news")).json().posts;
+    expect(shown.map((entry) => entry.title)).toEqual(["Second", "Hello"]);
+    // Only what the public may read.
+    expect(Object.keys(shown[0]).sort()).toEqual(["at", "body", "id", "link", "title"]);
+    expect(JSON.stringify(shown)).not.toContain(USER);
+    // A test never reaches the site.
+    await send(cookies, "POST", "/api/dev/news", { ...post, title: "Only me", test: true, site: true });
+    expect((await send({}, "GET", "/api/public/news")).json().posts).toHaveLength(2);
+
+    expect((await send(cookies, "PATCH", `/api/dev/news/${first.post.id}`, { site: "no" })).statusCode).toBe(400);
+    expect((await send(cookies, "PATCH", "/api/dev/news/999", { site: false })).statusCode).toBe(404);
+    const hidden = (await send(cookies, "PATCH", `/api/dev/news/${first.post.id}`, { site: false })).json();
+    expect(hidden.post.site).toBe(false);
+    expect((await send({}, "GET", "/api/public/news")).json().posts.map((entry) => entry.title)).toEqual(["Second"]);
+    expect(new NewsStore(db).published()).toHaveLength(1);
+    // The master dashboard counts it.
+    expect((await send(cookies, "GET", "/api/dev/overview")).json().news).toMatchObject({ onSite: 1, subscribers: 0, sending: true });
   });
 });

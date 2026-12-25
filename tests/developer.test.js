@@ -431,6 +431,7 @@ describe("the Developer section of the dashboard", () => {
     const overview = (await get(cookies, "/api/dev/overview")).json();
     expect(overview).toMatchObject({ servers: 3, members: 325, joined7d: 1, joined30d: 2, featureUse: [{ id: "automod", count: 1 }] });
     expect(overview.commands.total).toBe(1);
+    expect(overview).toMatchObject({ proServers: 0, pendingRequests: 0, incidents: [], news: { subscribers: 0, onSite: 0, sending: false, latest: [] } });
     expect(overview.bot.fresh).toBe(true);
     expect(overview.stats.online).toBe(true);
     expect(overview.dashboard.memory.rss).toBeGreaterThan(0);

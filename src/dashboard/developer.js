@@ -1,8 +1,9 @@
 // The dashboard's Developer section, for the people who run the bot itself,
 // never for server staff:
 //
-//   GET  /api/dev/overview               bot-wide numbers: servers, members, uptime, ping,
-//                                        commands, errors, memory, shards, the last dev actions
+//   GET  /api/dev/overview               bot-wide numbers: servers, members, Pro servers, uptime,
+//                                        ping, commands, errors, memory, shards, incidents, news,
+//                                        the last dev actions
 //   GET  /api/dev/guilds                 every server the bot is in: owner, members, when
 //                                        it joined, features on, commands run
 //   POST /api/dev/guilds/:id/invite      an invite to that server (the server's own vanity
@@ -305,7 +306,7 @@ async function eachLimited(items, limit, work) {
 
 // Registers the /api/dev routes. `requireSession` is app.js's (401 without a
 // login). `developers` from createDeveloperCheck.
-export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, logger }) {
+export function registerDeveloperRoutes(app, { db, discord, guildSettings, developers, requireSession, botStats, commandUsage, serverGrowth, feeds, devActions, incidents, plans, applications, news = null, accountPrefs = null, logger }) {
   const health = new BotHealthStore(db);
   const errorGroups = new ErrorGroupStore(db);
   const ownerNames = new Map();
@@ -399,6 +400,23 @@ export function registerDeveloperRoutes(app, { db, discord, guildSettings, devel
       members: guilds.reduce((sum, guild) => sum + (guild.memberCount ?? 0), 0),
       joined7d: joined(7),
       joined30d: joined(30),
+      // Servers on Pro, however they got it (bought, trial or given).
+      proServers: guilds.filter((guild) => guild.plan === "pro").length,
+      // Free Pro requests nobody has answered yet.
+      pendingRequests: applications ? applications.pending().length : 0,
+      // Rabble news: who asked for DMs, what is on the site, the latest posts (news/newsStore.js).
+      news: news
+        ? {
+            subscribers: accountPrefs ? accountPrefs.newsCount() : 0,
+            onSite: news.published().length,
+            sending: Boolean(news.next()),
+            latest: news
+              .list(8)
+              .filter((post) => post.onlyUser === null)
+              .slice(0, 3)
+              .map(({ id, title, status, site, dm, sent, audience, createdAt }) => ({ id, title, status, site, dm, sent, audience, createdAt })),
+          }
+        : null,
       biggest: [...guilds].sort((a, b) => (b.memberCount ?? 0) - (a.memberCount ?? 0)).slice(0, 5).map(({ id, name, icon, memberCount }) => ({ id, name, icon, memberCount })),
       featureUse: [...features.entries()].sort((a, b) => b[1] - a[1]).map(([id, count]) => ({ id, count })),
       commands: commandUsage.overall({ days: 30, limit: 10 }),

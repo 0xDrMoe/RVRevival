@@ -194,6 +194,11 @@ const PUBLIC_PAGES = {
     heading: `${SITE_NAME} status`,
     description: "Is Rabble online right now? Live bot status, ping and uptime for each of the last 30 days.",
   },
+  "/news": {
+    title: `News · ${SITE_NAME}`,
+    heading: `${SITE_NAME} news`,
+    description: "News from the Rabble team: new features, changes and announcements for every server that uses the all-in-one Discord bot.",
+  },
   "/changelog": {
     title: `Changelog · ${SITE_NAME}`,
     heading: `${SITE_NAME} changelog`,

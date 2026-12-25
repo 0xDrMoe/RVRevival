@@ -15474,3 +15474,489 @@ dialog.quick-setup {
 .dev-news-count {
   font-size: 0.9rem;
 }
+
+/* --- Master dashboard (/dev): status line, needs attention, sections ------------- */
+
+/* One line that answers "is anything wrong?", with the things to do beside it. */
+.dev-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--summary) 40%, var(--border));
+  background: color-mix(in srgb, var(--summary) 9%, var(--surface));
+}
+
+.dev-summary.up {
+  --summary: #10b981;
+}
+
+.dev-summary.warn {
+  --summary: #f59e0b;
+}
+
+.dev-summary.down {
+  --summary: #ef4444;
+}
+
+.dev-summary-text {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 16em;
+  min-width: 0;
+}
+
+.dev-summary-text strong {
+  font-size: 1.1rem;
+}
+
+.dev-summary-text .muted {
+  font-size: 0.85rem;
+}
+
+.dev-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dev-attention {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-attention-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--tone);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.dev-attention-item > .icon {
+  flex: none;
+  color: var(--tone);
+}
+
+.dev-attention-item .grow {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dev-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dev-jump .chip-button {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.dev-jump .chip-button:hover,
+.dev-jump .chip-button:focus-visible {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.dev-section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  scroll-margin-top: 80px;
+}
+
+.dev-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-top: 6px;
+}
+
+.dev-section-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.dev-section-head p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.dev-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+
+.dev-grid.wide {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr));
+}
+
+.dev-grid > .card,
+.dev-grid > .dev-requests > .card {
+  margin: 0;
+  min-width: 0;
+}
+
+.dev-grid .dev-requests {
+  margin: 0;
+  min-width: 0;
+}
+
+/* The bot and the dashboard, side by side. */
+.dev-process {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 4px 28px;
+}
+
+.dev-process .dev-subtitle {
+  margin-top: 0;
+}
+
+.dev-process .dev-kv {
+  grid-template-columns: minmax(6em, 9em) minmax(0, 1fr);
+}
+
+.dev-fold {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+
+.dev-fold > summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.dev-fold > summary:hover {
+  color: var(--text);
+}
+
+.dev-fold[open] > summary {
+  margin-bottom: 10px;
+}
+
+.dev-all-clear {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  color: var(--text);
+}
+
+.dev-all-clear .icon {
+  color: #10b981;
+}
+
+.dev-all-clear.card {
+  margin: 0;
+}
+
+/* --- /dev/incidents: counts, the next update, folds --------------------------------- */
+
+.dev-counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.dev-count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--tone);
+  background: var(--surface);
+}
+
+.dev-count strong {
+  font-size: 1.2rem;
+}
+
+.dev-counts .button {
+  margin-inline-start: auto;
+}
+
+.dev-incident-new summary .muted {
+  font-size: 0.9rem;
+}
+
+.dev-incident .incident-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.dev-incident-latest {
+  margin: 0;
+}
+
+.dev-incident-next {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.dev-incident-next .field {
+  max-width: none;
+  margin: 0;
+}
+
+.dev-incident-next .field[hidden] {
+  display: none;
+}
+
+.dev-incident-next .toolbar {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.dev-incident-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+  font-size: 0.9rem;
+}
+
+.dev-incident-when input {
+  width: auto;
+}
+
+.dev-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dev-stage {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.dev-stage[aria-pressed="true"] {
+  color: var(--text);
+  font-weight: 600;
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, var(--surface));
+}
+
+.dev-incident-done {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+
+.dev-incident-done .incident-past .dev-fold {
+  margin-inline: 0;
+}
+
+.dev-incident .dev-fold,
+.dev-incident-new .dev-fold {
+  margin-top: 0;
+}
+
+/* --- Rabble news: /dev/news choices, /news, the card on the server list ------------ */
+
+.dev-news-wheres {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.dev-news-wheres legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+.dev-news-where {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.dev-news-where input {
+  flex: none;
+  width: auto;
+  margin-top: 3px;
+}
+
+.dev-news-where > span {
+  display: grid;
+  gap: 2px;
+}
+
+.dev-news-where .help {
+  margin: 0;
+}
+
+.dev-news-list li {
+  flex-wrap: wrap;
+}
+
+.news-list {
+  display: grid;
+  gap: var(--gap);
+}
+
+.news-post {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  border-inline-start: 4px solid var(--tone);
+}
+
+.news-post-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+
+.news-post-head h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  overflow-wrap: anywhere;
+}
+
+.news-post-head time {
+  margin-inline-start: auto;
+  font-size: 0.9rem;
+}
+
+.news-post-body {
+  display: grid;
+  gap: 10px;
+}
+
+.news-post-body p,
+.news-card-text p {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.news-dm-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+}
+
+.news-dm-hint .icon {
+  flex: none;
+  margin-top: 3px;
+}
+
+.news-slot {
+  margin-bottom: var(--gap);
+}
+
+.news-slot[hidden] {
+  display: none;
+}
+
+.news-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 16px;
+  margin: 0;
+  border-inline-start: 4px solid var(--tone);
+}
+
+.news-card-text {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 18em;
+  min-width: 0;
+}
+
+.news-card-text .eyebrow {
+  color: var(--tone);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.news-card-text strong {
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.news-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .dev-summary-actions,
+  .dev-summary-actions > *,
+  .news-card-actions,
+  .news-card-actions > * {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .dev-attention-item {
+    flex-wrap: wrap;
+  }
+
+  .dev-counts .button,
+  .dev-incident-when {
+    margin-inline-start: 0;
+  }
+}
+
+/* A label and a number: the label takes the room, the number sits at the end. */
+.dev-kvs-count {
+  margin-bottom: 12px;
+}
+
+.dev-kvs-count .dev-kv {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.dev-kvs-count dd {
+  font-weight: 600;
+}
