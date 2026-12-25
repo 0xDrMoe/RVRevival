@@ -2,12 +2,16 @@
 //
 //   GET    /api/me/news          { on }: whether the person logged in asked for news by DM
 //   PUT    /api/me/news          { on: true|false } sets it; answers like GET
+//   GET    /api/public/news      the posts on the site, newest first (no login)
 //   GET    /api/dev/news         how many people asked, the latest posts, the limits
-//   POST   /api/dev/news         { title, body, link?, test? } queues a post. `test`
-//                                sends it to the developer alone.
+//   POST   /api/dev/news         { title, body, link?, site?, dm?, test? } saves a post.
+//                                `site` shows it on the site for everyone, `dm` sends it
+//                                by DM (both default to on); `test` sends it to the
+//                                developer alone.
+//   PATCH  /api/dev/news/:id     { site: true|false } puts a post on the site or takes it off
 //   DELETE /api/dev/news/:id     stops a post that is waiting or part-way sent
 //
-// News only ever goes to people who turned it on themselves, at most once
+// A DM only ever goes to people who turned news on themselves, at most once
 // per NEWS_GAP_MS, one post at a time. The bot sends it (news/newsSender.js),
 // usually within a minute of it being queued here.
 //
@@ -16,16 +20,31 @@
 //
 // Registered by buildDashboard (../app.js).
 
-import { MAX_NEWS_BODY, MAX_NEWS_LINK, MAX_NEWS_TITLE, NEWS_GAP_MS, NEWS_HISTORY, newsLink } from "../../news/newsStore.js";
+import { MAX_NEWS_BODY, MAX_NEWS_LINK, MAX_NEWS_TITLE, NEWS_GAP_MS, NEWS_HISTORY, NEWS_ON_SITE, newsLink, publicPost } from "../../news/newsStore.js";
 import { apiMessage } from "../apiMessages.js";
 import { DevAction } from "../developer.js";
 
 const limit = { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } };
 const refuse = (reply, error, name, values) => reply.code(400).send({ error, ...apiMessage(name, values) });
+// The public list is read at most this often, however many pages ask.
+const PUBLIC_MS = 15_000;
 
 // Options: news (NewsStore), prefs (AccountPrefStore), developers, devActions,
 // and requireSession from buildDashboard.
 export function registerNewsRoutes(app, { news, prefs, developers, devActions, requireSession, now = () => Date.now() }) {
+  let cached;
+  const changed = () => {
+    cached = undefined;
+  };
+
+  app.get("/api/public/news", { config: { rateLimit: { max: 60, timeWindow: "1 minute" } } }, async () => {
+    const at = now();
+    if (!cached || cached.expiresAt <= at) {
+      cached = { value: { posts: news.published(NEWS_ON_SITE).map(publicPost) }, expiresAt: at + PUBLIC_MS };
+    }
+    return cached.value;
+  });
+
   app.get("/api/me/news", limit, async (request, reply) => {
     const session = requireSession(request, reply);
     if (!session) {
@@ -95,17 +114,25 @@ export function registerNewsRoutes(app, { news, prefs, developers, devActions, r
       return refuse(reply, "bad-link", "newsBadLink");
     }
     const test = body.test === true;
-    // One at a time: a second post would wait behind the first without saying so.
-    if (news.next()) {
-      return refuse(reply, "busy", "newsBusy");
+    // Where it goes. A test is a DM to the developer and nothing else.
+    const site = !test && body.site !== false;
+    const dm = test || body.dm !== false;
+    if (!site && !dm) {
+      return refuse(reply, "nowhere", "newsNowhere");
     }
-    if (!test) {
-      const allowedAt = news.nextAllowedAt();
-      if (allowedAt > now()) {
-        return refuse(reply, "too-soon", "newsTooSoon", { hours: NEWS_GAP_MS / (60 * 60 * 1000) });
+    if (dm) {
+      // One at a time: a second post would wait behind the first without saying so.
+      if (news.next()) {
+        return refuse(reply, "busy", "newsBusy");
       }
-      if (prefs.newsCount() === 0) {
-        return refuse(reply, "nobody", "newsNobody");
+      if (!test) {
+        const allowedAt = news.nextAllowedAt();
+        if (allowedAt > now()) {
+          return refuse(reply, "too-soon", "newsTooSoon", { hours: NEWS_GAP_MS / (60 * 60 * 1000) });
+        }
+        if (prefs.newsCount() === 0) {
+          return refuse(reply, "nobody", "newsNobody");
+        }
       }
     }
     const post = news.queue({
@@ -115,9 +142,31 @@ export function registerNewsRoutes(app, { news, prefs, developers, devActions, r
       onlyUser: test ? session.userId : null,
       createdBy: session.userId,
       createdByName: session.username,
-      audience: test ? 1 : prefs.newsCount(),
+      audience: test ? 1 : dm ? prefs.newsCount() : 0,
+      site,
+      dm,
     });
-    devActions.record({ userId: session.userId, userName: session.username, action: DevAction.NEWS, details: { what: test ? "test" : "send", id: post.id, title: post.title, audience: post.audience } });
+    changed();
+    devActions.record({ userId: session.userId, userName: session.username, action: DevAction.NEWS, details: { what: test ? "test" : "send", id: post.id, title: post.title, audience: post.audience, site, dm } });
+    return { post, ...overview() };
+  });
+
+  app.patch("/api/dev/news/:id", limit, async (request, reply) => {
+    const session = await requireDeveloper(request, reply);
+    if (!session) {
+      return reply;
+    }
+    const id = /^\d{1,12}$/.test(request.params.id) ? Number(request.params.id) : 0;
+    const site = request.body?.site;
+    if (typeof site !== "boolean") {
+      return reply.code(400).send({ error: "bad-choice" });
+    }
+    if (!id || !news.setSite(id, site)) {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    changed();
+    const post = news.get(id);
+    devActions.record({ userId: session.userId, userName: session.username, action: DevAction.NEWS, details: { what: site ? "site-on" : "site-off", id, title: post.title } });
     return { post, ...overview() };
   });
 

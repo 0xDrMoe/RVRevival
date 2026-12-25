@@ -29,9 +29,9 @@ import {
   discordPermissionLabel, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
   INCIDENT_STAGES, INCIDENT_TONES, incidentBadge, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText, incidentWhen, initials, isMac,
-  landingUptimeStrip, LANGUAGES, loadGuide, main, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
+  landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
   permissionCheck, pickOne, planLimit, presetName, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
-  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, warnChannelName, warnPermissionName,
+  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, warnChannelName, warnPermissionName,
 } from "./app.js";
 
 // What the server log records, by group (logs/logEvents.js).
@@ -641,8 +641,37 @@ export async function showServers({ refresh = false } = {}) {
     },
   });
 
+  // The newest Rabble news nobody on this browser has read yet, filled in once it loads.
+  const newsSlot = h("div", { class: "news-slot", hidden: true });
+  loadNews().then((posts) => {
+    const post = unreadNews(posts);
+    if (!post || !newsSlot.isConnected) {
+      return;
+    }
+    const seen = () => {
+      markNewsSeen(posts);
+      newsSlot.hidden = true;
+    };
+    newsSlot.replaceChildren(
+      h(
+        "section",
+        { class: "card news-card tone-pink", "aria-label": t("newsTitle") },
+        iconChip("bell", "pink"),
+        h("div", { class: "news-card-text" }, h("span", { class: "eyebrow" }, t("newsTitle")), h("strong", {}, post.title), h("p", { class: "muted" }, post.body.split(/\n\s*\n/)[0].trim())),
+        h(
+          "div",
+          { class: "news-card-actions" },
+          h("a", { class: "button primary small", href: "/news" }, t("newsReadAll")),
+          h("button", { type: "button", class: "ghost small", onclick: seen }, t("newsDismiss")),
+        ),
+      ),
+    );
+    newsSlot.hidden = false;
+  });
+
   show(
     hero(t("serversWelcome", { name: state.me.user.username }), t("serversIntro"), "accent", { iconName: "layers" }),
+    newsSlot,
     h(
       "div",
       { class: "toolbar" },
@@ -699,8 +728,9 @@ export async function showProSignedIn() {
 
 // --- Developer section -----------------------------------------------------------
 // For the bot's own developers (owner, Developer Portal team, DEVELOPER_IDS):
-// /dev the master dashboard, /dev/servers every server with invites, /dev/log
-// what developers did. The server checks every request (src/dashboard/developer.js);
+// /dev the master dashboard, /dev/servers every server with invites,
+// /dev/incidents and /dev/news what the public is told, /dev/log what
+// developers did. The server checks every request (src/dashboard/developer.js);
 // the account menu only shows the link to people it says are developers.
 
 const DEV_TABS = [
@@ -755,22 +785,26 @@ async function devPage(activePath, intro, load) {
 
 export async function showDevOverview() {
   await devPage("/dev", t("devOverviewIntro"), async (body, page) => {
-    // The free Pro program's requests, under the numbers (not refreshed with them).
+    // The free Pro program's requests: loaded once, kept while the numbers refresh around them.
     const requests = h("div", { class: "dev-requests" });
-    page.append(requests);
     devApplications(requests);
+    let timer;
     const refresh = async () => {
+      clearTimeout(timer);
       if (!page.isConnected) {
         return;
       }
       try {
         const data = await api("/api/dev/overview");
+        // Folds someone opened stay open across the minute's redraw.
+        const unfolded = new Set([...body.querySelectorAll("details[open][data-fold]")].map((element) => element.dataset.fold));
         body.removeAttribute("aria-busy");
-        body.replaceChildren(...devOverviewContent(data));
+        body.replaceChildren(...devOverviewContent(data, { requests, refresh }));
+        body.querySelectorAll("details[data-fold]").forEach((element) => (element.open = unfolded.has(element.dataset.fold)));
       } catch (error) {
         failed(error);
       }
-      setTimeout(refresh, DEV_REFRESH_MS);
+      timer = setTimeout(refresh, DEV_REFRESH_MS);
     };
     await refresh();
   });
@@ -840,11 +874,187 @@ async function devApplications(box) {
   );
 }
 
-function devOverviewContent(data) {
+// Backups and slash commands in words, and what about them is wrong (shared by
+// the Maintenance card and the "needs attention" list).
+function devMaintenanceState(data) {
+  const { backup, commandSync } = data;
+  const warnings = [];
+  const shortDay = (day) => new Intl.DateTimeFormat(state.language, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+
+  let backupText;
+  if (!backup || (backup.keepDays !== 0 && !backup.latest)) {
+    backupText = t("devBackupNone");
+  } else if (backup.keepDays === 0) {
+    backupText = t("devBackupOff");
+  } else {
+    backupText = t("devBackupLatest", { day: shortDay(backup.latest.day), size: formatBytes(backup.latest.bytes) });
+    if (Date.now() - Date.parse(`${backup.latest.day}T00:00:00Z`) > 2 * DAY_MS) {
+      warnings.push(t("devBackupOld"));
+    }
+  }
+  if (backup?.lastError) {
+    warnings.push(t("devBackupFailed", { message: backup.lastError.message }));
+  }
+  // The copy kept off this server (storage/offsite.js): null = not set up.
+  const offsite = backup?.offsite;
+  let offsiteText = t("devOffsiteOff");
+  if (offsite) {
+    offsiteText = offsite.day ? t("devOffsiteLatest", { day: shortDay(offsite.day), size: formatBytes(offsite.bytes ?? 0) }) : t("devOffsiteNone");
+    if (offsite.error) {
+      warnings.push(t("devOffsiteFailed", { message: offsite.error }));
+    }
+  }
+
+  const syncText =
+    {
+      "up-to-date": t("devCommandsUpToDate"),
+      registered: t("devCommandsRegistered"),
+      stale: t("devCommandsStale"),
+      failed: t("devCommandsFailed"),
+    }[commandSync?.state] ?? t("devCommandsUnknown");
+  if (commandSync?.state === "stale" || commandSync?.state === "failed") {
+    warnings.push(commandSync.state === "failed" && commandSync.error ? `${syncText} ${commandSync.error}` : syncText);
+  }
+  return { backupText, offsiteText, syncText, warnings };
+}
+
+// What a developer should look at, worst first. Each entry: its tone and icon,
+// one sentence, and where to deal with it (a page, or a section of this one).
+function devAttention(data, maintenance) {
+  const { stats, bot } = data;
+  const items = [];
+  const add = (tone, iconName, text, where = {}) => items.push({ tone, iconName, text, ...where });
+  if (!stats.online) {
+    add("red", "alert", t("devAttnOffline"), { href: "/dev/incidents", action: t("devTabIncidents") });
+  }
+  for (const incident of data.incidents ?? []) {
+    if (incident.needsCause) {
+      add("amber", "edit", t("devAttnNeedsCause", { title: incidentTitle(incident) }), { href: "/dev/incidents", action: t("devAttnWriteCause") });
+    } else {
+      add(INCIDENT_TONES[incident.status] ?? "amber", "alert", t("devAttnIncident", { title: incidentTitle(incident), stage: incidentStageName(incident.status) }), {
+        href: "/dev/incidents",
+        action: t("devAttnPostUpdate"),
+      });
+    }
+  }
+  const shardsDown = (bot?.shards ?? []).filter((shard) => shard.status !== "Ready").length;
+  if (stats.online && shardsDown > 0) {
+    add("red", "alert", t("devShardsDown", { count: shardsDown }), { section: "system" });
+  }
+  if (stats.online && bot && !bot.fresh) {
+    add("amber", "clock", t("devReportStale", { time: formatDate(bot.reportedAt) }), { section: "system" });
+  }
+  if (bot?.problems?.errors24h > 0) {
+    add("amber", "alert", t("devAttnErrors", { count: formatNumber(bot.problems.errors24h) }), { section: "health" });
+  }
+  for (const warning of maintenance.warnings) {
+    add("amber", "archive", warning, { section: "system" });
+  }
+  if (data.pendingRequests > 0) {
+    add("blue", "inbox", t("devAttnRequests", { count: formatNumber(data.pendingRequests) }), { section: "team" });
+  }
+  if (data.news?.sending) {
+    add("cyan", "send", t("devAttnNewsSending"), { href: "/dev/news", action: t("devTabNews") });
+  }
+  return items;
+}
+
+// The sections of the master dashboard, in order.
+const DEV_SECTIONS = [
+  { id: "glance", key: "devSectionGlance" },
+  { id: "health", key: "devSectionHealth" },
+  { id: "use", key: "devSectionUse" },
+  { id: "system", key: "devSectionSystem" },
+  { id: "team", key: "devSectionTeam" },
+];
+const devSectionId = (id) => `dev-section-${id}`;
+const devJump = (id) => document.getElementById(devSectionId(id))?.scrollIntoView({ block: "start", behavior: "smooth" });
+
+function devSection(id, help, ...children) {
+  return h(
+    "section",
+    { class: "dev-section", id: devSectionId(id), "aria-labelledby": `${devSectionId(id)}-title` },
+    h("div", { class: "dev-section-head" }, h("h2", { id: `${devSectionId(id)}-title` }, t(DEV_SECTIONS.find((section) => section.id === id).key)), help ? h("p", { class: "muted" }, help) : null),
+    ...children,
+  );
+}
+
+// A long list shows its first few rows; the rest sits in a fold that stays
+// open across refreshes (data-fold, see showDevOverview).
+function devFolded(items, shown, foldId, listClass) {
+  const list = (rows) => h("ol", { class: listClass }, rows);
+  if (items.length === 0) {
+    return [];
+  }
+  if (items.length <= shown) {
+    return [list(items)];
+  }
+  return [
+    list(items.slice(0, shown)),
+    h("details", { class: "dev-fold", "data-fold": foldId }, h("summary", {}, t("devShowRest", { count: formatNumber(items.length - shown) })), list(items.slice(shown))),
+  ];
+}
+
+function devOverviewContent(data, { requests, refresh }) {
   const { stats, bot, commands } = data;
   const online = stats.online;
   const problems = bot?.problems ?? null;
-  const shardsDown = (bot?.shards ?? []).filter((shard) => shard.status !== "Ready").length;
+  const shards = bot?.shards ?? [];
+  const shardsDown = shards.filter((shard) => shard.status !== "Ready").length;
+  const maintenance = devMaintenanceState(data);
+  const attention = devAttention(data, maintenance);
+  const urgent = attention.filter((item) => item.tone === "red" || item.tone === "amber").length;
+  const dash = "–";
+
+  // One line that answers "is anything wrong?", with the things to do next to it.
+  const summaryTone = !online ? "down" : urgent > 0 ? "warn" : "up";
+  const refreshButton = h("button", { type: "button", class: "ghost small", onclick: (event) => (setBusy(event.currentTarget, true), refresh()) }, icon("refresh", "icon small"), t("devRefresh"));
+  const summary = h(
+    "div",
+    { class: `dev-summary ${summaryTone}`, role: "status" },
+    iconChip(summaryTone === "up" ? "check" : "alert", summaryTone === "up" ? "green" : summaryTone === "warn" ? "amber" : "red"),
+    h(
+      "div",
+      { class: "dev-summary-text" },
+      h("strong", {}, !online ? t("devSummaryOffline") : urgent === 0 ? t("devSummaryGood") : urgent === 1 ? t("devSummaryOne") : t("devSummaryMany", { count: formatNumber(urgent) })),
+      h("span", { class: "muted" }, t("devUpdated", { time: new Intl.DateTimeFormat(state.language, { timeStyle: "medium" }).format(new Date(data.generatedAt)), seconds: formatNumber(DEV_REFRESH_MS / 1000) })),
+    ),
+    h(
+      "div",
+      { class: "dev-summary-actions" },
+      refreshButton,
+      h("a", { class: "button ghost small", href: "/dev/incidents" }, icon("alert", "icon small"), t("devQuickIncident")),
+      h("a", { class: "button ghost small", href: "/dev/news" }, icon("bell", "icon small"), t("devQuickNews")),
+      h("a", { class: "button ghost small", href: "/status" }, icon("activity", "icon small"), t("devQuickStatus")),
+    ),
+  );
+
+  const attentionList =
+    attention.length === 0
+      ? null
+      : h(
+          "ul",
+          { class: "dev-attention", "aria-label": t("devAttentionLabel") },
+          attention.map((item) =>
+            h(
+              "li",
+              { class: `dev-attention-item tone-${item.tone}` },
+              icon(item.iconName, "icon small"),
+              h("span", { class: "grow" }, item.text),
+              item.href
+                ? h("a", { class: "button ghost small", href: item.href }, item.action)
+                : h("button", { type: "button", class: "ghost small", onclick: () => devJump(item.section) }, t("devAttnShow")),
+            ),
+          ),
+        );
+
+  const jump = h(
+    "nav",
+    { class: "dev-jump", "aria-label": t("devJumpLabel") },
+    DEV_SECTIONS.slice(1).map((section) => h("button", { type: "button", class: "chip-button", onclick: () => devJump(section.id) }, t(section.key))),
+  );
+
+  // Is it working (top row), and how far it reaches (bottom row).
   const tiles = h(
     "div",
     { class: "stats dev-stats" },
@@ -855,30 +1065,77 @@ function devOverviewContent(data) {
       t("devBotStatus"),
       online && stats.upSince ? t("landingUpFor", { time: formatDuration(Date.now() - stats.upSince) }) : null,
     ),
+    tile("clock", "green", stats.uptime?.percent === null || stats.uptime?.percent === undefined ? dash : formatUptime(stats.uptime.percent), t("devUptime30"), t("devUptimeSub")),
+    tile("activity", "cyan", stats.ping === null ? dash : formatMs(stats.ping), t("devPing"), shards.length === 0 ? null : shardsDown > 0 ? t("devShardsDown", { count: shardsDown }) : t("devShardsReady")),
+    tile("alert", problems?.errors24h > 0 ? "red" : "green", problems ? formatNumber(problems.errors24h) : dash, t("devErrors24"), problems ? t("devWarnings24", { count: formatNumber(problems.warnings24h) }) : null),
     tile("layers", "purple", formatNumber(data.servers), t("devServers"), t("devJoinedRecently", { week: formatNumber(data.joined7d), month: formatNumber(data.joined30d) }), "/dev/servers"),
-    tile("users", "blue", formatNumber(data.members), t("devMembers"), bot ? t("devCachedUsers", { count: formatNumber(bot.cachedUsers) }) : null),
-    tile("activity", "cyan", stats.ping === null ? "–" : formatMs(stats.ping), t("devPing"), shardsDown > 0 ? t("devShardsDown", { count: shardsDown }) : null),
-    tile("clock", "green", stats.uptime?.percent === null || stats.uptime?.percent === undefined ? "–" : formatUptime(stats.uptime.percent), t("devUptime30")),
+    tile("users", "blue", formatNumber(data.members), t("devMembers"), data.servers > 0 ? t("devMembersAverage", { count: formatNumber(Math.round(data.members / data.servers)) }) : null),
     tile("zap", "amber", formatNumber(commands.total), t("devCommands30"), t("devCommandsAllTime", { count: formatCount(stats.commandsRun) })),
-    tile("alert", problems?.errors24h > 0 ? "red" : "green", problems ? formatNumber(problems.errors24h) : "–", t("devErrors24"), problems ? t("devWarnings24", { count: formatNumber(problems.warnings24h) }) : null),
-    tile("archive", "pink", bot ? formatBytes(bot.memory.rss) : "–", t("devMemory"), bot ? t("devHeap", { used: formatBytes(bot.memory.heapUsed), total: formatBytes(bot.memory.heapTotal) }) : null),
+    tile("sparkles", "pink", formatNumber(data.proServers ?? 0), t("devProServers"), data.servers > 0 ? t("devProShare", { percent: formatNumber(Math.round(((data.proServers ?? 0) / data.servers) * 100)) }) : null, "/dev/servers"),
   );
 
-  const staleNote =
-    bot && !bot.fresh
-      ? h("div", { class: "dev-note warn", role: "status" }, icon("alert", "icon small"), t("devReportStale", { time: formatDate(bot.reportedAt) }))
-      : !bot
-        ? h("div", { class: "dev-note", role: "status" }, icon("alert", "icon small"), t("devNoReport"))
-        : null;
+  const uptimeCard = card(t("devUptimeTitle"), "clock", "green", landingUptimeStrip(stats), h("p", { class: "help" }, t("devUptimeHelp")));
 
-  const uptimeCard = card(t("devUptimeTitle"), "clock", "green", landingUptimeStrip(stats));
+  const errorsCard = card(
+    t("devErrorsTitle"),
+    "alert",
+    "red",
+    problems
+      ? [
+          devBars(
+            problems.perHour.map((entry) => entry.errors),
+            problems.perHour[0]?.hour,
+            t("devErrorsPerHour"),
+            { hourly: true, tone: "red" },
+          ),
+          h("p", { class: "help" }, t("devErrorsSinceStart", { errors: formatNumber(problems.errorsSinceStart), warnings: formatNumber(problems.warningsSinceStart) })),
+          problems.recent.length === 0
+            ? h("p", { class: "muted empty" }, t("devNoErrors"))
+            : null,
+          ...devFolded(
+            problems.recent.map((entry) => h("li", {}, h("time", { class: "muted" }, formatDate(entry.at)), h("code", { dir: "ltr" }, entry.message))),
+            4,
+            "errors",
+            "dev-errors",
+          ),
+        ]
+      : h("p", { class: "muted empty" }, t("devNoReport")),
+    // Kept across restarts, for the bot and the dashboard (logs/errorGroups.js).
+    data.errorGroups?.length > 0
+      ? h(
+          "details",
+          { class: "dev-fold", "data-fold": "error-groups" },
+          h("summary", {}, t("devErrorGroupsFold", { count: formatNumber(data.errorGroups.length) })),
+          h("p", { class: "help" }, t("devErrorGroupsHelp")),
+          h(
+            "ol",
+            { class: "dev-error-groups" },
+            data.errorGroups.map((group) =>
+              h(
+                "li",
+                {},
+                h("code", { dir: "ltr" }, group.message),
+                h(
+                  "span",
+                  { class: "muted" },
+                  t("devErrorGroupMeta", { source: t(`devErrorSource_${group.source}`), count: formatNumber(group.count), first: formatDate(group.firstAt), last: formatAgo(group.lastAt) }),
+                ),
+              ),
+            ),
+          ),
+        )
+      : null,
+  );
 
   const commandsCard = card(
     t("devCommandsTitle"),
     "zap",
     "amber",
+    h("p", { class: "help" }, t("devCommandsPerDay")),
     devBars(commands.perDay, commands.firstDay, t("devCommandsPerDay")),
-    commands.top.length === 0 ? h("p", { class: "muted empty" }, t("commandsNone")) : devMeters(commands.top.map((entry) => ({ label: h("code", {}, entry.command), value: entry.uses }))),
+    commands.top.length === 0
+      ? h("p", { class: "muted empty" }, t("commandsNone"))
+      : [h("h3", { class: "dev-subtitle" }, t("devCommandsTop")), devMeters(commands.top.map((entry) => ({ label: h("code", {}, entry.command), value: entry.uses })))],
   );
 
   // Servers added, set up within a week and removed, week by week, newest first.
@@ -910,7 +1167,7 @@ function devOverviewContent(data) {
                   {},
                   h("td", {}, formatDay(week.week)),
                   h("td", { class: "num" }, formatNumber(week.added)),
-                  h("td", { class: "num" }, week.added === 0 ? "–" : `${formatNumber(week.setUp)} (${Math.round((week.setUp / week.added) * 100)}%)`),
+                  h("td", { class: "num" }, week.added === 0 ? dash : `${formatNumber(week.setUp)} (${Math.round((week.setUp / week.added) * 100)}%)`),
                   h("td", { class: "num" }, formatNumber(week.removed)),
                   h("td", { class: "num" }, h("span", { class: net < 0 ? "badge badge-red" : net > 0 ? "badge badge-green" : "badge" }, `${net > 0 ? "+" : ""}${formatNumber(net)}`)),
                 );
@@ -922,112 +1179,11 @@ function devOverviewContent(data) {
     h("p", { class: "muted small" }, t("devGrowthNote", { days: growth?.setupDays ?? 7 })),
   );
 
-  const row = (label, value) => h("div", { class: "dev-kv" }, h("dt", {}, label), h("dd", {}, value));
-  const processCard = card(
-    t("devProcessTitle"),
-    "bot",
-    "blue",
-    bot
-      ? h(
-          "dl",
-          { class: "dev-kvs" },
-          row(t("devProcessUptime"), formatDuration(bot.processUptimeMs)),
-          row(t("devMemoryRss"), formatBytes(bot.memory.rss)),
-          row(t("devMemoryHeap"), `${formatBytes(bot.memory.heapUsed)} / ${formatBytes(bot.memory.heapTotal)}`),
-          row(t("devVersions"), h("code", { dir: "ltr" }, `Node ${bot.node} · discord.js ${bot.discordJs}`)),
-          row(t("devPlatform"), h("code", { dir: "ltr" }, `${bot.platform} · pid ${bot.pid}`)),
-          row(t("devReported"), formatDate(bot.reportedAt)),
-        )
-      : h("p", { class: "muted empty" }, t("devNoReport")),
-    h("h3", { class: "dev-subtitle" }, t("devShards")),
-    (bot?.shards ?? []).length === 0
-      ? h("p", { class: "muted" }, t("devNoShards"))
-      : h(
-          "div",
-          { class: "table-wrap" },
-          h(
-            "table",
-            { class: "table dev-shards" },
-            h("thead", {}, h("tr", {}, h("th", {}, t("devShard")), h("th", {}, t("devShardStatus")), h("th", {}, t("devPing")), h("th", {}, t("devServers")))),
-            h(
-              "tbody",
-              {},
-              bot.shards.map((shard) =>
-                h(
-                  "tr",
-                  {},
-                  h("td", {}, `#${shard.id}`),
-                  h("td", {}, h("span", { class: `badge ${shard.status === "Ready" ? "badge-green" : "badge-red"}` }, shard.status)),
-                  h("td", {}, shard.ping === null ? "–" : formatMs(shard.ping)),
-                  h("td", {}, formatNumber(shard.guilds)),
-                ),
-              ),
-            ),
-          ),
-        ),
-    h("h3", { class: "dev-subtitle" }, t("devDashboardProcess")),
-    h(
-      "dl",
-      { class: "dev-kvs" },
-      row(t("devProcessUptime"), formatDuration(data.dashboard.uptimeMs)),
-      row(t("devMemoryRss"), formatBytes(data.dashboard.memory.rss)),
-      row(t("devVersions"), h("code", { dir: "ltr" }, `Node ${data.dashboard.node} · pid ${data.dashboard.pid}`)),
-    ),
-  );
-
-  const errorsCard = card(
-    t("devErrorsTitle"),
-    "alert",
-    "red",
-    problems
-      ? [
-          devBars(
-            problems.perHour.map((entry) => entry.errors),
-            problems.perHour[0]?.hour,
-            t("devErrorsPerHour"),
-            { hourly: true, tone: "red" },
-          ),
-          h("p", { class: "help" }, t("devErrorsSinceStart", { errors: formatNumber(problems.errorsSinceStart), warnings: formatNumber(problems.warningsSinceStart) })),
-          problems.recent.length === 0
-            ? h("p", { class: "muted empty" }, t("devNoErrors"))
-            : h(
-                "ol",
-                { class: "dev-errors" },
-                problems.recent.map((entry) => h("li", {}, h("time", { class: "muted" }, formatDate(entry.at)), h("code", { dir: "ltr" }, entry.message))),
-              ),
-        ]
-      : h("p", { class: "muted empty" }, t("devNoReport")),
-    // Kept across restarts, for the bot and the dashboard (logs/errorGroups.js).
-    data.errorGroups?.length > 0
-      ? [
-          h("h3", { class: "dev-subtitle" }, t("devErrorGroups")),
-          h("p", { class: "help" }, t("devErrorGroupsHelp")),
-          h(
-            "ol",
-            { class: "dev-error-groups" },
-            data.errorGroups.map((group) =>
-              h(
-                "li",
-                {},
-                h("code", { dir: "ltr" }, group.message),
-                h(
-                  "span",
-                  { class: "muted" },
-                  t("devErrorGroupMeta", { source: t(`devErrorSource_${group.source}`), count: formatNumber(group.count), first: formatDate(group.firstAt), last: formatAgo(group.lastAt) }),
-                ),
-              ),
-            ),
-          ),
-        ]
-      : null,
-  );
-
-  const maintenanceCard = devMaintenanceCard(data, row);
-
   const featureCard = card(
     t("devFeaturesTitle"),
     "sparkles",
     "purple",
+    h("p", { class: "help" }, t("devFeaturesHelp", { count: formatNumber(data.servers) })),
     data.featureUse.length === 0
       ? h("p", { class: "muted empty" }, t("devNoFeatures"))
       : devMeters(data.featureUse.map((entry) => ({ label: t(`page_${entry.id}`), value: entry.count })), data.servers),
@@ -1045,10 +1201,153 @@ function devOverviewContent(data) {
           "li",
           {},
           h("a", { class: "dev-guild-link", href: `/g/${guild.id}/overview` }, guildIcon(guild, "xs"), h("span", { class: "grow" }, guild.name)),
-          h("span", { class: "muted" }, guild.memberCount === null ? "–" : formatNumber(guild.memberCount)),
+          h("span", { class: "muted" }, guild.memberCount === null ? dash : t("devMemberCount", { count: formatNumber(guild.memberCount) })),
         ),
       ),
     ),
+    h("a", { class: "button ghost small", href: "/dev/servers" }, t("devAllServers")),
+  );
+
+  // The two processes side by side: the bot (what it last reported) and this dashboard.
+  const row = (label, value) => h("div", { class: "dev-kv" }, h("dt", {}, label), h("dd", {}, value));
+  const processCard = card(
+    t("devProcessTitle"),
+    "bot",
+    "blue",
+    bot && !bot.fresh ? h("div", { class: "dev-note warn", role: "status" }, icon("alert", "icon small"), t("devReportStale", { time: formatDate(bot.reportedAt) })) : null,
+    h(
+      "div",
+      { class: "dev-process" },
+      h(
+        "div",
+        {},
+        h("h3", { class: "dev-subtitle" }, t("devProcessBot")),
+        bot
+          ? h(
+              "dl",
+              { class: "dev-kvs" },
+              row(t("devProcessUptime"), formatDuration(bot.processUptimeMs)),
+              row(t("devMemoryRss"), formatBytes(bot.memory.rss)),
+              row(t("devMemoryHeap"), `${formatBytes(bot.memory.heapUsed)} / ${formatBytes(bot.memory.heapTotal)}`),
+              row(t("devCachedUsersLabel"), formatNumber(bot.cachedUsers)),
+              row(t("devVersions"), h("code", { dir: "ltr" }, `Node ${bot.node} · discord.js ${bot.discordJs}`)),
+              row(t("devPlatform"), h("code", { dir: "ltr" }, `${bot.platform} · pid ${bot.pid}`)),
+              row(t("devReported"), formatDate(bot.reportedAt)),
+            )
+          : h("p", { class: "muted empty" }, t("devNoReport")),
+      ),
+      h(
+        "div",
+        {},
+        h("h3", { class: "dev-subtitle" }, t("devDashboardProcess")),
+        h(
+          "dl",
+          { class: "dev-kvs" },
+          row(t("devProcessUptime"), formatDuration(data.dashboard.uptimeMs)),
+          row(t("devMemoryRss"), formatBytes(data.dashboard.memory.rss)),
+          row(t("devMemoryHeap"), `${formatBytes(data.dashboard.memory.heapUsed)} / ${formatBytes(data.dashboard.memory.heapTotal)}`),
+          row(t("devVersions"), h("code", { dir: "ltr" }, `Node ${data.dashboard.node} · pid ${data.dashboard.pid}`)),
+        ),
+      ),
+    ),
+    h("h3", { class: "dev-subtitle" }, t("devShards")),
+    shards.length === 0
+      ? h("p", { class: "muted" }, t("devNoShards"))
+      : h(
+          "div",
+          { class: "table-wrap" },
+          h(
+            "table",
+            { class: "table dev-shards" },
+            h("thead", {}, h("tr", {}, h("th", {}, t("devShard")), h("th", {}, t("devShardStatus")), h("th", { class: "num" }, t("devPing")), h("th", { class: "num" }, t("devServers")))),
+            h(
+              "tbody",
+              {},
+              shards.map((shard) =>
+                h(
+                  "tr",
+                  {},
+                  h("td", {}, `#${shard.id}`),
+                  h("td", {}, h("span", { class: `badge ${shard.status === "Ready" ? "badge-green" : "badge-red"}` }, shard.status)),
+                  h("td", { class: "num" }, shard.ping === null ? dash : formatMs(shard.ping)),
+                  h("td", { class: "num" }, formatNumber(shard.guilds)),
+                ),
+              ),
+            ),
+          ),
+        ),
+  );
+
+  const counts = data.commandSync?.counts;
+  const backup = data.backup;
+  const maintenanceCard = card(
+    t("devMaintenanceTitle"),
+    "archive",
+    "green",
+    maintenance.warnings.map((text) => h("div", { class: "dev-note warn", role: "status" }, icon("alert", "icon small"), text)),
+    h(
+      "dl",
+      { class: "dev-kvs" },
+      row(t("devBackups"), maintenance.backupText),
+      backup?.keepDays ? row(t("devBackupKept"), t("devBackupKeptValue", { count: formatNumber(backup.count), days: formatNumber(backup.keepDays), size: formatBytes(backup.totalBytes) })) : null,
+      backup?.keepDays ? row(t("devOffsite"), maintenance.offsiteText) : null,
+      row(t("devCommandSync"), maintenance.syncText),
+      data.commandSync?.registeredAt ? row(t("devLastRegistered"), formatDate(data.commandSync.registeredAt)) : null,
+      counts ? row(t("devCommandCounts"), t("devCommandCountsValue", { slash: formatNumber(counts.slash), user: formatNumber(counts.user), message: formatNumber(counts.message) })) : null,
+    ),
+  );
+
+  // Open incidents and the ones still missing their cause, or a line saying there are none.
+  const incidents = data.incidents ?? [];
+  const incidentsCard = card(
+    t("devIncidentsCardTitle"),
+    "alert",
+    incidents.length > 0 ? "amber" : "green",
+    incidents.length === 0
+      ? h("p", { class: "dev-all-clear" }, icon("check", "icon small"), t("devIncidentsClear"))
+      : h(
+          "ol",
+          { class: "dev-list" },
+          incidents.map((incident) =>
+            h(
+              "li",
+              {},
+              h("a", { class: "grow", href: "/dev/incidents" }, incidentTitle(incident)),
+              incident.needsCause ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsCause")) : incidentBadge(incident.status),
+              h("time", { class: "muted" }, formatAgo(incident.startedAt)),
+            ),
+          ),
+        ),
+    h("a", { class: "button ghost small", href: "/dev/incidents" }, t("devIncidentsOpen")),
+  );
+
+  const news = data.news;
+  const newsCard = card(
+    t("devNewsCardTitle"),
+    "bell",
+    "pink",
+    news
+      ? [
+          h("dl", { class: "dev-kvs dev-kvs-count" }, row(t("devNewsOnSiteCount"), formatNumber(news.onSite)), row(t("devNewsSubscribers"), formatNumber(news.subscribers))),
+          news.latest.length === 0
+            ? h("p", { class: "muted empty" }, t("devNewsNone"))
+            : h(
+                "ol",
+                { class: "dev-list" },
+                news.latest.map((post) =>
+                  h(
+                    "li",
+                    {},
+                    h("span", { class: "grow" }, post.title),
+                    post.site ? h("span", { class: "badge badge-green" }, t("devNewsOnSite")) : null,
+                    post.dm ? h("span", { class: `badge ${NEWS_TONES[post.status] ?? ""}`.trim() }, t(`devNewsDm_${post.status}`)) : null,
+                    h("time", { class: "muted" }, formatAgo(post.createdAt)),
+                  ),
+                ),
+              ),
+        ]
+      : h("p", { class: "muted empty" }, t("devNewsNone")),
+    h("div", { class: "toolbar" }, h("a", { class: "button ghost small", href: "/dev/news" }, t("devQuickNews")), h("a", { class: "button ghost small", href: "/news" }, t("devNewsSeePage"))),
   );
 
   const actionsCard = card(
@@ -1059,93 +1358,17 @@ function devOverviewContent(data) {
     h("a", { class: "button ghost small", href: "/dev/log" }, t("devSeeAll")),
   );
 
-  // Open incidents, and resolved ones still waiting for their cause.
-  const incidentNote =
-    (data.incidents ?? []).length === 0
-      ? null
-      : h(
-          "div",
-          { class: "dev-incident-note", role: "note" },
-          icon("alert", "icon small"),
-          h(
-            "span",
-            { class: "grow" },
-            data.incidents.map((incident) => h("span", {}, h("strong", {}, incidentTitle(incident)), " ", incident.needsCause ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsCause")) : incidentBadge(incident.status))),
-          ),
-          h("a", { class: "button ghost small", href: "/dev/incidents" }, t("devIncidentsOpen")),
-        );
-
   return [
-    incidentNote,
-    staleNote,
-    tiles,
-    h("div", { class: "grid-2" }, uptimeCard, commandsCard, growthCard, featureCard, processCard, errorsCard, h("div", { class: "dev-stack" }, maintenanceCard, biggestCard, actionsCard)),
+    summary,
+    attentionList,
+    !bot ? h("div", { class: "dev-note", role: "status" }, icon("alert", "icon small"), t("devNoReport")) : null,
+    jump,
+    devSection("glance", null, tiles),
+    devSection("health", t("devSectionHealthHelp"), h("div", { class: "dev-grid" }, uptimeCard, incidentsCard, errorsCard)),
+    devSection("use", t("devSectionUseHelp"), h("div", { class: "dev-grid wide" }, growthCard, commandsCard, featureCard, biggestCard)),
+    devSection("system", t("devSectionSystemHelp"), h("div", { class: "dev-grid wide" }, processCard, maintenanceCard)),
+    devSection("team", t("devSectionTeamHelp"), h("div", { class: "dev-grid" }, newsCard, requests, actionsCard)),
   ].filter(Boolean);
-}
-
-// Nightly database backups and whether Discord has the current slash commands.
-function devMaintenanceCard(data, row) {
-  const { backup, commandSync } = data;
-  const notes = [];
-  const note = (text) => notes.push(h("div", { class: "dev-note warn", role: "status" }, icon("alert", "icon small"), text));
-
-  let backupText;
-  if (!backup) {
-    backupText = t("devBackupNone");
-  } else if (backup.keepDays === 0) {
-    backupText = t("devBackupOff");
-  } else if (!backup.latest) {
-    backupText = t("devBackupNone");
-  } else {
-    const day = new Intl.DateTimeFormat(state.language, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${backup.latest.day}T00:00:00Z`));
-    backupText = t("devBackupLatest", { day, size: formatBytes(backup.latest.bytes) });
-    if (Date.now() - Date.parse(`${backup.latest.day}T00:00:00Z`) > 2 * DAY_MS) {
-      note(t("devBackupOld"));
-    }
-  }
-  if (backup?.lastError) {
-    note(t("devBackupFailed", { message: backup.lastError.message }));
-  }
-  // The copy kept off this server (storage/offsite.js): null = not set up.
-  const offsite = backup?.offsite;
-  let offsiteText = t("devOffsiteOff");
-  if (offsite) {
-    const sentDay = offsite.day ? new Intl.DateTimeFormat(state.language, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${offsite.day}T00:00:00Z`)) : null;
-    offsiteText = sentDay ? t("devOffsiteLatest", { day: sentDay, size: formatBytes(offsite.bytes ?? 0) }) : t("devOffsiteNone");
-    if (offsite.error) {
-      note(t("devOffsiteFailed", { message: offsite.error }));
-    }
-  }
-
-  const counts = commandSync?.counts;
-  const syncText = {
-    "up-to-date": t("devCommandsUpToDate"),
-    registered: t("devCommandsRegistered"),
-    stale: t("devCommandsStale"),
-    failed: t("devCommandsFailed"),
-  }[commandSync?.state] ?? t("devCommandsUnknown");
-  if (commandSync?.state === "stale" || commandSync?.state === "failed") {
-    note(commandSync.state === "failed" && commandSync.error ? `${syncText} ${commandSync.error}` : syncText);
-  }
-
-  return card(
-    t("devMaintenanceTitle"),
-    "archive",
-    "green",
-    notes,
-    h(
-      "dl",
-      { class: "dev-kvs" },
-      row(t("devBackups"), backupText),
-      backup?.keepDays ? row(t("devBackupKept"), t("devBackupKeptValue", { count: formatNumber(backup.count), days: formatNumber(backup.keepDays), size: formatBytes(backup.totalBytes) })) : null,
-      backup?.keepDays ? row(t("devOffsite"), offsiteText) : null,
-      row(t("devCommandSync"), syncText),
-      commandSync?.registeredAt ? row(t("devLastRegistered"), formatDate(commandSync.registeredAt)) : null,
-      counts
-        ? row(t("devCommandCounts"), t("devCommandCountsValue", { slash: formatNumber(counts.slash), user: formatNumber(counts.user), message: formatNumber(counts.message) }))
-        : null,
-    ),
-  );
 }
 
 // Label + bar + number rows. The bars are a share of `max` (the largest value by default).
@@ -1199,7 +1422,7 @@ function devActionItem(action) {
             : action.action === "incident"
               ? t("devActionIncident", { who, title: action.details?.title ?? t("incidentAutoTitle") })
             : action.action === "news"
-              ? t(action.details?.what === "cancel" ? "devActionNewsCancel" : action.details?.what === "test" ? "devActionNewsTest" : "devActionNews", { who, title: action.details?.title ?? "" })
+              ? t({ cancel: "devActionNewsCancel", test: "devActionNewsTest", "site-on": "devActionNewsSiteOn", "site-off": "devActionNewsSiteOff" }[action.details?.what] ?? "devActionNews", { who, title: action.details?.title ?? "" })
             : `${who}: ${action.action}`;
   return h(
     "li",
@@ -1409,9 +1632,10 @@ export async function showDevLog() {
   });
 }
 
-// /dev/news: write Rabble news. The bot sends it by DM, only to people who
-// turned Rabble news on for their own account, at most once a day. The server
-// checks everything again (src/dashboard/routes/news.js).
+// /dev/news: write Rabble news. A post can go on the site (the public /news
+// page and the news card on the dashboard, for everyone) and by DM (sent by
+// the bot, only to people who turned Rabble news on for their own account, at
+// most once a day). The server checks everything again (src/dashboard/routes/news.js).
 
 const NEWS_TONES = { queued: "badge-amber", sending: "badge-cyan", sent: "badge-green", cancelled: "" };
 // While a post is going out, the page reads its progress this often.
@@ -1458,13 +1682,16 @@ function devNewsForm(current, apply, facts) {
   const title = h("input", { type: "text", maxLength: max.title, placeholder: t("devNewsTitlePlaceholder") });
   const words = h("textarea", { rows: 6, maxLength: max.body, placeholder: t("devNewsBodyPlaceholder") });
   const link = h("input", { type: "url", maxLength: max.link, placeholder: "https://rabble.bot/changelog" });
+  // Where it goes: the site for everyone, a DM for the people who asked.
+  const site = h("input", { type: "checkbox", checked: true });
+  const dm = h("input", { type: "checkbox", checked: current().subscribers > 0 && !current().nextAllowedAt, disabled: current().subscribers === 0 });
   const test = h("button", { type: "button", class: "ghost" }, icon("eye", "icon small"), t("devNewsTest"));
-  const send = h("button", { type: "button", class: "primary" }, icon("send", "icon small"), t("devNewsSend"));
+  const send = h("button", { type: "button", class: "primary" }, icon("send", "icon small"), t("devNewsPublish"));
   const queue = async (button, isTest) => {
     setBusy(button, true);
     try {
-      apply(await api("/api/dev/news", { method: "POST", body: { title: title.value, body: words.value, link: link.value || undefined, test: isTest } }));
-      toast(t(isTest ? "devNewsTestQueued" : "devNewsQueued"));
+      apply(await api("/api/dev/news", { method: "POST", body: { title: title.value, body: words.value, link: link.value || undefined, test: isTest, site: site.checked, dm: dm.checked } }));
+      toast(t(isTest ? "devNewsTestQueued" : dm.checked ? "devNewsQueued" : "devNewsPublished"));
       if (!isTest) {
         title.value = "";
         words.value = "";
@@ -1478,15 +1705,16 @@ function devNewsForm(current, apply, facts) {
   };
   test.addEventListener("click", () => queue(test, true));
   send.addEventListener("click", () => {
-    if (confirm(t("devNewsConfirm", { count: formatNumber(current().subscribers) }))) {
+    // A DM can't be taken back, so it asks first. The site can be undone with one button.
+    if (!dm.checked || confirm(t("devNewsConfirm", { count: formatNumber(current().subscribers) }))) {
       queue(send, false);
     }
   });
+  const choice = (input, label, help) => h("label", { class: "dev-news-where" }, input, h("span", {}, h("strong", {}, label), h("span", { class: "help" }, help)));
   return h(
     "section",
     { class: "card dev-news-new" },
     h("h2", {}, t("devNewsWrite")),
-    facts,
     h(
       "div",
       { class: "dev-incident-fields" },
@@ -1494,22 +1722,35 @@ function devNewsForm(current, apply, facts) {
       devField(t("devNewsLink"), link, t("devNewsLinkHelp")),
       devField(t("devNewsBody"), words, t("devNewsBodyHelp")),
     ),
-    h("div", { class: "toolbar" }, test, send),
+    h(
+      "fieldset",
+      { class: "dev-news-wheres" },
+      h("legend", {}, t("devNewsWhere")),
+      choice(site, t("devNewsWhereSite"), t("devNewsWhereSiteHelp")),
+      choice(dm, t("devNewsWhereDm", { count: formatNumber(current().subscribers) }), null),
+      facts,
+    ),
+    h("div", { class: "toolbar" }, send, test),
   );
 }
 
 function devNewsItem(post, apply) {
   const going = post.status === "queued" || post.status === "sending";
+  const change = (button, work) =>
+    button?.addEventListener("click", async () => {
+      setBusy(button, true);
+      try {
+        apply(await work());
+      } catch (error) {
+        failed(error);
+        setBusy(button, false);
+      }
+    });
   const stop = going ? h("button", { type: "button", class: "ghost small danger" }, t("devNewsCancel")) : null;
-  stop?.addEventListener("click", async () => {
-    setBusy(stop, true);
-    try {
-      apply(await api(`/api/dev/news/${post.id}`, { method: "DELETE" }));
-    } catch (error) {
-      failed(error);
-      setBusy(stop, false);
-    }
-  });
+  change(stop, () => api(`/api/dev/news/${post.id}`, { method: "DELETE" }));
+  // A test went to one person and is never on the site.
+  const onSite = post.onlyUser ? null : h("button", { type: "button", class: "ghost small" }, t(post.site ? "devNewsSiteOff" : "devNewsSiteOn"));
+  change(onSite, () => api(`/api/dev/news/${post.id}`, { method: "PATCH", body: { site: !post.site } }));
   return h(
     "li",
     {},
@@ -1518,10 +1759,12 @@ function devNewsItem(post, apply) {
       { class: "grow" },
       h("strong", {}, post.title),
       " ",
-      h("span", { class: `badge ${NEWS_TONES[post.status] ?? ""}`.trim() }, t(`devNewsStatus_${post.status}`)),
+      post.site ? h("span", { class: "badge badge-green" }, t("devNewsOnSite")) : null,
+      post.dm ? h("span", { class: `badge ${NEWS_TONES[post.status] ?? ""}`.trim() }, t(`devNewsDm_${post.status}`)) : null,
       post.onlyUser ? h("span", { class: "badge" }, t("devNewsTestBadge")) : null,
-      h("span", { class: "muted dev-news-count" }, t("devNewsCounts", { sent: formatNumber(post.sent), failed: formatNumber(post.failed), audience: formatNumber(post.audience) })),
+      post.dm ? h("span", { class: "muted dev-news-count" }, t("devNewsCounts", { sent: formatNumber(post.sent), failed: formatNumber(post.failed), audience: formatNumber(post.audience) })) : null,
     ),
+    onSite,
     stop,
     h("time", { class: "muted" }, formatDate(post.createdAt)),
   );
@@ -1529,6 +1772,11 @@ function devNewsItem(post, apply) {
 
 // /dev/incidents: report an incident, post its updates and say why it
 // happened. The server checks everything again (src/dashboard/routes/incidents.js).
+//
+// The page is built around the next thing to do. An open incident shows where
+// it stands and one box to post the next update, with the words already
+// suggested. A resolved one without a cause shows only the cause box. Editing
+// (title, times, old updates) and resolved incidents stay folded away.
 
 // <input type="datetime-local"> speaks local time without a zone.
 const toLocalInput = (ms) => {
@@ -1545,22 +1793,75 @@ function devField(label, control, help) {
   return h("label", { class: "field" }, h("span", { class: "field-label" }, label), control, help ? h("span", { class: "help" }, help) : null);
 }
 
-function incidentStageSelect(selected) {
-  return h(
-    "select",
-    {},
-    INCIDENT_STAGES.map((stage) => h("option", { value: stage, selected: stage === selected }, incidentStageName(stage))),
+// The stages as a row of buttons. `value` is the one picked.
+function incidentStagePicker(selected, onPick) {
+  const picker = { value: selected };
+  const buttons = INCIDENT_STAGES.map((stage) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: `dev-stage tone-${INCIDENT_TONES[stage]}`,
+        "aria-pressed": String(stage === selected),
+        onclick: () => {
+          picker.value = stage;
+          buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(INCIDENT_STAGES[index] === stage)));
+          onPick?.(stage);
+        },
+      },
+      incidentStageName(stage),
+    ),
   );
+  picker.box = h("div", { class: "dev-stages", role: "group", "aria-label": t("devIncidentStage") }, buttons);
+  return picker;
+}
+
+// A box for an update's words that starts with a suggestion for the stage, and
+// follows the stage until someone types their own.
+function incidentNoteBox(max, stage) {
+  const suggestion = (name) => t(`devIncidentSuggest_${name}`);
+  const box = h("textarea", { rows: 2, maxLength: max, placeholder: t("devIncidentNotePlaceholder") }, suggestion(stage));
+  let own = false;
+  box.addEventListener("input", () => (own = box.value.trim() !== ""));
+  return {
+    box,
+    follow: (next) => {
+      if (!own) {
+        box.value = suggestion(next);
+      }
+    },
+  };
 }
 
 export async function showDevIncidents() {
   await devPage("/dev/incidents", t("devIncidentsIntro"), async (body) => {
     let data = await api("/api/dev/incidents");
     const draw = () => {
+      const open = data.incidents.filter((incident) => incident.status !== "resolved");
+      const waiting = data.incidents.filter((incident) => incident.needsCause);
+      const done = data.incidents.filter((incident) => incident.status === "resolved" && !incident.needsCause);
+      const count = (tone, number, label) => h("div", { class: `dev-count tone-${tone}` }, h("strong", {}, formatNumber(number)), h("span", { class: "muted" }, label));
+      const group = (title, help, ...children) => h("section", { class: "dev-section" }, h("div", { class: "dev-section-head" }, h("h2", {}, title), help ? h("p", { class: "muted" }, help) : null), ...children);
       body.removeAttribute("aria-busy");
       body.replaceChildren(
-        devIncidentReport(data, reload),
-        ...(data.incidents.length === 0 ? [h("p", { class: "muted empty" }, t("devIncidentsNone"))] : data.incidents.map((incident) => devIncidentCard(incident, data, reload))),
+        ...[
+          h(
+            "div",
+            { class: "dev-counts" },
+            count(open.length > 0 ? "amber" : "green", open.length, t("devIncidentsCountOpen")),
+            count(waiting.length > 0 ? "red" : "green", waiting.length, t("devIncidentsCountCause")),
+            count("green", done.length, t("devIncidentsCountDone")),
+            h("a", { class: "button ghost small", href: "/status" }, icon("external", "icon small"), t("devQuickStatus")),
+          ),
+          devIncidentReport(data, reload),
+          group(
+            t("devIncidentsOpenTitle"),
+            null,
+            ...(open.length === 0 ? [h("p", { class: "dev-all-clear card" }, icon("check", "icon small"), t("devIncidentsClear"))] : open.map((incident) => devIncidentOpenCard(incident, data, reload))),
+          ),
+          waiting.length > 0 ? group(t("devIncidentsCauseTitle"), t("devIncidentsCauseHelp"), ...waiting.map((incident) => devIncidentCauseCard(incident, data, reload))) : null,
+          done.length > 0 ? group(t("devIncidentsDoneTitle"), null, h("div", { class: "card dev-incident-done" }, done.map((incident) => devIncidentPast(incident, data, reload)))) : null,
+        ].filter(Boolean),
       );
     };
     // After any change: the list again, and the strip under the top bar.
@@ -1588,49 +1889,54 @@ async function devIncidentSend(button, reload, work) {
   }
 }
 
+// Two boxes are enough to report one: what it is and what's happening. The
+// stage, the cause and an earlier start time are under "More options".
 function devIncidentReport(data, reload) {
   const title = h("input", { type: "text", maxLength: data.max.title, placeholder: t("devIncidentTitlePlaceholder") });
-  const stage = incidentStageSelect("investigating");
-  const note = h("textarea", { rows: 3, maxLength: data.max.text, placeholder: t("devIncidentNotePlaceholder") });
+  const note = incidentNoteBox(data.max.text, "investigating");
+  const stage = incidentStagePicker("investigating", note.follow);
   const cause = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder") });
   const started = h("input", { type: "datetime-local" });
-  const send = h("button", { type: "button" }, icon("plus", "icon small"), t("devIncidentReport"));
+  const send = h("button", { type: "button", class: "primary" }, icon("plus", "icon small"), t("devIncidentReport"));
   send.addEventListener("click", () =>
     devIncidentSend(send, reload, () =>
       api("/api/dev/incidents", {
         method: "POST",
-        body: { title: title.value, status: stage.value, note: note.value, cause: cause.value || undefined, startedAt: fromLocalInput(started.value) },
+        body: { title: title.value, status: stage.value, note: note.box.value, cause: cause.value || undefined, startedAt: fromLocalInput(started.value) },
       }),
     ),
   );
   return h(
     "details",
     { class: "card dev-incident-new" },
-    h("summary", {}, icon("alert", "icon small"), h("strong", {}, t("devIncidentReportTitle"))),
+    h("summary", {}, icon("plus", "icon small"), h("strong", {}, t("devIncidentReportTitle")), h("span", { class: "muted" }, t("devIncidentReportHint"))),
     h("p", { class: "help" }, t("devIncidentReportHelp", { minutes: formatNumber(data.stableMinutes) })),
+    h("div", { class: "dev-incident-fields" }, devField(t("devIncidentTitle"), title), devField(t("devIncidentNote"), note.box)),
     h(
-      "div",
-      { class: "dev-incident-fields" },
-      devField(t("devIncidentTitle"), title),
-      devField(t("devIncidentStage"), stage),
-      devField(t("devIncidentNote"), note),
-      devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp")),
-      devField(t("devIncidentStarted"), started, t("devIncidentStartedHelp")),
+      "details",
+      { class: "dev-fold" },
+      h("summary", {}, t("devIncidentMore")),
+      h(
+        "div",
+        { class: "dev-incident-fields" },
+        h("div", { class: "field" }, h("span", { class: "field-label" }, t("devIncidentStage")), stage.box),
+        devField(t("devIncidentStarted"), started, t("devIncidentStartedHelp")),
+        devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp")),
+      ),
     ),
     h("div", { class: "toolbar" }, send),
   );
 }
 
-function devIncidentCard(incident, data, reload) {
+// Folded under every incident: its title, start and cause, and each update's words and time.
+function devIncidentEditor(incident, data, reload) {
   const path = `/api/dev/incidents/${incident.id}`;
   const title = h("input", { type: "text", maxLength: data.max.title, value: incident.title ?? "", placeholder: t("incidentAutoTitle") });
   const cause = h("textarea", { rows: 3, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder") }, incident.cause ?? "");
   const started = h("input", { type: "datetime-local", value: toLocalInput(incident.startedAt) });
   const save = h("button", { type: "button", class: "small" }, t("save"));
   save.addEventListener("click", () =>
-    devIncidentSend(save, reload, () =>
-      api(path, { method: "PATCH", body: { title: title.value, cause: cause.value, startedAt: changedTime(started, incident.startedAt) } }),
-    ),
+    devIncidentSend(save, reload, () => api(path, { method: "PATCH", body: { title: title.value, cause: cause.value, startedAt: changedTime(started, incident.startedAt) } })),
   );
   const remove = h("button", { type: "button", class: "ghost small danger" }, t("devIncidentDelete"));
   remove.addEventListener("click", () => {
@@ -1644,9 +1950,7 @@ function devIncidentCard(incident, data, reload) {
     const at = h("input", { type: "datetime-local", value: toLocalInput(update.at), "aria-label": t("devIncidentTime") });
     const saveUpdate = h("button", { type: "button", class: "ghost small" }, t("save"));
     saveUpdate.addEventListener("click", () =>
-      devIncidentSend(saveUpdate, reload, () =>
-        api(`${path}/updates/${update.id}`, { method: "PATCH", body: { note: words.value, at: changedTime(at, update.at) } }),
-      ),
+      devIncidentSend(saveUpdate, reload, () => api(`${path}/updates/${update.id}`, { method: "PATCH", body: { note: words.value, at: changedTime(at, update.at) } })),
     );
     const removeUpdate = h("button", { type: "button", class: "ghost small danger", disabled: incident.updates.length < 2 }, t("devIncidentUpdateDelete"));
     removeUpdate.addEventListener("click", () => devIncidentSend(removeUpdate, reload, () => api(`${path}/updates/${update.id}`, { method: "DELETE" })));
@@ -1659,45 +1963,96 @@ function devIncidentCard(incident, data, reload) {
     );
   });
 
-  // The next update: the stage after this one, unless it's already over.
+  return [
+    h(
+      "details",
+      { class: "dev-fold" },
+      h("summary", {}, t("devIncidentEditDetails")),
+      h("div", { class: "dev-incident-fields" }, devField(t("devIncidentTitle"), title), devField(t("devIncidentStarted"), started), devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp"))),
+      h("div", { class: "toolbar" }, save, remove),
+    ),
+    h("details", { class: "dev-fold" }, h("summary", {}, t("devIncidentEditUpdates", { count: formatNumber(incident.updates.length) })), h("ol", { class: "dev-incident-updates" }, updates)),
+  ];
+}
+
+const devIncidentHead = (incident) =>
+  h(
+    "div",
+    { class: "incident-head" },
+    h("h3", {}, incidentTitle(incident)),
+    incidentBadge(incident.status),
+    incident.auto ? h("span", { class: "badge" }, t("devIncidentAutomatic")) : null,
+    incident.needsCause ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsCause")) : null,
+  );
+
+// An open incident: where it stands, what was last said, and the next update ready to post.
+function devIncidentOpenCard(incident, data, reload) {
+  const path = `/api/dev/incidents/${incident.id}`;
+  const latest = incident.updates.at(-1);
+  // The next update: the stage after this one.
   const nextStage = INCIDENT_STAGES[Math.min(INCIDENT_STAGES.indexOf(incident.status) + 1, INCIDENT_STAGES.length - 1)];
-  const stage = incidentStageSelect(nextStage);
-  const note = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentNotePlaceholder") });
+  const note = incidentNoteBox(data.max.text, nextStage);
+  const cause = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder") }, incident.cause ?? "");
+  // Resolving needs the cause, so its box appears with that stage (and stays if one is already written).
+  const causeField = devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp"));
+  const showCause = (stage) => (causeField.hidden = stage !== "resolved" && !incident.cause);
+  const stage = incidentStagePicker(nextStage, (picked) => {
+    note.follow(picked);
+    showCause(picked);
+  });
+  showCause(nextStage);
   const when = h("input", { type: "datetime-local", "aria-label": t("devIncidentTime") });
-  const post = h("button", { type: "button" }, icon("send", "icon small"), t("devIncidentPost"));
+  const post = h("button", { type: "button", class: "primary" }, icon("send", "icon small"), t("devIncidentPost"));
   post.addEventListener("click", () =>
     devIncidentSend(post, reload, () =>
-      // The cause box above goes along, so "resolved" and the reason can be sent together.
-      api(`${path}/updates`, { method: "POST", body: { status: stage.value, note: note.value, cause: cause.value || undefined, at: fromLocalInput(when.value) } }),
+      api(`${path}/updates`, { method: "POST", body: { status: stage.value, note: note.box.value, cause: cause.value.trim() || undefined, at: fromLocalInput(when.value) } }),
     ),
   );
 
   return h(
     "section",
     { class: `card dev-incident tone-${INCIDENT_TONES[incident.status]}` },
-    h(
-      "div",
-      { class: "incident-head" },
-      h("h2", {}, incidentTitle(incident)),
-      incidentBadge(incident.status),
-      incident.auto ? h("span", { class: "badge" }, t("devIncidentAutomatic")) : null,
-      incident.needsCause ? h("span", { class: "badge badge-red" }, t("devIncidentNeedsCause")) : null,
-    ),
+    devIncidentHead(incident),
     h("p", { class: "muted incident-when" }, incidentWhen(incident)),
     incidentSteps(incident),
+    latest ? h("p", { class: "dev-incident-latest" }, h("span", { class: "muted" }, t("devIncidentLatest", { time: formatAgo(latest.at) })), " ", incidentUpdateText(latest)) : null,
     h(
       "div",
-      { class: "dev-incident-fields" },
-      devField(t("devIncidentTitle"), title),
-      devField(t("devIncidentStarted"), started),
-      devField(t("devIncidentCause"), cause, t("devIncidentCauseHelp")),
+      { class: "dev-incident-next" },
+      h("strong", {}, t("devIncidentPostTitle")),
+      stage.box,
+      note.box,
+      causeField,
+      h("div", { class: "toolbar" }, post, h("label", { class: "dev-incident-when" }, h("span", { class: "muted" }, t("devIncidentTimeOptional")), when)),
     ),
-    h("div", { class: "toolbar" }, save, remove),
-    h("h3", {}, t("devIncidentPostTitle")),
-    h("div", { class: "dev-incident-fields" }, devField(t("devIncidentStage"), stage), devField(t("devIncidentTime"), when, t("devIncidentTimeHelp")), devField(t("devIncidentNote"), note)),
-    h("div", { class: "toolbar" }, post),
-    h("h3", {}, t("incidentTimelineLabel")),
-    h("ol", { class: "dev-incident-updates" }, updates),
+    ...devIncidentEditor(incident, data, reload),
+  );
+}
+
+// Resolved, but nobody has said why yet: one box and one button.
+function devIncidentCauseCard(incident, data, reload) {
+  const cause = h("textarea", { rows: 2, maxLength: data.max.text, placeholder: t("devIncidentCausePlaceholder"), "aria-label": t("devIncidentCause") });
+  const save = h("button", { type: "button", class: "primary small" }, t("devIncidentSaveCause"));
+  save.addEventListener("click", () => devIncidentSend(save, reload, () => api(`/api/dev/incidents/${incident.id}`, { method: "PATCH", body: { cause: cause.value } })));
+  return h(
+    "section",
+    { class: "card dev-incident tone-red" },
+    devIncidentHead(incident),
+    h("p", { class: "muted incident-when" }, incidentWhen(incident)),
+    cause,
+    h("div", { class: "toolbar" }, save),
+    ...devIncidentEditor(incident, data, reload),
+  );
+}
+
+// Over and explained: one line, which unfolds to the cause and the editing.
+function devIncidentPast(incident, data, reload) {
+  return h(
+    "details",
+    { class: "incident-past" },
+    h("summary", {}, h("strong", {}, incidentTitle(incident)), h("span", { class: "muted" }, incidentWhen(incident)), incidentBadge(incident.status)),
+    h("div", { class: "incident-cause" }, h("strong", {}, t("incidentCauseTitle")), h("p", {}, incident.cause)),
+    ...devIncidentEditor(incident, data, reload),
   );
 }
 

@@ -17,6 +17,23 @@
 
 export const CHANGELOG = [
   {
+    version: "3.60.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**News page**: announcements from the Rabble team now have their own page on the site, at `/news`, open to everyone.",
+          "The dashboard's server list shows the newest news until you have read it.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["Rabble news by DM is unchanged: it is still off unless you turn it on."],
+      },
+    ],
+  },
+  {
     version: "3.59.0",
     date: "2026-12-24",
     changes: [

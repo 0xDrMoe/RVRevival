@@ -1395,6 +1395,13 @@ const MIGRATIONS = [
     finished_at     INTEGER
   );
   `,
+  // 85: news on the site as well as by DM (news/newsStore.js). `site` puts a
+  // post on the public /news page; `dm` is 0 for a post that was only ever
+  // meant for the site. Posts from before this stay DM-only.
+  (db) => {
+    addColumns(db, "news_posts", { site: "INTEGER NOT NULL DEFAULT 0", dm: "INTEGER NOT NULL DEFAULT 1" });
+    db.exec("CREATE INDEX IF NOT EXISTS news_posts_site ON news_posts (id) WHERE site = 1");
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

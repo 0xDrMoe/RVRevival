@@ -1019,6 +1019,7 @@ function renderAccount() {
     h("a", { class: "menu-item", role: "menuitem", href: "/servers" }, icon("layers"), t("allServers")),
     h("a", { class: "menu-item", role: "menuitem", href: "/pro" }, icon("sparkles"), t("proMenu")),
     state.me.developer ? h("a", { class: "menu-item", role: "menuitem", href: "/dev" }, icon("key"), t("devMenu")) : null,
+    h("a", { class: "menu-item", role: "menuitem", href: "/news" }, icon("rss"), t("newsTitle")),
     h("a", { class: "menu-item", role: "menuitem", href: "/" }, icon("home"), t("topHome")),
     h(
       "button",
@@ -1840,6 +1841,7 @@ function siteFooter() {
         h("a", { href: "/features" }, t("featuresTitle")),
         h("a", { href: state.me ? "/servers" : "/auth/login" }, t("landingDashboard")),
         h("a", { href: "/changelog" }, t("navChangelog")),
+        h("a", { href: "/news" }, t("newsTitle")),
         h("a", { href: "/partners" }, t("navPartners")),
         voteLink,
       ),
@@ -1863,6 +1865,61 @@ function publicBar() {
     { class: "public-guide-bar" },
     h("a", { class: "button ghost small", href: "/" }, icon("chevronLeft", "icon small"), t("guideBackHome")),
     h("a", { class: "button ghost small", href: state.me ? "/servers" : "/auth/login" }, icon("home", "icon small"), t("landingDashboard")),
+  );
+}
+
+// --- Rabble news -------------------------------------------------------------------
+
+// News the developers put on the site (src/news/newsStore.js), for everyone:
+// /news lists it, the server list shows the newest post until it has been
+// read, and the account menu and the footer link to it. News by DM is a
+// separate choice each person makes (the switch in the account menu).
+const NEWS_SEEN_KEY = "newsSeen";
+
+// The posts on the site, newest first, or [] when they can't be read.
+async function loadNews() {
+  try {
+    const response = await fetch("/api/public/news", { credentials: "same-origin" });
+    return response.ok ? ((await response.json()).posts ?? []) : [];
+  } catch {
+    return [];
+  }
+}
+
+// The newest post this browser hasn't opened the news page for (or dismissed), or null.
+const unreadNews = (posts) => (posts[0] && posts[0].id > (Number(recall(NEWS_SEEN_KEY)) || 0) ? posts[0] : null);
+const markNewsSeen = (posts) => posts[0] && remember(NEWS_SEEN_KEY, posts[0].id);
+
+// The text of a post, a paragraph for each blank-line-separated block. Always set as text.
+const newsParagraphs = (body) =>
+  body
+    .split(/\n\s*\n/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => h("p", {}, part));
+
+function newsPost(post, { newest = false } = {}) {
+  return h(
+    "article",
+    { class: "card news-post tone-pink", id: `news-${post.id}` },
+    h("div", { class: "news-post-head" }, h("h2", {}, post.title), newest ? h("span", { class: "badge badge-pink" }, t("newsNewest")) : null, h("time", { class: "muted" }, formatShortDate(post.at))),
+    h("div", { class: "news-post-body" }, newsParagraphs(post.body)),
+    post.link ? h("div", { class: "toolbar" }, h("a", { class: "button ghost small", href: post.link, target: "_blank", rel: "noopener noreferrer" }, icon("external", "icon small"), t("newsOpenLink"))) : null,
+  );
+}
+
+// /news: every post on the site.
+async function showNews() {
+  await loadMeQuietly();
+  const body = h("div", { class: "news-list", "aria-busy": "true" }, h("span", { class: "sk sk-stat" }));
+  const page = h("div", { class: "public-page news-page" }, publicBar(), h("h1", {}, t("newsTitle")), h("p", { class: "landing-intro" }, t("newsIntro")), body, siteFooter());
+  show(page);
+  const posts = await loadNews();
+  markNewsSeen(posts);
+  body.removeAttribute("aria-busy");
+  body.replaceChildren(
+    ...(posts.length === 0 ? [h("p", { class: "muted empty" }, t("newsEmpty"))] : posts.map((post, index) => newsPost(post, { newest: index === 0 }))),
+    h("p", { class: "muted news-dm-hint" }, icon("bell", "icon small"), t(state.me ? "newsDmHint" : "newsDmHintLogin")),
   );
 }
 
@@ -4309,6 +4366,8 @@ async function route() {
       await showPublicGuide();
     } else if (path === "/status") {
       await showStatus();
+    } else if (path === "/news") {
+      await showNews();
     } else if (path === "/changelog") {
       await showChangelog();
     } else if (path === "/partners") {
@@ -4450,7 +4509,7 @@ export {
   discordPermissionLabel, failed, field, fillPermissionSlot, filterKeys, formatCount, formatDate, formatDuration, formatMoney, formatNumber,
   formatShortDate, formatUptime, GUIDE_TOPICS, guideEnglish, guideEnglishNote, guideLink, guideText, guildIcon, guildPlan, hero,
   INCIDENT_STAGES, INCIDENT_TONES, incidentBadge, incidentStageName, incidentSteps, incidentTitle, incidentUpdateText, incidentWhen, initials, isMac,
-  landingUptimeStrip, LANGUAGES, loadGuide, main, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
+  landingUptimeStrip, LANGUAGES, loadGuide, loadNews, main, markNewsSeen, matchesWords, MAX_ROLE_MULTIPLIERS, MAX_WARN_THRESHOLDS, navigate, navLinks, pageHero, PAGES,
   permissionCheck, pickOne, planLimit, presetName, proBadge, proContent, recall, refreshIncidentStrip, remember, renderChrome, roleName, route,
-  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, warnChannelName, warnPermissionName,
+  searchable, searchWords, segmented, setBusy, show, skeleton, STARBOARD_DEFAULTS, state, t, toast, unreadNews, warnChannelName, warnPermissionName,
 };

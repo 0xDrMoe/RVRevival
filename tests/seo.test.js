@@ -20,8 +20,8 @@ describe("page titles and descriptions", () => {
 
   it("lists every site page, guide part and guide topic once", () => {
     const topics = GUIDE.flatMap((part) => part.sections);
-    // The site's 8 pages, /features and its pages, then the guide.
-    expect(pages.length).toBe(8 + 1 + FEATURE_PAGES.length + GUIDE.length + topics.length);
+    // The site's 9 pages, /features and its pages, then the guide.
+    expect(pages.length).toBe(9 + 1 + FEATURE_PAGES.length + GUIDE.length + topics.length);
     expect(new Set(publicPaths()).size).toBe(pages.length);
     for (const { path, meta } of pages) {
       expect(path).toMatch(/^\/\w*(?:\/[a-z-]+)?(?:\?(?:part|topic)=\w+)?$/);
