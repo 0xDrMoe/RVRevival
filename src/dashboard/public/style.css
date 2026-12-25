@@ -13364,6 +13364,58 @@ dialog.appearance::backdrop {
   display: inline-flex;
 }
 
+/* The "Compared to" table: Rabble next to other bots (compare.js). */
+.bot-compare-scroll {
+  overflow-x: auto;
+}
+
+.bot-compare-table {
+  min-width: 560px;
+}
+
+.bot-compare-table td {
+  white-space: normal;
+  vertical-align: top;
+}
+
+.bot-compare-table thead th {
+  font-size: 0.95rem;
+}
+
+.compare-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.compare-mark.free {
+  color: var(--ok);
+}
+
+.compare-mark.paid {
+  color: var(--muted);
+}
+
+.compare-note {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+
+.bot-compare-foot {
+  margin-top: 10px;
+}
+
+.landing-section .bot-compare {
+  max-width: 920px;
+  margin-inline: auto;
+  padding: 14px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+
 .plan-free-badge {
   font-size: 0.7rem;
 }

@@ -18,10 +18,10 @@
 // then (in tests and `npm run register`) every server is on the free plan.
 
 import { translate } from "../i18n/i18n.js";
-import { ceilingFor, exceedsLimit, limitFor, limitsFor, normalizePlan, Plan, PLAN_LIMITS, proRaises } from "../dashboard/public/planLimits.js";
+import { ceilingFor, exceedsLimit, LEGACY_PLAN, limitFor, limitsFor, normalizePlan, Plan, PLAN_LIMITS, proRaises } from "../dashboard/public/planLimits.js";
 import { SubscriptionStore } from "./subscriptions.js";
 
-export { ceilingFor, exceedsLimit, limitFor, limitsFor, Plan, PLAN_LIMITS, proRaises };
+export { ceilingFor, exceedsLimit, LEGACY_PLAN, limitFor, limitsFor, Plan, PLAN_LIMITS, proRaises };
 
 export const ProSource = Object.freeze({ GRANT: "grant", TRIAL: "trial", SUBSCRIPTION: "subscription" });
 export const PRO_SOURCES = Object.freeze(Object.values(ProSource));
@@ -66,7 +66,15 @@ export class PlanStore {
            AND ((trial_notice < 1 AND expires_at > ? AND expires_at <= ?) OR (trial_notice < 2 AND expires_at <= ?))`,
       ),
       noteTrial: db.prepare("UPDATE guild_plans SET trial_notice = ? WHERE guild_id = ? AND trial_notice < ?"),
+      legacy: db.prepare("SELECT 1 FROM legacy_guilds WHERE guild_id = ?"),
     };
+  }
+
+  // Whether the server is grandfathered: it had more than a free limit allows
+  // when the limits went down (migration 86), so it keeps the earlier free
+  // limits for good (planLimits.js `legacy`).
+  legacy(guildId) {
+    return Boolean(this.#statements.legacy.get(String(guildId)));
   }
 
   // Trials whose owner is due a reminder (plans/trialReminders.js):
@@ -256,14 +264,35 @@ export function supporterBadgeOf(userId) {
   }
 }
 
-export const limitOf = (guildId, key) => limitFor(planOf(guildId), key);
-export const limitsOf = (guildId) => limitsFor(planOf(guildId));
+// Whether the server keeps the free limits from before they went down. A plan
+// source that only knows plans (tests) has none.
+export function legacyOf(guildId) {
+  if (!guildId) {
+    return false;
+  }
+  try {
+    return typeof source.legacy === "function" && Boolean(source.legacy(guildId));
+  } catch {
+    return false;
+  }
+}
+
+// Which limits apply to the server: "pro", "free", or "legacy" for a free
+// server that is grandfathered. Pass this (not planOf) wherever a limit or a
+// "full" message is worked out.
+export function limitPlanOf(guildId) {
+  const plan = planOf(guildId);
+  return plan === Plan.FREE && legacyOf(guildId) ? LEGACY_PLAN : plan;
+}
+
+export const limitOf = (guildId, key) => limitFor(limitPlanOf(guildId), key);
+export const limitsOf = (guildId) => limitsFor(limitPlanOf(guildId));
 
 // " Pro raises this to 100." in the reader's language, or "" when the
 // server has Pro (or Pro allows no more). Added to "full" messages as
 // {note}. `language` is a language code, or a command's text(key, values).
 export function proNote(language, guildId, key) {
-  if (!proRaises(planOf(guildId), key)) {
+  if (!proRaises(limitPlanOf(guildId), key)) {
     return "";
   }
   const values = { max: PLAN_LIMITS[key].pro };

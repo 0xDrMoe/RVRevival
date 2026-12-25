@@ -834,7 +834,7 @@ describe("dashboard", () => {
     const id = added.json().message.id;
 
     const list = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/scheduled`, cookies });
-    expect(list.json()).toMatchObject({ max: 25, messages: [{ id, content: "Weekly news" }] });
+    expect(list.json()).toMatchObject({ max: 5, messages: [{ id, content: "Weekly news" }] });
 
     for (const body of [
       { channelId: VOICE_ID, content: "x", at, intervalMs: null },
@@ -1972,7 +1972,7 @@ describe("dashboard", () => {
     expect((await add({})).statusCode).toBe(409);
 
     const list = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/feeds`, cookies });
-    expect(list.json()).toMatchObject({ max: 10, live: { twitch: false, kick: false }, feeds: [{ id: 1, kind: "rss", channelId: TEXT_ID }] });
+    expect(list.json()).toMatchObject({ max: 3, live: { twitch: false, kick: false }, feeds: [{ id: 1, kind: "rss", channelId: TEXT_ID }] });
 
     const edit = (id, body) => write(cookies, "PATCH", `/api/guilds/${GUILD_ID}/feeds/${id}`, body);
     expect((await edit(2, { channelId: LOGS_ID })).statusCode).toBe(404);
@@ -2057,7 +2057,7 @@ describe("dashboard", () => {
 
     expect((await write(cookies, "PATCH", `${base}/${id}`, { template: "Members {members}" })).json().counter.template).toBe("Members {members}");
     expect((await write(cookies, "PATCH", `${base}/ffffffff`, { template: "{members}" })).statusCode).toBe(404);
-    expect((await app.inject({ method: "GET", url: base, cookies })).json()).toMatchObject({ max: 5, counters: [{ id, template: "Members {members}" }], presets: { members: expect.any(String) } });
+    expect((await app.inject({ method: "GET", url: base, cookies })).json()).toMatchObject({ max: 2, counters: [{ id, template: "Members {members}" }], presets: { members: expect.any(String) } });
 
     await guildSettings.set(GUILD_ID, Setting.STATS_COUNTERS, [{ id, template: "{members}", channelId: VOICE_ID }]);
     expect((await write(cookies, "DELETE", `${base}/${id}`)).json()).toEqual({ ok: true, channelDeleted: true });

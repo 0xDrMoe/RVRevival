@@ -16,7 +16,7 @@
 // "gift": a gift code someone redeemed (gifts.js). "reward": a free month for
 // bringing a new subscriber (referrals.js). Both are time-limited and start
 // when the one before them ends (starts_at).
-import { LIFETIME, normalizeTier, Tier, TIERS } from "../dashboard/public/planLimits.js";
+import { LIFETIME, normalizeTier, SERVERS_PER_PLAN, Tier, TIERS } from "../dashboard/public/planLimits.js";
 
 // What a subscription is for: Pro, or Pro with custom branding (planLimits.js).
 export { Tier, TIERS, LIFETIME };
@@ -28,7 +28,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PERIODS = ["month", "year", LIFETIME];
 export const PROVIDERS = Object.freeze(Object.values(Provider));
 export const SubscriptionStatus = Object.freeze({ ACTIVE: "active", ENDED: "ended" });
-export const SERVERS_PER_SUBSCRIPTION = 3;
+// Three until 3.63.0. A subscription from before then keeps the servers it
+// had for as long as it runs (`legacy_servers`, migration 86).
+export const SERVERS_PER_SUBSCRIPTION = SERVERS_PER_PLAN;
 // Most servers one person can put Pro on, however many subscriptions they have.
 export const MAX_PRO_SERVERS = 100;
 
@@ -86,7 +88,8 @@ export class SubscriptionStore {
       upsert: db.prepare(
         `INSERT INTO subscriptions (provider, external_id, user_id, status, servers, ends_at, customer_id, period, amount, currency, renews_at, cancels, provider_status, tier, created_at, updated_at)
          VALUES (:provider, :externalId, :userId, :status, :servers, :endsAt, :customerId, :period, :amount, :currency, :renewsAt, :cancels, :providerStatus, :tier, :at, :at)
-         ON CONFLICT (provider, external_id) DO UPDATE SET user_id = excluded.user_id, status = excluded.status, servers = excluded.servers,
+         ON CONFLICT (provider, external_id) DO UPDATE SET user_id = excluded.user_id, status = excluded.status,
+           servers = MAX(excluded.servers, COALESCE(subscriptions.legacy_servers, 0)),
            ends_at = excluded.ends_at, customer_id = COALESCE(excluded.customer_id, subscriptions.customer_id),
            period = COALESCE(excluded.period, subscriptions.period), amount = COALESCE(excluded.amount, subscriptions.amount),
            currency = COALESCE(excluded.currency, subscriptions.currency), renews_at = excluded.renews_at, cancels = excluded.cancels,

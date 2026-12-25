@@ -43,7 +43,8 @@ import { barDays, barForKey, incidentsOnDay } from "./uptimeDays.js";
 import { PARTNERS } from "./partners.js";
 import { TESTIMONIALS } from "./testimonials.js";
 import { FEATURE_PAGES, featurePage, featurePath } from "./features.js";
-import { limitFor, Plan, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES } from "./planLimits.js";
+import { limitFor, Plan, PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN } from "./planLimits.js";
+import { COMPARE_ROWS, COMPARED_BOTS, COMPARED_ON, CompareState } from "./compare.js";
 import { h, icon, iconChip } from "./ui.js";
 
 // The signed-in pages (your servers, a server's dashboard, Pro, the developer
@@ -1532,7 +1533,7 @@ function landingPricing(stagger) {
         h("h3", {}, "Rabble ", proBadge()),
         h("p", { class: "landing-plan-price" }, h("strong", {}, money("month")), h("span", {}, t("proPerMonth"))),
         h("p", { class: "landing-plan-for" }, t("landingPlanYearly", { price: money("year"), percent: saving }), h("br"), t("landingPlanLifetime", { price: money("lifetime") })),
-        list([["landingPlanPro1"], ["landingPlanPro2", { count: 3 }], ["landingPlanPro3"], ["landingPlanPro4", { days: 7 }]]),
+        list([["landingPlanPro1"], ["landingPlanPro2", { count: SERVERS_PER_PLAN }], ["landingPlanPro3"], ["landingPlanPro4", { days: 7 }]]),
         h(
           "div",
           { class: "landing-plan-limits" },
@@ -1564,7 +1565,7 @@ function landingPricing(stagger) {
           h("br"),
           t("landingPlanLifetime", { price: money("lifetime", "branding") }),
         ),
-        list([["landingPlanBrand1"], ["landingPlanBrand2"], ["landingPlanBrand3"], ["landingPlanPro2", { count: 3 }]]),
+        list([["landingPlanBrand1"], ["landingPlanBrand2"], ["landingPlanBrand3"], ["landingPlanPro2", { count: SERVERS_PER_PLAN }]]),
         h("div", { class: "landing-actions" }, h("a", { class: "button ghost big", href: "/pro?plan=branding" }, icon("bot"), t("landingGetBranding"))),
       ),
     ),
@@ -2392,6 +2393,7 @@ function showLanding(failedLogin = false) {
       ),
     ),
     landingPricing(stagger),
+    landingSection("compare", t("compareTitle"), t("compareIntro"), h("div", { class: "reveal" }, botComparison())),
     landingTestimonials(stagger),
     landingPartners(stagger),
     landingSection(
@@ -2506,6 +2508,67 @@ function yearlySaving(prices) {
     return 0;
   }
   return Math.max(0, Math.round((1 - year.amount / (month.amount * 12)) * 100));
+}
+
+// The "Compared to" table (compare.js): Rabble next to the most used bots,
+// one row per feature, with the day it was last checked underneath.
+function botComparison() {
+  const usd = (amount) => formatMoney(amount, "usd");
+  const mark = (state) =>
+    state === CompareState.PAID
+      ? h("span", { class: "compare-mark paid" }, icon("lock", "icon small"), t("comparePaid"))
+      : h("span", { class: "compare-mark free" }, icon("check", "icon small"), t("compareFree"));
+  const cell = (entry, className = "") => {
+    if (entry.limit) {
+      return h("td", { class: className }, h("span", { class: "compare-mark free" }, icon("check", "icon small"), t("compareFreeSome", { count: formatNumber(PLAN_LIMITS[entry.limit].free) })));
+    }
+    if (entry.state === CompareState.UNKNOWN) {
+      return h("td", { class: className }, h("span", { class: "muted", title: t("compareUnknown") }, "\u2014", h("span", { class: "visually-hidden" }, t("compareUnknown"))));
+    }
+    return h(
+      "td",
+      { class: className },
+      entry.state === CompareState.FREE_SOME ? h("span", { class: "compare-mark free" }, icon("check", "icon small"), t("compareFreeSome", { count: formatNumber(entry.count) })) : mark(entry.state),
+      entry.note ? h("small", { class: "compare-note" }, t(`compareNote_${entry.note}`)) : null,
+    );
+  };
+  const checked = new Intl.DateTimeFormat(state.language, { dateStyle: "long", timeZone: "UTC" }).format(new Date(`${COMPARED_ON}T00:00:00Z`));
+  return h(
+    "div",
+    { class: "bot-compare" },
+    h(
+      "div",
+      { class: "bot-compare-scroll" },
+      h(
+        "table",
+        { class: "plan-compare bot-compare-table" },
+        h(
+          "thead",
+          {},
+          h(
+            "tr",
+            {},
+            h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, t("planCompareWhat"))),
+            h("th", { scope: "col", class: "plan-pro-col" }, "Rabble"),
+            COMPARED_BOTS.map((bot) => h("th", { scope: "col" }, bot.name)),
+          ),
+        ),
+        h(
+          "tbody",
+          {},
+          h(
+            "tr",
+            { class: "bot-compare-price" },
+            h("th", { scope: "row" }, t("compareRow_price")),
+            h("td", { class: "plan-pro-col" }, h("strong", {}, usd(PRO_PRICES.month.amount)), h("small", { class: "compare-note" }, t("comparePriceServers", { count: SERVERS_PER_PLAN }))),
+            COMPARED_BOTS.map((bot) => h("td", {}, h("strong", {}, bot.from ? t("comparePriceFrom", { price: usd(bot.price) }) : usd(bot.price)), h("small", { class: "compare-note" }, t("comparePriceServer")))),
+          ),
+          COMPARE_ROWS.map((row) => h("tr", {}, h("th", { scope: "row" }, t(`compareRow_${row.id}`)), cell(row.rabble, "plan-pro-col"), COMPARED_BOTS.map((bot) => cell(row[bot.id])))),
+        ),
+      ),
+    ),
+    h("p", { class: "help bot-compare-foot" }, t("compareChecked", { date: checked })),
+  );
 }
 
 // The Free vs Pro table: what both plans share, then every limit by group.
@@ -2830,6 +2893,9 @@ function proContent(data, wanted, draw) {
 
   const compare = card(t("proCompareTitle"), "list", "cyan", h("p", { class: "help" }, t("proCompareIntro")), planComparison(prices));
   compare.id = "pro-compare";
+  // Rabble next to the most used bots: the case for Pro at a glance.
+  const versus = card(t("compareTitle"), "trophy", "pink", h("p", { class: "help" }, t("compareIntro")), botComparison());
+  versus.id = "pro-versus";
 
   const faq = [
     ["proFaqServers", { count: data.perSubscription }],
@@ -2874,9 +2940,9 @@ function proContent(data, wanted, draw) {
     extra.classList.add("pro-span");
   }
   if (data.visitor) {
-    return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, compare, howItWorks];
+    return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, versus, compare, howItWorks];
   }
-  return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, servers, ...extras, compare, howItWorks];
+  return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, servers, ...extras, versus, compare, howItWorks];
 }
 
 // The launch offer, above everything while it's on.

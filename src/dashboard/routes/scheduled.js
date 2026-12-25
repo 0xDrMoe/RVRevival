@@ -4,7 +4,7 @@
 // Registered by buildDashboard (../app.js).
 
 import { MAX_DELAY_MS, MAX_INTERVAL_MS, MAX_SCHEDULED_LENGTH, minIntervalFor } from "../../scheduled/scheduler.js";
-import { limitOf, planOf } from "../../plans/plans.js";
+import { limitOf, limitPlanOf, planOf } from "../../plans/plans.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
 const SCHEDULE_CHANNELS = [0, 5]; // text, announcement
@@ -60,7 +60,7 @@ export function registerScheduledRoutes(app, { discord, scheduledMessages, requi
       return refuse("scheduledRepeat");
     }
     if (scheduledMessages.count(guildId) >= limitOf(guildId, "scheduledMessages")) {
-      return reply.code(400).send({ error: "invalid-scheduled", ...planLimitMessage(planOf(guildId), "scheduledMessages") });
+      return reply.code(400).send({ error: "invalid-scheduled", ...planLimitMessage(limitPlanOf(guildId), "scheduledMessages") });
     }
     const saved = scheduledMessages.add({
       guildId,

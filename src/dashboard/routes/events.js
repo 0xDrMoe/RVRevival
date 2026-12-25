@@ -16,7 +16,7 @@ import { proProblem } from "../../events/calendars.js";
 import { checkEvent, InvalidEvent } from "../../events/eventInput.js";
 import { calendarsOf, findCalendar, lookFor, normalizeLook } from "../../events/options.js";
 import { monthsBetween, occurrencesBetween, monthRange, parseMonthKey, partsIn } from "../../events/time.js";
-import { limitOf, Plan, planOf } from "../../plans/plans.js";
+import { limitOf, limitPlanOf, Plan, planOf } from "../../plans/plans.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -139,7 +139,7 @@ export function registerEventRoutes(app, { events, guildSettings, discord, logge
       return reply.code(403).send({ error: "pro-only", ...apiMessage("eventProOnly") });
     }
     if (events.countUpcoming(guildId, now()) >= limitOf(guildId, "calendarEvents")) {
-      return reply.code(409).send({ error: "events-full", ...planLimitMessage(planOf(guildId), "calendarEvents") });
+      return reply.code(409).send({ error: "events-full", ...planLimitMessage(limitPlanOf(guildId), "calendarEvents") });
     }
     const event = events.create({ ...fields, guildId, calendarId: calendar.id, createdBy: session.userId, createdAt: now() });
     if (event.discordSync) {

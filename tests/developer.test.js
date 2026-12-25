@@ -508,10 +508,10 @@ describe("the Developer section of the dashboard", () => {
     expect(guilds.find((guild) => guild.id === MANAGED).plan).toBe("pro");
     expect(guilds.find((guild) => guild.id === NOT_IN).plan).toBe("free");
     // The server's own dashboard reads it, with Pro's limits.
-    expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "pro", source: "grant", limits: { feeds: 20 }, trialAvailable: false });
+    expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "pro", source: "grant", limits: { feeds: 25 }, trialAvailable: false });
 
     expect((await plan({ plan: "free" })).json()).toMatchObject({ plan: "free", trialAvailable: true });
-    expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "free", limits: { feeds: 10 } });
+    expect((await get(cookies, `/api/guilds/${MANAGED}`)).json().plan).toMatchObject({ id: "free", limits: { feeds: 3 } });
     const { actions } = (await get(cookies, "/api/dev/actions")).json();
     expect(actions.filter((action) => action.action === DevAction.PLAN).map((action) => action.details.to)).toEqual(["free", "pro"]);
   });

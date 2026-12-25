@@ -37,7 +37,7 @@ describe("plan tiers", () => {
 
   it("gives custom branding to the servers picked first, as far as branding plans reach", () => {
     const { db, subscriptions, plans, advance } = stores();
-    subscriptions.save({ provider: Provider.STRIPE, externalId: "sub_pro", userId: USER, status: "active" });
+    subscriptions.save({ provider: Provider.STRIPE, externalId: "sub_pro", userId: USER, status: "active", servers: 3 });
     for (const guild of [G1, G2, G3]) {
       advance(1);
       subscriptions.pick(USER, guild);
@@ -46,13 +46,13 @@ describe("plan tiers", () => {
     expect(subscriptions.brandingServers(USER)).toBe(0);
     expect(plans.branding(G1)).toBe(false);
 
-    subscriptions.save({ provider: Provider.STRIPE, externalId: "sub_brand", userId: USER, status: "active", tier: Tier.BRANDING });
+    subscriptions.save({ provider: Provider.STRIPE, externalId: "sub_brand", userId: USER, status: "active", tier: Tier.BRANDING, servers: 3 });
     for (const guild of [G4, G5]) {
       advance(1);
       subscriptions.pick(USER, guild);
     }
-    expect(subscriptions.servers(USER)).toBe(2 * SERVERS_PER_SUBSCRIPTION);
-    expect(subscriptions.brandingServers(USER)).toBe(SERVERS_PER_SUBSCRIPTION);
+    expect(subscriptions.servers(USER)).toBe(6);
+    expect(subscriptions.brandingServers(USER)).toBe(3);
     expect(subscriptions.picks(USER).map((pick) => [pick.guildId, pick.counted, pick.branding])).toEqual([
       [G1, true, true],
       [G2, true, true],

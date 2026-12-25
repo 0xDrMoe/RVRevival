@@ -18,7 +18,7 @@
 // Command pages also have command, related and usages (see guideCommands.js).
 
 import { COMMAND_PARTS } from "./guideCommands.js";
-import { PLAN_LIMITS, PLAN_PRICES, PRO_PRICES } from "./planLimits.js";
+import { PLAN_LIMITS, PLAN_PRICES, PRO_PRICES, SERVERS_PER_PLAN } from "./planLimits.js";
 import { VARIABLE_CONTEXTS, VARIABLES, contextsUsing } from "./variables.js";
 
 // A Pro price in US dollars, "$4.99".
@@ -236,7 +236,7 @@ const FEATURE_PARTS = [
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
           "**Try Pro.** The server owner can start one free 7-day trial per server from that card, or with **Try Pro free** under `/pro` in Discord. Nothing is charged, and it ends by itself. Rabble sends the owner a DM two days before the trial ends and when it has ended, and the card says so too.",
-          `**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe with a card: ${usd(PRO_PRICES.month)} a month, ${usd(PRO_PRICES.year)} a year, or ${usd(PLAN_PRICES.pro.lifetime)} once for a lifetime plan. Each one covers 3 servers.`,
+          `**Get Pro.** Open **Rabble Pro** in your account menu (or **Get Pro** on the plan card) and subscribe with a card: ${usd(PRO_PRICES.month)} a month, ${usd(PRO_PRICES.year)} a year, or ${usd(PLAN_PRICES.pro.lifetime)} once for a lifetime plan. Each one covers ${SERVERS_PER_PLAN} servers.`,
           `**Custom branding.** The same page has a second plan with everything in Pro plus your own bot (see **Custom bot**): ${usd(PLAN_PRICES.branding.month)} a month, ${usd(PLAN_PRICES.branding.year)} a year, or ${usd(PLAN_PRICES.branding.lifetime)} once.`,
           "**Pick your servers.** On the same page, press **Use Pro here** next to a server. You can move Pro to another server any time.",
           "**Back a server you're in.** Members don't need to manage a server to give it Pro: run `/pro` there and press **Put my Pro here**. It uses one of your own places, and you can take it off any time. Managers can turn this off on the plan card (**Members can put their Pro on this server**).",
@@ -247,12 +247,13 @@ const FEATURE_PARTS = [
           rows: Object.values(PLAN_LIMITS).map((entry) => [entry.label, entry.free.toLocaleString("en-US"), entry.pro.toLocaleString("en-US")]),
         },
         tips: [
-          "A server with more than its plan allows (say, from before these limits, or after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
+          "A server with more than its plan allows (say, after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
+          "**Grandfathered servers.** Some free limits went down in version 3.63. A server that already had more than a new limit that day keeps every free limit from before, for good; its plan card says so.",
           "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
           "Reaching a limit says so where it happens, in Discord and on the dashboard, with what Pro allows. In Discord, Rabble may add a private note with ways to get Pro, at most once every 10 minutes per person.",
           "**Billing.** Pro is paid at the start of each month or year and renews by itself on the same date. Stripe handles the payment, sends receipts and adds any sales tax, VAT or GST for where you live; prices are in US dollars and checkout may show your own currency.",
           "**Manage billing** on the Pro page changes your card, switches between monthly and yearly, shows invoices and cancels. Cancelling stops the next payment; Pro stays until the end of the month or year you paid for.",
-          "Need Pro on more than 3 servers? Each extra subscription adds 3 more.",
+          `Need Pro on more than ${SERVERS_PER_PLAN} servers? Each extra subscription adds ${SERVERS_PER_PLAN} more. A subscription that started before version 3.63 keeps the 3 servers it had for as long as it runs.`,
           "**Lifetime plans** are paid once and never renew. They last for as long as Rabble runs. If you also have a subscription, cancel it under **Manage billing** so you aren't charged again.",
           "**Changing plans.** To move between Pro and Custom branding, use **Manage billing** instead of subscribing a second time. With both kinds of plan, Custom branding covers the servers you picked first.",
           "**Gifts and referrals.** On the Pro page, buy Pro as a gift code for someone else, redeem a code you were given, or share your referral link: you get a free month for each new subscriber it brings.",
@@ -1869,7 +1870,7 @@ const FEATURE_PARTS = [
           "The token is stored encrypted. Nobody can read it back, and only the owner can change it.",
           "**Pause** hands the server back to Rabble without forgetting your bot.",
           "One bot application per server.",
-          "The Custom branding plan covers 3 servers, like Pro, and includes everything in Pro. Get it on the **Rabble Pro** page.",
+          `The Custom branding plan covers ${SERVERS_PER_PLAN} servers, like Pro, and includes everything in Pro. Get it on the **Rabble Pro** page.`,
           "A bot set up while custom bots were part of Pro keeps running for as long as its server has Pro.",
         ],
       },

@@ -4,7 +4,7 @@
 // Registered by buildDashboard (../app.js).
 
 import { addFeed, addYoutubeFeeds, countFeeds, FeedDuplicate, FeedError, FeedLimit, MAX_FEED_MESSAGE_LENGTH, YOUTUBE_TYPES, youtubeChannelOf } from "../../feeds/feeds.js";
-import { limitOf, planOf } from "../../plans/plans.js";
+import { limitOf, limitPlanOf, planOf } from "../../plans/plans.js";
 import { FEED_KINDS } from "../../feeds/fetchFeed.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 import { variableError } from "../public/variables.js";
@@ -121,7 +121,7 @@ export function registerFeedRoutes(app, { discord, feeds, feedFetchOptions, live
       added = youtube ? await addYoutubeFeeds({ ...options, types, messages: typeMessages }) : [await addFeed({ ...options, kind })];
     } catch (error) {
       if (error instanceof FeedLimit) {
-        return reply.code(409).send({ error: "feed-refused", ...planLimitMessage(planOf(guildId), "feeds") });
+        return reply.code(409).send({ error: "feed-refused", ...planLimitMessage(limitPlanOf(guildId), "feeds") });
       }
       if (error instanceof FeedDuplicate) {
         return reply.code(409).send({ error: "feed-refused", message: error.message });
