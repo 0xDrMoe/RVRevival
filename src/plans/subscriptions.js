@@ -28,7 +28,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const PERIODS = ["month", "year", LIFETIME];
 export const PROVIDERS = Object.freeze(Object.values(Provider));
 export const SubscriptionStatus = Object.freeze({ ACTIVE: "active", ENDED: "ended" });
-// Three until 3.62.0. A subscription from before then keeps the servers it
+// Three until 3.63.0. A subscription from before then keeps the servers it
 // had for as long as it runs (`legacy_servers`, migration 86).
 export const SERVERS_PER_SUBSCRIPTION = SERVERS_PER_PLAN;
 // Most servers one person can put Pro on, however many subscriptions they have.

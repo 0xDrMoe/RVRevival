@@ -635,7 +635,7 @@ Migration 36 adds the tables these need (`invite_joins`, `milestone_posts`, remi
 
 ### Free and Pro
 
-Every server starts on the free plan with every feature; Pro raises the limits (`src/dashboard/public/planLimits.js`, shared by the bot and the dashboard). A server gets Pro from a developer grant (Developer section), its one 14-day trial (the Overview's plan card, owner only), or a subscription (`src/plans/`). A subscription belongs to the person who pays and covers 2 servers they pick (3 for a subscription from before 3.62.0) on the dashboard's **Rabble Pro** page (`/pro`). Two ways to buy, both optional:
+Every server starts on the free plan with every feature; Pro raises the limits (`src/dashboard/public/planLimits.js`, shared by the bot and the dashboard). A server gets Pro from a developer grant (Developer section), its one 14-day trial (the Overview's plan card, owner only), or a subscription (`src/plans/`). A subscription belongs to the person who pays and covers 2 servers they pick (3 for a subscription from before 3.63.0) on the dashboard's **Rabble Pro** page (`/pro`). Two ways to buy, both optional:
 
 - **In Discord**: an app subscription. In the Developer Portal, turn on Monetization (the app must be verified and team-owned), create a **user subscription** SKU, publish it and put its ID in `DISCORD_PRO_SKU_ID`. The bot saves entitlement events and reads every entitlement when it starts; the dashboard asks Discord for a person's entitlements when they open the Pro page.
 - **With a card**: Stripe. Set `STRIPE_SECRET_KEY` (a restricted `rk_` key is best), `STRIPE_WEBHOOK_SECRET` and `STRIPE_PRICE_ID` (monthly), optionally `STRIPE_PRICE_ID_YEARLY` for a yearly choice on the Pro page, and `STRIPE_MANAGED_PAYMENTS=on` when the account uses Managed Payments (Stripe as merchant of record, handling tax). See `.env.example` for the Stripe Dashboard steps and the webhook's events. The webhook is `<DASHBOARD_URL>/hooks/stripe`. Each event is checked against its signature, resolved to its subscription, and the subscription is read again from Stripe (API version pinned in `src/plans/stripe.js`); refunds, disputes and fraud warnings are logged for the developers. Card details never reach Rabble.
@@ -979,6 +979,7 @@ After that, updates are the usual `git pull && npm ci`, then `pm2 restart rabble
    | `DISCORD_CLIENT_ID` | for `register` | Application ID. |
    | `DISCORD_GUILD_ID` | for `register` | Server ID (enable Developer Mode, right-click the server, *Copy Server ID*). |
    | `BOT_LANGUAGE` | no | Force one language: `en`, `es`, `de`, `fr`, `pt`, `it` or `ar`. Empty uses each user's Discord language. |
+   | `BOT_STATUS` | no | The status under the bot's name changes every minute: live totals (servers, members, commands run, uptime) and fun lines. `off` shows no status. |
    | `LOG_LEVEL` | no | `debug`, `info` (default), `warn` or `error`. |
 
 5. **Register commands and start.**

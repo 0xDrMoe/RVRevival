@@ -1402,7 +1402,7 @@ const MIGRATIONS = [
     addColumns(db, "news_posts", { site: "INTEGER NOT NULL DEFAULT 0", dm: "INTEGER NOT NULL DEFAULT 1" });
     db.exec("CREATE INDEX IF NOT EXISTS news_posts_site ON news_posts (id) WHERE site = 1");
   },
-  // 86: the 3.62.0 plan changes, which never take anything from who was here.
+  // 86: the 3.63.0 plan changes, which never take anything from who was here.
   //  - A subscription now covers two servers, not three. The ones that exist
   //    keep what they had (`legacy_servers`) for as long as they run.
   //  - Some free limits went down (planLimits.js LOWERED_LIMITS). A server

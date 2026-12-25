@@ -1,4 +1,4 @@
-// Migration 86 (3.62.0): a subscription covers two servers and some free
+// Migration 86 (3.63.0): a subscription covers two servers and some free
 // limits went down, and neither takes anything from who was already here.
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it } from "vitest";
