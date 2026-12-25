@@ -37,11 +37,12 @@ describe("longer dashboard history", () => {
   });
 });
 
-describe("more AI on Pro", () => {
-  it("raises the monthly AI requests", async () => {
-    const { limitFor } = await import("../src/dashboard/public/planLimits.js");
-    expect(limitFor(Plan.FREE, "aiRequests")).toBe(200);
-    expect(limitFor(Plan.PRO, "aiRequests")).toBe(500);
+describe("AI on Pro", () => {
+  it("is counted in AI credits, not as a plan limit", async () => {
+    const { PLAN_LIMITS } = await import("../src/dashboard/public/planLimits.js");
+    const { PRO_AI_CREDITS } = await import("../src/dashboard/public/aiCredits.js");
+    expect(PLAN_LIMITS.aiRequests).toBeUndefined();
+    expect(PRO_AI_CREDITS).toBe(100);
   });
 });
 

@@ -5981,7 +5981,7 @@ const AI_LOG_LANGUAGES = ["en", "server"];
 const AI_PRIORITIES = ["urgent", "high", "normal", "low"];
 const AI_PANEL_SWITCHES = ["enabled", "triage", "helpers", "closeSummary", "memberReplies"];
 const AI_LIMITS = {
-  monthly: 5000,
+  monthly: 20000,
   name: 32,
   toneNotes: 300,
   greeting: 150,
@@ -6005,7 +6005,7 @@ const TICKET_AI_DEFAULTS = {
   helpers: true,
   closeSummary: true,
   useTags: true,
-  monthlyLimit: 200,
+  monthlyLimit: 20000,
   panelIds: [],
   persona: { name: "", tone: "friendly", toneNotes: "", emoji: "none" },
   replies: { length: "medium", language: "member", greeting: "", signOff: "", format: "markdown", knowledge: "strict", placeholders: true, disclosure: "checked" },
@@ -6159,6 +6159,113 @@ const aiLanguageChoices = () => [
   ...Object.entries(LANGUAGES),
 ];
 
+// AI credits on the AI page: what the server has left, where it comes from,
+// and the plans and top-ups it can buy (public/aiCredits.js).
+function aiCreditsCard(guildId, wallet, data) {
+  const usd = (cents) => formatMoney(cents, "usd");
+  const count = (value) => formatNumber(value);
+  // A button that sends the page to Stripe Checkout, or does `action` here.
+  const act = (label, action, look = "ghost small") =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: look,
+        onclick: async (event) => {
+          const button = event.currentTarget;
+          setBusy(button, true);
+          try {
+            await action();
+          } catch (error) {
+            failed(error);
+            setBusy(button, false);
+          }
+        },
+      },
+      label,
+    );
+  const buy = (kind, id) => async () => {
+    const { url } = await api(`/api/guilds/${guildId}/ai/checkout`, { method: "POST", body: { kind, id } });
+    location.href = url;
+  };
+  const meter = (label, used, total, value) =>
+    h("div", { class: "meter-row" }, h("span", { class: "meter-label" }, label), h("span", { class: "meter" }, fillBar("meter-fill", total > 0 ? Math.min(1, used / total) : 0)), h("span", { class: "meter-value" }, value));
+  const rows = [];
+  if (wallet.monthly > 0) {
+    rows.push(meter(t("aiCreditsMonthly"), wallet.monthUsed, wallet.monthly, t("aiCreditsLeftOf", { left: count(wallet.monthLeft), total: count(wallet.monthly) })));
+  }
+  if (wallet.free > 0 || (wallet.monthly === 0 && wallet.topup === 0)) {
+    rows.push(meter(t("aiCreditsFree"), wallet.shop.free - wallet.free, wallet.shop.free, t("aiCreditsLeftOf", { left: count(wallet.free), total: count(wallet.shop.free) })));
+  }
+  if (wallet.topup > 0) {
+    rows.push(meter(t("aiCreditsBought"), 0, 1, t("aiCreditsLeft", { left: count(wallet.topup) })));
+  }
+  const notice = wallet.out
+    ? h("p", { class: "tip danger" }, icon("alert"), h("span", {}, t("aiCreditsOut")))
+    : wallet.low
+      ? h("p", { class: "tip" }, icon("alert"), h("span", {}, t("aiCreditsLow")))
+      : null;
+  const planLine = (plan) =>
+    h(
+      "li",
+      {},
+      h("strong", {}, t(`aiTier_${plan.tier}`)),
+      " ",
+      t("aiCreditsLeftOf", { left: count(plan.credits - plan.used), total: count(plan.credits) }),
+      plan.renewsAt ? ` · ${t(plan.cancels ? "aiPlanEnds" : "aiPlanRenews", { date: formatDate(plan.renewsAt) })}` : "",
+    );
+  const sources = [
+    ...wallet.plans.map(planLine),
+    wallet.pro > 0 ? h("li", {}, h("strong", {}, "Pro"), " ", t("aiCreditsFromPro", { count: count(wallet.pro) })) : null,
+  ].filter(Boolean);
+  const pack = (kind, entry, per) =>
+    h(
+      "div",
+      { class: "ai-pack" },
+      h("strong", { class: "ai-pack-name" }, kind === "tier" ? t(`aiTier_${entry.id}`) : t("aiCreditsCount", { count: count(entry.credits) })),
+      h("span", { class: "ai-pack-size" }, kind === "tier" ? t("aiCreditsAMonth", { count: count(entry.credits) }) : t("aiTopupNoExpiry")),
+      h("span", { class: "ai-pack-price" }, h("strong", {}, usd(entry.price)), per ? ` ${per}` : ""),
+      act(t(kind === "tier" ? "aiPlanGet" : "aiTopupBuy"), buy(kind, entry.id), kind === "tier" ? "primary small" : "ghost small"),
+    );
+  const tiers = wallet.shop.tiers.filter((entry) => entry.sold);
+  const topups = wallet.shop.topups.filter((entry) => entry.sold);
+  const elsewhere = wallet.elsewhere.map((plan) =>
+    h(
+      "p",
+      { class: "tip" },
+      icon("sparkles"),
+      h("span", {}, t("aiPlanElsewhere", { plan: t(`aiTier_${plan.tier}`), left: count(plan.credits - plan.used) })),
+      act(t("aiPlanMoveHere"), async () => {
+        await api(`/api/guilds/${guildId}/ai/plans/${encodeURIComponent(plan.externalId)}/move`, { method: "POST", body: {} });
+        toast(t("aiPlanMoved"));
+        await showAi(guildId);
+      }),
+    ),
+  );
+  const portal = wallet.billing
+    ? act(t("proManageBilling"), async () => {
+        const { url } = await api("/api/pro/portal", { method: "POST", body: {} });
+        location.href = url;
+      })
+    : null;
+  return card(
+    t("sectionAiCredits"),
+    "sparkles",
+    "purple",
+    h("p", { class: "help" }, t("aiCreditsHelp")),
+    notice,
+    h("div", { class: "meters" }, ...rows),
+    sources.length > 0 ? h("ul", { class: "ai-credit-sources" }, ...sources) : null,
+    ...elsewhere,
+    tiers.length > 0 ? h("h4", { class: "ai-pack-title" }, t("aiPlansTitle")) : null,
+    tiers.length > 0 ? h("div", { class: "ai-packs" }, ...tiers.map((entry) => pack("tier", entry, t("proPerMonth")))) : null,
+    topups.length > 0 ? h("h4", { class: "ai-pack-title" }, t("aiTopupsTitle")) : null,
+    topups.length > 0 ? h("div", { class: "ai-packs" }, ...topups.map((entry) => pack("topup", entry, null))) : null,
+    tiers.length + topups.length === 0 ? h("p", { class: "help" }, t("aiCreditsNotSold")) : h("p", { class: "help" }, t("aiCreditsFinePrint", { server: data.guild.name })),
+    portal,
+  );
+}
+
 export async function showAi(guildId) {
   const data = await loadManagedGuild(guildId);
   if (!data) {
@@ -6169,8 +6276,9 @@ export async function showAi(guildId) {
     return;
   }
   let info;
+  let wallet;
   try {
-    info = await api(`/api/guilds/${guildId}/ai`);
+    [info, wallet] = await Promise.all([api(`/api/guilds/${guildId}/ai`), api(`/api/guilds/${guildId}/ai/credits`)]);
   } catch (error) {
     failed(error);
     return;
@@ -6220,7 +6328,8 @@ export async function showAi(guildId) {
         { class: "meter-row" },
         h("span", { class: "meter-label" }, t("aiUsedThisMonth")),
         h("span", { class: "meter" }, fillBar("meter-fill", info.limit > 0 ? Math.min(1, used / info.limit) : 0)),
-        h("span", { class: "meter-value" }, t("aiUsedOf", { used: formatNumber(used), limit: formatNumber(info.limit) })),
+        // The server's own cap only shows once it set one under the most allowed.
+        h("span", { class: "meter-value" }, info.limit < AI_LIMITS.monthly ? t("aiUsedOf", { used: formatNumber(used), limit: formatNumber(info.limit) }) : formatNumber(used)),
       ),
     ),
     h("p", { class: "help" }, t("aiUsageHelp", { model: info.model, tokens: formatNumber(info.usage.inputTokens + info.usage.outputTokens) })),
@@ -6433,7 +6542,7 @@ export async function showAi(guildId) {
     data,
     pageId: "ai",
     intro: t("aiHelp"),
-    cards: [status, features, memberAnswers, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
+    cards: [status, aiCreditsCard(guildId, wallet, data), features, memberAnswers, personality, replies, instructions, triage, summaries, privacy, access, panelChanges, rules],
     fields: { ticketAi: readTicketAi },
     after: [aiTryIt(guildId, info, panels), aiPromptPreview(guildId, panels), knowledgeBase(guildId, info), knowledgeSearch(guildId)],
   });

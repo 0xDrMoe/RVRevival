@@ -98,7 +98,7 @@ describe("dashboard AI assistant", () => {
   it("says whether this bot has an AI key, and this month's use", async () => {
     await build(undefined);
     const cookies = await login();
-    expect((await send(cookies, "GET", base)).json()).toMatchObject({ available: false, articles: [], limit: 200, botLimit: 500 });
+    expect((await send(cookies, "GET", base)).json()).toMatchObject({ available: false, articles: [], limit: 20000, botLimit: 20000, credits: { free: 25, topup: 0, monthly: 0, left: 25, out: false } });
     await app.close();
     closeDatabase(db);
 
@@ -107,6 +107,50 @@ describe("dashboard AI assistant", () => {
     const info = (await send(await login(), "GET", base)).json();
     expect(info).toMatchObject({ available: true, model: "claude-haiku-5-5", limit: 100, botLimit: 100, usage: { requests: 1, inputTokens: 10, outputTokens: 5 } });
     expect(JSON.stringify(info)).not.toContain("sk-test");
+  });
+
+  it("shows the server's AI credits, opens Checkout for them and moves a plan", async () => {
+    const opened = [];
+    const stripe = {
+      sellsAi: (kind, id) => (kind === "tier" && id === "starter") || (kind === "topup" && id === "small"),
+      aiCheckout: vi.fn(async (values) => {
+        opened.push(values);
+        return "https://checkout.stripe.test/c/ai";
+      }),
+    };
+    await build(undefined, undefined, { stripe: { secretKey: "sk_test_1", webhookSecret: "whsec_test", priceId: "price_1" } });
+    await app.close();
+    app = await buildDashboard({ config: { ...config, stripe: { secretKey: "sk_test_1", webhookSecret: "whsec_test", priceId: "price_1" } }, db, discord: fakeDiscord(), guildSettings, store: new CaseStore(db), logger: fakeLogger(), stripe });
+    const cookies = await login();
+    expect((await app.inject({ method: "GET", url: `${base}/credits` })).statusCode).toBe(401);
+    const wallet = (await send(cookies, "GET", `${base}/credits`)).json();
+    expect(wallet).toMatchObject({ free: 25, left: 25, monthly: 0, plans: [], elsewhere: [], billing: false, shop: { free: 25, pro: 100 } });
+    expect(wallet.shop.tiers.map((tier) => [tier.id, tier.credits, tier.price, tier.sold])).toEqual([
+      ["starter", 1000, 299, true],
+      ["plus", 1800, 499, false],
+      ["max", 4000, 999, false],
+      ["ultra", 8500, 1999, false],
+    ]);
+    expect(wallet.shop.topups.filter((pack) => pack.sold).map((pack) => pack.id)).toEqual(["small"]);
+
+    expect((await send(cookies, "POST", `${base}/checkout`, { kind: "tier", id: "nope" })).statusCode).toBe(400);
+    expect((await send(cookies, "POST", `${base}/checkout`, { kind: "tier", id: "plus" })).statusCode).toBe(404);
+    const checkout = await send(cookies, "POST", `${base}/checkout`, { kind: "topup", id: "small" });
+    expect(checkout.json()).toEqual({ url: "https://checkout.stripe.test/c/ai" });
+    expect(opened[0]).toMatchObject({ guildId: GUILD_ID, kind: "topup", id: "small", successUrl: expect.stringContaining(`/g/${GUILD_ID}/ai?credits=1`) });
+
+    // A plan of the reader's on another server shows as movable, and moves here.
+    const { AiCreditStore } = await import("../src/ai/credits.js");
+    const credits = new AiCreditStore(db);
+    credits.saveAddon({ externalId: "sub_ai", userId: opened[0].userId, guildId: "300000000000000077", tier: "starter", status: "active", periodStart: 1 });
+    credits.saveAddon({ externalId: "sub_other", userId: "200000000000000099", guildId: "300000000000000077", tier: "starter", status: "active", periodStart: 1 });
+    expect((await send(cookies, "GET", `${base}/credits`)).json().elsewhere).toEqual([{ externalId: "sub_ai", tier: "starter", guildId: "300000000000000077", credits: 1000, used: 0 }]);
+    expect((await send(cookies, "POST", `${base}/plans/sub_other/move`, {})).statusCode).toBe(404);
+    expect((await send(cookies, "POST", `${base}/plans/sub_ai/move`, {})).json()).toEqual({ moved: true });
+    const after = (await send(cookies, "GET", `${base}/credits`)).json();
+    expect(after).toMatchObject({ monthly: 1000, left: 1025, elsewhere: [] });
+    expect(after.plans).toMatchObject([{ tier: "starter", credits: 1000, used: 0, mine: true }]);
+    expect(JSON.stringify(after)).not.toContain(opened[0].userId);
   });
 
   it("adds, changes, searches and deletes knowledge base articles", async () => {

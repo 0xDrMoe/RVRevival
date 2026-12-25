@@ -26,6 +26,7 @@
 // doesn't). Card details never reach Rabble.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { aiPack, AiPackKind } from "../dashboard/public/aiCredits.js";
 import { LIFETIME, Provider, SERVERS_PER_SUBSCRIPTION, SubscriptionStatus, Tier, TIERS } from "./subscriptions.js";
 
 const API = "https://api.stripe.com/v1";
@@ -37,6 +38,10 @@ export const CHECKOUT_IDENTIFIER = "rabble_pro_kqzmvtwe";
 export const SIGNATURE_TOLERANCE_SECONDS = 300;
 // Statuses that keep Pro. past_due keeps it while Stripe retries the card.
 const KEEPS_PRO = new Set(["active", "trialing", "past_due"]);
+// What Checkout writes as metadata.kind for AI credits: an AI plan (a
+// subscription) and a top-up (paid once).
+export const AI_PLAN = "ai";
+export const AI_TOPUP = "ai_topup";
 // Events that change a subscription: each one is resolved to its subscription,
 // which is read again from Stripe.
 export const STRIPE_EVENTS = Object.freeze([
@@ -163,8 +168,12 @@ export function createStripe({
   brandingPriceIds = {},
   managedPayments = false,
   giftPriceIds = {},
+  aiPriceIds = {},
   fetch = globalThis.fetch,
 }) {
+  // AI credits: a monthly price per AI plan, a one-time price per top-up.
+  const aiPrices = { [AiPackKind.TIER]: aiPriceIds?.tiers ?? {}, [AiPackKind.TOPUP]: aiPriceIds?.topups ?? {} };
+  const aiPriceOf = (kind, id) => (aiPack(kind, id) ? (aiPrices[kind]?.[id] ?? null) : null);
   const tierPrices = {
     [Tier.PRO]: { [BillingPeriod.MONTH]: priceId, [BillingPeriod.YEAR]: yearlyPriceId, [LIFETIME]: lifetimePriceId },
     [Tier.BRANDING]: {
@@ -292,6 +301,36 @@ export function createStripe({
       };
       return openCheckout(values, customerId);
     },
+    // Whether Checkout can sell this AI plan ("tier") or top-up ("topup").
+    sellsAi: (kind, id) => Boolean(aiPriceOf(kind, id)),
+    // Which AI plan a price is, or null when it's none of them.
+    aiTierOfPrice: (priceId) => (priceId ? (Object.entries(aiPrices[AiPackKind.TIER]).find(([, value]) => value === priceId)?.[0] ?? null) : null),
+    // A Checkout page for AI credits on one server: an AI plan billed each
+    // month, or a top-up paid once. The credits arrive when Stripe says it's
+    // paid (handleStripeEvent).
+    async aiCheckout({ userId, guildId, kind, id, successUrl, cancelUrl, customerId = null }) {
+      const price = aiPriceOf(kind, id);
+      if (!price) {
+        throw new TypeError(`No Stripe price for the AI ${kind} "${id}".`);
+      }
+      const plan = kind === AiPackKind.TIER;
+      const metadata = { kind: plan ? AI_PLAN : AI_TOPUP, user_id: String(userId), guild_id: String(guildId), pack: id };
+      const values = {
+        mode: plan ? "subscription" : "payment",
+        line_items: [{ price, quantity: 1 }],
+        managed_payments: managedPayments ? { enabled: "true" } : undefined,
+        integration_identifier: CHECKOUT_IDENTIFIER,
+        success_url: successUrl,
+        cancel_url: cancelUrl,
+        client_reference_id: String(userId),
+        customer: customerId ?? undefined,
+        customer_creation: plan || customerId || managedPayments ? undefined : "always",
+        metadata,
+        subscription_data: plan ? { metadata } : undefined,
+        payment_intent_data: plan || managedPayments ? undefined : { metadata },
+      };
+      return openCheckout(values, customerId);
+    },
     // Takes `amount` (smallest unit, e.g. cents) off the customer's next
     // invoices: a referral's free month.
     credit: ({ customerId, amount, currency, description }) =>
@@ -321,6 +360,32 @@ export function createStripe({
 }
 
 const idOf = (value) => (typeof value === "string" ? value : (value?.id ?? null));
+
+// Saves a Stripe subscription that is an AI plan. Its tier is what its price
+// says (a plan changed in the billing portal keeps its old metadata), else
+// what Checkout wrote. The server is the one it was bought for, unless it
+// was moved since.
+function saveAiPlan(subscription, tierOfPrice, aiCredits) {
+  const before = aiCredits.addon(subscription.id);
+  const item = subscription.items?.data?.[0];
+  // Stricter than Pro: a payment that failed gives no credits while Stripe retries it.
+  const keeps = subscription.status === "active" || subscription.status === "trialing";
+  const seconds = (value) => (Number.isFinite(value) ? value * 1000 : null);
+  const periodEnd = seconds(item?.current_period_end ?? subscription.current_period_end);
+  const cancelAt = seconds(subscription.cancel_at) ?? (subscription.cancel_at_period_end === true ? periodEnd : null);
+  return aiCredits.saveAddon({
+    periodStart: seconds(item?.current_period_start ?? subscription.current_period_start),
+    externalId: String(subscription.id),
+    userId: before?.userId ?? subscription.metadata?.user_id,
+    guildId: before?.guildId ?? subscription.metadata?.guild_id,
+    tier: tierOfPrice ?? subscription.metadata?.pack ?? before?.tier,
+    status: keeps ? "active" : "ended",
+    renewsAt: keeps ? (cancelAt ?? periodEnd) : null,
+    endsAt: keeps ? cancelAt : (seconds(subscription.ended_at ?? subscription.canceled_at) ?? Date.now()),
+    cancels: keeps && cancelAt !== null,
+    customerId: idOf(subscription.customer),
+  });
+}
 
 // The subscription an event is about: a Checkout Session's, an invoice's
 // (parent.subscription_details since the 2025 API versions), or the
@@ -352,12 +417,19 @@ export function eventSubscriptionId(event) {
 // Also: a paid gift Checkout makes the gift's code (`gifts`); a Checkout from a
 // referral link notes the referral, and the subscription's first paid invoice
 // rewards it (`referrals`, with `credit(referrerId)` trying a Stripe credit).
-export async function handleStripeEvent(event, { stripe, subscriptions, gifts = null, referrals = null, credit = null, onRisk = () => {}, onReward = () => {} }) {
+export async function handleStripeEvent(event, { stripe, subscriptions, gifts = null, referrals = null, aiCredits = null, credit = null, onRisk = () => {}, onReward = () => {}, onAi = () => {} }) {
   if (STRIPE_RISK_EVENTS.includes(event?.type)) {
     const object = event.data?.object ?? {};
     onRisk({ type: event.type, id: object.id ?? null, charge: idOf(object.charge), customer: idOf(object.customer), amount: object.amount ?? null });
     // Money back for a lifetime plan (all of it), or a dispute over it: the plan ends.
     const payment = idOf(object.payment_intent);
+    // The same for an AI top-up: what's left of its credits goes.
+    if (aiCredits && payment && (event.type === "charge.dispute.created" || (event.type === "charge.refunded" && object.refunded === true))) {
+      const back = aiCredits.refundTopup(payment);
+      if (back > 0) {
+        onAi({ kind: AI_TOPUP, refunded: back });
+      }
+    }
     const lifetime = payment ? subscriptions.get(Provider.STRIPE, payment) : null;
     const takenBack = event.type === "charge.dispute.created" || (event.type === "charge.refunded" && object.refunded === true);
     if (lifetime?.period === LIFETIME && lifetime.status === SubscriptionStatus.ACTIVE && takenBack) {
@@ -372,6 +444,15 @@ export async function handleStripeEvent(event, { stripe, subscriptions, gifts = 
   if (event.type.startsWith("checkout.session.") && object.metadata?.kind === "gift") {
     if (gifts && object.payment_status === "paid" && object.id) {
       gifts.createForSession({ sessionId: String(object.id), buyerId: object.metadata.user_id, period: object.metadata.period });
+    }
+    return null;
+  }
+  if (event.type.startsWith("checkout.session.") && object.metadata?.kind === AI_TOPUP) {
+    if (aiCredits && object.payment_status === "paid" && object.id) {
+      const added = aiCredits.addTopup({ id: String(object.id), paymentIntent: idOf(object.payment_intent), guildId: object.metadata.guild_id, userId: object.metadata.user_id, pack: object.metadata.pack });
+      if (added > 0) {
+        onAi({ kind: AI_TOPUP, guildId: object.metadata.guild_id, credits: added });
+      }
     }
     return null;
   }
@@ -403,7 +484,7 @@ export async function handleStripeEvent(event, { stripe, subscriptions, gifts = 
   if (!subscriptionId) {
     return null;
   }
-  const saved = await syncStripeSubscription(subscriptionId, { stripe, subscriptions });
+  const saved = await syncStripeSubscription(subscriptionId, { stripe, subscriptions, aiCredits, onAi });
   if (referrals && saved && event.type.startsWith("checkout.session.") && object.metadata?.referrer) {
     referrals.record({ referredId: saved.userId, referrerId: object.metadata.referrer, subscriptionId });
   }
@@ -418,8 +499,20 @@ export async function handleStripeEvent(event, { stripe, subscriptions, gifts = 
 
 // Reads one subscription from Stripe and saves it (from a webhook, or to fill
 // in what an older save didn't keep). Returns the saved subscription, or null.
-export async function syncStripeSubscription(subscriptionId, { stripe, subscriptions }) {
+//
+// An AI plan is a Stripe subscription too, but never Pro: it is saved with the
+// AI credits (`aiCredits`), and this returns null for it.
+export async function syncStripeSubscription(subscriptionId, { stripe, subscriptions, aiCredits = null, onAi = () => {} }) {
   const subscription = await stripe.subscription(subscriptionId);
+  const aiItem = subscription?.items?.data?.[0];
+  const aiTier = stripe.aiTierOfPrice?.(idOf(aiItem?.price) ?? idOf(aiItem?.plan)) ?? null;
+  if (subscription?.metadata?.kind === AI_PLAN || aiTier) {
+    const addon = aiCredits ? saveAiPlan(subscription, aiTier, aiCredits) : null;
+    if (addon) {
+      onAi({ kind: AI_PLAN, guildId: addon.guildId, tier: addon.tier, status: addon.status });
+    }
+    return null;
+  }
   const before = subscriptions.get("stripe", subscriptionId);
   const known = before?.userId ?? subscriptions.userOfCustomer?.(idOf(subscription?.customer)) ?? null;
   const userId = known ?? subscription?.metadata?.user_id;

@@ -1438,6 +1438,51 @@ const MIGRATIONS = [
     add("scheduledMessages", "SELECT guild_id FROM scheduled_messages GROUP BY guild_id HAVING COUNT(*) > 5");
     add("polls", "SELECT guild_id FROM polls WHERE ended_at IS NULL GROUP BY guild_id HAVING COUNT(*) > 3");
   },
+  // 87: AI credits (ai/credits.js). ai_credits: each server's credits that
+  // don't run out by date, free (given once) and bought. ai_usage.credits:
+  // what a server spent in a month, and month_credits how much of that came
+  // from the credits Pro gives each month. ai_addons: AI plans by card, each
+  // on one server, with what's `used` of the paid period that began at
+  // period_start. ai_payments: paid top-ups, so each is counted once.
+  (db) => {
+    addColumns(db, "ai_usage", { credits: "INTEGER NOT NULL DEFAULT 0", month_credits: "INTEGER NOT NULL DEFAULT 0" });
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS ai_credits (
+        guild_id   TEXT    PRIMARY KEY,
+        free       INTEGER NOT NULL DEFAULT 0,
+        topup      INTEGER NOT NULL DEFAULT 0,
+        created_at INTEGER NOT NULL
+      ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS ai_addons (
+        external_id TEXT    PRIMARY KEY,
+        user_id     TEXT    NOT NULL,
+        guild_id    TEXT    NOT NULL,
+        tier        TEXT    NOT NULL,
+        status      TEXT    NOT NULL,
+        renews_at   INTEGER,
+        ends_at     INTEGER,
+        cancels     INTEGER NOT NULL DEFAULT 0,
+        period_start INTEGER,
+        used        INTEGER NOT NULL DEFAULT 0,
+        customer_id TEXT,
+        created_at  INTEGER NOT NULL,
+        updated_at  INTEGER NOT NULL
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS ai_addons_by_guild ON ai_addons (guild_id, status);
+      CREATE INDEX IF NOT EXISTS ai_addons_by_user ON ai_addons (user_id);
+      CREATE TABLE IF NOT EXISTS ai_payments (
+        id             TEXT    PRIMARY KEY,
+        payment_intent TEXT,
+        guild_id       TEXT    NOT NULL,
+        user_id        TEXT,
+        pack           TEXT    NOT NULL,
+        credits        INTEGER NOT NULL,
+        at             INTEGER NOT NULL,
+        refunded_at    INTEGER
+      ) WITHOUT ROWID;
+      CREATE INDEX IF NOT EXISTS ai_payments_by_intent ON ai_payments (payment_intent);
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

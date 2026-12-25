@@ -447,7 +447,7 @@ export function createTicketAi({
       .setTitle(translate(language, "ticketAiAssistTitle", { number: ticket.number }))
       .setDescription(translate(language, ticket.aiTriage ? "ticketAiAssistIntro" : "ticketAiAssistIntroNoTriage"))
       .addFields(triageFields(language, ticket.aiTriage, panelOfTicket(interaction.guildId, ticket)))
-      .setFooter({ text: translate(language, "ticketAiUsage", { used: status.requests, limit: status.limit }) });
+      .setFooter({ text: status.credits ? translate(language, "ticketAiCredits", { left: status.credits.left }) : translate(language, "ticketAiUsage", { used: status.requests, limit: status.limit }) });
     const limited = reason === "limit";
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId(SUMMARIZE).setStyle(ButtonStyle.Primary).setEmoji("📝").setLabel(translate(language, "ticketAiSummarizeButton")).setDisabled(limited),

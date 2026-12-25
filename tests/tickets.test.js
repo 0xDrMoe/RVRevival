@@ -2240,7 +2240,7 @@ describe("tickets with the AI assistant", () => {
     const press = t.interaction({ customId: ASSIST_BUTTON, userId: STRANGER_ID, roleIds: [STAFF_ROLE_ID], channelId: t.threads[0].id });
     await t.command.components[ASSIST_BUTTON].handle(press);
     const panel = press.reply.mock.calls[0][0];
-    expect(panel.content).toContain("used its AI requests");
+    expect(panel.content).toContain("out of AI credits");
     expect(panel.components[0].toJSON().components.every((button) => button.disabled)).toBe(true);
 
     const other = fakeAi();

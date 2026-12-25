@@ -31,6 +31,7 @@ import { cleanReferralCode, ReferralStore } from "../../plans/referrals.js";
 import { ApplicationRefused, APPLICATION_KINDS, MAX_ABOUT, MIN_ABOUT } from "../../plans/proApplications.js";
 import { TRIAL_DAYS } from "../../plans/plans.js";
 import { BUY_PERIODS, LIFETIME, PLAN_PRICES, PRO_PRICES, Tier, TIERS } from "../public/planLimits.js";
+import { AI_TIERS, AI_TOPUPS, aiPack, AiPackKind, FREE_AI_CREDITS, PRO_AI_CREDITS } from "../public/aiCredits.js";
 import { apiMessage } from "../apiMessages.js";
 import { Setting } from "../../settings/guildSettings.js";
 
@@ -48,7 +49,7 @@ const PRICES_MS = 6 * 60 * 60 * 1000;
 // withDiscordLogin, logAction, planJson, logger. `stripe` replaces the Stripe
 // client in tests.
 export function registerBillingRoutes(app, options) {
-  const { db, config, discord, plans, applications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger } = options;
+  const { db, config, discord, plans, applications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, aiCredits = null, aiOpen = false } = options;
   // Whether members who don't manage the server may put their Pro on it.
   const backingAllowed = (guildId) => guildSettings?.get(guildId, Setting.MEMBER_BACKING) !== false;
   const subscriptions = plans.subscriptions;
@@ -62,6 +63,7 @@ export function registerBillingRoutes(app, options) {
         giftPriceIds: config.stripe.giftPriceIds ?? {},
         lifetimePriceId: config.stripe.lifetimePriceId ?? null,
         brandingPriceIds: { month: config.stripe.brandingPriceId ?? null, year: config.stripe.brandingYearlyPriceId ?? null, lifetime: config.stripe.brandingLifetimePriceId ?? null },
+        aiPriceIds: config.stripe.aiPriceIds ?? {},
       })) : null;
   // The launch offer: on while its coupon is set and its last day hasn't passed.
   const launchOn = () => Boolean(stripe && config.stripe?.launchCoupon && config.launchEndsAt && Date.now() < config.launchEndsAt);
@@ -446,12 +448,112 @@ export function registerBillingRoutes(app, options) {
     }
   });
 
+  // AI credits (ai/credits.js): what a server has, and what can be bought.
+  // `sold` is false for a plan or top-up this bot has no Stripe price for.
+  // The person's Stripe customer: from a Pro subscription, else an AI plan.
+  const customerOf = (userId) => subscriptions.customerOf(userId) ?? aiCredits?.customerOf(userId) ?? null;
+  const aiSells = (kind, id) => Boolean(stripe?.sellsAi?.(kind, id));
+  const aiShop = () => ({
+    tiers: AI_TIERS.map((tier) => ({ ...tier, sold: aiSells(AiPackKind.TIER, tier.id) })),
+    topups: AI_TOPUPS.map((pack) => ({ ...pack, sold: aiSells(AiPackKind.TOPUP, pack.id) })),
+    free: FREE_AI_CREDITS,
+    pro: PRO_AI_CREDITS,
+  });
+  const aiClosed = (reply) => {
+    if (aiOpen && aiCredits) {
+      return false;
+    }
+    reply.code(404).send({ error: "coming-soon", ...apiMessage("aiComingSoon") });
+    return true;
+  };
+
+  app.get("/api/guilds/:id/ai/credits", async (request, reply) => {
+    if (aiClosed(reply)) {
+      return reply;
+    }
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    const userId = access.session?.userId ?? null;
+    const balance = aiCredits.balance(access.guildId);
+    return {
+      ...balance,
+      // Whose plan each one is stays private: only "yours or not".
+      plans: balance.plans.map(({ userId: owner, ...plan }) => ({ ...plan, mine: owner === userId })),
+      // The reader's own AI plans on other servers, which they can move here.
+      elsewhere: userId
+        ? aiCredits
+            .addonsOf(userId)
+            .filter((addon) => addon.status === "active" && addon.guildId !== access.guildId)
+            .map((addon) => ({ externalId: addon.externalId, tier: addon.tier, guildId: addon.guildId, credits: addon.credits, used: Math.min(addon.used, addon.credits) }))
+        : [],
+      shop: aiShop(),
+      billing: Boolean(stripe && userId && customerOf(userId)),
+    };
+  });
+
+  app.post("/api/guilds/:id/ai/checkout", stripeLimit, async (request, reply) => {
+    if (aiClosed(reply)) {
+      return reply;
+    }
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    if (access.devView || !access.session?.userId) {
+      return reply.code(403).send({ error: "read-only" });
+    }
+    const kind = request.body?.kind;
+    const id = request.body?.id;
+    if (!aiPack(kind, id)) {
+      return reply.code(400).send({ error: "bad-pack" });
+    }
+    if (!aiSells(kind, id)) {
+      return reply.code(404).send({ error: "no-card", ...apiMessage("proNoCard") });
+    }
+    const userId = access.session.userId;
+    const back = `${config.url}/g/${access.guildId}/ai`;
+    try {
+      const url = await stripe.aiCheckout({ userId, guildId: access.guildId, kind, id, successUrl: `${back}?credits=1`, cancelUrl: back, customerId: customerOf(userId) });
+      return { url };
+    } catch (error) {
+      logger.error("Couldn't open Stripe Checkout for AI credits", { userId, guildId: access.guildId, kind, id, error });
+      return reply.code(502).send({ error: "stripe", ...apiMessage("proStripeDown") });
+    }
+  });
+
+  // Moves one of the reader's own AI plans to this server. What's used of
+  // its month moves with it.
+  app.post("/api/guilds/:id/ai/plans/:plan/move", { config: { rateLimit: { max: 10, timeWindow: "1 minute" } } }, async (request, reply) => {
+    if (aiClosed(reply)) {
+      return reply;
+    }
+    const access = await requireGuild(request, reply, { manage: true });
+    if (!access) {
+      return reply;
+    }
+    if (access.devView || !access.session?.userId) {
+      return reply.code(403).send({ error: "read-only" });
+    }
+    const addon = aiCredits.addon(request.params.plan);
+    if (!addon || addon.userId !== access.session.userId || addon.status !== "active") {
+      return reply.code(404).send({ error: "not-found" });
+    }
+    const from = addon.guildId;
+    aiCredits.moveAddon(addon.externalId, access.session.userId, access.guildId);
+    if (from !== access.guildId) {
+      await logAction(access.guildId, access.session, `**AI plan moved here** (${addon.tier})`, []);
+    }
+    return { moved: true };
+  });
+
   app.post("/api/pro/portal", stripeLimit, async (request, reply) => {
     const session = requireSession(request, reply);
     if (!session) {
       return reply;
     }
-    const customerId = stripe ? subscriptions.customerOf(session.userId) : null;
+    const customerId = stripe ? customerOf(session.userId) : null;
     if (!customerId) {
       return reply.code(404).send({ error: "no-billing", ...apiMessage("proNoBilling") });
     }
@@ -484,7 +586,8 @@ export function registerBillingRoutes(app, options) {
       try {
         const onRisk = (details) => logger.warn("Stripe reported a refund, dispute or fraud warning: check it in the Stripe Dashboard", details);
         const onReward = ({ kind }) => logger.info("Referral rewarded", { kind });
-        const saved = await handleStripeEvent(event, { stripe, subscriptions, gifts, referrals, credit: referralCredit, onRisk, onReward });
+        const onAi = (details) => logger.info("AI credits by card changed", { ...details, event: event.type });
+        const saved = await handleStripeEvent(event, { stripe, subscriptions, gifts, referrals, aiCredits, credit: referralCredit, onRisk, onReward, onAi });
         if (saved) {
           logger.info("Pro subscription by card changed", { userId: saved.userId, status: saved.status, tier: saved.tier, period: saved.period, event: event.type });
         }

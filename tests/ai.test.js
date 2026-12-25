@@ -17,8 +17,8 @@ const logger = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
 describe("AI assistant options", () => {
   it("is off by default, with every helper ready", () => {
     expect(normalizeTicketAi(undefined)).toEqual(JSON.parse(JSON.stringify(DEFAULT_TICKET_AI)));
-    expect(normalizeTicketAi(undefined)).toMatchObject({ enabled: false, triage: true, helpers: true, closeSummary: true, useTags: true, monthlyLimit: 200, panelIds: [] });
-    expect(normalizeTicketAi({ enabled: "yes", monthlyLimit: 99999, panelIds: ["main", "BAD!", "main"] })).toMatchObject({ enabled: false, monthlyLimit: 5000, panelIds: ["main"] });
+    expect(normalizeTicketAi(undefined)).toMatchObject({ enabled: false, triage: true, helpers: true, closeSummary: true, useTags: true, monthlyLimit: 20000, panelIds: [] });
+    expect(normalizeTicketAi({ enabled: "yes", monthlyLimit: 99999, panelIds: ["main", "BAD!", "main"] })).toMatchObject({ enabled: false, monthlyLimit: 20000, panelIds: ["main"] });
   });
 
   it("checks what the dashboard sends, saving nothing for the defaults", () => {
@@ -28,7 +28,7 @@ describe("AI assistant options", () => {
     expect(() => checkTicketAi({ helpers: "on" })).toThrow(/helpers/);
     expect(() => checkTicketAi({ apiKey: "x" })).toThrow(/Unknown/);
     expect(() => checkTicketAi({ panelIds: ["nope"] }, { isPanel: () => false })).toThrow(/panels/);
-    expect(describeTicketAi({ enabled: true, closeSummary: false })).toBe("on (triage, staff helpers, tags as knowledge; every panel; 200 requests a month; friendly tone, medium replies)");
+    expect(describeTicketAi({ enabled: true, closeSummary: false })).toBe("on (triage, staff helpers, tags as knowledge; every panel; 20000 requests a month; friendly tone, medium replies)");
     expect(describeTicketAi(undefined)).toBe("off");
   });
 
@@ -49,7 +49,7 @@ describe("AI assistant options", () => {
   it("reads the key, model and limit from the environment, and stays off without a key", () => {
     const on = { AI_ASSISTANT: "on" };
     expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on }).ai).toBeUndefined();
-    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1" }).ai).toEqual({ apiKey: "sk-1", model: undefined, monthlyLimit: 500 });
+    expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1" }).ai).toEqual({ apiKey: "sk-1", model: undefined, monthlyLimit: 20000 });
     expect(loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1", AI_MODEL: "claude-sonnet-5-5", AI_MONTHLY_LIMIT: "50" }).ai).toEqual({ apiKey: "sk-1", model: "claude-sonnet-5-5", monthlyLimit: 50 });
     expect(() => loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1", AI_MONTHLY_LIMIT: "lots" })).toThrow(/AI_MONTHLY_LIMIT/);
     expect(() => loadBotConfig({ DISCORD_TOKEN: TOKEN, ...on, ANTHROPIC_API_KEY: "sk-1", AI_MODEL: "a b" })).toThrow(/AI_MODEL/);
@@ -62,7 +62,7 @@ describe("AI assistant options", () => {
       ANTHROPIC_API_KEY: "sk-1",
       ...on,
     });
-    expect(dashboard.ai.monthlyLimit).toBe(500);
+    expect(dashboard.ai.monthlyLimit).toBe(20000);
     expect(dashboard.aiReady).toBe(true);
   });
 });
