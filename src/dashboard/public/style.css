@@ -8796,6 +8796,14 @@ a.tk-row:hover {
   scroll-margin-top: 84px;
 }
 
+/* Grid items are as wide as their widest content unless told otherwise, so a
+   wide table inside a section stretched the whole page past a phone's screen.
+   With this the table scrolls inside its own box. */
+.landing > *,
+.landing-section > * {
+  min-width: 0;
+}
+
 .landing-section-head {
   display: grid;
   justify-items: center;
@@ -13353,6 +13361,10 @@ dialog.appearance::backdrop {
 
 /* Free vs Pro. */
 .plan-compare-wrap {
+  /* position: the hidden screen-reader labels in the table are absolutely
+     placed, and without a positioned scroller they sit outside its clipping
+     and widen the page on phones. */
+  position: relative;
   overflow-x: auto;
   display: grid;
   gap: 4px 20px;
@@ -13404,6 +13416,7 @@ dialog.appearance::backdrop {
 
 /* The "Compared to" table: Rabble next to other bots (compare.js). */
 .bot-compare-scroll {
+  position: relative; /* see .plan-compare-wrap */
   overflow-x: auto;
 }
 
@@ -13418,6 +13431,36 @@ dialog.appearance::backdrop {
 
 .bot-compare-table thead th {
   font-size: 0.95rem;
+}
+
+/* On a phone the table is wider than the screen, so it scrolls sideways inside
+   its box. The feature names stay in place while the bots scroll past, and a
+   soft shadow on an edge shows there are more columns that way. */
+@media (max-width: 640px) {
+  .bot-compare-scroll {
+    --compare-bg: var(--surface);
+    background:
+      linear-gradient(to right, var(--compare-bg) 30%, transparent) left center / 36px 100% no-repeat local,
+      linear-gradient(to left, var(--compare-bg) 30%, transparent) right center / 36px 100% no-repeat local,
+      linear-gradient(to right, color-mix(in srgb, var(--text) 16%, transparent), transparent) left center / 12px 100% no-repeat scroll,
+      linear-gradient(to left, color-mix(in srgb, var(--text) 16%, transparent), transparent) right center / 12px 100% no-repeat scroll;
+  }
+
+  .bot-compare-table {
+    min-width: 500px;
+    font-size: 0.82rem;
+  }
+
+  .bot-compare-table th:first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    width: 112px;
+    min-width: 112px;
+    padding-inline-start: 0;
+    background: var(--compare-bg);
+    overflow-wrap: anywhere;
+  }
 }
 
 .compare-mark {
