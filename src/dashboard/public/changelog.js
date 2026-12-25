@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.67.1",
+    version: "3.68.1",
     date: "2026-12-25",
     changes: [
       {
@@ -25,6 +25,16 @@ export const CHANGELOG = [
         items: [
           "Fixed the home page and the Pro page being cut off at the side on phones.",
         ],
+      },
+    ],
+  },
+  {
+    version: "3.68.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Added",
+        items: ["**Priority support** with Pro: people with Pro get a supporter role in the support server and are answered first."],
       },
     ],
   },

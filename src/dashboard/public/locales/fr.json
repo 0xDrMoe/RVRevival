@@ -4096,5 +4096,7 @@
   "boardArchiveTitle": "Mois passés",
   "boardArchiveHelp": "Au début de chaque mois, les 10 membres qui ont gagné le plus d’XP le mois précédent sont enregistrés ici pour de bon. Les autres classements ne remontent qu’à 90 jours.",
   "boardArchiveEmpty": "Rien d’enregistré pour l’instant. Le premier mois est enregistré quand il se termine.",
-  "boardArchiveXp": "{xp} XP"
+  "boardArchiveXp": "{xp} XP",
+  "planPerkPriority": "Support prioritaire : les personnes avec Pro reçoivent un rôle de supporter sur le serveur de support et obtiennent une réponse en premier.",
+  "planComparePriority": "Support prioritaire"
 }

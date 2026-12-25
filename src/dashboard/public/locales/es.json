@@ -4096,5 +4096,7 @@
   "boardArchiveTitle": "Meses anteriores",
   "boardArchiveHelp": "Al empezar cada mes, los 10 miembros que más XP ganaron el mes anterior se guardan aquí para siempre. Las otras tablas solo llegan a 90 días atrás.",
   "boardArchiveEmpty": "Aún no hay nada guardado. El primer mes se guarda cuando termina.",
-  "boardArchiveXp": "{xp} XP"
+  "boardArchiveXp": "{xp} XP",
+  "planPerkPriority": "Soporte prioritario: quienes tienen Pro reciben un rol de supporter en el servidor de soporte y se les responde primero.",
+  "planComparePriority": "Soporte prioritario"
 }

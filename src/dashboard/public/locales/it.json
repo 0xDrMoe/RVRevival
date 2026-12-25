@@ -4096,5 +4096,7 @@
   "boardArchiveTitle": "Mesi passati",
   "boardArchiveHelp": "All’inizio di ogni mese, i 10 membri che hanno guadagnato più XP nel mese precedente vengono salvati qui per sempre. Le altre classifiche arrivano solo a 90 giorni fa.",
   "boardArchiveEmpty": "Ancora niente di salvato. Il primo mese viene salvato quando finisce.",
-  "boardArchiveXp": "{xp} XP"
+  "boardArchiveXp": "{xp} XP",
+  "planPerkPriority": "Supporto prioritario: chi ha Pro riceve un ruolo da sostenitore nel server di supporto e riceve risposta per primo.",
+  "planComparePriority": "Supporto prioritario"
 }
