@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.66.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "The Staff statistics page and **To GIF** on quotes now come with Pro. Cases, logs, transcripts and quote cards stay free.",
+          "Servers that already have Rabble keep both for good.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.65.0",
     date: "2026-12-25",
     changes: [

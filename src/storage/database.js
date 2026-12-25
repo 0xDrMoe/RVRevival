@@ -1504,6 +1504,14 @@ const MIGRATIONS = [
     keep("musicFilters", "SELECT guild_id FROM bot_guilds");
     keep("lyrics", "SELECT guild_id FROM bot_guilds");
   },
+  // 89: staff statistics and To GIF on quotes moved to Pro in 3.66.0. Neither
+  // has a switch, so every server the bot is in that day keeps both.
+  (db) => {
+    const now = Date.now();
+    for (const feature of ["staffStats", "quoteGif"]) {
+      db.prepare("INSERT OR IGNORE INTO kept_features (guild_id, feature, at) SELECT guild_id, ?, ? FROM bot_guilds").run(feature, now);
+    }
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

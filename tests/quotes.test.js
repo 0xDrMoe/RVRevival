@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { usePlanStore } from "../src/plans/plans.js";
 import { buildCardSvg, cardFonts, drawable, fitQuote, readableText, renderQuoteCard, wrapText, fetchAvatar } from "../src/quotes/card.js";
 import { gifArgs } from "../src/quotes/gif.js";
 import { canRemoveQuote, canRestyleQuote, checkQuoteOptions, describeQuoteOptions, InvalidQuoteOptions, normalizeQuoteOptions, quoteAccess } from "../src/quotes/options.js";
@@ -506,6 +507,9 @@ describe("quotes in Discord", () => {
   it("makes GIFs only for animated avatars, with limits", async () => {
     await quotes.makeFromMessage(fakeInteraction(guild, { targetMessage: fakeMessage(guild) }));
     const press = () => fakeInteraction(guild, { customId: "quote:g:1" });
+    // To GIF comes with Pro: refused on a free server that doesn't keep it from before.
+    expect((await quotes.handleComponent(press())).key).toBe("proFeatureOnly");
+    usePlanStore({ plan: () => "free", kept: () => true });
     expect((await quotes.handleComponent(press())).key).toBe("quoteGifNotAnimated");
     guild.members.cache.get(AUTHOR_ID).user.avatar = "a_123";
     const first = press();
