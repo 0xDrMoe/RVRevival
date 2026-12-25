@@ -17,6 +17,26 @@
 
 export const CHANGELOG = [
   {
+    version: "3.62.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Compared with other bots**: the home page and the Rabble Pro page show what Rabble gives for free next to other popular bots, and what each one charges.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "A new Pro or Custom branding plan covers 2 servers. Plans bought before this version keep their 3 servers for as long as they run.",
+          "The free plan now has lower limits for feeds, tags, auto-responders, scheduled messages, role panels, ticket panels, level rewards, stat counters and open polls. Pro's limits went up for most of these, and for color roles, calendars and banned words.",
+          "Servers that already had more than a new free limit keep every free limit from before, for good. Nothing saved is removed on any server.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.61.0",
     date: "2026-12-25",
     changes: [

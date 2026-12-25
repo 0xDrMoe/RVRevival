@@ -187,7 +187,7 @@ const PUBLIC_PAGES = {
   "/pro": {
     title: `Rabble Pro: plans and pricing · ${SITE_NAME}`,
     heading: `Rabble Pro: plans and pricing`,
-    description: "Every Rabble feature is free. Pro roughly doubles each server's limits, covers three servers per subscription and has a free 7-day trial.",
+    description: "Rabble is free to use. Pro raises each server's limits, covers two servers per subscription and has a free 7-day trial.",
   },
   "/status": {
     title: `Status · ${SITE_NAME}`,

@@ -163,7 +163,7 @@ import { QuoteStore } from "../quotes/quoteStore.js";
 
 import { PACK_NAMES, PACKS } from "../colors/packs.js";
 import { ACTIVITY_KEEP, ACTIVITY_SHOWN_FREE, ActivityStore } from "./activityStore.js";
-import { exceedsLimit, limitOf, limitsOf, Plan, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
+import { exceedsLimit, limitOf, limitPlanOf, limitsOf, Plan, PlanStore, planOf, TRIAL_DAYS, TrialUnavailable, usePlanStore } from "../plans/plans.js";
 import { ProApplicationStore } from "../plans/proApplications.js";
 import { registerIncidentRoutes } from "./routes/incidents.js";
 import { createDeveloperCheck, createViewNotes, DevActionStore, registerDeveloperRoutes } from "./developer.js";
@@ -1128,6 +1128,8 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     return {
       id: state.plan,
       limits: limitsOf(guildId),
+      // Grandfathered: it keeps the free limits from before they went down.
+      legacy: plans.legacy(guildId),
       source: state.source,
       expiresAt: state.expiresAt,
       trialAvailable: state.trialAvailable,
@@ -1142,7 +1144,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     };
   };
   // What checkSettingChanges needs for the server's plan limits.
-  const planCheck = (guildId) => ({ plan: planOf(guildId), saved: (setting) => guildSettings.get(guildId, setting) ?? null });
+  const planCheck = (guildId) => ({ plan: limitPlanOf(guildId), saved: (setting) => guildSettings.get(guildId, setting) ?? null });
 
   // Settings only the owner (anti-nuke) or the owner and whoever added the bot
   // (command permissions) may change. Returns the 403 body, or null.
@@ -3515,7 +3517,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         return reply.code(404).send({ error: "not-found", ...apiMessage("rolePanelGone") });
       }
       if (!current && panels.length >= limitOf(guildId, "rolePanels")) {
-        return reply.code(409).send({ error: "panels-full", ...planLimitMessage(planOf(guildId), "rolePanels") });
+        return reply.code(409).send({ error: "panels-full", ...planLimitMessage(limitPlanOf(guildId), "rolePanels") });
       }
       // A page opened before dropdown panels existed doesn't say how the panel
       // is shown: the panel then stays as it is.
@@ -3904,7 +3906,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       throw error;
     }
     if (!article) {
-      return reply.code(409).send({ error: "too-many", ...planLimitMessage(planOf(guildId), "aiArticles") });
+      return reply.code(409).send({ error: "too-many", ...planLimitMessage(limitPlanOf(guildId), "aiArticles") });
     }
     await logAction(guildId, session, `**AI knowledge base: article added** (${article.title})`, [article.body]);
     return { article: articleJson(article) };
@@ -4104,7 +4106,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
     const list = colorsOf(guildSettings, guildId);
     const entries = PACKS[pack].filter(([name]) => !nameTaken(list, name)).slice(0, Math.max(0, limitOf(guildId, "colorRoles") - list.length));
     if (entries.length === 0) {
-      return reply.code(409).send({ error: "nothing-to-add", ...(list.length >= limitOf(guildId, "colorRoles") ? planLimitMessage(planOf(guildId), "colorRoles") : apiMessage("colorPackHasAll")) });
+      return reply.code(409).send({ error: "nothing-to-add", ...(list.length >= limitOf(guildId, "colorRoles") ? planLimitMessage(limitPlanOf(guildId), "colorRoles") : apiMessage("colorPackHasAll")) });
     }
     packsRunning.add(guildId);
     colorLocks
@@ -4282,11 +4284,11 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         return reply.code(404).send({ error: "not-found", ...apiMessage("ticketPanelGone") });
       }
       if (!current && extras.length + 1 >= limitOf(guildId, "ticketPanels")) {
-        return reply.code(409).send({ error: "panels-full", ...planLimitMessage(planOf(guildId), "ticketPanels") });
+        return reply.code(409).send({ error: "panels-full", ...planLimitMessage(limitPlanOf(guildId), "ticketPanels") });
       }
       // A panel already over its plan's number of ticket types keeps them, but can't get more.
       if (exceedsLimit(content.categories.length, limitOf(guildId, "ticketCategories"), current?.categories?.length ?? 0)) {
-        return reply.code(400).send({ error: "invalid-panel", ...planLimitMessage(planOf(guildId), "ticketCategories") });
+        return reply.code(400).send({ error: "invalid-panel", ...planLimitMessage(limitPlanOf(guildId), "ticketCategories") });
       }
       const draft = { id: current?.id ?? newPanelId(extras), ...content };
       let messageId = null;
@@ -4431,7 +4433,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         canManagePermissions: await canManagePermissions(guild, session.userId),
         current: guildSettings.all(guildId),
         secret: config.sessionSecret,
-        plan: planOf(guildId),
+        plan: limitPlanOf(guildId),
       });
     } catch (error) {
       if (error instanceof InvalidBackup) {

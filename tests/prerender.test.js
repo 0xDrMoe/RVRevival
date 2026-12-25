@@ -44,7 +44,7 @@ describe("page text for readers without scripts", () => {
     const body = bodyOf("/pro");
     expect(body).toContain(`${money(PRO_PRICES.month)} / month`);
     expect(body).toContain(`save ${yearlySaving()}%`);
-    expect(body).toContain("<td>Feeds</td><td>10</td><td>20</td>");
+    expect(body).toContain("<td>Feeds</td><td>3</td><td>25</td>");
     expect(body).toContain("Is there a free trial?");
   });
 

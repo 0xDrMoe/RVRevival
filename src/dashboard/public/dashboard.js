@@ -16,7 +16,7 @@ import {
 } from "./automodPresets.js";
 import { butterfly } from "./fun.js";
 import { exportFileName, IMPORT_LIMITS, MAX_JSON_LENGTH, readEmbedJson, writeEmbedJson } from "./embedImport.js";
-import { Plan, PLAN_LIMITS, PRO_PRICES, proRaises } from "./planLimits.js";
+import { Plan, PLAN_LIMITS, PRO_PRICES, proRaises, SERVERS_PER_PLAN } from "./planLimits.js";
 import { RESPONDER_TEMPLATES, TAG_TEMPLATES, responderFromTemplate, tagFromTemplate } from "./customCommandTemplates.js";
 import { buildCurve, CURVE_PRESETS, MAX_FORMULA_LENGTH, STANDARD_FORMULA, standardCurve as standardLevelCurve, tryBuildCurve } from "./levelCurve.js";
 import { contextsUsing, exampleValues, fillVariables, findVariableProblems, variablesFor } from "./variables.js";
@@ -10116,13 +10116,15 @@ function planCard(data) {
     "purple",
     h("p", {}, guildPlanChip(plan), " ", status),
     trialNote,
+    // A grandfathered server: it keeps the free limits from before they went down.
+    !pro && plan.legacy ? h("p", { class: "tip plan-legacy-note" }, icon("check"), h("span", {}, t("planLegacyNote"))) : null,
     h("p", { class: "help" }, t("planPromise")),
     h(
       "ul",
       { class: "plan-perks" },
       h("li", {}, t("planPerkLimits")),
       h("li", {}, t("planPerkHistory", { days: formatNumber(PLAN_LIMITS.leaderboardDays.pro) })),
-      h("li", {}, t("planPerkPrice", { price: formatMoney(PRO_PRICES.month.amount, PRO_PRICES.month.currency), count: 3 })),
+      h("li", {}, t("planPerkPrice", { price: formatMoney(PRO_PRICES.month.amount, PRO_PRICES.month.currency), count: SERVERS_PER_PLAN })),
       h("li", {}, t("planPerkSupport")),
     ),
     h(

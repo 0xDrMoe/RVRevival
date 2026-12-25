@@ -47,8 +47,8 @@ describe("gifts", () => {
 
     expect(() => s.gifts.redeem("RBL-AAAA-AAAA-AAAA", FRIEND)).toThrow(GiftRefused);
     const { subscription } = s.gifts.redeem(gift.code, FRIEND);
-    expect(subscription).toMatchObject({ provider: Provider.GIFT, userId: FRIEND, servers: 3, startsAt: null, endsAt: s.now() + 31 * DAY });
-    expect(s.subscriptions.servers(FRIEND)).toBe(3);
+    expect(subscription).toMatchObject({ provider: Provider.GIFT, userId: FRIEND, servers: 2, startsAt: null, endsAt: s.now() + 31 * DAY });
+    expect(s.subscriptions.servers(FRIEND)).toBe(2);
     expect(() => s.gifts.redeem(gift.code, BUYER)).toThrow(expect.objectContaining({ reason: "used" }));
   });
 
@@ -61,10 +61,10 @@ describe("gifts", () => {
     expect(later.startsAt).toBe(s.now() + 31 * DAY);
     expect(later.endsAt).toBe(s.now() + (31 + 366) * DAY);
     // Only one counts at a time.
-    expect(s.subscriptions.servers(FRIEND)).toBe(3);
+    expect(s.subscriptions.servers(FRIEND)).toBe(2);
     expect(s.subscriptions.forUser(FRIEND).filter((entry) => entry.active)).toHaveLength(1);
     s.tick(40 * DAY);
-    expect(s.subscriptions.servers(FRIEND)).toBe(3);
+    expect(s.subscriptions.servers(FRIEND)).toBe(2);
     expect(s.subscriptions.activeUserIds()).toEqual(new Set([FRIEND]));
     s.tick(400 * DAY);
     expect(s.subscriptions.servers(FRIEND)).toBe(0);
@@ -176,7 +176,7 @@ describe("Stripe for gifts, referrals and the launch offer", () => {
       expect(s.referrals.counts(BUYER).rewarded).toBe(0);
       await handleStripeEvent({ type: "invoice.paid", data: { object: { amount_paid: 499, parent: { subscription_details: { subscription: "sub_5" } } } } }, options);
       expect(s.referrals.counts(BUYER).rewarded).toBe(1);
-      expect(s.subscriptions.servers(BUYER)).toBe(3);
+      expect(s.subscriptions.servers(BUYER)).toBe(2);
     } finally {
       closeDatabase(s.db);
     }
@@ -223,7 +223,7 @@ describe("the dashboard's gifts, referrals, launch offer and free Pro program", 
     const gift = gifts.createForSession({ sessionId: "cs_1", buyerId: BUYER, period: "month" });
     expect((await dash.send(cookies, "POST", "/api/pro/redeem", { code: "RBL-AAAA-AAAA-AAAA" })).json()).toMatchObject({ error: "not-found", key: "api_giftNotFound" });
     const redeemed = (await dash.send(cookies, "POST", "/api/pro/redeem", { code: gift.code })).json();
-    expect(redeemed.servers).toBe(3);
+    expect(redeemed.servers).toBe(2);
     expect(redeemed.subscriptions[0]).toMatchObject({ provider: "gift" });
     expect((await dash.send(cookies, "POST", "/api/pro/redeem", { code: gift.code })).json()).toMatchObject({ error: "used" });
     expect((await dash.send(cookies, "GET", "/api/me")).json().supporter).toEqual({ active: true, early: false });

@@ -1402,6 +1402,42 @@ const MIGRATIONS = [
     addColumns(db, "news_posts", { site: "INTEGER NOT NULL DEFAULT 0", dm: "INTEGER NOT NULL DEFAULT 1" });
     db.exec("CREATE INDEX IF NOT EXISTS news_posts_site ON news_posts (id) WHERE site = 1");
   },
+  // 86: the 3.62.0 plan changes, which never take anything from who was here.
+  //  - A subscription now covers two servers, not three. The ones that exist
+  //    keep what they had (`legacy_servers`) for as long as they run.
+  //  - Some free limits went down (planLimits.js LOWERED_LIMITS). A server
+  //    that has more than a new limit today is grandfathered: it keeps every
+  //    free limit from before, for good (legacy_guilds, plans.js legacyOf).
+  //    `reason` is the first limit it was over, for the Developer page.
+  (db) => {
+    addColumns(db, "subscriptions", { legacy_servers: "INTEGER" });
+    db.exec("UPDATE subscriptions SET legacy_servers = servers WHERE legacy_servers IS NULL");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS legacy_guilds (
+        guild_id TEXT    PRIMARY KEY,
+        reason   TEXT    NOT NULL,
+        at       INTEGER NOT NULL
+      ) WITHOUT ROWID;
+    `);
+    const now = Date.now();
+    const add = (reason, sql, ...values) => db.prepare(`INSERT OR IGNORE INTO legacy_guilds (guild_id, reason, at) SELECT guild_id, ?, ? FROM (${sql})`).run(reason, now, ...values);
+    // Lists saved as a server setting: [key, where the list is in the value, the new free limit].
+    const lists = [
+      ["tags", "tags", "$", 15],
+      ["autoResponders", "autoResponders", "$", 10],
+      ["rolePanels", "rolePanels", "$", 3],
+      // The first ticket panel is saved apart from this list of the others.
+      ["ticketPanels", "ticketPanels", "$", 1],
+      ["levelRewards", "leveling", "$.rewards", 5],
+      ["statCounters", "statsCounters", "$", 2],
+    ];
+    for (const [reason, key, path, max] of lists) {
+      add(reason, "SELECT guild_id FROM guild_settings WHERE key = ? AND json_valid(value) AND json_type(value, ?) = 'array' AND json_array_length(value, ?) > ?", key, path, path, max);
+    }
+    add("feeds", "SELECT guild_id FROM feeds GROUP BY guild_id HAVING COUNT(*) > 3");
+    add("scheduledMessages", "SELECT guild_id FROM scheduled_messages GROUP BY guild_id HAVING COUNT(*) > 5");
+    add("polls", "SELECT guild_id FROM polls WHERE ended_at IS NULL GROUP BY guild_id HAVING COUNT(*) > 3");
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

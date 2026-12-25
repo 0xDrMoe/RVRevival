@@ -13,7 +13,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { appsScript, formHookUrl } from "../../forms/appsScript.js";
 import { MAX_FORM_NAME_LENGTH } from "../../forms/formFeedStore.js";
-import { limitOf, planOf } from "../../plans/plans.js";
+import { limitOf, limitPlanOf, planOf } from "../../plans/plans.js";
 import { buildFormPost, FORM_BODY_LIMIT, parseSubmission, sampleSubmission } from "../../forms/formPost.js";
 import { describePing, inServerOrder, MAX_PING_ROLES, requestedPingRoles, samePingRoles } from "../../utils/pingRoles.js";
 import { createRateLimiter } from "../../utils/rateLimits.js";
@@ -141,7 +141,7 @@ export function registerFormRoutes(app, { discord, formFeeds, baseUrl, requireGu
       return reply;
     }
     if (formFeeds.count(guildId) >= limitOf(guildId, "formFeeds")) {
-      return reply.code(409).send({ error: "forms-full", ...planLimitMessage(planOf(guildId), "formFeeds") });
+      return reply.code(409).send({ error: "forms-full", ...planLimitMessage(limitPlanOf(guildId), "formFeeds") });
     }
     const feed = formFeeds.add({ guildId, ...settings, createdBy: session.userId });
     await logAction(guildId, session, `**Form feed added:** ${feed.name}`, describe(guildId, settings));

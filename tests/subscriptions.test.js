@@ -35,8 +35,9 @@ describe("Pro subscriptions", () => {
   it("gives each subscription's servers to the ones its buyer picks first", () => {
     const { db, subscriptions, plans, advance } = stores();
     expect(() => subscriptions.pick(USER, G1)).toThrow(ProServerRefused);
-    subscriptions.save({ provider: Provider.STRIPE, externalId: "sub_1", userId: USER, status: "active", customerId: "cus_1" });
-    expect(subscriptions.servers(USER)).toBe(SERVERS_PER_SUBSCRIPTION);
+    expect(SERVERS_PER_SUBSCRIPTION).toBe(2);
+    subscriptions.save({ provider: Provider.STRIPE, externalId: "sub_1", userId: USER, status: "active", customerId: "cus_1", servers: 3 });
+    expect(subscriptions.servers(USER)).toBe(3);
     for (const guild of [G1, G2, G3]) {
       advance(1);
       subscriptions.pick(USER, guild);
@@ -49,7 +50,7 @@ describe("Pro subscriptions", () => {
     expect(() => plans.startTrial(G2)).toThrow(expect.objectContaining({ reason: "has-pro" }));
 
     // A second subscription with a different provider adds servers.
-    subscriptions.save({ provider: Provider.DISCORD, externalId: "500000000000000001", userId: USER, status: "active" });
+    subscriptions.save({ provider: Provider.DISCORD, externalId: "500000000000000001", userId: USER, status: "active", servers: 3 });
     advance(1);
     subscriptions.pick(USER, G4);
     expect(plans.plan(G4)).toBe(Plan.PRO);

@@ -6,7 +6,7 @@
 
 import { Setting } from "../../settings/guildSettings.js";
 import { checkTemplate, COUNTER_PRESETS, InvalidCounter, newCounterId, normalizeCounters } from "../../stats/statsCounters.js";
-import { limitOf, planOf } from "../../plans/plans.js";
+import { limitOf, limitPlanOf, planOf } from "../../plans/plans.js";
 import { apiMessage, planLimitMessage } from "../apiMessages.js";
 
 // Options: discord, guildSettings, and from buildDashboard requireGuild and logAction.
@@ -49,7 +49,7 @@ export function registerCounterRoutes(app, { discord, guildSettings, requireGuil
     const { guildId, session } = access;
     const counters = statsCounters(guildId);
     if (counters.length >= limitOf(guildId, "statCounters")) {
-      return reply.code(409).send({ error: "stats-full", ...planLimitMessage(planOf(guildId), "statCounters") });
+      return reply.code(409).send({ error: "stats-full", ...planLimitMessage(limitPlanOf(guildId), "statCounters") });
     }
     const body = await counterBody(request, reply, guildId);
     if (!body) {
