@@ -1,9 +1,10 @@
 // Starts the bot. Slash commands are registered separately with `npm run register`.
 
+import { readFileSync } from "node:fs";
 import { forgetPanelsIn } from "./tickets/panels.js";
 import { ReportStore } from "./moderation/reports.js";
 import { AltHints } from "./moderation/altHints.js";
-import { ChannelType, Client, Events, GatewayCloseCodes, GatewayIntentBits, MessageFlags, Options, Partials, Routes } from "discord.js";
+import { ActivityType, ChannelType, Client, Events, GatewayCloseCodes, GatewayIntentBits, MessageFlags, Options, Partials, Routes } from "discord.js";
 import { pickLanguage, translate } from "./i18n/i18n.js";
 import { createAutomod } from "./automod/automod.js";
 import { normalizeAutomod } from "./automod/config.js";
@@ -12,6 +13,7 @@ import { createCommands } from "./commands/index.js";
 import { PlanStore, useLaunchOfferEnd, usePlanStore } from "./plans/plans.js";
 import { createTrialReminders } from "./plans/trialReminders.js";
 import { createBotListPoster, dblToken, topggToken } from "./stats/botLists.js";
+import { createStatusRotation, statusRotationOn } from "./stats/statusRotation.js";
 import { useVoteStore, VoteStore } from "./stats/votes.js";
 import { createWeeklyReport, WeeklyReportStore } from "./stats/weeklyReport.js";
 import { CardBackgroundStore, useCardBackgrounds } from "./images/cardLook.js";
@@ -148,6 +150,8 @@ process.on("unhandledRejection", (error) => {
 // What to finish before a crash ends the process (main() sets it): saving the
 // error counts and telling the developers. Never longer than CRASH_GRACE_MS.
 let beforeCrash = null;
+// Shown in the rotating status.
+const BOT_VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 const CRASH_GRACE_MS = 3000;
 // How long a normal shutdown may take before the process ends anyway.
 const SHUTDOWN_GRACE_MS = 8000;
@@ -699,6 +703,7 @@ async function start() {
   let livePoller;
   let trialReminders;
   let newsSender;
+  let statusRotation;
   const botLists = createBotListPoster({ token: topggToken(), dblToken: dblToken(), logger });
   for (const listToken of [topggToken(), dblToken()]) {
     if (listToken) {
@@ -854,6 +859,31 @@ async function start() {
         botLists.start(() => ({ servers: readyClient.guilds.cache.size, shards: readyClient.ws.shards?.size ?? 1, botId: readyClient.user?.id ?? null }), {
           commands: commandPayload([...commands.values()].filter((command) => !command.devOnly)).filter((command) => (command.type ?? 1) === 1),
         });
+        // The status under the bot's name: live numbers and butterfly lines, a new one each minute.
+        statusRotation?.stop();
+        if (statusRotationOn()) {
+          statusRotation = createStatusRotation({
+            read: () => {
+              const totals = botStats.totals();
+              return {
+                servers: readyClient.guilds.cache.size,
+                members: readyClient.guilds.cache.reduce((sum, guild) => sum + (guild.memberCount ?? 0), 0),
+                commandsRun: totals.commandsRun,
+                cases: totals.cases,
+                tickets: totals.tickets,
+                uptimePercent: totals.uptime.percent,
+                ping: readyClient.ws.ping,
+                musicPlayers: music.count,
+                upSince: totals.upSince,
+                version: BOT_VERSION,
+                site: config.dashboardUrl ? new URL(config.dashboardUrl).host : null,
+              };
+            },
+            show: (text) => readyClient.user.setActivity({ name: text, state: text, type: ActivityType.Custom }),
+            logger,
+          });
+          statusRotation.start();
+        }
         // Tells a trial's starter when it's about to end and when it has ended.
         trialReminders?.stop();
         trialReminders = createTrialReminders({ client: readyClient, plans, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
@@ -1252,6 +1282,7 @@ async function start() {
       backups.stop();
       departedGuilds.stop();
       botLists.stop();
+      statusRotation?.stop();
       trialReminders?.stop();
       newsSender?.stop();
       if (isCustom) {

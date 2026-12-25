@@ -979,6 +979,7 @@ After that, updates are the usual `git pull && npm ci`, then `pm2 restart rabble
    | `DISCORD_CLIENT_ID` | for `register` | Application ID. |
    | `DISCORD_GUILD_ID` | for `register` | Server ID (enable Developer Mode, right-click the server, *Copy Server ID*). |
    | `BOT_LANGUAGE` | no | Force one language: `en`, `es`, `de`, `fr`, `pt`, `it` or `ar`. Empty uses each user's Discord language. |
+   | `BOT_STATUS` | no | The status under the bot's name changes every minute: live totals (servers, members, commands run, uptime) and fun lines. `off` shows no status. |
    | `LOG_LEVEL` | no | `debug`, `info` (default), `warn` or `error`. |
 
 5. **Register commands and start.**
