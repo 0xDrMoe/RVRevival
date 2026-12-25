@@ -17,6 +17,18 @@
 
 export const CHANGELOG = [
   {
+    version: "3.62.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Rotating status**: the status under Rabble's name now changes every minute, with live numbers such as servers, members, commands run and uptime, and a few fun lines in between.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.61.0",
     date: "2026-12-25",
     changes: [
