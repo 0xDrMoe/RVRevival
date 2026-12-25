@@ -981,7 +981,7 @@ export const COMMAND_PARTS = [
             what: "Stops a member from opening tickets on every panel, for someone who keeps misusing them. Pressing a panel's button tells them they can't open tickets here; they aren't told why or by whom. A ticket they already have open stays open until someone closes it. Up to 500 members can be blocked. **Ticket staff.**",
             options: [
               ["member", "The member to block. Not yourself, and not a bot."],
-              ["reason", "Why, up to 200 characters. Only staff see it, in `/tickets blocked`."],
+              ["reason", "Why, up to 200 characters. Only staff see it, in `/tickets blocked` and on the dashboard's Tickets page."],
             ],
           },
           {
@@ -991,7 +991,7 @@ export const COMMAND_PARTS = [
           },
           {
             usage: "/tickets blocked",
-            what: "Lists the members who can't open tickets, newest first, with who blocked them, when and why. **Ticket staff.**",
+            what: "Lists the members who can't open tickets, newest first, with who blocked them, when and why. The dashboard's Tickets page shows the same list under **Blocked from tickets**, where people who can manage the server can also block and unblock. **Ticket staff.**",
             options: [],
           },
           {
@@ -3501,6 +3501,32 @@ export const COMMAND_PARTS = [
         ],
         example: ["/8ball question:Will we win tonight?"],
         tips: ["Answers come in the member's Discord language."],
+      },
+      {
+        id: "cmdcolorpreview",
+        command: "/colorpreview",
+        title: "/colorpreview",
+        icon: "palette",
+        tone: "pink",
+        related: "colors",
+        summary: "Shows a color as a picture before anyone uses it: a swatch with its hex code, and your name in that color on Discord's dark and light chat backgrounds.",
+        who: "Everyone. It works anywhere: in servers, in DMs, and in servers without Rabble for people who added Rabble to their own account.",
+        usages: [
+          {
+            usage: "/colorpreview color [gradient]",
+            what: "Posts the picture with the color's hex, RGB and HSL values, the closest ready-made color, and how easily a name in it reads on the dark and the light theme.",
+            options: [
+              ["color", "A hex code (`#ff8800` or `f80`), an RGB value (`255, 136, 0`), the name of a ready-made color like `teal`, or `random`. Suggestions show as you type."],
+              ["gradient", "A second color, written the same way, to preview a two-color gradient like gradient roles have."],
+            ],
+          },
+        ],
+        example: ["/colorpreview color:#ff8800", "/colorpreview color:teal", "/colorpreview color:#8b5cf6 gradient:#ec4899"],
+        tips: [
+          "It only draws a picture: no role is made, given or changed. To give members name colors in a server, use `/color`.",
+          "*Easy to read* means a contrast of 4.5:1 or more against that theme's background, *Readable* 3:1 or more, and *Hard to read* anything lower. A color that is hard to read on one theme is worth a second look.",
+          "The picture leaves out characters its font can't draw, like emoji; a name with none it can draw shows the color's name instead.",
+        ],
       },
       {
         id: "cmdtimestamp",
