@@ -123,6 +123,7 @@ import { TicketStore } from "./tickets/ticketStore.js";
 import { createTicketLog } from "./tickets/ticketLog.js";
 import { createAiClient } from "./ai/client.js";
 import { KnowledgeStore } from "./ai/knowledgeStore.js";
+import { AiCreditStore } from "./ai/credits.js";
 import { createTicketAssistant } from "./ai/ticketAssistant.js";
 import { AiUsageStore } from "./ai/usageStore.js";
 import { closeDatabase, DEFAULT_DATABASE_FILE, openDatabase, optimizeDatabase } from "./storage/database.js";
@@ -456,6 +457,7 @@ async function start() {
     ai: createAiClient({ apiKey: config.ai?.apiKey, model: config.ai?.model }),
     knowledge: new KnowledgeStore(db),
     usage: new AiUsageStore(db),
+    credits: new AiCreditStore(db, { subscriptions: plans.subscriptions }),
     guildSettings,
     logger,
     botMonthlyLimit: config.ai?.monthlyLimit,

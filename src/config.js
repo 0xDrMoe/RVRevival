@@ -1,6 +1,7 @@
 // Reads settings from environment variables. `npm start` and `npm run register`
 // load them from the .env file.
 
+import { AI_TIERS, AI_TOPUPS } from "./dashboard/public/aiCredits.js";
 import { parseVaultKey, VaultError } from "./customBots/vault.js";
 import { SUPPORTED_LANGUAGES } from "./i18n/i18n.js";
 
@@ -77,7 +78,7 @@ function appCredentials(env, prefix, platform) {
 // (aiReady). Then it still needs ANTHROPIC_API_KEY. AI_MODEL picks the model;
 // AI_MONTHLY_LIMIT is the most AI requests any one server may make a month
 // (each server can set less).
-export const DEFAULT_AI_MONTHLY_LIMIT = 500;
+export const DEFAULT_AI_MONTHLY_LIMIT = 20_000;
 export const aiReady = (env = process.env) => /^(on|true|1|yes)$/i.test(env.AI_ASSISTANT?.trim() ?? "");
 function aiSettings(env) {
   const apiKey = env.ANTHROPIC_API_KEY?.trim();
@@ -87,7 +88,7 @@ function aiSettings(env) {
   const limitText = env.AI_MONTHLY_LIMIT?.trim();
   const monthlyLimit = limitText ? Number(limitText) : DEFAULT_AI_MONTHLY_LIMIT;
   if (!Number.isInteger(monthlyLimit) || monthlyLimit < 0) {
-    throw new ConfigError("AI_MONTHLY_LIMIT should be a whole number of AI requests per server per month, like 500 (0 turns the assistant off).");
+    throw new ConfigError("AI_MONTHLY_LIMIT should be a whole number of AI requests per server per month, like 20000 (0 turns the assistant off).");
   }
   const model = env.AI_MODEL?.trim() || undefined;
   if (model && !/^[\w.:-]{1,100}$/.test(model)) {
@@ -179,6 +180,12 @@ export function stripeSettings(env = process.env) {
   const brandingYearlyPriceId = extraPrice("STRIPE_BRANDING_PRICE_ID_YEARLY", "yearly custom branding");
   const lifetimePriceId = extraPrice("STRIPE_LIFETIME_PRICE_ID", "one-time lifetime Pro");
   const brandingLifetimePriceId = extraPrice("STRIPE_BRANDING_LIFETIME_PRICE_ID", "one-time lifetime custom branding");
+  // AI credits (dashboard/public/aiCredits.js): a monthly price per AI plan
+  // and a one-time price per top-up, each optional.
+  const aiPriceIds = {
+    tiers: Object.fromEntries(AI_TIERS.map((tier) => [tier.id, extraPrice(`STRIPE_AI_PRICE_${tier.id.toUpperCase()}`, `monthly AI ${tier.id} plan`)])),
+    topups: Object.fromEntries(AI_TOPUPS.map((pack) => [pack.id, extraPrice(`STRIPE_AI_TOPUP_PRICE_${pack.id.toUpperCase()}`, `one-time ${pack.id} AI top-up`)])),
+  };
   return {
     secretKey,
     webhookSecret,
@@ -192,6 +199,7 @@ export function stripeSettings(env = process.env) {
     brandingYearlyPriceId,
     lifetimePriceId,
     brandingLifetimePriceId,
+    aiPriceIds,
   };
 }
 

@@ -55,9 +55,11 @@
 import { SUPPORTED_LANGUAGES } from "../i18n/i18n.js";
 import { ceilingFor } from "../dashboard/public/planLimits.js";
 
-export const DEFAULT_MONTHLY_LIMIT = 200;
+// AI credits are what really limits a server (ai/credits.js), so its own cap
+// starts wide open; a server sets less to hold back its spending.
+export const DEFAULT_MONTHLY_LIMIT = 20_000;
 export const MIN_MONTHLY_LIMIT = 1;
-export const MAX_MONTHLY_LIMIT = 5000;
+export const MAX_MONTHLY_LIMIT = 20_000;
 // The most any plan allows; each server's own limit is limitOf(guildId, "aiPanels") (plans/plans.js).
 export const MAX_AI_PANELS = ceilingFor("aiPanels");
 

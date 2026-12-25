@@ -22,8 +22,8 @@
 // server has a monthly limit (counted in ai_usage). Requests stay small: only
 // the articles that match the ticket go with it (ai/retrieval.js).
 
+import { creditsFor } from "./credits.js";
 import { tagsOf } from "../community/tags.js";
-import { limitOf as planLimitOf } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import { AiError, AiErrorCode, noAiClient } from "./client.js";
 import { avoidBlock, escapeData, frameReply, languageName, raisePriority, redact, replyRules, systemPrompt } from "./guardrails.js";
@@ -35,7 +35,7 @@ export { languageName } from "./guardrails.js";
 export const TriagePriority = Object.freeze({ LOW: "low", NORMAL: "normal", HIGH: "high", URGENT: "urgent" });
 export const TRIAGE_PRIORITIES = Object.values(TriagePriority);
 // The most the bot lets any server use a month, unless AI_MONTHLY_LIMIT says otherwise.
-export const DEFAULT_BOT_MONTHLY_LIMIT = 500;
+export const DEFAULT_BOT_MONTHLY_LIMIT = 20_000;
 export const MAX_SUMMARY_LENGTH = 600;
 export const MAX_REPLY_LENGTH = 1800;
 // The newest part of a conversation the AI reads.
@@ -196,10 +196,17 @@ const tasks = {
 //
 // Every task takes `options` too: settings to use instead of the saved ones
 // (the dashboard's Try it), which then work while the assistant is off.
-export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guildSettings, logger, botMonthlyLimit = DEFAULT_BOT_MONTHLY_LIMIT, now = Date.now }) {
+export function createTicketAssistant({ ai = noAiClient, knowledge, usage, credits = null, guildSettings, logger, botMonthlyLimit = DEFAULT_BOT_MONTHLY_LIMIT, now = Date.now }) {
   const optionsOf = (guildId) => normalizeTicketAi(guildSettings.get(guildId, Setting.TICKET_AI));
-  // The server's own limit, capped by the bot's and by its plan (Pro allows more).
-  const limitOf = (guildId, options) => Math.min(options.monthlyLimit, botMonthlyLimit, planLimitOf(guildId, "aiRequests"));
+  // The most requests a month: the server's own cap, under the bot's.
+  const limitOf = (guildId, options) => Math.min(options.monthlyLimit, botMonthlyLimit);
+  // Out of requests for the month, or out of AI credits (ai/credits.js).
+  const spent = (guildId, options) => usage.get(guildId, now()).requests >= limitOf(guildId, options) || (credits ? !credits.has(guildId, now()) : false);
+  // Counts a request and takes the credits its tokens cost.
+  const record = (guildId, used) => {
+    usage.record(guildId, used, now());
+    credits?.spend(guildId, creditsFor(used, ai.model), now());
+  };
   // The options for a panel's tickets: `override` (Try it) or what's saved.
   const optionsFor = (guildId, panelId, override) => optionsForPanel(override ? normalizeTicketAi(override) : optionsOf(guildId), panelId);
   const nameOf = (options) => assistantName(options, DEFAULT_ASSISTANT_NAME);
@@ -221,13 +228,13 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guild
     if (!(typeof on === "object" ? on?.enabled : on)) {
       return "feature";
     }
-    return usage.get(guildId, now()).requests >= limitOf(guildId, saved) ? "limit" : null;
+    return spent(guildId, saved) ? "limit" : null;
   }
 
   // This month's use and the limit, for the dashboard and the Staff assist panel.
   function status(guildId) {
     const options = optionsOf(guildId);
-    return { available: ai.available, model: ai.model, enabled: options.enabled, limit: limitOf(guildId, options), botLimit: botMonthlyLimit, name: nameOf(options), ...usage.get(guildId, now()) };
+    return { available: ai.available, model: ai.model, enabled: options.enabled, limit: limitOf(guildId, options), botLimit: botMonthlyLimit, name: nameOf(options), credits: credits?.balance(guildId, now()) ?? null, ...usage.get(guildId, now()) };
   }
 
   // Articles and (when allowed) tags, as { id, title, body }.
@@ -242,23 +249,23 @@ export function createTicketAssistant({ ai = noAiClient, knowledge, usage, guild
   async function request(guildId, feature, panelId, preview, call) {
     let reason;
     if (preview) {
-      reason = !ai.available || botMonthlyLimit <= 0 ? "noKey" : usage.get(guildId, now()).requests >= limitOf(guildId, optionsOf(guildId)) ? "limit" : null;
+      reason = !ai.available || botMonthlyLimit <= 0 ? "noKey" : spent(guildId, optionsOf(guildId)) ? "limit" : null;
     } else {
       reason = blocked(guildId, panelId, feature);
     }
     if (reason === "limit") {
-      throw new AiError(AiErrorCode.LIMIT, "This server used its AI requests for the month.");
+      throw new AiError(AiErrorCode.LIMIT, "This server is out of AI credits, or reached its own limit for the month.");
     }
     if (reason) {
       throw new AiError(AiErrorCode.OFF, `The AI assistant is off here (${reason}).`);
     }
     try {
       const answer = await ai.ask(call);
-      usage.record(guildId, answer.usage, now());
+      record(guildId, answer.usage);
       return answer;
     } catch (error) {
       if (error?.usage) {
-        usage.record(guildId, error.usage, now());
+        record(guildId, error.usage);
       }
       logger?.warn?.("An AI request failed", { guildId, feature, code: error?.code, error });
       throw error instanceof AiError ? error : new AiError(AiErrorCode.FAILED, error?.message ?? "The AI request failed.", { cause: error });

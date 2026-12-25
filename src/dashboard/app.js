@@ -158,6 +158,7 @@ import { search as searchKnowledge } from "../ai/retrieval.js";
 import { AiUsageStore } from "../ai/usageStore.js";
 import { tagsOf } from "../community/tags.js";
 import { AiErrorCode, createAiClient, DEFAULT_AI_MODEL } from "../ai/client.js";
+import { AiCreditStore } from "../ai/credits.js";
 import { createTicketAssistant, DEFAULT_BOT_MONTHLY_LIMIT } from "../ai/ticketAssistant.js";
 import { QuoteStore } from "../quotes/quoteStore.js";
 
@@ -557,6 +558,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // Each server's plan (free or Pro); developers change it on the Developer page.
   const plans = new PlanStore(db);
   usePlanStore(plans);
+  const aiCredits = new AiCreditStore(db, { subscriptions: plans.subscriptions });
   const cardBackgrounds = new CardBackgroundStore(db);
   useCardBackgrounds(cardBackgrounds);
   // Automatic settings backups (Pro), made on each server's schedule.
@@ -1440,7 +1442,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
 
   // Buying Pro and picking its servers (routes/billing.js).
   const proApplications = new ProApplicationStore(db);
-  registerBillingRoutes(app, { db, config, discord, plans, applications: proApplications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
+  registerBillingRoutes(app, { db, config, discord, plans, aiCredits, aiOpen: config.aiReady !== false, applications: proApplications, guildSettings, requireSession, requireGuild, knownGuilds, withDiscordLogin, logAction, planJson, logger, stripe: stripeClient });
   registerVoteRoutes(app, { config, votes: new VoteStore(db), logger });
   // The Developer section's routes (developer.js): bot developers only.
   // Incidents: the public list, the developers' controls and the outage watcher (routes/incidents.js).
@@ -3881,6 +3883,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
       usage: aiUsage.get(access.guildId),
       limit: Math.min(options.monthlyLimit, botAiLimit),
       botLimit: botAiLimit,
+      credits: aiCredits.balance(access.guildId),
       articles: knowledge.list(access.guildId).map(articleJson),
       tags: tagsOf(guildSettings, access.guildId).length,
       max: { articles: limitOf(access.guildId, "aiArticles"), title: MAX_ARTICLE_TITLE, body: MAX_ARTICLE_BODY },
@@ -3983,7 +3986,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   // The assistant itself, for Try it: the same code the bot runs, counting
   // toward the server's month like any other request.
   const ai = aiClient ?? createAiClient({ apiKey: config.ai?.apiKey, model: config.ai?.model });
-  const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, guildSettings, logger, botMonthlyLimit: botAiLimit });
+  const assistant = createTicketAssistant({ ai, knowledge, usage: aiUsage, credits: aiCredits, guildSettings, logger, botMonthlyLimit: botAiLimit });
   const aiTryLimit = { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } };
   const TRY_KINDS = ["triage", "reply", "member", "summary", "close"];
   const MAX_SAMPLE = 2000;

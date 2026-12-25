@@ -298,6 +298,7 @@ describe("Pro bought with a card (Stripe)", () => {
       brandingYearlyPriceId: null,
       lifetimePriceId: null,
       brandingLifetimePriceId: null,
+      aiPriceIds: { tiers: { starter: null, plus: null, max: null, ultra: null }, topups: { small: null, medium: null, large: null } },
     });
     expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_CARD_TRIAL: "on" }).cardTrial).toBe(true);
     expect(stripeSettings({ STRIPE_SECRET_KEY: "sk_live_a", STRIPE_WEBHOOK_SECRET: "whsec_b", STRIPE_PRICE_ID: "price_c", STRIPE_PRICE_ID_YEARLY: " price_d " }).yearlyPriceId).toBe("price_d");

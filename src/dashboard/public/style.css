@@ -11424,6 +11424,44 @@ p.empty[hidden] {
   margin-top: 4px;
 }
 
+.ai-packs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
+}
+
+.ai-pack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.ai-pack-size {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.ai-pack button {
+  margin-top: auto;
+  align-self: stretch;
+  justify-content: center;
+}
+
+.ai-pack-title {
+  margin: 16px 0 8px;
+  font-size: 0.95rem;
+}
+
+.ai-credit-sources {
+  margin: 12px 0 0;
+  padding-inline-start: 18px;
+  color: var(--muted);
+}
+
 .ai-priorities {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));

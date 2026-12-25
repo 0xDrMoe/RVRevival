@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.64.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**AI credits**: the AI assistant, when it opens, runs on credits. Each thing it does takes credits for the work it really did, and the AI assistant page shows what a server has left.",
+          "Every server gets 25 free AI credits to try the assistant. Pro paid monthly or yearly includes 100 credits a month per server.",
+          "Monthly AI plans in four sizes, and top-ups that never expire, for servers that want more. Plans can be moved between servers.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: ["The monthly limit on AI requests is now your own optional cap. Credits decide how much the assistant can do."],
+      },
+    ],
+  },
+  {
     version: "3.63.0",
     date: "2026-12-25",
     changes: [
