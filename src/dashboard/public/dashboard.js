@@ -3750,6 +3750,7 @@ export async function showLogging(guildId) {
         "green",
         h("p", { class: "help" }, t("weeklyReportHelp")),
         field("weeklyReportChannel", "weeklyReportChannelHelp", channelPicker("weeklyReportChannelId", t("weeklyReportOff"))),
+        proHint(data, "weeklyReport"),
       ),
       card(t("logQuickTitle"), "zap", "purple", h("p", { class: "help" }, t("logQuickHelp")), h("div", { class: "switch-grid" }, quickGroups.map((group) => group.element))),
       onlyIn("advanced", card(t("logRoutesTitle"), "list", "blue", h("p", { class: "help" }, t("logRoutesHelp")), routes.element)),
@@ -8232,6 +8233,40 @@ async function leaderboardCard(guildId, page, period) {
   );
 }
 
+// Past months' top members, which Pro saves at the start of each month
+// (src/leveling/boardArchive.js). A server without it sees what it is.
+async function boardArchiveCard(guildId, data) {
+  const title = t("boardArchiveTitle");
+  if (data.plan?.features?.includes("boardArchive") === false) {
+    return card(title, "calendar", "purple", h("p", { class: "help" }, t("boardArchiveHelp")), proHint(data, "boardArchive"));
+  }
+  const { months } = await api(`/api/guilds/${guildId}/levels/archive`);
+  const monthName = (month) => new Intl.DateTimeFormat(state.language, { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(Math.floor(month / 12), month % 12, 1)));
+  const list = (entry) =>
+    h(
+      "ol",
+      { class: "leaderboard" },
+      entry.top.map((member) =>
+        h(
+          "li",
+          {},
+          h("span", { class: `rank rank-${member.place}` }, formatNumber(member.place)),
+          h("a", { class: "board-name grow", href: memberLink(guildId, member.userId) }, h("strong", {}, member.userTag ?? member.userId)),
+          h("span", { class: "badge badge-green" }, t("boardArchiveXp", { xp: formatNumber(member.xp) })),
+        ),
+      ),
+    );
+  return card(
+    title,
+    "calendar",
+    "purple",
+    h("p", { class: "help" }, t("boardArchiveHelp")),
+    months.length === 0
+      ? h("p", { class: "muted empty" }, t("boardArchiveEmpty"))
+      : months.map((entry, index) => h("details", { class: "board-archive", open: index === 0 }, h("summary", {}, monthName(entry.month)), list(entry))),
+  );
+}
+
 // --- Leveling: XP rates and the level curve -------------------------------------------
 
 // The levels the curve table shows, up to the graph's range.
@@ -8650,6 +8685,8 @@ export async function showLevels(guildId) {
     failed(error);
     return null;
   });
+  // Not worth failing the page for: without it the page still works.
+  const archive = await boardArchiveCard(guildId, data).catch(() => null);
 
   const views = pageViews("levels");
   const rankLook = cardLookPicker(guildId, data, "rank");
@@ -8750,7 +8787,7 @@ export async function showLevels(guildId) {
       weeklyBoardChannelId: selectValue("weeklyBoardChannelId"),
       weeklyBoardRoleId: selectValue("weeklyBoardRoleId"),
     },
-    after: board,
+    after: [board, archive],
   });
 }
 

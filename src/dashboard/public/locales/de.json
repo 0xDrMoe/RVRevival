@@ -4088,9 +4088,13 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "Das gehört zu Pro. Hol dir Pro oder starte die kostenlose Testphase in der Übersicht, um es einzuschalten.",
-  "planCompareExtras": "Extras: 24/7-Musik, Musikfilter, Songtexte, eigene Levelkurve, Formular-Feeds, Team-Statistik, Als GIF",
+  "planCompareExtras": "Extras: 24/7-Musik, Musikfilter, Songtexte, eigene Levelkurve, Formular-Feeds, Team-Statistik, Als GIF, wöchentlicher Team-Bericht, Ranglisten-Archiv",
   "planCompareNo": "Nicht enthalten",
   "proOnlyHint": "Gehört zu Pro.",
   "proLockedTitle": "Diese Seite gehört zu Pro",
-  "proLockedStaffStats": "Die Team-Statistik zeigt, was jedes Teammitglied getan hat: übernommene und geschlossene Tickets, Moderationsaktionen, Meldungen und Einsprüche, über jeden Zeitraum. Fälle, Logs und Transkripte bleiben kostenlos."
+  "proLockedStaffStats": "Die Team-Statistik zeigt, was jedes Teammitglied getan hat: übernommene und geschlossene Tickets, Moderationsaktionen, Meldungen und Einsprüche, über jeden Zeitraum. Fälle, Logs und Transkripte bleiben kostenlos.",
+  "boardArchiveTitle": "Vergangene Monate",
+  "boardArchiveHelp": "Zu Beginn jedes Monats werden die 10 Mitglieder, die im Vormonat am meisten XP verdient haben, hier dauerhaft gespeichert. Die anderen Ranglisten reichen nur 90 Tage zurück.",
+  "boardArchiveEmpty": "Noch nichts gespeichert. Der erste Monat wird gespeichert, wenn er endet.",
+  "boardArchiveXp": "{xp} XP"
 }

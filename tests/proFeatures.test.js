@@ -42,11 +42,14 @@ describe("Pro features", () => {
       setting.run(guild(2), "leveling", JSON.stringify({ enabled: true, levelFormula: null }));
       setting.run(guild(3), "leveling", JSON.stringify({ enabled: true, levelFormula: "  " }));
       raw.prepare("INSERT INTO bot_guilds (guild_id, name, updated_at) VALUES (?, 'Here', 1)").run(guild(2));
+      setting.run(guild(1), "weeklyReportChannelId", JSON.stringify("800000000000000001"));
+      setting.run(guild(2), "weeklyReportChannelId", "null");
     });
     const rows = db.prepare("SELECT guild_id, feature FROM kept_features ORDER BY guild_id, feature").all();
     expect(rows.map((row) => [row.guild_id, row.feature])).toEqual([
       [guild(1), "levelCurve"],
       [guild(1), "music247"],
+      [guild(1), "weeklyReport"],
       [guild(2), "lyrics"],
       [guild(2), "musicFilters"],
       [guild(2), "quoteGif"],
@@ -54,7 +57,7 @@ describe("Pro features", () => {
     ]);
     const plans = new PlanStore(db);
     usePlanStore(plans);
-    expect(plans.keptFeatures(guild(1))).toEqual(["levelCurve", "music247"]);
+    expect(plans.keptFeatures(guild(1))).toEqual(["levelCurve", "music247", "weeklyReport"]);
     expect(hasFeature(guild(1), ProFeature.MUSIC_247)).toBe(true);
     expect(hasFeature(guild(1), ProFeature.LYRICS)).toBe(false);
     expect(hasFeature(guild(2), ProFeature.MUSIC_247)).toBe(false);
@@ -72,6 +75,8 @@ describe("Pro features", () => {
     expect(isOn.music({})).toBe(false);
     expect(isOn.leveling({ levelFormula: "100 * level" })).toBe(true);
     expect(isOn.leveling({ levelFormula: " " })).toBe(false);
+    expect(isOn.weeklyReportChannelId("800000000000000001")).toBe(true);
+    expect(isOn.weeklyReportChannelId(null)).toBe(false);
 
     const server = (features, saved = null) => ({ guildId: guild(1), channels: [], roles: [], features: () => features, saved: () => saved });
     const turnOn = { music: { stay247: true } };

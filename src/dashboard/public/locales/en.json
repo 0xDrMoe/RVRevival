@@ -4088,9 +4088,13 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "This comes with Pro. Get Pro, or start the free trial on the Overview, to turn it on.",
-  "planCompareExtras": "Extras: 24/7 music, music filters, lyrics, your own level curve, form feeds, staff statistics, To GIF",
+  "planCompareExtras": "Extras: 24/7 music, music filters, lyrics, your own level curve, form feeds, staff statistics, To GIF, weekly staff report, leaderboard archive",
   "planCompareNo": "Not included",
   "proOnlyHint": "Comes with Pro.",
   "proLockedTitle": "This page comes with Pro",
-  "proLockedStaffStats": "Staff statistics show what each staff member did: tickets claimed and closed, moderation actions, reports and appeals, over any stretch of time. Cases, logs and transcripts stay free."
+  "proLockedStaffStats": "Staff statistics show what each staff member did: tickets claimed and closed, moderation actions, reports and appeals, over any stretch of time. Cases, logs and transcripts stay free.",
+  "boardArchiveTitle": "Past months",
+  "boardArchiveHelp": "At the start of each month, the 10 members who earned the most XP the month before are saved here for good. The other boards only reach back 90 days.",
+  "boardArchiveEmpty": "Nothing saved yet. The first month is saved when it ends.",
+  "boardArchiveXp": "{xp} XP"
 }

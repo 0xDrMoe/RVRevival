@@ -1512,6 +1512,30 @@ const MIGRATIONS = [
       db.prepare("INSERT OR IGNORE INTO kept_features (guild_id, feature, at) SELECT guild_id, ?, ? FROM bot_guilds").run(feature, now);
     }
   },
+  // 90: the weekly server report moved to Pro in 3.67.0; a server that had a
+  // channel picked for it keeps it. And the leaderboard archive, new with Pro:
+  // each month's top members (leveling/boardArchive.js). board_archive_marks
+  // is the last month looked at per server, so a month is saved once.
+  (db) => {
+    db.prepare(
+      "INSERT OR IGNORE INTO kept_features (guild_id, feature, at) SELECT guild_id, 'weeklyReport', ? FROM guild_settings WHERE key = 'weeklyReportChannelId' AND value IS NOT NULL AND value NOT IN ('', 'null', '\"\"')",
+    ).run(Date.now());
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS board_archives (
+        guild_id TEXT    NOT NULL,
+        month    INTEGER NOT NULL,
+        place    INTEGER NOT NULL,
+        user_id  TEXT    NOT NULL,
+        user_tag TEXT,
+        xp       INTEGER NOT NULL,
+        PRIMARY KEY (guild_id, month, place)
+      ) WITHOUT ROWID;
+      CREATE TABLE IF NOT EXISTS board_archive_marks (
+        guild_id TEXT    NOT NULL PRIMARY KEY,
+        month    INTEGER NOT NULL
+      ) WITHOUT ROWID;
+    `);
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

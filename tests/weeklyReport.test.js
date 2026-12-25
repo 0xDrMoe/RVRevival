@@ -4,6 +4,7 @@ import { MemberEvent, MemberEventStore } from "../src/members/memberEventStore.j
 import { featureNeeds } from "../src/permissions/featureNeeds.js";
 import { GuildSettings, Setting } from "../src/settings/guildSettings.js";
 import { buildWeeklyReport, createWeeklyReport, isQuietWeek, weekNumbers, WeeklyReportStore } from "../src/stats/weeklyReport.js";
+import { Plan, usePlanStore } from "../src/plans/plans.js";
 import { closeDatabase, openDatabase } from "../src/storage/database.js";
 import { fakeLogger } from "./helpers/fakes.js";
 
@@ -15,7 +16,9 @@ const NOW = Date.UTC(2026, 11, 2, 12);
 const THIS_WEEK = weekNumber(NOW);
 const WEEK_START = weekStartDay(THIS_WEEK) * DAY;
 
-function setup() {
+function setup({ plan = Plan.PRO } = {}) {
+  // The report comes with Pro (public/proFeatures.js).
+  usePlanStore({ plan: () => plan });
   const db = openDatabase();
   const guildSettings = new GuildSettings(db);
   const memberEvents = new MemberEventStore(db);
@@ -81,6 +84,24 @@ describe("weekly server report", () => {
     expect(embed.fields[1].value).toBe("5 cases\nwarn 4 · ban 1");
     expect(embed.fields[2].value).toBe("4 opened · 3 closed\nAverage rating 4.5 of 5");
     expect(embed.fields[3].value).toBe("120 commands run\n`/play` 60");
+    closeDatabase(db);
+  });
+
+  it("posts nothing without Pro, and remembers no week", async () => {
+    const { db, guildSettings, memberEvents, clock, channel, report } = setup({ plan: Plan.FREE });
+    await guildSettings.set(GUILD, Setting.WEEKLY_REPORT_CHANNEL, CHANNEL);
+    expect(await report.sweep()).toBe(0);
+    memberEvents.record(GUILD, "300000000000000001", MemberEvent.JOIN, clock.now);
+    clock.now = WEEK_START + 7 * DAY + 60_000;
+    expect(await report.sweep()).toBe(0);
+    expect(channel.send).not.toHaveBeenCalled();
+    expect(new WeeklyReportStore(db).get(GUILD)).toBeUndefined();
+    // A server that had the report before it moved to Pro keeps it.
+    usePlanStore({ plan: () => Plan.FREE, kept: (guildId, feature) => guildId === GUILD && feature === "weeklyReport" });
+    expect(await report.sweep()).toBe(0); // remembers the week
+    clock.now += 7 * DAY;
+    memberEvents.record(GUILD, "300000000000000002", MemberEvent.JOIN, clock.now - DAY);
+    expect(await report.sweep()).toBe(1);
     closeDatabase(db);
   });
 

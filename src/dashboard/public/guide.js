@@ -231,7 +231,7 @@ const FEATURE_PARTS = [
         icon: "sparkles",
         tone: "purple",
         page: "overview",
-        summary: "The basics and every safety feature are free, with no ads, and nothing a server already uses is taken away. **Pro** raises how much of each thing a server can keep, adds extras (24/7 music, music filters, lyrics, your own level curve, form feeds, staff statistics and To GIF on quotes), and supports the bot. Safety features (automod, raid protection, anti-nuke, moderation, cases, logs and transcripts) work the same on both.",
+        summary: "The basics and every safety feature are free, with no ads, and nothing a server already uses is taken away. **Pro** raises how much of each thing a server can keep, adds extras (24/7 music, music filters, lyrics, your own level curve, form feeds, staff statistics, To GIF on quotes, the weekly staff report and past months of the leaderboard), and supports the bot. Safety features (automod, raid protection, anti-nuke, moderation, cases, logs and transcripts) work the same on both.",
         who: "Server owners and admins. The plan is per server; the **Plan** card on the Overview shows it.",
         steps: [
           "**Check the plan.** The Overview's plan card says whether the server is on Free or Pro, and until when.",
@@ -248,7 +248,7 @@ const FEATURE_PARTS = [
         },
         tips: [
           "A server with more than its plan allows (say, after Pro ends) keeps everything, and it all keeps working. It just can't add more until it's under the limit.",
-          "**Extras that come with Pro.** 24/7 music, music filters, lyrics, a level curve of your own, new form feeds, the Staff statistics page and To GIF on quotes need Pro. A server that already had one before it moved to Pro keeps it for good. When Pro ends, what you set up stays saved and other features keep working; these extras pause until Pro is back.",
+          "**Extras that come with Pro.** 24/7 music, music filters, lyrics, a level curve of your own, new form feeds, the Staff statistics page, To GIF on quotes, the weekly staff report and **Past months** on the Leveling page (each month's top 10 members, saved for good) need Pro. A server that already had one before it moved to Pro keeps it for good. When Pro ends, what you set up stays saved and other features keep working; these extras pause until Pro is back.",
           "**Grandfathered servers.** Some free limits went down in version 3.63. A server that already had more than a new limit that day keeps every free limit from before, for good; its plan card says so.",
           "Cases, logs and ticket transcripts never expire, on either plan. Dashboard sign-ins last 7 days for everyone.",
           "Reaching a limit says so where it happens, in Discord and on the dashboard, with what Pro allows. In Discord, Rabble may add a private note with ways to get Pro, at most once every 10 minutes per person.",
@@ -778,7 +778,7 @@ const FEATURE_PARTS = [
             ["**Server log: members**", "Joins (account age, look-alike warnings, the invite used and who made it), leaves (how long they stayed, roles, nickname), nickname, role and timeout changes (and who made them), username, display name and avatar changes, and boosts."],
             ["**Server log: voice**", "Joins, leaves (with time spent), moves between channels (and who moved them), server mutes and deafens (and who did them), and a voice channel's status being set, changed or cleared (and who did it)."],
             ["**Server log: server changes**", "Channels and categories, permission overwrites, roles (each permission added or removed), server settings, emojis, stickers and sounds, invites, webhooks, threads, scheduled events, bots and apps, and Discord AutoMod rules. Each says what changed, before → after, and who did it. Dragging channels or roles into a new order is logged too, with who did it."],
-            ["**Weekly report** (optional)", "Every Monday (UTC), last week's numbers in a staff channel you pick on the Logging page: members joined and left, cases by action, tickets opened and closed, and the most used commands. Counts only. A week with nothing to report isn't posted."],
+            ["**Weekly report** (optional)", "Every Monday (UTC), last week's numbers in a staff channel you pick on the Logging page: members joined and left, cases by action, tickets opened and closed, and the most used commands. Counts only. A week with nothing to report isn't posted. Comes with Pro; a server that already had a channel picked keeps it."],
           ],
         },
         commands: [
