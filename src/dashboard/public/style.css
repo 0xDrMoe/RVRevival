@@ -16050,3 +16050,15 @@ dialog.quick-setup {
 .dev-kvs-count dd {
   font-weight: 600;
 }
+
+/* Past months on the Leveling page: one fold per month. */
+.board-archive {
+  border-top: 1px solid var(--border);
+  padding: 8px 0;
+}
+
+.board-archive summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}

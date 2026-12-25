@@ -14,6 +14,8 @@ export const ProFeature = Object.freeze({
   FORM_FEEDS: "formFeeds", // Google Forms answers posted in a channel
   STAFF_STATS: "staffStats", // the Staff statistics page
   QUOTE_GIF: "quoteGif", // To GIF on a quote card
+  WEEKLY_REPORT: "weeklyReport", // the weekly server report for staff
+  BOARD_ARCHIVE: "boardArchive", // each month's top members, kept for good
 });
 export const PRO_FEATURES = Object.freeze(Object.values(ProFeature));
 
@@ -22,5 +24,6 @@ export const PRO_FEATURES = Object.freeze(Object.values(ProFeature));
 // be saved again, and turned off.
 export const FEATURE_SETTINGS = Object.freeze({
   music: [[ProFeature.MUSIC_247, (value) => value?.stay247 === true]],
+  weeklyReportChannelId: [[ProFeature.WEEKLY_REPORT, (value) => typeof value === "string" && value !== ""]],
   leveling: [[ProFeature.LEVEL_CURVE, (value) => typeof value?.levelFormula === "string" && value.levelFormula.trim() !== ""]],
 });

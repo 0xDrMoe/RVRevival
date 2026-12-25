@@ -17,6 +17,24 @@
 
 export const CHANGELOG = [
   {
+    version: "3.67.0",
+    date: "2026-12-25",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Past months** on the Leveling page, with Pro: at the start of each month the 10 members who earned the most XP the month before are saved for good. The other boards only reach back 90 days.",
+        ],
+      },
+      {
+        title: "Changed",
+        items: [
+          "The weekly staff report now comes with Pro. A server that already had a channel picked for it keeps it for good.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.66.0",
     date: "2026-12-25",
     changes: [

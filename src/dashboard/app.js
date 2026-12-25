@@ -23,6 +23,7 @@
 //                                         (?show=all|people|bots|left&q=&role=&joined=&flags=&sort=&size=&page=)
 //   GET  /api/guilds/:id/members/:user    one person's history: cases, tickets, joins, leaves, roles, level
 //   GET  /api/guilds/:id/levels           the XP leaderboard (?page=&period=all|week|month)
+//   GET  /api/guilds/:id/levels/archive   past months' top members (Pro)
 //   GET  /api/guilds/:id/tickets          support tickets (?status=open|closed|all|auto&user=&before=)
 //   GET  /api/guilds/:id/people           names for the people on a list (?ids=1,2,3)
 //   GET  /api/guilds/:id/invites/top      the members who invited the most people
@@ -78,6 +79,7 @@ import { normalizeAntiNuke } from "../raid/antiNuke.js";
 import { MAX_LOCKDOWN_MINUTES, MAX_PAUSE_HOURS, MIN_LOCKDOWN_MINUTES, normalizeJoinGate } from "../raid/raid.js";
 import { RaidStore, REQUEST_TTL_MS, RequestAction } from "../raid/raidStore.js";
 import { levelProgress, normalizeLeveling } from "../leveling/config.js";
+import { BoardArchiveStore } from "../leveling/boardArchive.js";
 import { LevelStore, Period, periodAllowed, PERIODS, periodStart } from "../leveling/levelStore.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { CaseAction } from "../moderation/caseStore.js";
@@ -527,6 +529,7 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
   const tickets = new TicketStore(db);
   const staffStats = new StaffStatsStore(db);
   const levels = new LevelStore(db);
+  const boardArchives = new BoardArchiveStore(db);
   // Time in voice channels (voice/voiceTime.js). The bot writes it once a minute.
   const voiceTimes = new VoiceTimeStore(db);
   const scheduledMessages = new ScheduledMessageStore(db);
@@ -2517,6 +2520,19 @@ export async function buildDashboard({ config, db, discord: rabbleDiscord, guild
         ...levelProgress(entry.xp, config),
       })),
     };
+  });
+
+  // Past months' top members, saved at the start of each month for servers
+  // with the feature (leveling/boardArchive.js).
+  app.get("/api/guilds/:id/levels/archive", async (request, reply) => {
+    const access = await requireGuild(request, reply);
+    if (!access) {
+      return reply;
+    }
+    if (!hasFeature(access.guildId, ProFeature.BOARD_ARCHIVE)) {
+      return reply.code(403).send({ error: "pro-feature", ...apiMessage("proFeature") });
+    }
+    return { months: boardArchives.list(access.guildId) };
   });
 
   // --- Scheduled messages --------------------------------------------------

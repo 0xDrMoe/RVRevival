@@ -1399,6 +1399,18 @@ describe("dashboard", () => {
     expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/staff-stats?tz=9999`, cookies })).statusCode).toBe(400);
   });
 
+  it("lists past months of the leaderboard only with the feature", async () => {
+    expect((await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/levels/archive` })).statusCode).toBe(401);
+    const cookies = await login();
+    const locked = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/levels/archive`, cookies });
+    expect(locked.statusCode).toBe(403);
+    expect(locked.json()).toMatchObject({ error: "pro-feature", key: "api_proFeature" });
+    db.prepare("INSERT INTO kept_features (guild_id, feature, at) VALUES (?, 'boardArchive', 1)").run(GUILD_ID);
+    db.prepare("INSERT INTO board_archives (guild_id, month, place, user_id, user_tag, xp) VALUES (?, ?, 1, ?, 'moe', 420)").run(GUILD_ID, 2026 * 12 + 10, USER_ID);
+    const open = await app.inject({ method: "GET", url: `/api/guilds/${GUILD_ID}/levels/archive`, cookies });
+    expect(open.json()).toEqual({ months: [{ month: 2026 * 12 + 10, label: "2026-11", top: [{ place: 1, userId: USER_ID, userTag: "moe", xp: 420 }] }] });
+  });
+
   it("lists tickets with names, filters them, and shows and downloads a transcript", async () => {
     const MEMBER_ID = "300000000000000009";
     const ticketStore = new TicketStore(db);

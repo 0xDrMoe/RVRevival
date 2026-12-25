@@ -4088,9 +4088,13 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "Esto viene con Pro. Consigue Pro, o empieza la prueba gratis en Resumen, para activarlo.",
-  "planCompareExtras": "Extras: música 24/7, filtros de música, letras, tu propia curva de niveles, feeds de formularios, estadísticas del staff, A GIF",
+  "planCompareExtras": "Extras: música 24/7, filtros de música, letras, tu propia curva de niveles, feeds de formularios, estadísticas del staff, A GIF, informe semanal para el staff, archivo de clasificaciones",
   "planCompareNo": "No incluido",
   "proOnlyHint": "Viene con Pro.",
   "proLockedTitle": "Esta página viene con Pro",
-  "proLockedStaffStats": "Las estadísticas del staff muestran lo que hizo cada miembro del equipo: tickets reclamados y cerrados, acciones de moderación, reportes y apelaciones, en cualquier periodo. Los casos, registros y transcripciones siguen siendo gratis."
+  "proLockedStaffStats": "Las estadísticas del staff muestran lo que hizo cada miembro del equipo: tickets reclamados y cerrados, acciones de moderación, reportes y apelaciones, en cualquier periodo. Los casos, registros y transcripciones siguen siendo gratis.",
+  "boardArchiveTitle": "Meses anteriores",
+  "boardArchiveHelp": "Al empezar cada mes, los 10 miembros que más XP ganaron el mes anterior se guardan aquí para siempre. Las otras tablas solo llegan a 90 días atrás.",
+  "boardArchiveEmpty": "Aún no hay nada guardado. El primer mes se guarda cuando termina.",
+  "boardArchiveXp": "{xp} XP"
 }

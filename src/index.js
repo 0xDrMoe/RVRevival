@@ -81,6 +81,7 @@ import { createVoiceTime } from "./voice/voiceTime.js";
 import { VoiceTimeStore } from "./voice/voiceTimeStore.js";
 import { createLeveling } from "./leveling/leveling.js";
 import { LevelStore } from "./leveling/levelStore.js";
+import { BoardArchiveStore, createBoardArchive } from "./leveling/boardArchive.js";
 import { createWeeklyBoard, WeeklyBoardStore } from "./leveling/weeklyBoard.js";
 import { createActionLog } from "./logs/actionLog.js";
 import { createLogChannelPoster } from "./logs/logChannel.js";
@@ -298,6 +299,7 @@ async function start() {
   // Members' XP for leveling (/rank, /levels).
   const levels = new LevelStore(db);
   const weeklyBoards = new WeeklyBoardStore(db);
+  const boardArchives = new BoardArchiveStore(db);
   const weeklyReports = new WeeklyReportStore(db);
   // Commands run and uptime, for the dashboard's public landing page.
   const botStats = new BotStatsStore(db);
@@ -693,6 +695,7 @@ async function start() {
   let scheduledMessageScheduler;
   let birthdays;
   let weeklyBoard;
+  let boardArchive;
   let weeklyReport;
   let tempRoleScheduler;
   let channelTimerScheduler;
@@ -778,6 +781,10 @@ async function start() {
       weeklyBoard?.stop();
       weeklyBoard = createWeeklyBoard({ client: readyClient, guildSettings, levels, store: weeklyBoards, logger, forcedLanguage });
       weeklyBoard.start();
+      // Each month's top members, kept for good on Pro (leveling/boardArchive.js).
+      boardArchive?.stop();
+      boardArchive = createBoardArchive({ client: readyClient, guildSettings, levels, store: boardArchives, logger });
+      boardArchive.start();
       // Last week's numbers for staff, every Monday (stats/weeklyReport.js).
       weeklyReport?.stop();
       weeklyReport = createWeeklyReport({ client: readyClient, guildSettings, store: weeklyReports, memberEvents, cases: store, tickets, commandUsage, logger, dashboardUrl: config.dashboardUrl, forcedLanguage: config.forcedLanguage });
@@ -1263,6 +1270,7 @@ async function start() {
       scheduledMessageScheduler?.stop();
       birthdays?.stop();
       weeklyBoard?.stop();
+      boardArchive?.stop();
       weeklyReport?.stop();
       tempRoleScheduler?.stop();
       channelTimerScheduler?.stop();

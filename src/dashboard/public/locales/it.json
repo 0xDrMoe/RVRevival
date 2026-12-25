@@ -4088,9 +4088,13 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "Questo fa parte di Pro. Prendi Pro, o inizia la prova gratuita nella Panoramica, per attivarlo.",
-  "planCompareExtras": "Extra: musica 24/7, filtri musicali, testi, la tua curva dei livelli, feed dei moduli, statistiche dello staff, In GIF",
+  "planCompareExtras": "Extra: musica 24/7, filtri musicali, testi, la tua curva dei livelli, feed dei moduli, statistiche dello staff, In GIF, report settimanale per lo staff, archivio delle classifiche",
   "planCompareNo": "Non incluso",
   "proOnlyHint": "Fa parte di Pro.",
   "proLockedTitle": "Questa pagina fa parte di Pro",
-  "proLockedStaffStats": "Le statistiche dello staff mostrano cosa ha fatto ogni membro dello staff: ticket presi e chiusi, azioni di moderazione, segnalazioni e ricorsi, su qualsiasi periodo. Casi, log e trascrizioni restano gratuiti."
+  "proLockedStaffStats": "Le statistiche dello staff mostrano cosa ha fatto ogni membro dello staff: ticket presi e chiusi, azioni di moderazione, segnalazioni e ricorsi, su qualsiasi periodo. Casi, log e trascrizioni restano gratuiti.",
+  "boardArchiveTitle": "Mesi passati",
+  "boardArchiveHelp": "All’inizio di ogni mese, i 10 membri che hanno guadagnato più XP nel mese precedente vengono salvati qui per sempre. Le altre classifiche arrivano solo a 90 giorni fa.",
+  "boardArchiveEmpty": "Ancora niente di salvato. Il primo mese viene salvato quando finisce.",
+  "boardArchiveXp": "{xp} XP"
 }

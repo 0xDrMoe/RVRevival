@@ -21,6 +21,8 @@ import { servedGuilds } from "../guilds/guildScope.js";
 import { pickLanguage, translate } from "../i18n/i18n.js";
 import { weekNumber, weekStartDay } from "../leveling/weeklyBoard.js";
 import { MemberEvent } from "../members/memberEventStore.js";
+import { ProFeature } from "../dashboard/public/proFeatures.js";
+import { hasFeature } from "../plans/plans.js";
 import { Setting } from "../settings/guildSettings.js";
 import { openDatabase } from "../storage/database.js";
 
@@ -133,7 +135,10 @@ export function createWeeklyReport({ client, guildSettings, store, memberEvents,
 
   async function postFor(guild, week) {
     const channelId = guildSettings.get(guild.id, Setting.WEEKLY_REPORT_CHANNEL);
-    if (!channelId) {
+    // The report comes with Pro (a server that had it before 3.67.0 keeps
+    // it). Without it the week isn't marked, so the first report after
+    // getting Pro is the next Monday's, as after picking a channel.
+    if (!channelId || !hasFeature(guild.id, ProFeature.WEEKLY_REPORT)) {
       return false;
     }
     const saved = store.get(guild.id);

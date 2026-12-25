@@ -4088,9 +4088,13 @@
   "aiTier_max": "AI Max",
   "aiTier_ultra": "AI Ultra",
   "api_proFeature": "Cela fait partie de Pro. Prends Pro, ou lance l’essai gratuit dans l’Aperçu, pour l’activer.",
-  "planCompareExtras": "Extras : musique 24/7, filtres de musique, paroles, ta propre courbe de niveaux, flux de formulaires, statistiques du staff, En GIF",
+  "planCompareExtras": "Extras : musique 24/7, filtres de musique, paroles, ta propre courbe de niveaux, flux de formulaires, statistiques du staff, En GIF, rapport hebdomadaire pour le staff, archives du classement",
   "planCompareNo": "Non inclus",
   "proOnlyHint": "Fait partie de Pro.",
   "proLockedTitle": "Cette page fait partie de Pro",
-  "proLockedStaffStats": "Les statistiques du staff montrent ce que chaque membre de l’équipe a fait : tickets pris et fermés, actions de modération, signalements et appels, sur n’importe quelle période. Les dossiers, journaux et transcriptions restent gratuits."
+  "proLockedStaffStats": "Les statistiques du staff montrent ce que chaque membre de l’équipe a fait : tickets pris et fermés, actions de modération, signalements et appels, sur n’importe quelle période. Les dossiers, journaux et transcriptions restent gratuits.",
+  "boardArchiveTitle": "Mois passés",
+  "boardArchiveHelp": "Au début de chaque mois, les 10 membres qui ont gagné le plus d’XP le mois précédent sont enregistrés ici pour de bon. Les autres classements ne remontent qu’à 90 jours.",
+  "boardArchiveEmpty": "Rien d’enregistré pour l’instant. Le premier mois est enregistré quand il se termine.",
+  "boardArchiveXp": "{xp} XP"
 }
