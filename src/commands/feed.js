@@ -4,7 +4,7 @@
 //
 //   /feed add type source channel [role] [message] [videos] [shorts] [live]
 //                                                     (one role here; the dashboard pings several)
-//                                                     follow something (up to 20 per server);
+//                                                     follow something (up to 10 per server, 50 with Pro);
 //                                                     YouTube posts videos, Shorts and live
 //                                                     streams unless one is turned off
 //   /feed remove id                                   stop following it

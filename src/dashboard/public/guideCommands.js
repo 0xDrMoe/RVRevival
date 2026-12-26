@@ -2775,7 +2775,7 @@ export const COMMAND_PARTS = [
         usages: [
           {
             usage: "/feed add type source channel [role] [message] [videos] [shorts] [live]",
-            what: "Follows something. Only items that appear after you add it are posted. Up to 20 feeds; a YouTube channel counts once.",
+            what: "Follows something. Only items that appear after you add it are posted. Up to 10 feeds (50 with Pro); a YouTube channel counts once.",
             options: [
               ["type", "A YouTube channel (videos, Shorts and live streams), a Twitch or Kick channel, a Bluesky or Mastodon account, a subreddit, GitHub releases, or an RSS or Atom feed."],
               [

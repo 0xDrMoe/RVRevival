@@ -1681,7 +1681,7 @@ const FEATURE_PARTS = [
         ],
         tips: [
           "**Test** on a feed posts its message for a made-up post and pings its roles, so you can check the wording, the channel and the ping. @everyone is shown but not pinged.",
-          "At most three new items are posted at a time, and a server can follow up to 20 feeds. A YouTube channel posting in one channel counts once, whichever of its types are on.",
+          "At most three new items are posted at a time, and a server can follow up to 10 feeds (50 with Pro). A YouTube channel posting in one channel counts once, whichever of its types are on.",
           "Want Shorts in a different channel from videos? Add the YouTube channel twice, once per channel, with different boxes ticked.",
           "Twitch and Kick post once each time the channel goes live. Each works once the bot's owner adds its keys; until then adding one says it's off.",
           "X (Twitter), TikTok and Instagram don't let bots read posts for free. If you have an RSS link for an account (from a feed service), add it as RSS.",

@@ -44,13 +44,13 @@ describe("plan limits", () => {
   });
 
   it("uses the numbers decided for the free plan", () => {
-    expect(limitFor(Plan.FREE, "feeds")).toBe(3);
+    expect(limitFor(Plan.FREE, "feeds")).toBe(10);
     expect(limitFor(Plan.FREE, "tags")).toBe(15);
     expect(limitFor(Plan.FREE, "quotes")).toBe(1_000);
     expect(limitFor(Plan.FREE, "autoCloseHours")).toBe(14 * 24);
     expect(limitFor(Plan.FREE, "purgeMessages")).toBe(100);
     expect(limitFor(Plan.FREE, "musicQueue")).toBe(500);
-    expect(limitFor(Plan.PRO, "feeds")).toBe(25);
+    expect(limitFor(Plan.PRO, "feeds")).toBe(50);
     // Saved lists are still read up to what earlier versions allowed.
     expect(ceilingFor("feeds")).toBe(50);
     for (const entry of Object.values(PLAN_LIMITS)) {
@@ -65,7 +65,6 @@ describe("plan limits", () => {
     expect(limitFor(LEGACY_PLAN, "tags")).toBe(25);
     expect(limitFor(LEGACY_PLAN, "quotes")).toBe(1_000);
     expect(LOWERED_LIMITS).toEqual({
-      feeds: [10, 3],
       tags: [25, 15],
       autoResponders: [25, 10],
       scheduledMessages: [25, 5],
@@ -77,7 +76,7 @@ describe("plan limits", () => {
     });
     expect(proRaises(LEGACY_PLAN, "feeds")).toBe(true);
     // Unknown plans count as free, unknown limits are a mistake.
-    expect(limitFor("gold", "feeds")).toBe(3);
+    expect(limitFor("gold", "feeds")).toBe(10);
     expect(() => limitFor(Plan.FREE, "nope")).toThrow(/nope/);
   });
 

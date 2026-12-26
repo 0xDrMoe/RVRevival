@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.69.0",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**More feeds on every plan**: a server can now follow 10 YouTube, Twitch and other feeds for free (was 3), and 50 with Pro (was 25)."],
+      },
+    ],
+  },
+  {
     version: "3.68.1",
     date: "2026-12-25",
     changes: [
