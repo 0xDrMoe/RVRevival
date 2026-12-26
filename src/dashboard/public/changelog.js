@@ -17,6 +17,20 @@
 
 export const CHANGELOG = [
   {
+    version: "3.71.0",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Pro page**: rebuilt into three tabs that always sit in the same order: Plans, Compare and Questions. It is the same page whether you are signed in or not.",
+          "**Your Pro and billing**: everything that is yours moved to its own page in the dashboard, opened from the account menu: your plan and billing, the servers your Pro covers, gifts, your invite link and the free Pro request.",
+          "Cards on both pages now line up. Cards that sit side by side are the same height, the plan cards keep their prices, lists and buttons level with each other, and forms use the full width of their card.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.70.0",
     date: "2026-12-26",
     changes: [

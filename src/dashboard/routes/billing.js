@@ -558,7 +558,7 @@ export function registerBillingRoutes(app, options) {
       return reply.code(404).send({ error: "no-billing", ...apiMessage("proNoBilling") });
     }
     try {
-      return { url: await stripe.portal({ customerId, returnUrl: `${config.url}/pro` }) };
+      return { url: await stripe.portal({ customerId, returnUrl: `${config.url}/account` }) };
     } catch (error) {
       logger.error("Couldn't open the Stripe billing portal", { userId: session.userId, error });
       return reply.code(502).send({ error: "stripe", ...apiMessage("proStripeDown") });

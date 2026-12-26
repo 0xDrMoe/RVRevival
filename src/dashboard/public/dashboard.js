@@ -689,9 +689,38 @@ export async function showServers({ refresh = false } = {}) {
   );
 }
 
+// /pro for someone signed in: the same plans, comparisons and questions a
+// visitor sees, with buttons that go straight to checkout. What is theirs
+// (their plan, its servers, gifts and rewards) is on /account.
 export async function showProSignedIn() {
   const params = new URLSearchParams(location.search);
-  // /pro?back=<id>: a member putting their own Pro on a server they're in.
+  const [me, pro] = await Promise.all([api("/api/me"), api("/api/pro")]);
+  state.me = me;
+  renderChrome();
+  // Links made before /account existed, and the way back from paying, still
+  // come here: a payment, a gift, backing a server, or picking a server with
+  // Pro already bought all belong on the person's own page.
+  const subscribed = pro.subscriptions.some((entry) => entry.active);
+  if (params.has("paid") || params.has("gift") || params.has("back") || (params.has("server") && subscribed)) {
+    history.replaceState(null, "", `/account${location.search}`);
+    await showAccount();
+    return;
+  }
+  // A referral link: remembered so it counts when they subscribe.
+  const ref = params.get("ref");
+  if (ref && /^[a-z2-9]{8}$/.test(ref)) {
+    remember("proRef", ref);
+    history.replaceState(null, "", "/pro");
+  }
+  const body = h("div", { class: "pro-page" }, ...proContent(pro, null, () => {}));
+  show(h("div", { class: "pro-wrap" }, hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body));
+}
+
+// /account: the signed-in person's own Pro. Their plan and billing, which of
+// their servers get it, gifts, referrals and the free Pro program.
+export async function showAccount() {
+  const params = new URLSearchParams(location.search);
+  // /account?back=<id>: a member putting their own Pro on a server they're in.
   const back = /^\d{17,20}$/.test(params.get("back") ?? "") ? params.get("back") : null;
   const [me, pro] = await Promise.all([api("/api/me"), api(back ? `/api/pro?back=${back}` : "/api/pro")]);
   state.me = me;
@@ -700,12 +729,7 @@ export async function showProSignedIn() {
   if (params.get("paid") === "1") {
     toast(t("proPaidThanks"));
     remember("proRef", null);
-    history.replaceState(null, "", "/pro");
-  }
-  // A referral link: remembered so it counts when they subscribe later.
-  const ref = params.get("ref");
-  if (ref && /^[a-z2-9]{8}$/.test(ref)) {
-    remember("proRef", ref);
+    history.replaceState(null, "", "/account");
   }
   const gift = params.get("gift");
   if (gift === "paid") {
@@ -713,17 +737,13 @@ export async function showProSignedIn() {
   } else if (gift && /^[A-Za-z0-9-]{12,24}$/.test(gift)) {
     remember("proGiftCode", gift);
   }
-  if (ref || gift) {
-    history.replaceState(null, "", "/pro");
+  if (gift) {
+    history.replaceState(null, "", "/account");
   }
   const body = h("div", { class: "pro-page" });
-  const draw = (data) => body.replaceChildren(...proContent(data, wanted, draw));
+  const draw = (data) => body.replaceChildren(...proContent(data, wanted, draw, { own: true }));
   draw(pro);
-  show(h("div", { class: "pro-wrap" }, hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body));
-  // "Compare Free and Pro" links open the page at the table.
-  if (params.get("section") === "compare") {
-    requestAnimationFrame(() => document.getElementById("pro-compare")?.scrollIntoView({ block: "start" }));
-  }
+  show(h("div", { class: "pro-wrap" }, hero(t("proMenu"), t("accountIntro"), "purple", { iconName: "sparkles" }), body));
 }
 
 // --- Developer section -----------------------------------------------------------

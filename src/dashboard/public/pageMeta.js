@@ -256,6 +256,14 @@ const SERVERS = {
   path: "/servers",
   index: false,
 };
+// The signed-in person's own Pro: their plan, its servers, gifts and rewards.
+const ACCOUNT = {
+  title: `Your Pro and billing · ${SITE_NAME}`,
+  heading: `Your Pro and billing · ${SITE_NAME}`,
+  description: "Your Rabble Pro plan, the servers it covers, billing, gifts and rewards. Sign in with Discord to see yours.",
+  path: "/account",
+  index: false,
+};
 const APPEAL = {
   title: `Appeal a ban · ${SITE_NAME}`,
   heading: `Appeal a ban · ${SITE_NAME}`,
@@ -316,6 +324,9 @@ export function pageMeta(pathname, search = "", pageLabel) {
   }
   if (path === "/servers") {
     return SERVERS;
+  }
+  if (path === "/account") {
+    return ACCOUNT;
   }
   if (/^\/appeal\/\d+$/.test(path)) {
     return APPEAL;
