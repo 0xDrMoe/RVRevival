@@ -13588,6 +13588,7 @@ dialog.appearance::backdrop {
   align-items: center;
   gap: 4px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .compare-mark.free {
