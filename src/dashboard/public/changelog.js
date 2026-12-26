@@ -17,6 +17,21 @@
 
 export const CHANGELOG = [
   {
+    version: "3.72.0",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Pro page**: a new look that matches the home page. Free, Pro and Custom branding sit side by side, with one switch for paying by the month, by the year or once.",
+          "**Pro page**: a new **What Pro adds** section shows the extras that come with Pro at a glance.",
+          "**Compared to other bots**: the table now covers more bots and more features.",
+          "**Your Pro and billing**: a plan that covers more servers than new plans do now says it keeps them from your original plan.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.71.0",
     date: "2026-12-26",
     changes: [

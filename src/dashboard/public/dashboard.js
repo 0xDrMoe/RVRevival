@@ -712,8 +712,7 @@ export async function showProSignedIn() {
     remember("proRef", ref);
     history.replaceState(null, "", "/pro");
   }
-  const body = h("div", { class: "pro-page" }, ...proContent(pro, null, () => {}));
-  show(h("div", { class: "pro-wrap" }, hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body));
+  show(h("div", { class: "pro-sales" }, ...proContent(pro, null, () => {})));
 }
 
 // /account: the signed-in person's own Pro. Their plan and billing, which of

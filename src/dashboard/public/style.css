@@ -13155,6 +13155,140 @@ dialog.appearance::backdrop {
   gap: 16px;
 }
 
+/* /pro, the sales page: sections stacked like the home page's, a little
+   narrower than it so the three plans sit close together. */
+.pro-sales {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(48px, 8vw, 88px);
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding-block: clamp(8px, 3vw, 32px) 48px;
+}
+
+.pro-top h1 {
+  margin: 0;
+  font-size: clamp(2rem, 5vw, 3.1rem);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.pro-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 4px 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.pro-top .pro-launch {
+  justify-self: center;
+  width: min(100%, 720px);
+}
+
+.pro-periods {
+  justify-self: center;
+}
+
+.pro-periods .segment {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding-inline: 18px;
+  border-radius: 9px;
+}
+
+.pro-periods {
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 480px) {
+  .pro-periods .segment {
+    padding-inline: 10px;
+    gap: 6px;
+  }
+}
+
+/* The plans share their rows (name, price, note, list, button), so those
+   line up from card to card whatever the text length. */
+.pro-plans .landing-plan {
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+  row-gap: 12px;
+}
+
+.pro-plans .landing-plan:hover {
+  transform: none;
+}
+
+.pro-plans[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 820px;
+  margin-inline: auto;
+}
+
+.pro-plans .landing-actions {
+  align-self: end;
+}
+
+.pro-plans .landing-actions > * {
+  flex: 1;
+  justify-content: center;
+}
+
+.pro-top .landing-plan-note {
+  margin-top: 0;
+}
+
+.pro-top-links {
+  justify-content: center;
+}
+
+.plan-yes .icon {
+  color: #22c55e;
+  flex: none;
+  margin-top: 3px;
+}
+
+.pro-plans .landing-plan-list {
+  align-content: start;
+}
+
+.pro-sales .pro-sheet .bot-compare {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* The comparison tables sit on a sheet, like the plan cards. */
+.pro-sheet {
+  padding: clamp(12px, 2.5vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) + 6px);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+}
+
+.pro-sheet .bot-compare-foot {
+  margin-bottom: 0;
+}
+
+@media (min-width: 900px) {
+  .pro-sales .plan-compare-wrap,
+  .pro-sales .pro-faq-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .pro-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -13295,45 +13429,6 @@ dialog.appearance::backdrop {
   color: color-mix(in srgb, #dc2626 85%, var(--ink));
 }
 
-/* The plans to choose from. */
-.pro-options {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 14px;
-  margin-block: 12px;
-}
-
-/* Each card's five parts (name, price, notes, list, button) sit on rows the
-   cards share, so they line up from card to card whatever the text length. */
-.pro-option {
-  display: grid;
-  grid-template-rows: subgrid;
-  grid-row: span 5;
-  row-gap: 8px;
-  align-content: start;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface-2);
-}
-
-.pro-option.featured {
-  border-color: color-mix(in srgb, #7c3aed 55%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in srgb, #7c3aed 30%, transparent), 0 12px 30px -18px #7c3aed;
-}
-
-.pro-option-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.pro-option-head h3 {
-  margin: 0;
-  font-size: 1.05rem;
-}
-
 .pro-price {
   display: flex;
   align-items: baseline;
@@ -13346,53 +13441,12 @@ dialog.appearance::backdrop {
   line-height: 1.1;
 }
 
-.pro-option .help {
-  margin: 0;
-}
-
-.pro-option-notes {
-  display: grid;
-  gap: 6px;
-  align-content: start;
-}
-
-.pro-panel .pro-tiers + .help,
-.pro-panel .pro-tiers + .toolbar {
-  margin-top: 14px;
-}
-
 .pro-program textarea,
 .pro-program input,
 .pro-program select,
 .pro-redeem input {
   width: 100%;
   max-width: none;
-}
-
-.pro-option-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-  align-content: start;
-}
-
-.pro-option-list li {
-  display: flex;
-  gap: 6px;
-  align-items: flex-start;
-}
-
-.pro-option-list .icon,
-.plan-yes .icon {
-  color: #22c55e;
-  flex: none;
-  margin-top: 3px;
-}
-
-.pro-option > button {
-  justify-content: center;
 }
 
 /* "1 of 3 used" over the server list. */
@@ -13534,6 +13588,7 @@ dialog.appearance::backdrop {
   align-items: center;
   gap: 4px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .compare-mark.free {
@@ -13848,22 +13903,6 @@ dialog.appearance::backdrop {
   .landing-plans {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-/* The Pro page's plan switch (Pro or Custom branding) above the price cards. */
-.pro-tiers {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-}
-
-.pro-tiers > .pro-options {
-  justify-self: stretch;
-  margin-block: 0;
-}
-
-.pro-tier-note {
-  margin: 0;
 }
 
 .pro-server-badges {

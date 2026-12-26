@@ -1,35 +1,37 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Pro is two pages (public/app.js proContent): /pro sells it (the same tabs
-// for a visitor and someone signed in), and /account is the signed-in
-// person's own Pro. These read the source, like tests/phoneWidth.test.js, so
-// a tab can't ship without its name in every language, slip in out of
-// order, or put something personal on the public page.
+// Pro is two pages (public/app.js): /pro sells it (one page of sections, the
+// same for a visitor and someone signed in), and /account is the signed-in
+// person's own Pro, in tabs. These read the source, like
+// tests/phoneWidth.test.js, so a tab or a tile can't ship without its words
+// in every language, and nothing personal lands on the public page.
 const read = (path) => readFileSync(new URL(`../src/dashboard/public/${path}`, import.meta.url), "utf8");
 const LOCALES = ["en", "es", "de", "fr", "pt", "it", "ar"];
 const OWN_TABS = ["yours", "gifts"];
-const PUBLIC_TABS = ["plans", "compare", "faq"];
 
-describe("the Pro pages' tabs", () => {
+describe("the Pro pages", () => {
   const source = read("app.js");
-  const start = source.indexOf("const tabs = own", source.indexOf("function proContent("));
-  const block = source.slice(start, source.indexOf("];\n  const params", start));
-  const [ownBlock, publicBlock] = block.split("\n    : [");
-  const idsIn = (text) => [...text.matchAll(/\{ id: "([a-z]+)"/g)].map((match) => match[1]);
-  const ids = idsIn(block);
+  const start = source.indexOf("const tabs = [", source.indexOf("function proContent("));
+  const ids = [...source.slice(start, source.indexOf("];", start)).matchAll(/\{ id: "([a-z]+)"/g)].map((match) => match[1]);
+  const sales = source.slice(source.indexOf("function proSalesPage("), source.indexOf("// The launch offer, above everything"));
 
-  it("keep what is personal on the person's own page, in a fixed order", () => {
-    expect(idsIn(ownBlock)).toEqual(OWN_TABS);
-    expect(idsIn(publicBlock)).toEqual(PUBLIC_TABS);
-    expect(publicBlock).not.toMatch(/yours|servers|extras/);
+  it("keep the person's own page in tabs, in a fixed order", () => {
+    expect(ids).toEqual(OWN_TABS);
   });
 
-  it("have a name in every language", () => {
+  it("show nothing personal on the public page, and its sections in a fixed order", () => {
+    expect(sales).not.toMatch(/proExtras\(|subscriptionItem|serverRow|data\.picks|data\.gifts|data\.referral/);
+    expect([...sales.matchAll(/section\(\s*"([a-z]+)"/g)].map((match) => match[1])).toEqual(["extras", "compare", "versus", "faq"]);
+  });
+
+  it("have every tab and every Pro extra in every language", () => {
+    const extras = [...source.slice(source.indexOf("const PRO_EXTRAS = ["), source.indexOf("];", source.indexOf("const PRO_EXTRAS = ["))).matchAll(/\["([a-z]+)", "/g)].map((match) => match[1]);
+    expect(extras.length).toBeGreaterThan(4);
     for (const locale of LOCALES) {
       const text = JSON.parse(read(`locales/${locale}.json`));
-      for (const id of ids) {
-        expect(text[`proTab_${id}`], `${locale} proTab_${id}`).toEqual(expect.any(String));
+      for (const key of [...ids.map((id) => `proTab_${id}`), "proExtrasTitle", "proExtrasIntro", "proSubscriptionServersKept", ...extras.flatMap((id) => [`proExtra_${id}_title`, `proExtra_${id}_text`])]) {
+        expect(text[key], `${locale} ${key}`).toEqual(expect.any(String));
       }
     }
   });
@@ -43,10 +45,9 @@ describe("the Pro pages' tabs", () => {
     expect(SAFE_NEXT.test("/account/../dev")).toBe(false);
   });
 
-  it("keep cards in a row the same height, and the row of tabs on one line", () => {
+  it("keep cards in a row the same height, and the plans on shared rows", () => {
     const css = read("style.css");
     expect(css).toMatch(/\.pro-panel \{[^}]*align-items: stretch;/);
-    expect(css).toMatch(/\.pro-tabs \{[^}]*flex-wrap: nowrap;[^}]*overflow-x: auto;/);
-    expect(css).toMatch(/\.pro-option \{[^}]*grid-template-rows: subgrid;/);
+    expect(css).toMatch(/\.pro-plans \.landing-plan \{[^}]*grid-template-rows: subgrid;/);
   });
 });
