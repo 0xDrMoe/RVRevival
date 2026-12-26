@@ -720,10 +720,6 @@ export async function showProSignedIn() {
   const draw = (data) => body.replaceChildren(...proContent(data, wanted, draw));
   draw(pro);
   show(h("div", { class: "pro-wrap" }, hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body));
-  // "Compare Free and Pro" links open the page at the table.
-  if (params.get("section") === "compare") {
-    requestAnimationFrame(() => document.getElementById("pro-compare")?.scrollIntoView({ block: "start" }));
-  }
 }
 
 // --- Developer section -----------------------------------------------------------

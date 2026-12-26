@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.70.0",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Changed",
+        items: [
+          "**Pro page**: rebuilt into five tabs that always sit in the same order: Plans, Your Pro, Compare, Gifts and rewards, and Questions. Each tab shows one thing, so the page is short and nothing is buried under a long scroll.",
+          "**Pro page**: cards now line up. Cards that sit side by side are the same height, the plan cards keep their prices, lists and buttons level with each other, and forms use the full width of their card.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.69.0",
     date: "2026-12-26",
     changes: [

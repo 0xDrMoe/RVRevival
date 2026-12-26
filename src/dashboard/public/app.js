@@ -2475,9 +2475,6 @@ async function showProVisitor() {
   }
   const body = h("div", { class: "pro-page" }, ...proContent(pro, null, () => {}));
   show(h("div", { class: "public-guide" }, publicBar(), h("div", { class: "pro-wrap" }, hero(t("proTitle"), t("proIntro"), "purple", { iconName: "sparkles" }), body), siteFooter()));
-  if (params.get("section") === "compare") {
-    requestAnimationFrame(() => document.getElementById("pro-compare")?.scrollIntoView({ block: "start" }));
-  }
 }
 
 // The Pro page: prices and the comparison for a visitor, their own
@@ -2704,10 +2701,15 @@ function proContent(data, wanted, draw) {
         h("h3", {}, t(lifetime ? "proLifetime" : period === "year" ? "proYearly" : "proMonthly")),
         period === "year" && saving > 0 ? h("span", { class: "badge badge-accent" }, t("proSave", { percent: saving })) : null,
       ),
-      price ? h("p", { class: "pro-price" }, h("strong", {}, shown), h("span", { class: "muted" }, perWord(period))) : null,
-      h("p", { class: "help" }, lifetime ? t("proLifetimeNote") : period === "year" ? (perMonth ? t("proYearlyNote", { price: perMonth }) : t("proYearlyNoteShort")) : t("proMonthlyNote")),
-      // A first subscription that starts with a free trial: say what happens when it ends.
-      trialDays && price ? h("p", { class: "help" }, t("proCardTrialNote", { days: trialDays, price: `${shown} ${perWord(period)}` })) : null,
+      h("p", { class: "pro-price" }, price ? [h("strong", {}, shown), h("span", { class: "muted" }, perWord(period))] : null),
+      // The notes share one row of the cards' grid, so the lists under them line up.
+      h(
+        "div",
+        { class: "pro-option-notes" },
+        h("p", { class: "help" }, lifetime ? t("proLifetimeNote") : period === "year" ? (perMonth ? t("proYearlyNote", { price: perMonth }) : t("proYearlyNoteShort")) : t("proMonthlyNote")),
+        // A first subscription that starts with a free trial: say what happens when it ends.
+        trialDays && price ? h("p", { class: "help" }, t("proCardTrialNote", { days: trialDays, price: `${shown} ${perWord(period)}` })) : null,
+      ),
       h(
         "ul",
         { class: "pro-option-list" },
@@ -2815,36 +2817,33 @@ function proContent(data, wanted, draw) {
   };
 
   const portal = data.billingPortal ? busyButton(t("proManageBilling"), "sliders", "primary", openStripe("/api/pro/portal")) : null;
-  const yours = subscribed
-    ? card(
-        t("proYourPlanTitle"),
-        "sparkles",
-        "purple",
-        h("p", { class: "pro-lead" }, t("proYouHave", { count: active.length, servers: data.servers })),
-        h("ul", { class: "pro-subscriptions" }, data.subscriptions.map(subscriptionItem)),
-        portal || discordBuy ? h("div", { class: "toolbar" }, portal, active.some((entry) => entry.provider === "discord") ? discordBuy : null) : null,
-        portal ? h("p", { class: "help" }, t("proManageHelp")) : null,
-        options
-          ? h(
-              "details",
-              { class: "pro-more" },
-              h("summary", {}, icon("plus", "icon small"), t("proMoreServers", { count: data.perSubscription })),
-              h("p", { class: "help" }, t("proMoreServersHelp", { count: data.perSubscription })),
-              options,
-              priceNote,
-            )
-          : null,
-      )
-    : card(
-        t("proChooseTitle"),
-        "sparkles",
-        "purple",
-        h("p", { class: "pro-lead" }, data.visitor ? t("proVisitorLead", { days: data.trialDays ?? 7 }) : data.subscriptions.length ? t("proNoActive") : t("proOnFree")),
-        canBuy || data.visitor ? options : h("p", { class: "help" }, t("planBuySoon")),
-        discordBuy ? h("div", { class: "toolbar" }, discordBuy) : null,
-        priceNote,
-        data.subscriptions.length ? h("ul", { class: "pro-subscriptions" }, data.subscriptions.map(subscriptionItem)) : null,
-      );
+  // The Plans tab: every plan on sale. Someone who already has Pro adds servers there.
+  const plansCard = card(
+    t("proChooseTitle"),
+    "creditCard",
+    "purple",
+    h("p", { class: "pro-lead" }, subscribed ? t("proMoreServersHelp", { count: data.perSubscription }) : data.visitor ? t("proVisitorLead", { days: data.trialDays ?? 7 }) : data.subscriptions.length ? t("proNoActive") : t("proOnFree")),
+    canBuy || data.visitor ? options : h("p", { class: "help" }, t("planBuySoon")),
+    discordBuy ? h("div", { class: "toolbar" }, discordBuy) : null,
+    priceNote,
+  );
+  // The Your Pro tab's first card: what the person has, and its billing.
+  const toPlans = (label, className) => h("button", { class: className, type: "button", onclick: () => openTab("plans") }, icon(subscribed ? "plus" : "sparkles", "icon small"), label);
+  const yours = card(
+    t("proYourPlanTitle"),
+    "sparkles",
+    "purple",
+    h("p", { class: "pro-lead" }, subscribed ? t("proYouHave", { count: active.length, servers: data.servers }) : data.subscriptions.length ? t("proNoActive") : t("proOnFree")),
+    data.subscriptions.length ? h("ul", { class: "pro-subscriptions" }, data.subscriptions.map(subscriptionItem)) : null,
+    h(
+      "div",
+      { class: "toolbar pro-card-foot" },
+      subscribed ? portal : null,
+      subscribed && active.some((entry) => entry.provider === "discord") ? discordBuy?.cloneNode(true) : null,
+      options ? toPlans(subscribed ? t("proMoreServers", { count: data.perSubscription }) : t("proChooseTitle"), subscribed ? "ghost" : "primary") : null,
+    ),
+    subscribed && portal ? h("p", { class: "help" }, t("proManageHelp")) : null,
+  );
 
   const picked = new Map(data.picks.map((pick) => [pick.guildId, pick]));
   const manageable = (state.me?.guilds ?? []).filter((guild) => guild.botPresent && guild.access === "manage");
@@ -2927,40 +2926,89 @@ function proContent(data, wanted, draw) {
     ["proFaqTrial", { days: data.trialDays ?? 7 }],
     ...(data.buy.discord ? [["proFaqDiscord", {}]] : []),
   ];
+  const questions = [
+    ...faq.map(([key, values], index) => h("details", index === 0 ? { open: true } : {}, h("summary", {}, t(`${key}_q`)), h("p", {}, t(`${key}_a`, values)))),
+    h("details", {}, h("summary", {}, t("proFaqRefund_q")), h("p", {}, t("proFaqRefund_a"), " ", h("a", { href: "/terms" }, t("landingTerms")), ".")),
+  ];
+  // Two columns that each keep their own height, so opening an answer never
+  // moves the questions beside it.
+  const half = Math.ceil(questions.length / 2);
   const howItWorks = card(
     t("proHowTitle"),
     "book",
     "green",
-    h(
-      "div",
-      { class: "pro-faq" },
-      faq.map(([key, values], index) => h("details", index < 2 ? { open: true } : {}, h("summary", {}, t(`${key}_q`)), h("p", {}, t(`${key}_a`, values)))),
-      h(
-        "details",
-        {},
-        h("summary", {}, t("proFaqRefund_q")),
-        h("p", {}, t("proFaqRefund_a"), " ", h("a", { href: "/terms" }, t("landingTerms")), "."),
-      ),
-    ),
+    h("div", { class: "pro-faq-columns" }, h("div", { class: "pro-faq" }, questions.slice(0, half)), h("div", { class: "pro-faq" }, questions.slice(half))),
   );
-  // Wide screens: the plan and the servers side by side once subscribed (the
-  // price cards need the full width before that, and the servers then run in
-  // columns across the page).
-  if (!subscribed) {
-    yours.classList.add("pro-span");
-    servers.classList.add("pro-span");
+
+  // The page in tabs, always in this order. A visitor has nothing of their own
+  // yet, so they get the plans, the comparisons and the questions.
+  const extras = data.visitor ? null : proExtras(data, draw, busyButton, openStripe);
+  const launch = data.launch && canBuy ? launchBanner(data.launch) : null;
+  const wide = (...cards) => cards.filter(Boolean).map((element) => (element.classList.add("pro-span"), element));
+  const tabs = [
+    { id: "plans", iconName: "creditCard", content: () => wide(launch, plansCard) },
+    ...(data.visitor ? [] : [{ id: "yours", iconName: "sparkles", content: () => [...wide(extras.early), yours, servers] }]),
+    { id: "compare", iconName: "list", content: () => wide(compare, versus) },
+    ...(data.visitor ? [] : [{ id: "gifts", iconName: "gift", content: () => [...(extras.referral ? [extras.gifts, extras.referral] : wide(extras.gifts)), ...wide(extras.program)] }]),
+    { id: "faq", iconName: "book", content: () => wide(howItWorks) },
+  ];
+  const params = new URLSearchParams(location.search);
+  const asked = params.get("tab") ?? (params.get("section") === "compare" ? "compare" : null);
+  const start = tabs.some((tab) => tab.id === asked)
+    ? asked
+    : !data.visitor && recall("proGiftCode")
+      ? "gifts"
+      : subscribed && params.get("plan") !== "branding"
+        ? "yours"
+        : "plans";
+  const panel = h("div", { class: "pro-panel", role: "tabpanel", id: "pro-panel" });
+  const buttons = tabs.map((tab) =>
+    h("button", { class: "segment", type: "button", role: "tab", id: `pro-tab-${tab.id}`, "aria-controls": "pro-panel", "aria-selected": "false", onclick: () => openTab(tab.id) }, icon(tab.iconName, "icon small"), t(`proTab_${tab.id}`)),
+  );
+  // Shows one tab, and keeps it in the address so a reload or a shared link
+  // (and a redraw after Pro is moved) opens the same one.
+  function openTab(id, remembered = true) {
+    const tab = tabs.find((entry) => entry.id === id) ?? tabs[0];
+    buttons.forEach((button, index) => {
+      const selected = tabs[index] === tab;
+      button.setAttribute("aria-selected", String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    });
+    panel.setAttribute("aria-labelledby", `pro-tab-${tab.id}`);
+    panel.dataset.tab = tab.id;
+    panel.replaceChildren(...tab.content());
+    if (remembered) {
+      const next = new URLSearchParams(location.search);
+      next.delete("section");
+      next.set("tab", tab.id);
+      history.replaceState(null, "", `/pro?${next}`);
+    }
   }
-  compare.classList.add("pro-span");
-  howItWorks.classList.add("pro-span");
-  const extras = proExtras(data, draw, busyButton, openStripe);
-  for (const extra of extras) {
-    extra.classList.add("pro-span");
-  }
-  if (data.visitor) {
-    return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, versus, compare, howItWorks];
-  }
-  return [...(data.launch && canBuy ? [launchBanner(data.launch)] : []), yours, servers, ...extras, versus, compare, howItWorks];
+  const tabList = h(
+    "div",
+    {
+      class: "segmented pro-tabs",
+      role: "tablist",
+      "aria-label": t("proTitle"),
+      // Left and Right move between tabs, as tab lists do.
+      onkeydown: (event) => {
+        const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+        if (step === 0) {
+          return;
+        }
+        event.preventDefault();
+        const current = buttons.findIndex((button) => button.getAttribute("aria-selected") === "true");
+        const next = (current + (document.documentElement.dir === "rtl" ? -step : step) + tabs.length) % tabs.length;
+        openTab(tabs[next].id);
+        buttons[next].focus();
+      },
+    },
+    buttons,
+  );
+  openTab(start, false);
+  return [tabList, panel];
 }
+
 
 // The launch offer, above everything while it's on.
 function launchBanner(launch) {
@@ -2970,7 +3018,6 @@ function launchBanner(launch) {
 
 // Gifts, referrals, the early-supporter badge and the free Pro program.
 function proExtras(data, draw, busyButton, openStripe) {
-  const cards = [];
   const copyButton = (text) => busyButton(t("appealsCopyLink"), "copy", "ghost small", async () => {
     await navigator.clipboard.writeText(text);
     toast(t("appealsLinkCopied"));
@@ -3002,39 +3049,35 @@ function proExtras(data, draw, busyButton, openStripe) {
       gift.redeemed ? null : copyButton(`${location.origin}/pro?gift=${gift.code}`),
     ),
   );
-  cards.push(
-    card(
-      t("proGiftsTitle"),
-      "gift",
-      "pink",
-      h("p", { class: "help" }, t("proGiftsIntro", { count: data.perSubscription })),
-      giftButtons.length ? h("div", { class: "toolbar" }, giftButtons) : h("p", { class: "help" }, t("proGiftsSoon")),
-      bought.length ? h("ul", { class: "pro-gifts" }, bought) : null,
-      redeem,
-    ),
+  const gifts = card(
+    t("proGiftsTitle"),
+    "gift",
+    "pink",
+    h("p", { class: "help" }, t("proGiftsIntro", { count: data.perSubscription })),
+    giftButtons.length ? h("div", { class: "toolbar" }, giftButtons) : h("p", { class: "help" }, t("proGiftsSoon")),
+    bought.length ? h("ul", { class: "pro-gifts" }, bought) : null,
+    redeem,
   );
 
   // Referrals: a free month for each new subscriber their link brings.
-  if (data.referral && (data.buy.card || data.buy.discord)) {
-    cards.push(
-      card(
-        t("proReferTitle"),
-        "users",
-        "green",
-        h("p", { class: "help" }, t("proReferIntro")),
-        h("div", { class: "pro-refer" }, h("input", { type: "text", readonly: true, value: data.referral.link, "aria-label": t("proReferTitle"), onfocus: (event) => event.currentTarget.select() }), copyButton(data.referral.link)),
-        h("p", { class: "muted" }, t("proReferCounts", { total: formatNumber(data.referral.total), rewarded: formatNumber(data.referral.rewarded) })),
-      ),
-    );
-  }
+  const referral =
+    data.referral && (data.buy.card || data.buy.discord)
+      ? card(
+          t("proReferTitle"),
+          "users",
+          "green",
+          h("p", { class: "help" }, t("proReferIntro")),
+          h("div", { class: "pro-refer" }, h("input", { type: "text", readonly: true, value: data.referral.link, "aria-label": t("proReferTitle"), onfocus: (event) => event.currentTarget.select() }), copyButton(data.referral.link)),
+          h("p", { class: "muted" }, t("proReferCounts", { total: formatNumber(data.referral.total), rewarded: formatNumber(data.referral.rewarded) })),
+        )
+      : null;
 
   // Early supporters keep their badge for life.
-  if (data.earlySupporter) {
-    cards.unshift(h("div", { class: "pro-early", role: "note" }, h("span", { class: "pro-badge" }, icon("sparkles", "icon small"), t("proEarlyBadge")), h("span", {}, t("proEarlyText"))));
-  }
+  const early = data.earlySupporter
+    ? h("div", { class: "pro-early", role: "note" }, h("span", { class: "pro-badge" }, icon("sparkles", "icon small"), t("proEarlyBadge")), h("span", {}, t("proEarlyText")))
+    : null;
 
-  cards.push(freeProProgram());
-  return cards;
+  return { early, gifts, referral, program: freeProProgram() };
 }
 
 // The free Pro program: non-profit, education, partner and community servers ask for Pro.
@@ -3095,10 +3138,9 @@ function freeProProgram() {
           { class: "pro-program" },
           field("programServer", null, server),
           field("programKind", null, kind),
-          field("programAbout", "programAboutHelp", about),
-          field("programLink", "programLinkHelp", link),
-          h("div", { class: "toolbar" }, send),
-          status,
+          h("div", { class: "pro-program-wide" }, field("programAbout", "programAboutHelp", about)),
+          h("div", { class: "pro-program-wide" }, field("programLink", "programLinkHelp", link)),
+          h("div", { class: "toolbar pro-program-wide" }, send, status),
         ),
   );
 }

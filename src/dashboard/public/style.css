@@ -13159,30 +13159,87 @@ dialog.appearance::backdrop {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 16px;
+}
+
+/* The page's tabs: one row, always in the same order. On a phone the row
+   scrolls sideways instead of wrapping into an uneven block. */
+.pro-tabs {
+  justify-self: start;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pro-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.pro-tabs .segment {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  border-radius: 9px;
+  white-space: nowrap;
+}
+
+.pro-tabs .segment[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+/* One tab's cards: a single column, or two equal columns whose cards are the
+   same height, with the wide cards (.pro-span) across both. */
+.pro-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.pro-panel > * {
+  min-width: 0;
+  margin: 0;
+}
+
+/* A card in a row of two: its buttons sit at the bottom, level with its neighbour's. */
+.pro-panel > .card {
+  display: flex;
+  flex-direction: column;
+}
+
+.pro-panel > .card > .pro-card-foot {
+  margin-top: auto;
+}
+
+.pro-card-foot:empty {
+  display: none;
+}
+
+.pro-faq-columns {
+  display: grid;
+  gap: 6px 16px;
   align-items: start;
 }
 
-@media (min-width: 1000px) {
-  .pro-page {
+@media (min-width: 900px) {
+  .pro-panel {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .pro-page > .pro-span {
+  .pro-panel > .pro-span {
     grid-column: 1 / -1;
   }
 
-  .pro-page .plan-compare-wrap {
+  .pro-panel .plan-compare-wrap,
+  .pro-faq-columns,
+  .pro-program {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Selectors carry .pro-page so they beat the base .pro-faq rule below. */
-  .pro-page .pro-faq {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
-
-  .pro-page > .pro-span .pro-servers {
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  .pro-program-wide {
+    grid-column: 1 / -1;
   }
 }
 
@@ -13246,10 +13303,14 @@ dialog.appearance::backdrop {
   margin-block: 12px;
 }
 
+/* Each card's five parts (name, price, notes, list, button) sit on rows the
+   cards share, so they line up from card to card whatever the text length. */
 .pro-option {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+  row-gap: 8px;
+  align-content: start;
   padding: 14px 16px;
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -13289,13 +13350,32 @@ dialog.appearance::backdrop {
   margin: 0;
 }
 
+.pro-option-notes {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.pro-panel .pro-tiers + .help,
+.pro-panel .pro-tiers + .toolbar {
+  margin-top: 14px;
+}
+
+.pro-program textarea,
+.pro-program input,
+.pro-program select,
+.pro-redeem input {
+  width: 100%;
+  max-width: none;
+}
+
 .pro-option-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
   gap: 4px;
-  flex: 1;
+  align-content: start;
 }
 
 .pro-option-list li {
@@ -13313,20 +13393,6 @@ dialog.appearance::backdrop {
 
 .pro-option > button {
   justify-content: center;
-}
-
-.pro-more {
-  margin-top: 12px;
-  border-top: 1px solid var(--border);
-  padding-top: 10px;
-}
-
-.pro-more summary {
-  cursor: pointer;
-  font-weight: 600;
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
 }
 
 /* "1 of 3 used" over the server list. */
@@ -13599,11 +13665,11 @@ dialog.appearance::backdrop {
 
 @media (max-width: 520px) {
   .pro-server {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, 1fr) auto;
   }
 
-  .pro-server > :nth-child(n + 3) {
-    grid-column: 2;
+  .pro-server > :nth-child(n + 4) {
+    grid-column: 2 / -1;
     justify-self: start;
   }
 }
@@ -14069,14 +14135,33 @@ dialog.appearance::backdrop {
 .pro-redeem,
 .pro-program {
   display: grid;
-  gap: 8px;
-  max-width: 560px;
+  gap: 10px 16px;
+  align-items: start;
+}
+
+/* The gift code box sits under the gifts, set apart by a line. */
+.pro-redeem {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.pro-redeem > button,
+.pro-program .toolbar > button {
+  justify-self: start;
+}
+
+.pro-program .toolbar {
+  align-items: center;
+}
+
+.pro-program .toolbar .help {
+  margin: 0;
 }
 
 .pro-refer {
   display: flex;
   gap: 8px;
-  max-width: 560px;
 }
 
 .pro-refer input {
