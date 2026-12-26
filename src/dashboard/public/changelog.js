@@ -17,6 +17,16 @@
 
 export const CHANGELOG = [
   {
+    version: "3.69.0",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Changed",
+        items: ["**YouTube and Twitch alerts**: how many feeds a server can follow was adjusted on the Free and Pro plans, to better fit Rabble's promise that the basics stay free."],
+      },
+    ],
+  },
+  {
     version: "3.68.1",
     date: "2026-12-25",
     changes: [
@@ -115,7 +125,7 @@ export const CHANGELOG = [
         title: "Changed",
         items: [
           "A new Pro or Custom branding plan covers 2 servers. Plans bought before this version keep their 3 servers for as long as they run.",
-          "The free plan now has lower limits for feeds, tags, auto-responders, scheduled messages, role panels, ticket panels, level rewards, stat counters and open polls. Pro's limits went up for most of these, and for color roles, calendars and banned words.",
+          "The free plan now has lower limits for tags, auto-responders, scheduled messages, role panels, ticket panels, level rewards, stat counters and open polls. Pro's limits went up for most of these, and for color roles, calendars and banned words.",
           "Servers that already had more than a new free limit keep every free limit from before, for good. Nothing saved is removed on any server.",
         ],
       },

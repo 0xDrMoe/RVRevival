@@ -79,10 +79,10 @@ describe("grandfathered servers and subscriptions", () => {
     // Grandfathered for one limit keeps every earlier free limit.
     expect(limitPlanOf(guild(1))).toBe(LEGACY_PLAN);
     expect(limitOf(guild(1), "feeds")).toBe(10);
-    expect(limitOf(guild(2), "feeds")).toBe(3);
+    expect(limitOf(guild(2), "feeds")).toBe(10);
     // With Pro it has Pro's limits; when Pro ends it is grandfathered again.
     plans.grant(guild(1), Plan.PRO);
-    expect(limitOf(guild(1), "feeds")).toBe(25);
+    expect(limitOf(guild(1), "feeds")).toBe(50);
     plans.grant(guild(1), Plan.FREE);
     expect(limitOf(guild(1), "feeds")).toBe(10);
     closeDatabase(db);

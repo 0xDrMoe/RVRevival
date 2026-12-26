@@ -40,7 +40,7 @@ export const LimitGroup = Object.freeze({
 
 // Each limit: the free and Pro value, and how the Guide names it.
 export const PLAN_LIMITS = Object.freeze({
-  feeds: limit(3, 25, "Feeds", LimitGroup.COMMUNITY, 50, 10),
+  feeds: limit(10, 50, "Feeds", LimitGroup.COMMUNITY, 50),
   formFeeds: limit(10, 20, "Form feeds", LimitGroup.COMMUNITY, 25),
   tags: limit(15, 100, "Tags (saved answers)", LimitGroup.COMMUNITY, 100, 25),
   autoResponders: limit(10, 100, "Auto-responders", LimitGroup.COMMUNITY, 100, 25),
