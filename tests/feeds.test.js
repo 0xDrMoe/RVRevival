@@ -1,3 +1,4 @@
+import { isLiveKind } from "../src/feeds/liveCard.js";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { ChannelType, PermissionFlagsBits } from "discord.js";
@@ -276,7 +277,11 @@ describe("adding feeds", () => {
     const item = { id: "1", title: "Season 2", link: "https://example.com/s2", author: "Rabble" };
     for (const kind of FEED_KINDS) {
       const expected = defaults[kind].replace("{title}", "Season 2").replace("{link}", "https://example.com/s2").replace("{author}", "Rabble").replace("{feed}", "Patch News").replace("{game}", "");
-      expect(buildFeedPost(sample({ kind, roleId: null, message: null }), item, "en").content).toBe(expected.trim());
+      // A live alert has a card, so its link is written without a preview of its own.
+      expect(buildFeedPost(sample({ kind, roleId: null, message: null }), item, "en", { card: false }).content).toBe(expected.trim());
+      const post = buildFeedPost(sample({ kind, roleId: null, message: null }), item, "en");
+      expect(post.content).toBe((isLiveKind(kind) ? expected.replace("https://example.com/s2", "<https://example.com/s2>") : expected).trim());
+      expect(Boolean(post.embeds)).toBe(isLiveKind(kind));
     }
     expect(defaultFeedMessages("de").youtube).toContain("Video");
   });

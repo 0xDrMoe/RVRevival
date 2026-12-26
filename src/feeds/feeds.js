@@ -10,6 +10,7 @@ import { FeedError, FeedKind, fetchFeed, resolveSource } from "./fetchFeed.js";
 import { limitOf } from "../plans/plans.js";
 import { fetchChannelPage } from "./youtubePages.js";
 import { fetchYoutubeLive } from "./youtubeLive.js";
+import { isLiveKind, liveCard } from "./liveCard.js";
 
 export const MAX_FEED_MESSAGE_LENGTH = 500;
 
@@ -216,11 +217,16 @@ export async function addYoutubeFeeds({ types, messages = {}, message = null, so
 }
 
 // The message posted for a new item: the feed's own message or the default
-// for its kind, with the role pings in front.
-export function buildFeedPost(feed, item, language) {
+// for its kind, with the role pings in front. A live alert (Twitch, Kick,
+// YouTube live) also gets a card with the stream's picture, game and viewers
+// (feeds/liveCard.js); its link is then written so Discord doesn't add a
+// preview of its own under the card. `card: false` posts it plain, for a
+// channel where the bot can't embed links.
+export function buildFeedPost(feed, item, language, { card = true, now = Date.now() } = {}) {
+  const withCard = card && isLiveKind(feed.kind);
   const values = {
     title: item.title,
-    link: item.link || "",
+    link: withCard && item.link ? `<${item.link}>` : item.link || "",
     author: item.author || feed.name,
     feed: feed.name,
     game: item.game || "",
@@ -229,7 +235,7 @@ export function buildFeedPost(feed, item, language) {
   const text = fillVariables(template, "feed", values).trim();
   // Every role the feed pings, @everyone as plain "@everyone".
   const ping = pingMentions(pingRoleIds(feed), feed.guildId);
-  return { content: `${ping.text ? `${ping.text} ` : ""}${text}`.slice(0, 2000), allowedMentions: ping.allowedMentions };
+  return { content: `${ping.text ? `${ping.text} ` : ""}${text}`.slice(0, 2000), allowedMentions: ping.allowedMentions, ...(withCard ? liveCard(feed, item, language, now) : {}) };
 }
 
 export { FeedError, FeedKind };

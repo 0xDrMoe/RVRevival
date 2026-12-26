@@ -155,14 +155,16 @@ describe("Kick API", () => {
           slug: slug === "rabble" ? "Rabble" : slug,
           stream_title: "Speedruns",
           category: { name: "Just Chatting" },
-          stream: { is_live: slug === "rabble", start_time: "2026-11-08T10:00:00Z" },
+          stream: { is_live: slug === "rabble", start_time: "2026-11-08T10:00:00Z", viewer_count: 42, thumbnail: "https://images.kick.example/rabble.jpg" },
         })),
       });
     });
     const kick = createKickApi({ clientId: "c", clientSecret: "s", fetchImpl });
-    expect(await kick.channels(["rabble"])).toEqual([{ login: "rabble", name: "Rabble" }]);
+    expect(await kick.channels(["rabble"])).toEqual([{ login: "rabble", name: "Rabble", avatar: null }]);
     const slugs = ["rabble", ...Array.from({ length: 60 }, (_, i) => `user${i}`)];
-    expect(await kick.streams(slugs)).toEqual([{ id: "1000:2026-11-08T10:00:00Z", login: "rabble", name: "Rabble", title: "Speedruns", game: "Just Chatting" }]);
+    expect(await kick.streams(slugs)).toEqual([
+      { id: "1000:2026-11-08T10:00:00Z", login: "rabble", name: "Rabble", title: "Speedruns", game: "Just Chatting", viewers: 42, thumbnail: "https://images.kick.example/rabble.jpg", startedAt: Date.parse("2026-11-08T10:00:00Z") },
+    ]);
     expect(asked).toEqual([1, 50, 11]);
   });
 
@@ -197,8 +199,8 @@ describe("adding Twitch channels", () => {
   it("writes the live post with {game}", () => {
     const feed = { kind: "twitch", name: "SHROUD", roleId: ROLE_ID, message: null };
     const item = { id: "s", title: "Ranked", link: "https://www.twitch.tv/shroud", author: "Shroud", game: "Chess" };
-    expect(buildFeedPost(feed, item, "en").content).toBe(`<@&${ROLE_ID}> 🔴 **Shroud** is live on Twitch: **Ranked**\nhttps://www.twitch.tv/shroud`);
-    expect(buildFeedPost({ ...feed, roleId: null, message: "{author} plays {game}: {link}" }, item, "en").content).toBe("Shroud plays Chess: https://www.twitch.tv/shroud");
+    expect(buildFeedPost(feed, item, "en").content).toBe(`<@&${ROLE_ID}> 🔴 **Shroud** is live on Twitch: **Ranked**\n<https://www.twitch.tv/shroud>`);
+    expect(buildFeedPost({ ...feed, roleId: null, message: "{author} plays {game}: {link}" }, item, "en").content).toBe("Shroud plays Chess: <https://www.twitch.tv/shroud>");
     expect(buildFeedPost({ kind: "bluesky", name: "@a.bsky.social", message: null }, { id: "1", title: "hi", link: "https://bsky.app/x" }, "en").content).toContain("**@a.bsky.social** on Bluesky");
   });
 });
@@ -228,7 +230,7 @@ describe("live poller", () => {
     time += LIVE_CHECK_EVERY_MS;
     await poller.tick();
     expect(channel.send).toHaveBeenCalledTimes(1);
-    expect(channel.send.mock.calls[0][0].content).toBe("🔴 **SHROUD** is live on Twitch: **Ranked grind**\nhttps://www.twitch.tv/shroud");
+    expect(channel.send.mock.calls[0][0].content).toBe("🔴 **SHROUD** is live on Twitch: **Ranked grind**\n<https://www.twitch.tv/shroud>");
     expect(store.get(1)).toMatchObject({ seen: ["stream-1"], postedAt: time });
 
     // Still the same stream: nothing new.
@@ -272,7 +274,7 @@ describe("live poller", () => {
     const kick = fakeTwitch(["rabble"], { rabble: "1:start" });
     const channel = { isTextBased: () => true, send: vi.fn(async () => {}) };
     await createLivePoller({ client: fakeClient(channel), store, providers: { kick }, logger: fakeLogger() }).tick();
-    expect(channel.send.mock.calls[0][0].content).toBe("🟢 **RABBLE** is live on Kick: **Ranked grind**\nhttps://kick.com/rabble");
+    expect(channel.send.mock.calls[0][0].content).toBe("🟢 **RABBLE** is live on Kick: **Ranked grind**\n<https://kick.com/rabble>");
   });
 
   it("leaves Twitch and Kick out of the feed poller's list, and checks YouTube live sooner", () => {
@@ -549,7 +551,7 @@ describe("YouTube videos, Shorts and live", () => {
   it("reads the /live page", () => {
     expect(readLivePage(livePage("abcdefghijk"))).toEqual({
       title: "Rabble & Co",
-      items: [{ id: "abcdefghijk", title: "Finals & chill", link: "https://www.youtube.com/watch?v=abcdefghijk", author: "Rabble & Co", publishedAt: null }],
+      items: [{ id: "abcdefghijk", title: "Finals & chill", link: "https://www.youtube.com/watch?v=abcdefghijk", author: "Rabble & Co", publishedAt: null, viewers: null, thumbnail: "https://i.ytimg.com/vi/abcdefghijk/hqdefault_live.jpg" }],
     });
     expect(readLivePage(livePage("abcdefghijk", { live: false })).items).toEqual([]);
     expect(readLivePage("<html>channel page</html>").items).toEqual([]);
@@ -577,7 +579,7 @@ describe("YouTube videos, Shorts and live", () => {
     expect(read).not.toHaveBeenCalled();
     time += 1;
     await poller.tick();
-    expect(channel.send.mock.calls[0][0].content).toBe("🔴 **Rabble & Co** is live on YouTube: **Finals & chill**\nhttps://www.youtube.com/watch?v=abcdefghijk");
+    expect(channel.send.mock.calls[0][0].content).toBe("🔴 **Rabble & Co** is live on YouTube: **Finals & chill**\n<https://www.youtube.com/watch?v=abcdefghijk>");
     time += YOUTUBE_LIVE_EVERY_MS;
     await poller.tick();
     expect(channel.send).toHaveBeenCalledTimes(1);

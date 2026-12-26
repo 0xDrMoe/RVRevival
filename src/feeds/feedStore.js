@@ -25,6 +25,19 @@ function parseSeen(text) {
   }
 }
 
+// The card a feed has up for a live stream (feeds/liveCard.js), or null.
+function parseLivePost(text) {
+  if (!text) {
+    return null;
+  }
+  try {
+    const post = JSON.parse(text);
+    return post && typeof post.messageId === "string" && typeof post.channelId === "string" ? { ...post, misses: Number(post.misses) || 0 } : null;
+  } catch {
+    return null;
+  }
+}
+
 const toFeed = (row) =>
   row
     ? {
@@ -45,6 +58,7 @@ const toFeed = (row) =>
         postedAt: row.posted_at ?? null,
         lastError: row.last_error ?? null,
         failures: row.failures,
+        livePost: parseLivePost(row.live_post),
       }
     : undefined;
 
@@ -80,6 +94,7 @@ export class FeedStore {
       checked: this.#db.prepare("UPDATE feeds SET seen = ?, checked_at = ?, posted_at = COALESCE(?, posted_at), last_error = NULL, failures = 0 WHERE id = ?"),
       failed: this.#db.prepare("UPDATE feeds SET checked_at = ?, last_error = ?, failures = failures + 1 WHERE id = ?"),
       update: this.#db.prepare("UPDATE feeds SET channel_id = ?, role_id = ?, role_ids = ?, message = ? WHERE guild_id = ? AND id = ? RETURNING *"),
+      livePost: this.#db.prepare("UPDATE feeds SET live_post = ? WHERE id = ?"),
       delete: this.#db.prepare("DELETE FROM feeds WHERE guild_id = ? AND id = ?"),
       deleteGuild: this.#db.prepare("DELETE FROM feeds WHERE guild_id = ?"),
     };
@@ -133,6 +148,11 @@ export class FeedStore {
 
   failed(id, { error, checkedAt = Date.now() }) {
     this.#statements.failed.run(checkedAt, String(error).slice(0, 300), id);
+  }
+
+  // The card a feed has up for the stream that's live now; null when it ended.
+  setLivePost(id, post) {
+    this.#statements.livePost.run(post ? JSON.stringify(post) : null, id);
   }
 
   // Changes where a feed posts, who it pings and what it says. What it

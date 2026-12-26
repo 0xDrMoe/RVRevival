@@ -1536,6 +1536,12 @@ const MIGRATIONS = [
       ) WITHOUT ROWID;
     `);
   },
+  // 91: live alerts post a card (feeds/liveCard.js). live_post is the card a
+  // feed has up for the stream that's on now, as JSON, so it can be brought up
+  // to date and marked as ended; NULL when nothing is live.
+  (db) => {
+    addColumns(db, "feeds", { live_post: "TEXT" });
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

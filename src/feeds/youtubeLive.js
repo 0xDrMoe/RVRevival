@@ -37,10 +37,12 @@ export function readLivePage(html) {
     return { title: "", items: [] };
   }
   const title = decodeXml(html.match(/<meta name="title" content="([^"]*)"/)?.[1] ?? "") || jsonText(html.match(/"videoDetails"\s*:\s*\{[^}]*?"title"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1]);
+  // How many are watching, when the page says so.
+  const watching = Number(html.match(/"originalViewCount"\s*:\s*"(\d{1,12})"/)?.[1] ?? Number.NaN);
   const author = jsonText(html.match(/"ownerChannelName"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? html.match(/"author"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1]);
   return {
     title: author,
-    items: [{ id: videoId, title: (title || "(untitled)").slice(0, 256), link: `https://www.youtube.com/watch?v=${videoId}`, author: author.slice(0, 100), publishedAt: null }],
+    items: [{ id: videoId, title: (title || "(untitled)").slice(0, 256), link: `https://www.youtube.com/watch?v=${videoId}`, author: author.slice(0, 100), publishedAt: null, viewers: Number.isFinite(watching) ? watching : null, thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault_live.jpg` }],
   };
 }
 

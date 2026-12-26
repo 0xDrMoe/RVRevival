@@ -17,6 +17,19 @@
 
 export const CHANGELOG = [
   {
+    version: "3.70.0",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Live cards**: Twitch, Kick and YouTube live alerts now come with a card showing the stream's title, game, viewers and picture, with a Watch button.",
+          "The card follows the stream while it's on, and when the stream ends it says so and how long it lasted.",
+        ],
+      },
+    ],
+  },
+  {
     version: "3.69.0",
     date: "2026-12-26",
     changes: [

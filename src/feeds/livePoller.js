@@ -6,6 +6,7 @@
 
 import { pickLanguage } from "../i18n/i18n.js";
 import { buildFeedPost } from "./feeds.js";
+import { createLiveCards } from "./liveCard.js";
 import { canPost, CANT_POST } from "../utils/rateLimits.js";
 import { servesGuild } from "../guilds/guildScope.js";
 
@@ -17,18 +18,26 @@ const POST_ERROR = "Couldn't post in the channel";
 export function createLivePoller({ client, store, providers, logger, forcedLanguage, intervalMs = LIVE_CHECK_EVERY_MS, now = Date.now }) {
   let timer;
   let running = false;
+  const cards = createLiveCards({ client, store, logger, forcedLanguage, now });
 
-  async function announce(feed, stream) {
+  // A stream in the shape a feed's post and card are written from.
+  const itemOf = (feed, stream, avatar = null) => ({
+    id: stream.id,
+    title: stream.title || "(untitled)",
+    link: feed.url,
+    author: stream.name || feed.name,
+    game: stream.game || "",
+    viewers: stream.viewers ?? null,
+    thumbnail: stream.thumbnail ?? null,
+    startedAt: stream.startedAt ?? null,
+    avatar,
+  });
+
+  async function announce(feed, stream, avatar) {
     const guild = client.guilds.cache.get(feed.guildId);
     const seen = [stream.id, ...feed.seen];
     const channel = guild.channels.cache.get(feed.channelId);
-    const item = {
-      id: stream.id,
-      title: stream.title || "(untitled)",
-      link: feed.url,
-      author: stream.name || feed.name,
-      game: stream.game || "",
-    };
+    const item = itemOf(feed, stream, avatar);
     try {
       if (!channel?.isTextBased?.()) {
         throw new Error("The feed's channel is gone.");
@@ -36,7 +45,9 @@ export function createLivePoller({ client, store, providers, logger, forcedLangu
       if (!canPost(channel)) {
         throw new Error(CANT_POST);
       }
-      await channel.send(buildFeedPost(feed, item, pickLanguage(guild.preferredLocale, forcedLanguage)));
+      // Without Embed Links the card wouldn't show: the plain post then.
+      const message = await channel.send(buildFeedPost(feed, item, pickLanguage(guild.preferredLocale, forcedLanguage), { card: canPost(channel, { embeds: true }), now: now() }));
+      cards.posted(feed, item, message);
     } catch (error) {
       logger.warn("Couldn't post a live notification", { guildId: feed.guildId, feedId: feed.id, error });
       // Counted as seen anyway: a fixed channel shouldn't get an old stream.
@@ -63,10 +74,16 @@ export function createLivePoller({ client, store, providers, logger, forcedLangu
       return;
     }
     const byLogin = new Map(live.map((stream) => [stream.login, stream]));
+    // The channel pictures of the streams about to be announced, asked once.
+    const starting = [...new Set(feeds.filter((feed) => byLogin.has(feed.source) && !feed.seen.includes(byLogin.get(feed.source).id)).map((feed) => feed.source))];
+    const channels = starting.length > 0 ? await api.channels(starting).catch(() => []) : [];
+    const avatars = new Map(channels.map((channel) => [channel.login, channel.avatar ?? null]));
     for (const feed of feeds) {
       const stream = byLogin.get(feed.source);
+      // The card of the stream already announced: brought up to date, or ended.
+      await cards.follow(feed, stream ? itemOf(feed, stream) : null);
       if (stream && !feed.seen.includes(stream.id)) {
-        await announce(feed, stream).catch((error) => logger.error("Announcing a stream crashed", { feedId: feed.id, error }));
+        await announce(feed, stream, avatars.get(feed.source)).catch((error) => logger.error("Announcing a stream crashed", { feedId: feed.id, error }));
       } else if (feed.lastError && !feed.lastError.startsWith(POST_ERROR)) {
         // The platform answered, so its old error no longer applies (a posting
         // problem stays until the next post works). Otherwise nothing
