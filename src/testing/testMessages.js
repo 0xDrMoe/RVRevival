@@ -260,7 +260,7 @@ function starboardTest({ guildSettings, guild, member, language, now }) {
 
 // The feed's message for a made-up post. Its roles are pinged, so staff can
 // check the ping works; @everyone is shown but not pinged.
-function feedTest({ language, feed }) {
+function feedTest({ language, feed, now }) {
   if (!feed) {
     throw new TestUnavailable(TestReason.NOT_FOUND);
   }
@@ -269,9 +269,12 @@ function feedTest({ language, feed }) {
     link: /^https:\/\//.test(feed.url ?? "") ? feed.url : "",
     author: feed.name,
     game: translate(language, "testFeedGame"),
+    // A live alert's card, with made-up numbers and no picture.
+    viewers: 123,
+    startedAt: now(),
   };
-  const { content, allowedMentions } = buildFeedPost(feed, item, language);
-  return [{ channelId: feed.channelId, payload: { content }, mentions: allowedMentions }];
+  const { allowedMentions, ...payload } = buildFeedPost(feed, item, language, { now: now() });
+  return [{ channelId: feed.channelId, payload, mentions: allowedMentions }];
 }
 
 function scheduledTest({ scheduled }) {

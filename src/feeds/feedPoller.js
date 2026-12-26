@@ -9,6 +9,7 @@
 import { pickLanguage } from "../i18n/i18n.js";
 import { PENDING_FIRST_READ } from "./feedStore.js";
 import { buildFeedPost, readFeed } from "./feeds.js";
+import { createLiveCards } from "./liveCard.js";
 import { canPost, CANT_POST } from "../utils/rateLimits.js";
 import { proGuildIds as allProGuildIds } from "../plans/plans.js";
 import { servesGuild } from "../guilds/guildScope.js";
@@ -40,6 +41,7 @@ async function forEachLimited(items, limit, work) {
 export function createFeedPoller({ client, store, logger, forcedLanguage, fetchFeed = readFeed, intervalMs = 60_000, now = Date.now, proGuildIds = allProGuildIds }) {
   let timer;
   let running = false;
+  const cards = createLiveCards({ client, store, logger, forcedLanguage, now });
 
   // `read` is the download, shared by every server following the same feed.
   async function check(feed, read = () => fetchFeed(feed.url, feed.kind)) {
@@ -55,6 +57,11 @@ export function createFeedPoller({ client, store, logger, forcedLanguage, fetchF
       logger.debug("Couldn't read a feed", { guildId: feed.guildId, feedId: feed.id, error });
       store.failed(feed.id, { error: error.message ?? error, checkedAt: now() });
       return;
+    }
+    // A YouTube stream announced earlier: its card is brought up to date, or
+    // ended once the channel's /live page no longer shows it.
+    if (feed.livePost) {
+      await cards.follow(feed, items.find((item) => item.id === feed.livePost.streamId) ?? items[0] ?? null);
     }
     const seen = new Set(feed.seen);
     const pending = seen.has(PENDING_FIRST_READ);
@@ -78,8 +85,11 @@ export function createFeedPoller({ client, store, logger, forcedLanguage, fetchF
       if (!canPost(channel)) {
         throw new Error(CANT_POST);
       }
+      // Without Embed Links a live card wouldn't show: the plain post then.
+      const card = canPost(channel, { embeds: true });
       for (const item of toPost) {
-        await channel.send(buildFeedPost(feed, item, language));
+        const message = await channel.send(buildFeedPost(feed, item, language, { card, now: now() }));
+        cards.posted(feed, item, message);
       }
     } catch (error) {
       logger.warn("Couldn't post a feed item", { guildId: feed.guildId, feedId: feed.id, error });
