@@ -17,7 +17,7 @@
 
 export const CHANGELOG = [
   {
-    version: "3.70.0",
+    version: "3.71.0",
     date: "2026-12-26",
     changes: [
       {
@@ -25,6 +25,19 @@ export const CHANGELOG = [
         items: [
           "**Pro page**: rebuilt into five tabs that always sit in the same order: Plans, Your Pro, Compare, Gifts and rewards, and Questions. Each tab shows one thing, so the page is short and nothing is buried under a long scroll.",
           "**Pro page**: cards now line up. Cards that sit side by side are the same height, the plan cards keep their prices, lists and buttons level with each other, and forms use the full width of their card.",
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.70.0",
+    date: "2026-12-26",
+    changes: [
+      {
+        title: "Added",
+        items: [
+          "**Live cards**: Twitch, Kick and YouTube live alerts now come with a card showing the stream's title, game, viewers and picture, with a Watch button.",
+          "The card follows the stream while it's on, and when the stream ends it says so and how long it lasted.",
         ],
       },
     ],

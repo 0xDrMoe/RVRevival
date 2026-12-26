@@ -3,8 +3,10 @@
 // Kick login and can read any public channel. https://docs.kick.com
 //
 // Same shape as twitch.js:
-//   channels(slugs) → [{ login, name }] for the channels that exist
-//   streams(slugs)  → [{ id, login, name, title, game }] for the ones live now
+//   channels(slugs) → [{ login, name, avatar }] for the channels that exist
+//                     (Kick gives no channel picture: avatar is always null)
+//   streams(slugs)  → [{ id, login, name, title, game, viewers, thumbnail, startedAt }]
+//                     for the ones live now (the last three: null when not said)
 // Kick gives a stream no ID, so a broadcast is the channel plus its start time.
 
 import { batched, createAppToken, getWithToken } from "./appToken.js";
@@ -30,7 +32,7 @@ export function createKickApi({ clientId, clientSecret, fetchImpl = fetch, now =
   }
 
   return {
-    channels: async (slugs) => (await channels(slugs)).map((channel) => ({ login: channel.slug.toLowerCase(), name: channel.slug })),
+    channels: async (slugs) => (await channels(slugs)).map((channel) => ({ login: channel.slug.toLowerCase(), name: channel.slug, avatar: null })),
     streams: async (slugs) =>
       (await channels(slugs))
         .filter((channel) => channel.stream?.is_live)
@@ -40,6 +42,9 @@ export function createKickApi({ clientId, clientSecret, fetchImpl = fetch, now =
           name: channel.slug,
           title: channel.stream_title || "",
           game: channel.category?.name || "",
+          viewers: Number.isFinite(channel.stream.viewer_count) ? channel.stream.viewer_count : null,
+          thumbnail: typeof channel.stream.thumbnail === "string" && channel.stream.thumbnail.startsWith("https://") ? channel.stream.thumbnail : null,
+          startedAt: Number.isFinite(Date.parse(channel.stream.start_time ?? "")) ? Date.parse(channel.stream.start_time) : null,
         })),
   };
 }

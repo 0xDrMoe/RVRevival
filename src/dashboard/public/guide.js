@@ -1684,6 +1684,7 @@ const FEATURE_PARTS = [
           "At most three new items are posted at a time, and a server can follow up to 10 feeds (50 with Pro). A YouTube channel posting in one channel counts once, whichever of its types are on.",
           "Want Shorts in a different channel from videos? Add the YouTube channel twice, once per channel, with different boxes ticked.",
           "Twitch and Kick post once each time the channel goes live. Each works once the bot's owner adds its keys; until then adding one says it's off.",
+          "A live alert (Twitch, Kick or a YouTube live stream) comes with a card under your message: the stream's title, game, viewers and picture, and a **Watch** button. The card follows the stream while it's on, and when the stream ends it says so and how long it lasted. The card needs **Embed Links** in the channel; without it the alert is posted as plain text with its link.",
           "X (Twitter), TikTok and Instagram don't let bots read posts for free. If you have an RSS link for an account (from a feed service), add it as RSS.",
           "To follow something else, remove the feed and add a new one. Editing keeps the source.",
           "Pinging @everyone needs **Mention @everyone**: you need it to pick it, and Rabble needs it in the channel or the post goes out without pinging anyone.",

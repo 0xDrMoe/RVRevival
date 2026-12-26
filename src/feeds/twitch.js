@@ -4,8 +4,9 @@
 // https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#client-credentials-grant-flow
 //
 // Like kick.js, it answers in the shape feeds/livePoller.js uses:
-//   channels(logins) → [{ login, name }] for the channels that exist
-//   streams(logins)  → [{ id, login, name, title, game }] for the ones live now
+//   channels(logins) → [{ login, name, avatar }] for the channels that exist
+//   streams(logins)  → [{ id, login, name, title, game, viewers, thumbnail, startedAt }]
+//                      for the ones live now (the last three: null when not said)
 
 import { batched, createAppToken, getWithToken } from "./appToken.js";
 
@@ -13,6 +14,15 @@ const API_URL = "https://api.twitch.tv/helix";
 const LABEL = "Twitch";
 // Helix takes up to 100 logins per request.
 const BATCH = 100;
+// A stream's picture comes as a pattern: "…-{width}x{height}.jpg".
+const THUMBNAIL_SIZE = { width: 1280, height: 720 };
+
+const httpsOrNull = (url) => (typeof url === "string" && url.startsWith("https://") ? url : null);
+const timeOrNull = (text) => {
+  const time = Date.parse(text ?? "");
+  return Number.isFinite(time) ? time : null;
+};
+const thumbnailOf = (pattern) => httpsOrNull(typeof pattern === "string" ? pattern.replace("{width}", THUMBNAIL_SIZE.width).replace("{height}", THUMBNAIL_SIZE.height) : null);
 
 // Options: clientId, clientSecret, fetchImpl and now (tests).
 export function createTwitchApi({ clientId, clientSecret, fetchImpl = fetch, now = Date.now }) {
@@ -29,10 +39,23 @@ export function createTwitchApi({ clientId, clientSecret, fetchImpl = fetch, now
 
   return {
     channels: async (logins) =>
-      (await batched(logins, BATCH, (batch) => helix("users", "login", batch))).map((user) => ({ login: String(user.login).toLowerCase(), name: user.display_name || user.login })),
+      (await batched(logins, BATCH, (batch) => helix("users", "login", batch))).map((user) => ({
+        login: String(user.login).toLowerCase(),
+        name: user.display_name || user.login,
+        avatar: httpsOrNull(user.profile_image_url),
+      })),
     streams: async (logins) =>
       (await batched(logins, BATCH, (batch) => helix("streams", "user_login", batch)))
         .filter((stream) => stream.type === "live")
-        .map((stream) => ({ id: String(stream.id), login: String(stream.user_login).toLowerCase(), name: stream.user_name, title: stream.title, game: stream.game_name })),
+        .map((stream) => ({
+          id: String(stream.id),
+          login: String(stream.user_login).toLowerCase(),
+          name: stream.user_name,
+          title: stream.title,
+          game: stream.game_name,
+          viewers: Number.isFinite(stream.viewer_count) ? stream.viewer_count : null,
+          thumbnail: thumbnailOf(stream.thumbnail_url),
+          startedAt: timeOrNull(stream.started_at),
+        })),
   };
 }
