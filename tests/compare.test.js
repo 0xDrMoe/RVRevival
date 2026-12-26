@@ -10,14 +10,15 @@ const text = (language) => JSON.parse(readFileSync(new URL(`../src/dashboard/pub
 describe("the Compared to table", () => {
   it("has a cell for every bot in every row, and the day it was checked", () => {
     expect(compareProblems(COMPARE_ROWS, COMPARED_BOTS, PLAN_LIMITS)).toEqual([]);
-    expect(COMPARED_BOTS.map((bot) => bot.id)).toEqual(["mee6", "dyno", "carl"]);
+    expect(COMPARED_BOTS.map((bot) => bot.id)).toEqual(["mee6", "dyno", "carl", "arcane", "yagpdb"]);
     expect(Date.parse(COMPARED_ON)).toBeLessThanOrEqual(Date.now());
   });
 
   it("says what's wrong with a table that isn't filled in", () => {
     const problems = compareProblems([{ id: "levels", rabble: { state: "free" }, mee6: { state: "sometimes" }, dyno: { state: CompareState.FREE_SOME }, carl: { state: "paid", note: "nope" } }], COMPARED_BOTS, PLAN_LIMITS);
-    expect(problems).toHaveLength(3);
-    expect(compareProblems([{ id: "x", rabble: { limit: "nothing" }, mee6: { state: "paid" }, dyno: { state: "paid" }, carl: { state: "paid" } }], COMPARED_BOTS, PLAN_LIMITS)).toEqual(['The row "x" needs Rabble\'s cell.']);
+    // Three bad cells, and no cell at all for the two other bots.
+    expect(problems).toHaveLength(5);
+    expect(compareProblems([{ id: "x", rabble: { limit: "nothing" }, mee6: { state: "paid" }, dyno: { state: "paid" }, carl: { state: "paid" }, arcane: { state: "paid" }, yagpdb: { state: "paid" } }], COMPARED_BOTS, PLAN_LIMITS)).toEqual(['The row "x" needs Rabble\'s cell.']);
   });
 
   it("has every row and note in each language", () => {
