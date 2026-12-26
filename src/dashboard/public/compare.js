@@ -16,15 +16,16 @@
 //   MEE6      https://help.mee6.xyz/en/articles/710936-mee6-free-vs-premium-plans-comparison
 //             and https://mee6.xyz/premium
 //   Dyno      https://dyno.gg/premium
-//   Carl-bot  https://carl.gg/premium
+//   Carl-bot  https://carl.gg/get-premium (its Free vs Premium table)
 //   Arcane    https://arcane.bot/premium (prices and its table of free and
 //             premium limits) and https://docs.arcane.bot/premium
 //   ProBot    https://probot.io/premium (prices, "Free for Everyone" list)
-//   YAGPDB    https://yagpdb.xyz/premium-perks (its table of free and premium limits)
-// YAGPDB sells through Discord and Patreon, which this table's last check
-// couldn't read, so its price is null and shows as a dash until someone reads it.
+//   YAGPDB    https://yagpdb.xyz/premium-perks (its table of free and premium
+//             limits) and its store page in Discord's app directory (price)
+// Dyno and ProBot publish the same kind of page: what's under "Free for
+// Everyone" is free, what's only listed under a paid plan is paid.
 
-export const COMPARED_ON = "2026-12-25";
+export const COMPARED_ON = "2026-12-26";
 
 // What a cell says. A cell is { state, note?, count? }.
 export const CompareState = Object.freeze({
@@ -47,7 +48,7 @@ export const COMPARED_BOTS = Object.freeze([
   Object.freeze({ id: "carl", name: "Carl-bot", price: 799, from: false }),
   Object.freeze({ id: "arcane", name: "Arcane", price: 700, from: false }),
   Object.freeze({ id: "probot", name: "ProBot", price: 599, from: true }),
-  Object.freeze({ id: "yagpdb", name: "YAGPDB", price: null, from: false }),
+  Object.freeze({ id: "yagpdb", name: "YAGPDB", price: 499, from: false }),
 ]);
 
 const free = (note) => Object.freeze(note ? { state: CompareState.FREE, note } : { state: CompareState.FREE });
@@ -59,15 +60,15 @@ const unknown = Object.freeze({ state: CompareState.UNKNOWN });
 // Rabble's cell; { limit: key } reads the free limit from planLimits.js.
 export const COMPARE_ROWS = Object.freeze([
   Object.freeze({ id: "moderation", rabble: free(), mee6: paid(), dyno: free("advancedPaid"), carl: free(), arcane: free(), probot: free("advancedPaid"), yagpdb: free() }),
-  Object.freeze({ id: "levels", rabble: free(), mee6: paid(), dyno: paid(), carl: paid(), arcane: free("voicePaid"), probot: unknown, yagpdb: unknown }),
+  Object.freeze({ id: "levels", rabble: free(), mee6: paid(), dyno: paid(), carl: paid(), arcane: free("voicePaid"), probot: paid(), yagpdb: unknown }),
   Object.freeze({ id: "welcome", rabble: free(), mee6: paid(), dyno: free(), carl: free("leavePaid"), arcane: free(), probot: unknown, yagpdb: unknown }),
-  Object.freeze({ id: "tickets", rabble: free(), mee6: free("transcriptsPaid"), dyno: free(), carl: unknown, arcane: unknown, probot: free(), yagpdb: unknown }),
+  Object.freeze({ id: "tickets", rabble: free(), mee6: free("transcriptsPaid"), dyno: free(), carl: unknown, arcane: unknown, probot: free(), yagpdb: free() }),
   Object.freeze({ id: "rolePanels", rabble: Object.freeze({ limit: "rolePanels" }), mee6: paid(), dyno: some(3), carl: free(), arcane: some(10), probot: some(3), yagpdb: unknown }),
-  Object.freeze({ id: "alerts", rabble: Object.freeze({ limit: "feeds" }), mee6: paid(), dyno: paid(), carl: some(7), arcane: some(2), probot: paid(), yagpdb: some(10) }),
-  Object.freeze({ id: "customCommands", rabble: Object.freeze({ limit: "tags" }), mee6: paid(), dyno: unknown, carl: unknown, arcane: some(5), probot: some(25), yagpdb: some(100) }),
-  Object.freeze({ id: "autoroles", rabble: Object.freeze({ limit: "autoroles" }), mee6: unknown, dyno: unknown, carl: unknown, arcane: some(1), probot: some(3), yagpdb: some(1) }),
+  Object.freeze({ id: "alerts", rabble: Object.freeze({ limit: "feeds" }), mee6: paid(), dyno: paid(), carl: some(7), arcane: some(2), probot: paid(), yagpdb: some(15) }),
+  Object.freeze({ id: "customCommands", rabble: Object.freeze({ limit: "tags" }), mee6: paid(), dyno: some(25), carl: unknown, arcane: some(5), probot: some(25), yagpdb: some(100) }),
+  Object.freeze({ id: "autoroles", rabble: Object.freeze({ limit: "autoroles" }), mee6: unknown, dyno: some(3), carl: unknown, arcane: some(1), probot: some(3), yagpdb: some(1) }),
   Object.freeze({ id: "counters", rabble: Object.freeze({ limit: "statCounters" }), mee6: paid(), dyno: unknown, carl: unknown, arcane: some(3), probot: unknown, yagpdb: unknown }),
-  Object.freeze({ id: "giveaways", rabble: free(), mee6: paid(), dyno: unknown, carl: unknown, arcane: unknown, probot: some(3), yagpdb: unknown }),
+  Object.freeze({ id: "giveaways", rabble: free(), mee6: paid(), dyno: some(3), carl: unknown, arcane: unknown, probot: some(3), yagpdb: unknown }),
   Object.freeze({ id: "birthdays", rabble: free(), mee6: paid(), dyno: unknown, carl: unknown, arcane: unknown, probot: unknown, yagpdb: unknown }),
   Object.freeze({ id: "sticky", rabble: free(), mee6: unknown, dyno: unknown, carl: paid(), arcane: unknown, probot: unknown, yagpdb: unknown }),
   Object.freeze({ id: "branding", rabble: paid("ownBot"), mee6: paid(), dyno: paid(), carl: paid(), arcane: paid(), probot: unknown, yagpdb: paid() }),
