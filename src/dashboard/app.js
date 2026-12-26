@@ -239,7 +239,7 @@ const escapeHtml = (text) => text.replace(/[&<>"']/g, (char) => `&#${char.charCo
 
 // Addresses the page draws itself (public/app.js routes them). Each one is
 // named in public/pageMeta.js, for its title and link preview.
-export const PAGE_PATHS = ["/servers", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
+export const PAGE_PATHS = ["/servers", "/account", "/pro", "/guide", "/status", "/news", "/changelog", "/partners", "/features", ...FEATURE_PAGES.map(featurePath), "/dev", "/dev/servers", "/dev/log", "/dev/incidents", "/dev/news", "/appeal/:guildId", "/g/:guildId", "/g/:guildId/:page"];
 // The private channel Quick setup makes for logs.
 const SETUP_LOG_CHANNEL = "rabble-logs";
 const VERSIONED_ASSET = /^\/[\w./-]+\.(?:js|css|json)\?v=[0-9a-f]{12}$/;
@@ -352,7 +352,7 @@ const NEXT_COOKIE = "rabble_next";
 // Discord's page isn't reported as a failed login.
 const INVITE_COOKIE = "rabble_invite";
 // Also a server's own page right after the bot was added to it (see /auth/callback).
-export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare|\?back=\d{17,20})?|\/g\/\d{17,20}\?added=1)$/;
+export const SAFE_NEXT = /^(?:\/transcripts\/\d{17,20}\/\d{1,9}(\?k=[A-Za-z0-9_-]{22})?|\/pro(\?section=compare|\?back=\d{17,20})?|\/account(\?back=\d{17,20})?|\/g\/\d{17,20}\?added=1)$/;
 const ADDED_NEXT = /^\/g\/\d{17,20}\?added=1$/;
 // Adding the bot can take a while (picking a server, reading the permissions,
 // a captcha), so that trip gets longer than a plain login's 10 minutes.

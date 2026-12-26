@@ -62,6 +62,7 @@ function loadDashboard() {
 const dashboardPage = (name) => (...args) => loadDashboard().then((pages) => pages[name](...args));
 const showServers = dashboardPage("showServers");
 const showProSignedIn = dashboardPage("showProSignedIn");
+const showAccount = dashboardPage("showAccount");
 const showDevOverview = dashboardPage("showDevOverview");
 const showDevServers = dashboardPage("showDevServers");
 const showDevLog = dashboardPage("showDevLog");
@@ -1018,7 +1019,7 @@ function renderAccount() {
     { class: "menu", role: "menu", hidden: true },
     h("div", { class: "menu-user" }, avatar(), h("strong", {}, user.username)),
     h("a", { class: "menu-item", role: "menuitem", href: "/servers" }, icon("layers"), t("allServers")),
-    h("a", { class: "menu-item", role: "menuitem", href: "/pro" }, icon("sparkles"), t("proMenu")),
+    h("a", { class: "menu-item", role: "menuitem", href: "/account" }, icon("sparkles"), t("proMenu")),
     state.me.developer ? h("a", { class: "menu-item", role: "menuitem", href: "/dev" }, icon("key"), t("devMenu")) : null,
     h("a", { class: "menu-item", role: "menuitem", href: "/news" }, icon("rss"), t("newsTitle")),
     h("a", { class: "menu-item", role: "menuitem", href: "/" }, icon("home"), t("topHome")),
@@ -2625,7 +2626,10 @@ function planComparison(prices) {
   );
 }
 
-function proContent(data, wanted, draw) {
+// `own` is the person's own page (/account): their plan, its servers, gifts
+// and rewards. Without it this is the public page (/pro): the plans, the
+// comparisons and the questions, the same for a visitor and someone signed in.
+function proContent(data, wanted, draw, { own = false } = {}) {
   const used = data.picks.filter((pick) => pick.counted).length;
   const room = data.servers - used;
   const prices = data.prices ?? {};
@@ -2658,7 +2662,8 @@ function proContent(data, wanted, draw) {
   // A visitor logs in first and comes back to this page to pay.
   // A member sent to back a server (/pro?back=<id>) comes back to it after logging in.
   const backParam = new URLSearchParams(location.search).get("back");
-  const loginNext = encodeURIComponent(backParam && /^\d{17,20}$/.test(backParam) ? `/pro?back=${backParam}` : "/pro");
+  // Someone who came with a gift code lands on their own page, where it's redeemed.
+  const loginNext = encodeURIComponent(backParam && /^\d{17,20}$/.test(backParam) ? `/pro?back=${backParam}` : recall("proGiftCode") ? "/account" : "/pro");
   const checkout = (period, tier = "pro") =>
     data.visitor
       ? async () => {
@@ -2826,9 +2831,10 @@ function proContent(data, wanted, draw) {
     canBuy || data.visitor ? options : h("p", { class: "help" }, t("planBuySoon")),
     discordBuy ? h("div", { class: "toolbar" }, discordBuy) : null,
     priceNote,
+    data.visitor ? null : h("div", { class: "toolbar pro-own-link" }, h("a", { class: "button ghost small", href: "/account" }, icon("sparkles", "icon small"), t("proMenu"))),
   );
   // The Your Pro tab's first card: what the person has, and its billing.
-  const toPlans = (label, className) => h("button", { class: className, type: "button", onclick: () => openTab("plans") }, icon(subscribed ? "plus" : "sparkles", "icon small"), label);
+  const toPlans = (label, className) => h("a", { class: `button ${className}`, href: "/pro" }, icon(subscribed ? "plus" : "sparkles", "icon small"), label);
   const yours = card(
     t("proYourPlanTitle"),
     "sparkles",
@@ -2940,27 +2946,24 @@ function proContent(data, wanted, draw) {
     h("div", { class: "pro-faq-columns" }, h("div", { class: "pro-faq" }, questions.slice(0, half)), h("div", { class: "pro-faq" }, questions.slice(half))),
   );
 
-  // The page in tabs, always in this order. A visitor has nothing of their own
-  // yet, so they get the plans, the comparisons and the questions.
-  const extras = data.visitor ? null : proExtras(data, draw, busyButton, openStripe);
+  // Each page in tabs, always in this order. The public page has nothing
+  // about one person; their own page has nothing to sell.
+  const extras = own ? proExtras(data, draw, busyButton, openStripe) : null;
   const launch = data.launch && canBuy ? launchBanner(data.launch) : null;
   const wide = (...cards) => cards.filter(Boolean).map((element) => (element.classList.add("pro-span"), element));
-  const tabs = [
-    { id: "plans", iconName: "creditCard", content: () => wide(launch, plansCard) },
-    ...(data.visitor ? [] : [{ id: "yours", iconName: "sparkles", content: () => [...wide(extras.early), yours, servers] }]),
-    { id: "compare", iconName: "list", content: () => wide(compare, versus) },
-    ...(data.visitor ? [] : [{ id: "gifts", iconName: "gift", content: () => [...(extras.referral ? [extras.gifts, extras.referral] : wide(extras.gifts)), ...wide(extras.program)] }]),
-    { id: "faq", iconName: "book", content: () => wide(howItWorks) },
-  ];
+  const tabs = own
+    ? [
+        { id: "yours", iconName: "sparkles", content: () => [...wide(extras.early), yours, servers] },
+        { id: "gifts", iconName: "gift", content: () => [...(extras.referral ? [extras.gifts, extras.referral] : wide(extras.gifts)), ...wide(extras.program)] },
+      ]
+    : [
+        { id: "plans", iconName: "creditCard", content: () => wide(launch, plansCard) },
+        { id: "compare", iconName: "list", content: () => wide(compare, versus) },
+        { id: "faq", iconName: "book", content: () => wide(howItWorks) },
+      ];
   const params = new URLSearchParams(location.search);
   const asked = params.get("tab") ?? (params.get("section") === "compare" ? "compare" : null);
-  const start = tabs.some((tab) => tab.id === asked)
-    ? asked
-    : !data.visitor && recall("proGiftCode")
-      ? "gifts"
-      : subscribed && params.get("plan") !== "branding"
-        ? "yours"
-        : "plans";
+  const start = tabs.some((tab) => tab.id === asked) ? asked : own && recall("proGiftCode") ? "gifts" : tabs[0].id;
   const panel = h("div", { class: "pro-panel", role: "tabpanel", id: "pro-panel" });
   const buttons = tabs.map((tab) =>
     h("button", { class: "segment", type: "button", role: "tab", id: `pro-tab-${tab.id}`, "aria-controls": "pro-panel", "aria-selected": "false", onclick: () => openTab(tab.id) }, icon(tab.iconName, "icon small"), t(`proTab_${tab.id}`)),
@@ -2981,7 +2984,7 @@ function proContent(data, wanted, draw) {
       const next = new URLSearchParams(location.search);
       next.delete("section");
       next.set("tab", tab.id);
-      history.replaceState(null, "", `/pro?${next}`);
+      history.replaceState(null, "", `${location.pathname}?${next}`);
     }
   }
   const tabList = h(
@@ -4485,6 +4488,8 @@ async function route() {
       await SHOW_PAGE[pageId](match[1]);
     } else if (path === "/servers") {
       await showServers();
+    } else if (path === "/account") {
+      await showAccount();
     } else if (path === "/pro") {
       await showPro();
     } else if (path === "/guide") {

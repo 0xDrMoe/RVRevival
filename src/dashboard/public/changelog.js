@@ -23,8 +23,9 @@ export const CHANGELOG = [
       {
         title: "Changed",
         items: [
-          "**Pro page**: rebuilt into five tabs that always sit in the same order: Plans, Your Pro, Compare, Gifts and rewards, and Questions. Each tab shows one thing, so the page is short and nothing is buried under a long scroll.",
-          "**Pro page**: cards now line up. Cards that sit side by side are the same height, the plan cards keep their prices, lists and buttons level with each other, and forms use the full width of their card.",
+          "**Pro page**: rebuilt into three tabs that always sit in the same order: Plans, Compare and Questions. It is the same page whether you are signed in or not.",
+          "**Your Pro and billing**: everything that is yours moved to its own page in the dashboard, opened from the account menu: your plan and billing, the servers your Pro covers, gifts, your invite link and the free Pro request.",
+          "Cards on both pages now line up. Cards that sit side by side are the same height, the plan cards keep their prices, lists and buttons level with each other, and forms use the full width of their card.",
         ],
       },
     ],
